@@ -301,6 +301,35 @@ async def test_cli_restart_writes_note_and_returns(monkeypatch):
     note = lifecycle.consume_note(config.lifecycle_note_path)
     assert note is not None
     assert note.text == lifecycle_commands.restarted(_note_report(config, builds[0][2]))
+    # Delivered by the process that applied web.port, so it must not say web.port still needs a restart.
+    assert "Needs a restart" not in note.text
+    assert "Applied by the restart: web.port." in note.text
+
+
+async def test_cli_restart_leaves_its_note_where_the_new_data_dir_puts_it(monkeypatch, tmp_path):
+    moved = tmp_path / "moved-data"
+
+    def move_data_dir():
+        _edit_config("[paths]\n", f'[paths]\ndata_dir = "{moved}"\n')
+
+    config, _, _, _ = await _run_terminal(monkeypatch, "/restart", edit=move_data_dir)
+
+    assert not config.lifecycle_note_path.exists()
+    note = lifecycle.consume_note(moved / config.lifecycle_note_path.name)
+    assert note is not None and "paths.data_dir" in note.text
+
+
+async def test_cli_exits_leaving_no_note_when_the_fallback_fails_too(monkeypatch, capsys):
+    """The previous config no longer starts either (its model endpoint went away, say), so nothing is left to
+    run. A note left on disk would be delivered by the next launch, about a reload it did not see."""
+    note_path = resolve_config(build_arg_parser().parse_args([])).lifecycle_note_path
+
+    with pytest.raises(SystemExit) as exit_info:
+        await _run_terminal(monkeypatch, "/reload", fail_starts={2, 3})
+
+    assert exit_info.value.code == 1
+    assert "the new model does not resolve" in capsys.readouterr().err
+    assert not note_path.exists()
 
 
 async def test_cli_does_not_carry_out_a_request_once_input_has_ended(monkeypatch):

@@ -416,6 +416,14 @@ def test_report_text_names_locked_and_restart_only_keys():
     assert "has not changed" in lifecycle_commands.describe_report(ChangeReport())
 
 
+def test_restart_note_names_process_level_keys_as_applied():
+    """The new process delivers this note after applying them, so "needs a restart" would be false there."""
+    text = lifecycle_commands.restarted(ChangeReport(changed=("web.port",), process_level=("web.port",)))
+
+    assert "Needs a restart" not in text
+    assert "Applied by the restart: web.port." in text
+
+
 def test_parse_accepts_the_five_commands_and_nothing_else():
     assert lifecycle_commands.parse("reload", "") == (Action.RELOAD, "go")
     assert lifecycle_commands.parse("restart", "FORCE") == (Action.RESTART, "force")

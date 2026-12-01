@@ -332,6 +332,11 @@ def write_note(path: Path, note: Note) -> None:
     os.replace(temporary, path)
 
 
+def discard_note(path: Path) -> None:
+    """Delete the note unread, for a front end whose build failed, so no later start delivers a false one."""
+    path.unlink(missing_ok=True)
+
+
 def consume_note(path: Path) -> Optional[Note]:
     """Read the note and delete it, so it is delivered once and never again on a later start.
 

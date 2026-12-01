@@ -20,7 +20,16 @@ from kokua.config import AssistantConfig, ConfigError
 from kokua.config.store import read_text
 from kokua.core import lifecycle_commands
 from kokua.core.assistant import Assistant, ModelClientError
-from kokua.core.lifecycle import Action, Note, Request, keep_process_level, prepare, request_restart, write_note
+from kokua.core.lifecycle import (
+    Action,
+    Note,
+    Request,
+    discard_note,
+    keep_process_level,
+    prepare,
+    request_restart,
+    write_note,
+)
 from kokua.plugins import FrontEnd, discover_toolsets
 
 logger = logging.getLogger(__name__)
@@ -60,38 +69,46 @@ async def run(config: AssistantConfig, args: argparse.Namespace) -> None:
     # since then still needs a restart, however many reloads have run.
     process_text = running_text
 
-    async def build(config: AssistantConfig, startup_text: str) -> Assistant:
-        assistant = await Assistant.create(
-            config,
-            channel,
-            lifecycle=host,
-            resolve=resolve,
-            startup_text=startup_text,
-            process_text=process_text,
-            flag_keys=keys,
-        )
+    async def build(config: AssistantConfig, startup_text: str, note: Optional[Note] = None) -> Assistant:
+        """Build and start an assistant on ``config``, whose ``start`` delivers ``note`` if one is given.
+
+        The note is written first, since it is that ``start`` which reads it. A failed build removes
+        whatever note is waiting for ``config``, this one or one a restarting process left: the next
+        assistant to start there may be a manual launch on another config, which would deliver it falsely.
+        """
+        if note is not None:
+            write_note(config.lifecycle_note_path, note)
         try:
-            await assistant.start()
-        except Exception:
-            # Released before anything is built in its place: the fallback would otherwise open a second
-            # handle on the sessions file beside this one, with this one's MCP connections still open.
-            await assistant.aclose()
+            assistant = await Assistant.create(
+                config,
+                channel,
+                lifecycle=host,
+                resolve=resolve,
+                startup_text=startup_text,
+                process_text=process_text,
+                flag_keys=keys,
+            )
+            try:
+                await assistant.start()
+            except Exception:
+                # Released before anything is built in its place: the fallback would otherwise open a second
+                # handle on the sessions file beside this one, with this one's MCP connections still open.
+                await assistant.aclose()
+                raise
+        except BaseException:
+            discard_note(config.lifecycle_note_path)
             raise
         return assistant
 
-    async def build_or_exit(config: AssistantConfig, startup_text: str) -> Assistant:
+    async def build_or_exit(config: AssistantConfig, startup_text: str, note: Optional[Note] = None) -> Assistant:
         # `start` is inside the `try` with `create` because resolving the model happens there, so it is where
         # a bad `[assistant].model` surfaces, and that has to print as a message rather than a traceback. A
         # `ConfigError` is left to `kokua.cli.main`, which prints it the same way.
         try:
-            return await build(config, startup_text)
+            return await build(config, startup_text, note)
         except ModelClientError as e:
             print(f"[error] {e}", file=sys.stderr)
             raise SystemExit(1)
-
-    def leave_note(request: Request, text: str) -> None:
-        # Written before the next assistant is built, since it is that assistant's `start` that delivers it.
-        write_note(running.lifecycle_note_path, Note(request.conversation_id, text))
 
     assistant = await build_or_exit(running, running_text)
     while True:
@@ -119,26 +136,33 @@ async def run(config: AssistantConfig, args: argparse.Namespace) -> None:
                 pinned_toolsets=frozenset(discover_toolsets()),
             )
             if prepared.errors:
-                leave_note(request, lifecycle_commands.failure_text(prepared.errors))
-                assistant = await build_or_exit(running, running_text)
+                note = Note(request.conversation_id, lifecycle_commands.failure_text(prepared.errors))
+                assistant = await build_or_exit(running, running_text, note)
                 continue
 
         if request.action is Action.RESTART:
-            leave_note(request, lifecycle_commands.restarted(prepared.report if prepared else request.report))
+            # Written where the new process will look, which a `data_dir` edit moves. Its conversation may
+            # then not exist in the new store; the new assistant sends the note live and records nothing.
+            # A forced restart resolved no new config, so its note goes where this process keeps it.
+            new_home = prepared.config if prepared else running
+            report = prepared.report if prepared else request.report
+            write_note(
+                new_home.lifecycle_note_path, Note(request.conversation_id, lifecycle_commands.restarted(report))
+            )
             request_restart()
             return
 
         new_config = keep_process_level(prepared.config, running)
-        leave_note(request, lifecycle_commands.reloaded(prepared.report))
+        note = Note(request.conversation_id, lifecycle_commands.reloaded(prepared.report))
         try:
-            assistant = await build(new_config, prepared.text)
+            assistant = await build(new_config, prepared.text, note)
         except (ConfigError, ModelClientError) as e:
             # The check opens nothing, so a model that does not resolve or a gate entry naming an MCP
             # toolset only fails here. The previous config is rebuilt; if even that fails now (its model
             # endpoint has gone away, say), there is nothing left to run, and `build_or_exit` exits the way
             # startup does.
-            leave_note(request, lifecycle_commands.reload_failed(str(e)))
-            assistant = await build_or_exit(running, running_text)
+            note = Note(request.conversation_id, lifecycle_commands.reload_failed(str(e)))
+            assistant = await build_or_exit(running, running_text, note)
             continue
         running, running_text = new_config, prepared.text
 

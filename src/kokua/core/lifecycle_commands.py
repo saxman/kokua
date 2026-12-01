@@ -54,8 +54,12 @@ def parse(word: str, argument: str) -> tuple[Action, Mode] | None:
     return None
 
 
-def describe_report(report: ChangeReport) -> str:
-    """How config.toml differs from what this process started with, one line per kind of difference."""
+def describe_report(report: ChangeReport, *, restarted: bool = False) -> str:
+    """How config.toml differs from what this process started with, one line per kind of difference.
+
+    ``restarted`` is for the note a restart leaves, which the new process delivers after it has applied the
+    process-level keys: there they are what the restart applied, not what still needs one.
+    """
     if not report.computed:
         return "config.toml was not compared with what this assistant started with."
     if report.empty:
@@ -70,7 +74,9 @@ def describe_report(report: ChangeReport) -> str:
             + ", ".join(report.locked)
             + "."
         )
-    if report.process_level:
+    if report.process_level and restarted:
+        lines.append("Applied by the restart: " + ", ".join(report.process_level) + ".")
+    elif report.process_level:
         lines.append("Needs a restart, because a reload leaves it as it was: " + ", ".join(report.process_level) + ".")
     if report.flag_overridden:
         lines.append(
@@ -137,7 +143,7 @@ def reload_failed(error: str) -> str:
 
 def restarted(report: ChangeReport) -> str:
     """The note the new process delivers once it has started on the config it read."""
-    return "Restarted, and config.toml loaded.\n" + describe_report(report)
+    return "Restarted, and config.toml loaded.\n" + describe_report(report, restarted=True)
 
 
 def failure_text(errors: tuple[str, ...]) -> str:
