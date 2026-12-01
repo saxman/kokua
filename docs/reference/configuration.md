@@ -904,7 +904,7 @@ every available toolset is resident. Why the axis exists, and what a load costs 
   whole, is a startup error: name every part `available` grants for that toolset, or none of them.
 
 The shipped `[agents.assistant]` keeps `memory`, `config`, `conversations`, `planning`, `capabilities`,
-`time`, and `messaging` resident and defers `documents`, `skills`, `mcp`, `scheduling`, and `benchmark`;
+`time`, and `messaging` resident and defers `documents`, `skills`, `mcp`, `scheduling`, `benchmark`, and `lifecycle`;
 the shipped workers declare no `resident`, so every toolset they name is resident.
 
 ### `confirm` and `review`

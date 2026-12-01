@@ -49,7 +49,7 @@ from (`"stocks"`, not `"mcp:stocks"`), so this command is the one place provenan
 
 | Provider | What is in it |
 | --- | --- |
-| **built-in toolset** | all 23 `Toolset`s Kokua's own distribution registers under the `kokua.toolsets` entry-point group, one file each under `src/kokua/toolsets/` and named for the toolset. Wrappers over AIMU's tool groups and its two stores (`web`, `fs`, `fs_write`, `compute`, `time`, `misc`, `audio`, `speech`, `transcription`, `memory`, `documents`, `skills`); one per Kokua subsystem (`capabilities`, `config`, `conversations`, `mcp`, `messaging`, `scheduling`); the `/plan` workflow and nothing else (`planning`); and Kokua's own standalone capabilities (`aimu_agents`, `benchmark`, `github_backup`, `image`) |
+| **built-in toolset** | all 24 `Toolset`s Kokua's own distribution registers under the `kokua.toolsets` entry-point group, one file each under `src/kokua/toolsets/` and named for the toolset. Wrappers over AIMU's tool groups and its two stores (`web`, `fs`, `fs_write`, `compute`, `time`, `misc`, `audio`, `speech`, `transcription`, `memory`, `documents`, `skills`); one per Kokua subsystem (`capabilities`, `config`, `conversations`, `mcp`, `messaging`, `scheduling`); the `/plan` workflow and nothing else (`planning`); and Kokua's own standalone capabilities (`aimu_agents`, `benchmark`, `github_backup`, `image`) |
 | **skill** | one entry per skill in your skills folder, so an individual skill is declarable by name (see [add skills](add-skills.md)) |
 | **plugin** | every other `Toolset` installed under the `kokua.toolsets` entry-point group -- i.e. one a third party's package registered |
 | **MCP server** | one per `[[mcp.server]]` table, named by its required `name` |
@@ -285,7 +285,7 @@ weather = "my_weather_toolset:TOOLSET"
 Installing it is not enough, for the reason at the top of this guide.
 
 **Every toolset Kokua ships is written exactly this way**, which is the point: the shape above is not a
-simplified illustration, it is what is in the repository. Kokua's own 21 are one file each under
+simplified illustration, it is what is in the repository. Kokua's own 24 are one file each under
 [`src/kokua/toolsets/`](https://github.com/saxman/kokua/tree/main/src/kokua/toolsets/), named for the toolset, with one line each in
 [Kokua's own `pyproject.toml`](https://github.com/saxman/kokua/blob/main/pyproject.toml) in the same `kokua.toolsets` table your package
 writes into. So the useful thing to do next is read one:

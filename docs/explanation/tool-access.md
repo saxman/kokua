@@ -26,7 +26,7 @@ available = ["web", "misc", "time", "messaging"]   # inherits [assistant.tools]'
 
 [agents.assistant.tools]
 available = ["memory", "documents", "skills", "config", "mcp", "scheduling", "conversations", "planning",
-             "capabilities", "time", "benchmark", "messaging"]
+             "capabilities", "time", "benchmark", "messaging", "lifecycle"]
 resident = ["memory", "config", "conversations", "planning", "capabilities", "time", "messaging"]  # the rest load on demand
 ```
 
@@ -136,7 +136,7 @@ from any toolset: `available_tools`, which lists every toolset the agent holds o
 only the names:
 
 ```text
-Also available, load before use: documents, skills, mcp, scheduling, benchmark.
+Also available, load before use: documents, skills, mcp, scheduling, benchmark, lifecycle.
 ```
 
 This is what `available_tools` returns for the shipped entry agent, abridged:
@@ -247,7 +247,7 @@ when it is.
 
 The shipped entry agent keeps `memory`, `config`, `conversations`, `planning`, `capabilities`, `time`,
 and `messaging` resident, the toolsets it reaches for on most turns, and loads `documents`, `skills`,
-`mcp`, `scheduling`, and `benchmark` on demand. Measured as the JSON of every tool spec the model is
+`mcp`, `scheduling`, `benchmark`, and `lifecycle` on demand. Measured as the JSON of every tool spec the model is
 sent, its tool block went from 30,560 bytes for every tool (37 when measured, before `lifecycle` added its two) to 16,244 bytes for nineteen (seventeen
 resident, plus the two loaders): 46.8% smaller, on every round of every turn that loads nothing. The
 approval gate covers the same tools whether they are resident or deferred. What it costs is a round: a turn that needs a deferred

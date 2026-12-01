@@ -25,9 +25,9 @@ from typing import Awaitable, Callable
 
 from aimu.tools import tool
 
+from kokua.core.conversation_commands import short_id
 from kokua.core.lifecycle import Action, AlreadyPending, Answer, Refused, Scheduled, Unsupported
 from kokua.core.lifecycle_commands import describe_report
-from kokua.core.conversation_commands import short_id
 from kokua.registry.registry import Toolset
 
 NOT_AVAILABLE = (
