@@ -139,9 +139,9 @@ to load it, for the toolset whose name alone cannot say when not to. The shipped
 ```text
 Also available, load before use: documents, skills, mcp, scheduling, capabilities, benchmark, messaging,
 lifecycle, fs, fs_write, compute. Answer directly by default. Load `capabilities` to compose a sub-agent
-only when a task's material is too large to bring into your own context, or splits into independent
-subtasks; never for a single lookup or a short task, since each sub-agent costs extra model calls and
-tokens.
+only when a task's material is too large to bring into your own context, splits into independent
+subtasks, or needs a capability you do not hold; never for a single lookup or a short task, since each
+sub-agent costs extra model calls and tokens.
 ```
 
 This is what `available_tools` returns for the shipped entry agent, abridged:
@@ -283,8 +283,11 @@ leaving to be discovered:
   under the default approval policy as `composed:<label>`.
 
 The remedy for the first two is to move a capability, not to copy it: declare `web` on a worker and remove
-it from the entry agent, so fetched content reaches only an agent holding nothing else. [Add a
-sub-agent](../how-to/add-a-sub-agent.md#isolating-a-risky-capability) walks through it.
+it from the entry agent. That alone does not hold while the entry agent keeps `capabilities`, since the
+third point means it can still compose a worker holding `web` beside `fs` and `compute`; remove
+`capabilities` as well (or set `[capabilities] max_depth = 0`), and fetched content reaches only the
+worker holding nothing else. [Add a sub-agent](../how-to/add-a-sub-agent.md#isolating-a-risky-capability)
+walks through it.
 
 ## `available = "all"`: every installed toolset, still declared
 

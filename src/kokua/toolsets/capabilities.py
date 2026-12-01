@@ -359,15 +359,15 @@ CAPABILITIES_GUIDANCE = (
 # context, not wall time.
 CAPABILITIES_DEFERRED_GUIDANCE = (
     " Answer directly by default. Load `capabilities` to compose a sub-agent only when a task's material is too "
-    "large to bring into your own context, or splits into independent subtasks; never for a single lookup or a "
-    "short task, since each sub-agent costs extra model calls and tokens."
+    "large to bring into your own context, splits into independent subtasks, or needs a capability you do not "
+    "hold; never for a single lookup or a short task, since each sub-agent costs extra model calls and tokens."
 )
 
 TOOLSET = Toolset(
     name=TOOLSET_NAME,
     description=(
-        "Compose a sub-agent from any installed capability, for material too large for your own context or "
-        "for independent subtasks; not for a lookup or a short task."
+        "Compose a sub-agent from any installed capability, for material too large for your own context, for "
+        "independent subtasks, or for a capability you do not hold; not for a lookup or a short task."
     ),
     build=make_capability_tools,
     guidance=CAPABILITIES_GUIDANCE,

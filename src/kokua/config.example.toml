@@ -95,9 +95,10 @@ max_per_turn = 10              # reviews one turn may attempt, sub-agents includ
 description = "The assistant the user talks to."
 system_message = """\
 You are a personal assistant running on the user's own machine. Be concise and helpful. Do the work \
-yourself by default; compose a sub-agent only for material too large for your own context or for \
-independent subtasks, never for a single lookup."""
+yourself by default; compose a sub-agent only for material too large for your own context, for \
+independent subtasks, or for a capability you do not hold, never for a single lookup."""
 max_iterations = 25            # model calls one turn may make; it does its own research and coding
+# delegates_to = ["researcher"]   # uncomment with the example specialist below
 [agents.assistant.tools]
 available = ["memory", "documents", "skills", "config", "mcp", "scheduling", "conversations", "planning", "capabilities", "time", "benchmark", "messaging", "lifecycle", "web", "fs", "fs_write", "compute"]
 # available = "all"   # every installed toolset; requires resident
@@ -107,8 +108,8 @@ resident = ["memory", "config", "conversations", "planning", "time", "web"]
 # The assistant composes a sub-agent when a task calls for one. Declare a specialist for a role that recurs
 # (its own prompt, model, round cap, or approval policy; a scheduled fan-out). Delegating costs tokens and,
 # on one local model server, time: https://saxman.info/kokua/how-to/add-a-sub-agent/
+# To use it, uncomment the block below and the delegates_to line in [agents.assistant] above.
 # --- example: a declared specialist ---
-# delegates_to = ["researcher"]   # this line goes in [agents.assistant], above its tools table
 # [agents.researcher]
 # description = "Research specialist: gather and verify information from the web."
 # system_message = """\

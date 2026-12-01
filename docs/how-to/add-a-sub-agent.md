@@ -12,8 +12,9 @@ its prompt and loaded only when it decides to use them. While `capabilities` is 
 prompt carries one sentence from it, the rule for when to delegate:
 
 > Answer directly by default. Load `capabilities` to compose a sub-agent only when a task's material is
-> too large to bring into your own context, or splits into independent subtasks; never for a single
-> lookup or a short task, since each sub-agent costs extra model calls and tokens.
+> too large to bring into your own context, splits into independent subtasks, or needs a capability you
+> do not hold; never for a single lookup or a short task, since each sub-agent costs extra model calls and
+> tokens.
 
 The same rule is in the shipped `system_message`, so it holds whether or not you rewrite either. When the
 assistant does delegate, it calls `list_capabilities`, then `compose_subagent` with the toolsets the task
@@ -67,11 +68,14 @@ where a sub-agent's discarded context is worth the most.
 
 ### Parallel workers on one local server
 
-Workers spawned in the same round are dispatched concurrently, but a single Ollama server answers one
-request at a time unless it is told otherwise, so on the default local setup they run one after another.
-Set `OLLAMA_NUM_PARALLEL` on the server (and give it the memory for that many contexts) if you want
-parallel workers to actually overlap. Without it, the case for delegating is the caller's context, not
-time.
+With `[assistant].concurrent_tools = true` (the shipped value), workers spawned in the same round are
+dispatched concurrently, but whether they overlap is up to the model server. Ollama processes at most
+`OLLAMA_NUM_PARALLEL` requests per model at once: unset, that is 1 on most backends, and on MLX (Apple
+silicon) a conservative number Ollama chooses from free memory, and each parallel slot multiplies the
+memory the model's context needs ([Ollama FAQ](https://docs.ollama.com/faq)). A large local model that
+already fills memory will usually serve workers one after another. Set `OLLAMA_NUM_PARALLEL` and give the
+server that memory if you want them to overlap; otherwise the case for delegating is the caller's
+context, not time.
 
 ## When to declare a specialist instead
 
@@ -91,8 +95,8 @@ what gives the assistant `spawn_subagent`. Nothing is inherited down that edge
 
 ## Example: a researcher for a market watch
 
-The shipped config carries this one commented out. Uncomment it, and add the `delegates_to` line to
-`[agents.assistant]`, above its tools table:
+The shipped config carries this one commented out, without the two optional lines: uncomment the block,
+and the `delegates_to` line already waiting in `[agents.assistant]` above its tools table:
 
 ```toml
 [agents.assistant]
@@ -170,8 +174,11 @@ One agent holding everything means one context holding everything. Two consequen
   leave to every readable file.
 
 If you want the boundary, move the capability, do not copy it: declare `web` on a `researcher` and
-*remove* it from the assistant's `available`, so fetched content only ever reaches a worker that holds
-nothing else. A specialist that holds a risky toolset the assistant also holds buys no isolation. See
+*remove* it from the assistant's `available`. A specialist that holds a risky toolset the assistant also
+holds buys no isolation. And remove `capabilities` from the assistant too (or set
+`[capabilities] max_depth = 0`), because composition, below, can still build a worker holding `web`
+beside `fs` and `compute`, which puts fetched content next to readers and writers again inside that
+worker. With both gone, fetched content only ever reaches the `researcher`, which holds nothing else. See
 [Tool access](../explanation/tool-access.md) for the three axes this uses.
 
 Composition has a reach of its own to know about: `compose_subagent` can give a worker any installed

@@ -276,11 +276,11 @@ is about: an entry is `<toolset>` for a whole capability or `<toolset>.<tool>` f
 a gate naming a toolset no agent declares is refused for the same reason a tool nothing provides is.
 The quiet failure is confined to exactly one case: installed, and never named.
 
-**The tax you keep paying.** The declared list is not free either. The shipped entry agent's twelve
-toolsets reach thirty-six tools, plus the `spawn_subagent` its `delegates_to` earns. Its `resident` list
-keeps seven of those toolsets in context, so the descriptions re-sent on every round of every turn are
-seventeen of them plus the two tools that load the rest; a turn that loads a deferred toolset pays for
-its descriptions from then on. Declaring a capability resident that you rarely use costs context on each
+**The tax you keep paying.** The declared list is not free either. The shipped entry agent's seventeen
+toolsets reach fifty-three tools, and it declares no `delegates_to`, so it earns no `spawn_subagent`. Its
+`resident` list keeps six of those toolsets in context, so the descriptions re-sent on every round of
+every turn are twenty of them plus the two tools that load the rest; a turn that loads a deferred toolset
+pays for its descriptions from then on. Declaring a capability resident that you rarely use costs context on each
 call, which is the argument [Context and memory](context-and-memory.md) picks up.
 
 ## Go deeper

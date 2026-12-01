@@ -435,26 +435,36 @@ SPECIALIST_EXAMPLE_START = "# --- example: a declared specialist ---"
 SPECIALIST_EXAMPLE_END = "# --- end example ---"
 
 
-def test_the_commented_specialist_example_starts_when_uncommented(tmp_path):
-    """The example a user is told to uncomment must start: its tables parse, its specialist validates, and
-    its `delegates_to` line, applied to the shipped assistant, names an agent that exists."""
-    import tomllib
+SPECIALIST_DELEGATES_LINE = '# delegates_to = ["researcher"]'
 
+
+def _uncomment(line: str) -> str:
+    return line.removeprefix("#").removeprefix(" ")
+
+
+def test_the_commented_specialist_example_starts_when_uncommented_in_place():
+    """Exactly what a user does: strip the `#` from the `delegates_to` line where it sits and from every line
+    between the markers, leaving everything else where the file put it. The result must load and validate,
+    which pins where the lines sit as well as what they say: a `delegates_to` placed below a tools-table
+    header would land in that table and fail startup."""
     from kokua.core.agents import build_registry, validate_agents
-    from tests.channels import _config, example_agents
 
-    block = settings.example_text().split(SPECIALIST_EXAMPLE_START, 1)[1].split(SPECIALIST_EXAMPLE_END, 1)[0]
+    text = settings.example_text()
+    assert text.count(SPECIALIST_DELEGATES_LINE) == 1
+    before, rest = text.split(SPECIALIST_EXAMPLE_START, 1)
+    block, after = rest.split(SPECIALIST_EXAMPLE_END, 1)
     lines = block.strip("\n").splitlines()
     assert lines and all(line.startswith("#") for line in lines), "every example line is commented out"
-    example = tomllib.loads("\n".join(line.removeprefix("#").removeprefix(" ") for line in lines))
+    uncommented_block = "\n".join(_uncomment(line) for line in lines)
+    before = "\n".join(
+        _uncomment(line) if line.startswith(SPECIALIST_DELEGATES_LINE) else line for line in before.splitlines()
+    )
+    _write_config(f"{before}\n{uncommented_block}\n{after}")
 
-    agents = example_agents()
-    agents["assistant"].delegates_to = example.pop("delegates_to")
-    agents.update({name: settings._parse_agent(name, spec) for name, spec in example["agents"].items()})
-    config = _config(tmp_path, agents=agents)
+    config = _resolve()
     validate_agents(config, build_registry(config))
-    assert agents["assistant"].delegates_to == ["researcher"]
-    assert "researcher" in agents
+    assert config.agents["assistant"].delegates_to == ["researcher"]
+    assert config.agents["researcher"].available == ["web", "misc", "time", "messaging"]
 
 
 def test_shipped_example_loads_cleanly(caplog):

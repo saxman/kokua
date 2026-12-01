@@ -716,6 +716,15 @@ def test_the_deferred_note_carries_the_delegation_rule():
     assert note.startswith(" ")  # joins the prompt like every other guidance string
 
 
+def test_the_deferred_note_does_not_rule_out_a_reason_the_loaded_guidance_gives():
+    """A deferring agent decides whether to load from the note alone, so a reason to compose that only the
+    loaded guidance names is unreachable: an MCP server installed but not declared on the agent can be
+    used only through a composed worker, and a note saying "only" for the other two cases forbids it."""
+    assert "a capability you do not hold" in TOOLSET.guidance
+    assert "a capability you do not hold" in TOOLSET.deferred_guidance
+    assert "a capability you do not hold" in TOOLSET.description
+
+
 def test_a_rewritten_system_message_still_reaches_the_rule():
     """The rule rides the toolset, not the shipped opener, so a user who replaced the opener keeps it while
     `capabilities` is deferred, and gets the full guidance instead once it is resident."""
