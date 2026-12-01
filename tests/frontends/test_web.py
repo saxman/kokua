@@ -4477,6 +4477,66 @@ async def test_web_a_restart_pending_as_the_server_stops_is_not_carried_out(monk
     assert not config.lifecycle_note_path.exists()
 
 
+async def test_web_a_connection_waiting_out_a_restart_builds_nothing_and_leaves_the_note(monkeypatch):
+    """A refreshed page connects into the teardown of the connection it replaced, and waits on the guard.
+    When that teardown carries out a restart, the waiting connection must not build an assistant on the old
+    config, whose `start()` would consume the note meant for the new process. It closes without a frame, so
+    the page retries rather than reading the close as a refusal."""
+    from kokua.core import lifecycle
+    from kokua.frontends import web as web_frontend
+
+    torn_down, finished = asyncio.Event(), asyncio.Event()
+
+    class SlowTeardown(web_frontend.Assistant):
+        async def run(self) -> None:
+            try:
+                await super().run()
+            finally:
+                torn_down.set()
+                await finished.wait()
+
+    monkeypatch.setattr(web_frontend, "Assistant", SlowTeardown)
+    blocking, factory = _blocking_first_conversation()
+    stopping = []
+    app, config, builds, _ = _lifecycle_app(
+        monkeypatch, client_factory=factory, on_restart=lambda: stopping.append(True), stopping=lambda: bool(stopping)
+    )
+    first = _WatchedSocket()
+    serving = await _serve(app, first)
+    second = _WatchedSocket()
+    waiting = None
+    try:
+        first.type("a long job")
+        await asyncio.wait_for(blocking.started.wait(), timeout=_RECEIVE_DEADLINE)
+        first.type("/restart")
+        await first.until(_says("A restart is scheduled"))
+        first.disconnect()  # the page refreshing during the drain
+        await asyncio.wait_for(torn_down.wait(), timeout=_RECEIVE_DEADLINE)
+
+        waiting = asyncio.create_task(app(_ws_scope(), second.receive, second.send))
+        # Accepted, then parked on the guard with nothing in between that yields.
+        await second.until(lambda sock: any(message["type"] == "websocket.accept" for message in sock.sent))
+        assert not waiting.done()
+
+        finished.set()
+        await _ended(serving)
+        await _ended(waiting)
+    finally:
+        finished.set()
+        blocking.release.set()
+        for task in (serving, waiting):
+            if task is not None:
+                task.cancel()
+        await asyncio.gather(*(task for task in (serving, waiting) if task is not None), return_exceptions=True)
+
+    assert stopping == [True]
+    assert len(builds) == 1
+    assert second.frames() == []
+    assert [message.get("code") for message in second.sent if message["type"] == "websocket.close"] == [1012]
+    note = lifecycle.consume_note(config.lifecycle_note_path)
+    assert note is not None and note.text.startswith("Restarted")
+
+
 @pytest.mark.parametrize(
     ("fail_starts", "raise_on", "caps", "note"),
     [

@@ -452,6 +452,17 @@ def build_app(
             await websocket.send_json({"type": "message", "text": refusal, "proactive": False})
             await websocket.close()
             return
+        if stopping():
+            # The server is exiting, most often for a restart the connection this one waited behind just
+            # carried out: a refreshed page always connects into that teardown. An assistant built here would
+            # run on the old config, and its `start()` would consume the note the new process is meant to
+            # deliver. So the guard is let go and the socket closed before any frame: the page reconnects on
+            # a close it heard nothing on, and treats one message frame then a close as a refusal it does not
+            # retry, which would strand it on a process that is going away. 1012 is "service restart".
+            guard.update(held=False, closing=False)
+            released.set()
+            await websocket.close(code=1012)
+            return
         channel = WebChannel(websocket)
         try:
             # First, before anything slow, so a tab running an older page reloads at once rather than

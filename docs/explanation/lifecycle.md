@@ -243,7 +243,11 @@ waiting on the same process), the environment (so secrets a launch script export
 command line (so the flags still win). The exec happens in `kokua.cli`, after the event loop has returned
 and every assistant is torn down. The front end only asks for it (`lifecycle.request_restart`), because a
 `FrontEnd`'s `run` returns nothing and third-party front ends already implement it that way. The web front
-end stops uvicorn to get there; an open page reconnects to the new process on its own.
+end stops uvicorn to get there; an open page reconnects to the new process on its own. A page that
+reconnects while the old server is still exiting (a refresh during the drain always does) is closed with
+WebSocket code 1012 and no frame, rather than given an assistant on the old config: that assistant's
+startup would consume the note meant for the new process, and a close the page heard nothing on is one it
+retries.
 
 Ctrl-C or a termination signal while a restart is pending drops it: the process exits, and leaves no note
 about a restart that never happened.
