@@ -1685,7 +1685,10 @@ on the web, an "Image saved: <path>" line in the terminal). Because a spawned wo
 worker's image reaches the page with no plumbing through the spawn, which is what its own stream could
 not do: that stream ends at its card. The turn persists the records under
 `metadata["artifacts"][<user index>]`, each with the message it was published after, and replay places
-it there. The image toolset moves AIMU's timestamp-named output to its content address
+it there. A turn that published nothing stores an empty list, because a turn with no entry is one stored
+before artifacts were recorded, and replay serves those by searching the turn's tool results for an
+`/images/` reference instead. That search accepts only the two names Kokua has stored an image under, so
+the `/images/` paths a fetched web page is full of are not mistaken for one. The image toolset moves AIMU's timestamp-named output to its content address
 (`images.adopt_file`) before publishing, so generated images are stored by content like uploads.
 
 The model gets the image too, through the first audience's channel rather than the second's. The tool's

@@ -1169,7 +1169,7 @@ class TurnRunner:
             messages=message_indices,
             requests=requests.record() if requests is not None else None,
             toolsets=self._call_toolsets(conversation_id, user_index),
-            artifacts=sink.items if sink is not None else [],
+            artifacts=sink.items if sink is not None else None,
         )
 
     def _artifact_sink(self, conversation_id: str) -> ArtifactSink:

@@ -301,9 +301,11 @@ def _spawn_lineages(events: list[dict]) -> tuple[list[list[dict]], list[dict]]:
 
 
 # A stored image reference: our own /images/<name> route, the compacted form persisted in place of inline
-# base64 (see images.py / messages.compact_message_images). Bounded to a bare filename (no slashes) so the match
-# can't run past the reference into surrounding prose.
-_IMAGE_REF_RE = re.compile(r"/images/[\w.\-]+")
+# base64 (see images.py / messages.compact_message_images). A tool result is mostly other people's text, and
+# web pages are full of /images/ paths, so the match is held to the two names Kokua ever stored an image
+# under: a sha256 content address, or the timestamp name AIMU gave a generated image before images.adopt_file
+# moved it to one. The lookbehind refuses a reference that is the tail of a longer URL or path.
+_IMAGE_REF_RE = re.compile(r"(?<![\w/.:%~-])/images/(?:[0-9a-f]{64}|\d{8}-\d{6}-[0-9a-f]{8})\.[A-Za-z0-9]+")
 
 
 def image_refs_of(content: Any) -> list[str]:

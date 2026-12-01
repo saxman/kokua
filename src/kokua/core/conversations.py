@@ -845,7 +845,10 @@ class ConversationBook:
         its context from, so a key added there would travel to the provider on every later request.
 
         ``artifacts`` are the files the turn's tools published for the user (``core/artifacts.py``),
-        each with the message index it was published after, which is what replay places it by.
+        each with the message index it was published after, which is what replay places it by. Unlike an
+        empty ``messages``, an empty list is stored: a turn with no record is one stored before artifacts
+        were recorded, which replay serves by searching its tool results for ``/images/`` references, and
+        a turn that published nothing must not be mistaken for one. ``None`` means the turn had no sink.
 
         ``workflow`` is the command word of the workflow that ran the turn (``"plan"``), absent for a
         plain turn. It is what a retry reads to rerun the same workflow, and it has to be its own record:
@@ -862,7 +865,7 @@ class ConversationBook:
             or messages
             or requests
             or toolsets
-            or artifacts
+            or artifacts is not None
         ):
             return
         session = self._store.get(conversation_id)
@@ -884,7 +887,7 @@ class ConversationBook:
             session.metadata.setdefault("messages", {})[str(user_index)] = list(messages)
         if toolsets:
             session.metadata.setdefault("toolsets", {})[str(user_index)] = dict(toolsets)
-        if artifacts:
+        if artifacts is not None:
             session.metadata.setdefault("artifacts", {}).setdefault(str(user_index), []).extend(artifacts)
         self._store.save(session)
 

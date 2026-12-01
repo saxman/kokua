@@ -68,6 +68,16 @@
   its reasoning, tool calls, or answer. It now runs streamed, as a reactive turn does: muted while nobody
   views it, recorded for a switch-in, and live once the user is there. In the terminal, where a firing runs
   in the conversation being read, it still prints only its reply.
+- **A conversation that read web pages no longer reloads with broken "image" bubbles.** Replay searched
+  every tool result for `/images/<name>` and drew each match as an image, so an image path inside a
+  fetched page (`.../highwire/images/twitter.png`, a site-relative `/images/logo.png`) became a bubble
+  pointing at Kokua's own `/images/` route, which 404ed and showed its alt text, "image". The search is
+  meant only for turns stored before artifacts were recorded, but it ran on every turn that published no
+  file, since those wrote no record. Now such a turn records an empty list, and the search accepts only
+  the names Kokua stores images under (a sha256, or the timestamp name of an older generated image) where
+  they are not the tail of a longer URL. The Markdown export had the same false `_[image: ...]_` lines.
+  Turns already stored without a record still go through the search, which the stricter match now keeps
+  from misfiring.
 
 ### Compatibility
 
