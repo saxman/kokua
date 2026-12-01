@@ -34,6 +34,7 @@ from kokua.core.assistant import (
     ImagesUnavailable,
     LifecyclePending,
     ModelClientError,
+    StartupStep,
     WorkflowUnavailable,
 )
 from kokua.core.conversations import ID_PREFIX_MIN, ConversationNotFound, TurnInFlight, TurnNotFound
@@ -52,6 +53,7 @@ from kokua.channels.web import WebChannel
 from kokua.config import AssistantConfig, ConfigError
 from kokua.config.store import read_text
 from kokua.plugins import FrontEnd
+from kokua.startup_notice import StartupNotice, describe
 from kokua.core.agents import validated_registry
 from kokua.transcript_export import DEFAULT_MAX_PAYLOAD_CHARS, render_markdown
 
@@ -521,7 +523,13 @@ def build_app(
                 # `send_ready` in `serve_connection`.
                 await _sync_view(channel, assistant)
                 await channel.send_settings(assistant.current_settings())
-                await assistant.start()
+
+                async def progress(step: StartupStep) -> None:
+                    await notice.report(step)
+                    await channel.send_starting(describe(step))
+
+                with StartupNotice() as notice:
+                    await assistant.start(progress=progress)
             except BaseException:
                 # A cancellation too (the page closing mid-connect), which would otherwise leave the store and
                 # every MCP connection `start` reached open for the life of the process.

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from aimu.models import PROVENANCE_CONTINUATION, PROVENANCE_KEY, PROVENANCE_PROACTIVE
 
 from aimu.sessions import Session
@@ -443,9 +445,47 @@ def test_a_recorded_turn_does_not_also_regex_its_tool_results():
     assert "image" not in [item["type"] for item in items]
 
 
-def test_a_turn_stored_before_artifacts_were_recorded_still_shows_its_image():
-    items = replay_items(_turn_with_two_tool_rounds())
-    assert {"type": "image", "url": "/images/a.png", "from": "assistant"} in items
+SHA_REFERENCE = "/images/" + "ab" * 32 + ".png"
+# What AIMU named a generated image before Kokua moved it to its content address.
+TIMESTAMP_REFERENCE = "/images/20261007-154751-ac0de876.png"
+
+
+def _turn_whose_tool_result_says(text):
+    return [
+        {"role": "user", "content": "go"},
+        {"role": "assistant", "content": "", "tool_calls": [_call("1", "fetch_page")]},
+        {"role": "tool", "tool_call_id": "1", "content": text},
+    ]
+
+
+@pytest.mark.parametrize("reference", [SHA_REFERENCE, TIMESTAMP_REFERENCE])
+def test_a_turn_stored_before_artifacts_were_recorded_still_shows_its_image(reference):
+    items = replay_items(_turn_whose_tool_result_says(f"Generated image, shown to the user ({reference})."))
+    assert {"type": "image", "url": reference, "from": "assistant"} in items
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Each is from a fetched page in a real transcript, where it replayed as a broken image.
+        "![](https://storage.googleapis.com/gweb-uniblog-publish-prod/images/CellGemma-V2.width-200.format-webp.webp)",
+        "src=/sites/all/modules/highwire/highwire/images/twitter.png",
+        "[![Senntric mark](/images/senntric-mark-96.png)](https://senntric.example)",
+        "huggingface.co/datasets/x/resolve/main/images/image-31.png",
+        # Kokua's own name shapes, inside someone else's URL.
+        f"https://cdn.example.com{SHA_REFERENCE}",
+        f"https://cdn.example.com/assets{TIMESTAMP_REFERENCE}",
+    ],
+)
+def test_a_web_page_mentioning_an_images_path_replays_no_image(text):
+    items = replay_items(_turn_whose_tool_result_says(text))
+    assert "image" not in [item["type"] for item in items]
+
+
+def test_a_turn_recorded_as_publishing_nothing_does_not_regex_its_tool_results():
+    """A turn quoting an earlier image's reference (a conversation search, say) published nothing new."""
+    items = replay_items(_turn_whose_tool_result_says(f"Earlier you made {SHA_REFERENCE}."), artifacts={"0": []})
+    assert "image" not in [item["type"] for item in items]
 
 
 def test_replay_places_lifecycle_item_after_its_message():

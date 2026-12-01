@@ -381,7 +381,7 @@ async def test_a_start_cancelled_part_way_releases_what_the_assistant_opened(mon
     _terminal_session(monkeypatch)
     starting, started = [], asyncio.Event()
 
-    async def start_that_hangs(self):
+    async def start_that_hangs(self, progress=None):
         starting.append(self)
         started.set()
         await asyncio.Event().wait()

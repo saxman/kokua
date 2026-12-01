@@ -2231,6 +2231,17 @@ async def test_record_turn_provenance_keeps_a_turns_artifacts(tmp_path):
     assert assistant._store.get(conversation_id).metadata["artifacts"] == {"1": [record]}
 
 
+async def test_record_turn_provenance_keeps_a_turn_that_published_nothing(tmp_path):
+    """Unlike an empty `messages`, an empty artifact list is stored: it is what tells replay this turn
+    was recorded, so it does not search the turn's tool results for image references."""
+    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient([]))
+    conversation_id = assistant._active_id
+
+    assistant._book.record_turn_provenance([], "", 1, conversation_id, artifacts=[])
+
+    assert assistant._store.get(conversation_id).metadata["artifacts"] == {"1": []}
+
+
 def test_artifacts_are_turn_keyed_so_a_branch_keeps_them():
     from kokua.core.conversations import TURN_KEYED_METADATA
 

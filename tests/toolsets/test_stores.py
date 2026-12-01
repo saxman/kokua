@@ -339,7 +339,9 @@ def _documents_settings(model: str) -> dict:
 
 def test_one_embedding_client_is_shared_by_every_store(tmp_path, monkeypatch):
     made = []
-    monkeypatch.setattr("kokua.registry.context.embedding_client_for", lambda model: made.append(model) or _Embedder())
+    monkeypatch.setattr(
+        "kokua.registry.context.embedding_client_for", lambda model, **_: made.append(model) or _Embedder()
+    )
     config = _collections_config(tmp_path, toolset_settings=_documents_settings("hf:example/model"))
     state = _state(config)
 
@@ -352,7 +354,7 @@ def test_one_embedding_client_is_shared_by_every_store(tmp_path, monkeypatch):
 
 def test_building_the_toolset_embeds_nothing(tmp_path, monkeypatch):
     embedder = _Embedder()
-    monkeypatch.setattr("kokua.registry.context.embedding_client_for", lambda model: embedder)
+    monkeypatch.setattr("kokua.registry.context.embedding_client_for", lambda model, **_: embedder)
     state = _state(_collections_config(tmp_path, toolset_settings=_documents_settings("hf:example/model")))
 
     _granted(state, "documents")
@@ -369,19 +371,78 @@ def test_an_empty_embedding_model_is_keyword_only(real_embedding_factory, monkey
 
     assert embedding_client_for("") is None
     assert made == []
-    assert isinstance(embedding_client_for("hf:example/model"), _Embedder)
+
+
+def test_an_embedding_client_is_built_on_first_use_and_only_once(real_embedding_factory, monkeypatch):
+    """Building AIMU's client for an `hf:` model imports torch, seconds that would otherwise land on the event
+    loop whenever `documents` is resident. So nothing is built until the index first asks the client for
+    something, which happens inside a search, on a tool worker thread."""
+    from kokua.registry.context import embedding_client_for
+
+    made = []
+    monkeypatch.setattr("kokua.registry.context.EmbeddingClient", lambda model: made.append(model) or _Embedder())
+
+    client = embedding_client_for("hf:example/model")
+    assert made == []
+
+    assert client.spec.id == "fake:embedder"
+    client.embed(["a"], input_type="document")
+    client.embed(["b"], input_type="query")
     assert made == ["hf:example/model"]
 
 
-def test_an_unknown_embedding_model_names_the_setting(real_embedding_factory):
+def test_an_embedding_model_without_a_provider_fails_at_build(real_embedding_factory):
     from kokua.registry.context import embedding_client_for
 
-    with pytest.raises(ToolsetError, match=r'\[documents\].embedding_model.*nonsense:model.*""'):
-        embedding_client_for("nonsense:model")
+    with pytest.raises(ToolsetError, match=r'\[documents\].embedding_model.*nonsense.*""'):
+        embedding_client_for("nonsense")
+
+
+def test_an_unbuildable_embedding_model_fails_on_first_use_and_alerts_once(real_embedding_factory):
+    from kokua.registry.context import embedding_client_for
+
+    alerts = []
+    client = embedding_client_for("nonsense:model", on_failure=alerts.append)
+
+    for _ in range(2):
+        with pytest.raises(ToolsetError, match=r'\[documents\].embedding_model.*nonsense:model.*""'):
+            client.spec
+    assert len(alerts) == 1
+    assert "nonsense:model" in alerts[0]
+
+
+def test_a_failed_embedding_load_leaves_keyword_search_working_and_alerts(
+    tmp_path, real_embedding_factory, monkeypatch
+):
+    """A missing `[hf]` extra is an ImportError from AIMU's factory. `PassageIndex` re-raises an ImportError
+    from opening its vectors but runs keyword-only on anything else, so the client has to hand it the
+    latter, or every search fails outright instead of degrading."""
+
+    def missing_extra(model):
+        raise ImportError("HuggingFace embedding support requires the [hf] extra")
+
+    monkeypatch.setattr("kokua.registry.context.EmbeddingClient", missing_extra)
+    state = _state(_collections_config(tmp_path, toolset_settings=_documents_settings("hf:example/model")))
+    alerts = []
+    state.alert_soon = alerts.append
+    search = _granted(state, "work")["search_documents"]
+
+    found = search("transformer")
+    search("transformer")
+
+    assert "[work] /roadmap.md" in found
+    assert "semantic search is unavailable" in found
+    assert "[hf] extra" in found
+    # AIMU 0.42.1 reports it as the model's problem; before, the note named the vector index and suggested
+    # deleting it, which would have thrown embeddings away for nothing.
+    assert "embedding model could not be loaded" in found
+    assert "delet" not in found
+    assert len(alerts) == 1
+    state.close()
 
 
 def test_a_failing_embedding_model_leaves_keyword_search_working_and_says_so(tmp_path, monkeypatch):
-    monkeypatch.setattr("kokua.registry.context.embedding_client_for", lambda model: _BrokenEmbedder())
+    monkeypatch.setattr("kokua.registry.context.embedding_client_for", lambda model, **_: _BrokenEmbedder())
     state = _state(_collections_config(tmp_path, toolset_settings=_documents_settings("hf:example/model")))
     search = _granted(state, "work")["search_documents"]
 

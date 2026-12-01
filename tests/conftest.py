@@ -63,7 +63,7 @@ def keyword_only_documents(request, monkeypatch):
     """
     if "real_embedding_factory" in request.fixturenames:
         return
-    monkeypatch.setattr("kokua.registry.context.embedding_client_for", lambda model: None)
+    monkeypatch.setattr("kokua.registry.context.embedding_client_for", lambda model, **_: None)
 
 
 @pytest.fixture

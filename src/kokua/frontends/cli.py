@@ -22,6 +22,7 @@ from kokua.core import lifecycle_commands
 from kokua.core.assistant import Assistant, ModelClientError
 from kokua.core.lifecycle import Note, Restarting, RequestHolder, carry_out, discard_note, write_note
 from kokua.plugins import FrontEnd
+from kokua.startup_notice import StartupNotice
 
 logger = logging.getLogger(__name__)
 
@@ -65,7 +66,8 @@ async def run(config: AssistantConfig, args: argparse.Namespace) -> None:
                 flag_keys=keys,
             )
             try:
-                await assistant.start()
+                with StartupNotice() as notice:
+                    await assistant.start(progress=notice.report)
             except BaseException:
                 # Released before anything is built in its place: the fallback would otherwise open a second
                 # handle on the sessions file beside this one, with this one's MCP connections still open. A

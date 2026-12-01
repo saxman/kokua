@@ -28,6 +28,7 @@ src/kokua/
   logging_setup.py     rotating file log + a SIGUSR1 thread-stack dump
   transcript_export.py render_markdown: a saved conversation as Markdown a person can read and judge,
                         imports no channel and no front end, so the CLI export works without `web`
+  startup_notice.py    what the terminal says while the assistant starts, shared by both front ends
   config.example.toml  every key, one line each (long form: docs/reference/configuration.md)
   web_static/          the single-page web UI plus vendored marked/DOMPurify/KaTeX
 
@@ -642,7 +643,8 @@ and step 6 its *approval* axis:
    stores are opened only because some agent declared them (and, for a deferred toolset, loaded it). The
    document stores are built together on the first documents build, whatever parts that agent was
    granted, so an agent holding one collection and another holding all of them share one index per
-   folder. The
+   folder. Building them builds no embedding client, which would import torch on the event loop; it
+   builds itself on the first search (see [Retrieval](retrieval.md#the-first-build-and-saying-when-results-are-partial)). The
    `SkillManager` and the `TaskService` are the exceptions to that
    last half, and not by accident: every agent is a `SkillAgent` and so takes the manager regardless, and
    `tasks.arm_all()` has to fire a persisted scheduled task whether or not any agent can talk about
@@ -1504,8 +1506,13 @@ now: the method has a default implementation on the ABC (read everything, keep t
 messages), correct anywhere and slow where a full read is expensive, so a name lookup cannot tell
 `TinyDBSessionStore`'s override from a plain inheritance of the default.
 
-The floor is now **`aimu>=0.42.0`**, and the probe is a name lookup on
-`aimu.memory.SemanticMemoryStore.close`, resolved on the class. `LiveState.close()` calls it, so the memory
+The floor is now **`aimu>=0.42.1`**, for a fix with no public name: an embedding client that cannot load
+is reported as the model's problem rather than as an unopenable vector index whose note suggested deleting
+it (Kokua's client builds on first use, so its failure arrives exactly there). The probe stays where 0.42.0
+put it, and `tests/test_aimu_compat.py` pins the fix by behavior.
+
+Before it, the floor was `aimu>=0.42.0`, for the probe's own capability, a name lookup on
+`aimu.memory.SemanticMemoryStore.close` resolved on the class. `LiveState.close()` calls it, so the memory
 store gives back its share of a Chroma system (about seventeen native threads, stopped only when the last
 client on a path closes) rather than holding it for the life of the process; the web front end builds a
 `LiveState` per connection and per reload. Neither the class nor its `MemoryStore` base had a `close` before
@@ -1752,7 +1759,10 @@ on the web, an "Image saved: <path>" line in the terminal). Because a spawned wo
 worker's image reaches the page with no plumbing through the spawn, which is what its own stream could
 not do: that stream ends at its card. The turn persists the records under
 `metadata["artifacts"][<user index>]`, each with the message it was published after, and replay places
-it there. The image toolset moves AIMU's timestamp-named output to its content address
+it there. A turn that published nothing stores an empty list, because a turn with no entry is one stored
+before artifacts were recorded, and replay serves those by searching the turn's tool results for an
+`/images/` reference instead. That search accepts only the two names Kokua has stored an image under, so
+the `/images/` paths a fetched web page is full of are not mistaken for one. The image toolset moves AIMU's timestamp-named output to its content address
 (`images.adopt_file`) before publishing, so generated images are stored by content like uploads.
 
 The model gets the image too, through the first audience's channel rather than the second's. The tool's
@@ -2091,9 +2101,21 @@ also idempotent and terminal: it records that it ran before its body does anythi
 not retried, since a retry would reconnect a server that a first attempt already appended to the live
 connection list.
 
+`start(progress=...)` also says what it is waiting on. It reports each step as it begins, as a
+`StartupStep` record (`connecting`, naming the MCP servers, then `building`, the synchronous wiring of the
+entry agent), and leaves the words to the front ends, which share them through `startup_notice.describe`.
+Both front ends hand it a `StartupNotice`, which keeps the terminal quiet unless startup passes about two
+seconds, since the web front end starts an assistant on every page load. Past that it prints each step
+and how long startup took. Its delay runs on a thread, not the event loop, because `building` can block
+the loop for as long as it takes. The web front end also sends each step to the page as a `starting`
+frame (see below). A `progress` that raises is logged and startup carries on.
+
 The page shows that state rather than pretending to be ready: until the `ready` frame lands it marks
 itself as starting, dimming the conversation and task rows and disabling clicks on them, so a row that
-cannot act yet is visibly inert instead of silently ignoring you. The composer is left alone, since
+cannot act yet is visibly inert instead of silently ignoring you. Its notice names the step a `starting`
+frame last reported (`Starting up: connecting to MCP servers: github...`), so a slow start reads as
+waiting on something in particular, and every connect resets it, so a reconnect never opens on the
+previous connection's step. The composer is left alone, since
 neither typing nor sending a message ever depended on the assistant having finished starting.
 
 What a reconnect does *not* restore is a turn that was in flight when the socket dropped. `build_app`

@@ -392,6 +392,13 @@ async def test_web_channel_send_ready_emits_frame():
     assert ws.frames == [{"type": "ready"}]
 
 
+async def test_web_channel_send_starting_emits_frame():
+    ws = _FakeWS()
+    channel = WebChannel(ws)
+    await channel.send_starting("building the assistant's tools")
+    assert ws.frames == [{"type": "starting", "step": "building the assistant's tools"}]
+
+
 async def test_web_channel_stream_activity_shows_an_injected_round_and_withholds_the_answer():
     """`stream_activity` maps chunks itself rather than reusing the base loop, so the branch has to
     exist in both places or a planned turn shows no boundary while an ordinary one does."""
@@ -1562,6 +1569,39 @@ def test_ws_connect_ends_with_ready_after_the_sidebar(tmp_path):
     assert seen.index("settings") < seen.index("ready")
     assert seen.index("models") < seen.index("ready")
     assert seen.index("tasks") < seen.index("ready")
+
+
+def test_ws_connect_reports_each_startup_step_before_ready(tmp_path, monkeypatch):
+    """The page's starting notice names what startup is waiting on, so each step has to arrive before
+    `ready` clears it."""
+    from starlette.testclient import TestClient
+
+    from kokua.config import MCPServerConfig
+
+    class _Server:
+        async def as_tools(self) -> list:
+            return []
+
+        async def aclose(self) -> None:
+            return None
+
+    async def connect(url, **_):
+        return _Server(), "none"
+
+    monkeypatch.setattr("kokua.mcp.servers.connect_mcp", connect)
+    config = _config(tmp_path, mcp_servers=[MCPServerConfig(url="http://mcp.invalid", name="slow")])
+    app = build_app(config, client=MockAsyncModelClient([]))
+    frames = []
+    with TestClient(app).websocket_connect("/ws") as ws:
+        for _ in range(_FRAME_LIMIT):
+            frames.append(_receive_json(ws, "ready"))
+            if frames[-1]["type"] == "ready":
+                break
+
+    steps = [frame["step"] for frame in frames if frame["type"] == "starting"]
+    assert steps == ["connecting to MCP servers: slow", "building the assistant's tools"]
+    kinds = [frame["type"] for frame in frames]
+    assert kinds.index("starting") < kinds.index("ready")
 
 
 def test_ws_reports_a_start_failure_to_the_browser_and_closes(tmp_path):
@@ -4650,7 +4690,7 @@ async def test_web_a_start_cancelled_part_way_releases_what_the_assistant_opened
 
     starting, started = [], asyncio.Event()
 
-    async def start_that_hangs(self):
+    async def start_that_hangs(self, progress=None):
         starting.append(self)
         started.set()
         await asyncio.Event().wait()

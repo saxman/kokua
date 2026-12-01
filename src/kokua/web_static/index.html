@@ -41,14 +41,16 @@
     <aside id="sidebar">
       <div id="sidebar-top">
         <span id="wordmark">Kokua</span>
-        <!-- Shown only while <body> carries `booting`: the conversation list below renders before the
-             assistant has finished connecting its remote servers, and its rows do not act until then. -->
-        <p id="booting-notice">Starting up...</p>
         <button id="new-conv" type="button" title="New conversation">
           <span class="icon">+</span><span class="label">New conversation</span>
         </button>
         <button id="sidebar-toggle" type="button" aria-expanded="true" title="Collapse sidebar">«</button>
       </div>
+      <!-- Shown only while <body> carries `booting`: the conversation list below renders before the
+           assistant has finished connecting its remote servers, and its rows do not act until then. Its own
+           line rather than a slot in the bar above, because a `starting` frame names the step, which can be
+           longer than the bar has room for. role="status" so a screen reader announces each step. -->
+      <p id="booting-notice" role="status">Starting up...</p>
       <!-- The conversations you started. Unlike the tasks section below it this one is never hidden:
            there is always a conversation open, so an empty list would mean the page had not loaded
            rather than that you have nothing here. -->
