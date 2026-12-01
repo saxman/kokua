@@ -2324,3 +2324,55 @@ def test_adopt_keeps_existing_conversations(tmp_path):
     assert key == existing.key
     assert built == []
     assert len(book.summaries()) == 1
+
+
+def _counting_welcome(built: list):
+    def welcome():
+        built.append(1)
+        return _welcome_note()()
+
+    return welcome
+
+
+def test_adopt_keeps_a_welcome_the_user_wrote_in(tmp_path):
+    """The re-mint deletes every stored conversation, and it runs on every web connection, so a welcome
+    holding a message must be kept rather than rebuilt."""
+    book = _book(tmp_path)
+    first = book.adopt_most_recent(welcome=_welcome_note())
+    session = book.get(first)
+    session.messages = [{"role": "user", "content": "hello"}, {"role": "assistant", "content": "hi"}]
+    book.save(session)
+    built = []
+
+    key = book.adopt_most_recent(welcome=_counting_welcome(built))
+
+    assert key == first
+    assert built == []
+    assert len(book.get(key).messages) == 2
+
+
+def test_adopt_keeps_a_welcome_beside_another_empty_conversation(tmp_path):
+    book = _book(tmp_path)
+    first = book.adopt_most_recent(welcome=_welcome_note())
+    other = book.new_session(title="Mine")
+    built = []
+
+    key = book.adopt_most_recent(welcome=_counting_welcome(built))
+
+    assert built == []
+    assert key == other.key
+    assert {summary.key for summary in book.summaries()} == {first, other.key}
+
+
+def test_adopt_reads_the_summaries_once(tmp_path, monkeypatch):
+    from kokua.core.conversations import ConversationBook
+
+    book = _book(tmp_path)
+    book.new_session(title="Mine")
+    reads = []
+    real = ConversationBook.summaries
+    monkeypatch.setattr(ConversationBook, "summaries", lambda self: reads.append(1) or real(self))
+
+    book.adopt_most_recent(welcome=_welcome_note())
+
+    assert reads == [1]

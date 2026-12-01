@@ -219,6 +219,18 @@ def _metadata_before(metadata: dict, key: str, cut: int) -> dict:
     return {index: value for index, value in metadata.get(key, {}).items() if index.isdigit() and int(index) < cut}
 
 
+def _holds_only_untouched_welcome(summaries: list[SessionSummary]) -> bool:
+    """Whether a store is empty, or holds one welcome conversation nobody has written in.
+
+    The test that lets ``ConversationBook.adopt_most_recent`` delete what is stored, so anything else (a
+    welcome with a message in it, a second conversation beside it, even an empty one) answers no.
+    """
+    if not summaries:
+        return True
+    only = summaries[0]
+    return len(summaries) == 1 and "welcome" in only.metadata and only.message_count == 0
+
+
 def _now() -> str:
     return datetime.now().isoformat()
 
@@ -290,22 +302,20 @@ class ConversationBook:
         next start rebuilds it so the facts it states are current. Anything else, a single conversation
         the user did write in included, is left alone.
         """
-        note = welcome() if welcome is not None and self._holds_only_untouched_welcome() else None
-        if note is None:
-            self._active_id = self.most_recent_or_new().key
-        else:
-            for summary in self.summaries():
+        # One read serves the predicate, the deletion, and the pick, since a web connection runs this on
+        # every connect and a summaries read is one pass over the store.
+        summaries = self.summaries()
+        note = welcome() if welcome is not None and _holds_only_untouched_welcome(summaries) else None
+        if note is not None:
+            for summary in summaries:
                 self._store.delete(summary.key)
             self._active_id = self._mint_welcome(note).key
+        elif summaries:
+            self._active_id = summaries[0].key
+        else:
+            self._active_id = self.new_session().key
         self._on_active_change(self._active_id)
         return self._active_id
-
-    def _holds_only_untouched_welcome(self) -> bool:
-        summaries = self.summaries()
-        if not summaries:
-            return True
-        only = summaries[0]
-        return len(summaries) == 1 and "welcome" in only.metadata and only.message_count == 0
 
     def _mint_welcome(self, note: WelcomeNote) -> Session:
         """The welcome conversation, its note held in metadata rather than as a message.
