@@ -2406,9 +2406,13 @@ starts; it ends the record inside `_persist`, next to the write that supersedes 
 land in a window where both the store and the record would render the same turn.
 
 An unattended turn records the same way, and needs it most: a scheduled task running in its own
-conversation is never the conversation being viewed, and its spawns' cards are the only display frames it
-produces at all, so without a record switching into a running task showed an empty transcript and the
-spawn's later `append` frames then arrived with no card to update. It opens the record *inside* its gate
+conversation is never the conversation being viewed, so every frame it produces is muted, and without a
+record switching into a running task showed an empty transcript and a spawn's later `append` frames
+arrived with no card to update. A firing in its own conversation runs *streamed*, as a reactive turn does,
+so its reasoning, tool calls, and answer reach the record and, once the user switches in, the page live.
+It used to run non-streamed, which left spawn cards and round markers as all a switch-in could show. A
+firing on a channel with no conversation list (the terminal) is the exception: it runs where its user is
+reading and nothing there is muted, so it still sends only its reply. It opens the record *inside* its gate
 hold rather than beside the turn contextvars, because a firing can queue behind a turn already running on
 that conversation and would otherwise replace a record still standing in for live output.
 

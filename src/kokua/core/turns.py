@@ -56,8 +56,10 @@ Every rule here was learned from a bug. Read them before changing anything in th
    in the same place and for the same reason, but it is *ended by ``_persist``* rather than by the
    ``finally``: the store and the record stand for the same output, so ending it next to the write that
    supersedes it is what keeps a switch-in from replaying both. Every turn opens one, unattended runs
-   included -- a scheduled task's spawn cards are muted like any other background turn's frames, and
-   they are the only display frames such a turn produces. An unattended run opens its record *inside*
+   included -- a firing in its own conversation streams its reasoning, tool calls, answer, and spawn
+   cards muted, like any other background turn's frames. (It used to run non-streamed, leaving spawn
+   cards and round markers as all a switch-in could show; regression:
+   ``test_a_firing_in_its_own_conversation_streams_its_activity``.) An unattended run opens its record *inside*
    the gate, because a firing can queue behind a turn already running on the same conversation and
    would otherwise replace that turn's record while it is still standing in for live output.
    (Regression: ``test_an_unattended_turn_opens_a_catch_up_record_for_the_conversation_it_runs_in``.)
@@ -1521,10 +1523,9 @@ class TurnRunner:
             # the task panel offers a Stop button against, and a firing that only pushed on success left a
             # run in flight (or one that failed) invisible in the list.
             await self._push_conversations()
-            # Record the turn for a user who switches into its conversation before it finishes. An
-            # unattended turn's only display frames are its spawns' cards, so without this a task
-            # delegating in a conversation nobody is watching shows nothing of that work on the
-            # switch-in, and the spawn's later `append` frames arrive with no card to update.
+            # Record the turn for a user who switches into its conversation before it finishes: a firing
+            # in its own conversation streams muted, so without this the switch-in shows none of the work
+            # so far, and a spawn's later `append` frames arrive with no card to update.
             # Opened inside the gate rather than beside the contextvars in the caller (as the reactive
             # path does; see invariant 3): a firing that has to queue behind a turn already running on
             # this conversation would otherwise replace that turn's record while it is still needed.
@@ -1552,9 +1553,18 @@ class TurnRunner:
                 # The conversation's own cursor, not a worker's independent one: what a user who
                 # switched into this conversation types is the conversation having seen it, and `close`
                 # measures the leftovers from this cursor's position.
-                reply = await agent.run(prompt, inbox=ENTRY_SOURCE, run_id=entry_run_id)
                 if spec.echo_reply:
+                    # The terminal: the firing runs where its user is reading and nothing there is
+                    # muted, so a streamed loop would print over whatever they are doing. The reply alone.
+                    reply = await agent.run(prompt, inbox=ENTRY_SOURCE, run_id=entry_run_id)
                     await self._ui.send(reply)
+                else:
+                    # Streamed like a reactive turn, so the firing's reasoning, tool calls, and answer
+                    # reach its own conversation: muted while nobody views it, folded into the catch-up
+                    # record opened above, and live for a user who switches in. Run non-streamed, the
+                    # round markers and spawn cards were all such a user saw.
+                    stream = await agent.run(prompt, stream=True, inbox=ENTRY_SOURCE, run_id=entry_run_id)
+                    await self._ui.send(stream)
             except asyncio.CancelledError:
                 # Stopped. Handled alongside the failures rather than left to propagate, so the partial
                 # turn is recorded and snapshotted the way a failed one is; re-raised below, after that.
@@ -1598,6 +1608,14 @@ class TurnRunner:
                 message_indices=message_indices,
             )
             await self._persist(conversation_id, proactive_index)
+            if (stopped or error is not None) and not spec.echo_reply:
+                # The stream broke off before its own terminator, so a page viewing this conversation
+                # would keep its working indicator up. Nothing is said in the conversation itself: the
+                # outcome is the alert `_report` raises, wherever the user is.
+                try:
+                    await self._ui.finish_stream()
+                except Exception:
+                    pass
             if stopped:
                 if spec.echo_reply:  # the user is watching this conversation, as the CLI's one user is
                     try:
