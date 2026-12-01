@@ -41,7 +41,7 @@ from kokua.core.build import (
 )
 from kokua.config import AssistantConfig
 from kokua.config.schema import BUILTIN_COLLECTION
-from kokua.core import conversation_commands, lifecycle_commands
+from kokua.core import conversation_commands, lifecycle_commands, welcome
 from kokua.core.auto_approval import resolve_auto_approval
 from kokua.core.conversations import UNTITLED, ConversationBook, TurnInFlight
 from kokua.core.diagnostics import diag_report
@@ -345,6 +345,10 @@ class Assistant:
         # session); connecting to a remote server is later still, in start(). An unknown toolset name, a
         # missing entry agent, or a delegation cycle therefore fails naming the offending value, before
         # either half of boot writes or connects anything.
+        # Before the registry, which scans the skills folder: a first run (no sessions file yet) has the setup
+        # skills in its catalogue from the first turn. Called through the module so a test can patch it.
+        if not config.sessions_path.exists():
+            welcome.install_setup_skills(config)
         registry = validated_registry(config)
         # Built here rather than in __init__ because it needs the validated registry, and here rather
         # than after the store is opened so a collision fails before anything is written.

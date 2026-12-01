@@ -191,6 +191,7 @@ kokua = [
     "web_static/*.css",
     "web_static/fonts/*.woff2",
     "config.example.toml",
+    "setup_skills/*/SKILL.md",
 ]
 
 [tool.ruff]

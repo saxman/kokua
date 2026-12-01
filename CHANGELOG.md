@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Setup skills
+
+- **`about-you`, `daily-tasks`, `kokua-tour`**: three short skills that guide the conversations a new user
+  starts with. They ship inside the package (an exception to `skills/` living outside it) and are copied into
+  your skills folder on a first run only, never over an existing copy. An existing install gets them with
+  `kokua skills install`, which now works from a wheel for these three.
+
 ### Opening a conversation for you
 
 - **`start_conversation`**: the entry agent can open a new, titled conversation for you, optionally

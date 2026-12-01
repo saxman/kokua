@@ -1,0 +1,28 @@
+---
+name: daily-tasks
+description: Set up recurring daily or weekly tasks for the user. Use when the user asks for daily tasks, a morning briefing, a recurring reminder, or something done on a schedule.
+---
+
+# Set up daily tasks
+
+Work one question at a time, and wait for each answer.
+
+## Steps
+
+1. Ask the user to describe a normal weekday: when it starts, what they check first, what they dread
+   forgetting.
+
+2. Propose two or three tasks that fit, each in one line with the time it would run. Good candidates are a
+   morning briefing, a weekly review, or a reminder. Ask which to create. Create nothing they did not
+   accept.
+
+3. Load the `scheduling` toolset with `load_tools`. Then, for each accepted task, call `schedule_task`
+   with a name, the time, and a prompt that stands on its own: the task starts with no memory of this
+   conversation.
+
+4. Explain once: a task runs unattended, with nobody there to answer a prompt. Any tool that asks first
+   (writing a file, running a command, editing the profile) is refused inside a task. Write each task's
+   prompt so it needs only tools that do not ask. If a task needs one that asks, say so now.
+
+5. List what you created, with the next run time of each, and tell the user how to change or remove one
+   by asking you.

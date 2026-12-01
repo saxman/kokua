@@ -291,13 +291,30 @@ def _bundled_skills_dir() -> Optional[Path]:
     Python, and shipping them inside ``src/kokua`` would put them back in the source tree they were
     moved out of. The cost is that an installed-from-PyPI Kokua has no copy, which is why the caller
     says where to get one rather than failing with a bare path.
+
+    The one exception is the three setup skills (``about-you``, ``daily-tasks``, ``kokua-tour``), which
+    ship inside the package as ``kokua/setup_skills``: a first run installs them from a wheel, so they
+    cannot wait on a checkout. :func:`_skill_sources` joins them to this directory's skills.
     """
     candidate = Path(__file__).resolve().parents[2] / "skills"
     return candidate if candidate.is_dir() else None
 
 
-def _bundled_skill_names(bundled: Path) -> list[str]:
-    return sorted(d.name for d in bundled.iterdir() if (d / "SKILL.md").is_file())
+def _skill_sources() -> dict[str, Path]:
+    """Every installable skill by name: the packaged setup skills, then the checkout's own."""
+    from importlib.resources import files
+
+    roots = [Path(str(files("kokua") / "setup_skills"))]
+    bundled = _bundled_skills_dir()
+    if bundled is not None:
+        roots.append(bundled)
+    return {
+        skill.name: skill
+        for root in roots
+        if root.is_dir()
+        for skill in sorted(root.iterdir())
+        if (skill / "SKILL.md").is_file()
+    }
 
 
 def _no_bundled_skills_message() -> str:
@@ -311,20 +328,16 @@ def _no_bundled_skills_message() -> str:
 
 def _list_skills() -> int:
     """Print the skills this repository bundles, with the description each declares."""
-    bundled = _bundled_skills_dir()
-    if bundled is None:
+    sources = _skill_sources()
+    if not sources:
         print(_no_bundled_skills_message())
         return 1
-    names = _bundled_skill_names(bundled)
-    if not names:
-        print(f"no skills in {bundled}")
-        return 1
-    print(f"Skills bundled in {bundled}. Install with `kokua skills install <name>`.\n")
-    for name in names:
+    print("Bundled skills. Install with `kokua skills install <name>`.\n")
+    for name in sorted(sources):
         # Read the description straight out of the frontmatter rather than parsing the whole file with
         # AIMU's loader: this runs before the preflight, so it must not import the AIMU surface.
         description = ""
-        for line in (bundled / name / "SKILL.md").read_text(encoding="utf-8").splitlines():
+        for line in (sources[name] / "SKILL.md").read_text(encoding="utf-8").splitlines():
             if line.startswith("description:"):
                 description = line.partition(":")[2].strip()
                 break
@@ -336,12 +349,8 @@ def _install_skills(args: argparse.Namespace) -> int:
     """Copy bundled skills into the configured skills folder. Refuses to clobber without --force."""
     import shutil
 
-    bundled = _bundled_skills_dir()
-    if bundled is None:
-        print(_no_bundled_skills_message())
-        return 1
-
-    available = _bundled_skill_names(bundled)
+    sources = _skill_sources()
+    available = sorted(sources)
     wanted = args.name or available
     unknown = [name for name in wanted if name not in available]
     if unknown:
@@ -361,7 +370,7 @@ def _install_skills(args: argparse.Namespace) -> int:
             continue
         if destination.exists():
             shutil.rmtree(destination)
-        shutil.copytree(bundled / name, destination)
+        shutil.copytree(sources[name], destination)
         installed.append(name)
 
     if installed:

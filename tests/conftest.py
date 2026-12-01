@@ -135,3 +135,20 @@ def stop_chroma_systems():
     for identifier in set(SharedSystemClient._identifier_to_system) - before:
         SharedSystemClient._identifier_to_refcount.pop(identifier, None)
         SharedSystemClient._identifier_to_system.pop(identifier).stop()
+
+
+@pytest.fixture(autouse=True)
+def no_first_run(monkeypatch, request):
+    """Keep the first-run skill install from changing any other test's skills catalogue.
+
+    ``Assistant.create`` copies the setup skills in when no sessions file exists yet, which is the state of
+    almost every test's fresh tmp dir. A test about that install requests the ``first_run`` fixture.
+    """
+    if "first_run" in request.fixturenames:
+        return
+    monkeypatch.setattr("kokua.core.welcome.install_setup_skills", lambda config: [])
+
+
+@pytest.fixture
+def first_run():
+    """Opts a test out of ``no_first_run``. It does nothing else: see that fixture."""
