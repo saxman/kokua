@@ -166,6 +166,13 @@ def _config(tmp_path: Path, **overrides) -> AssistantConfig:
         "toolset_settings": planning_settings(),
     }
     base.update(overrides)
+    if "default_confirm" not in base:
+        # The shipped example gates profile writes, and the schema default cannot (an entry naming a toolset
+        # no agent declares fails startup), so a test config holding `profile` adds the entry itself rather
+        # than start with the ungated-profile notice in every alert list.
+        declared = [a.available for a in base["agents"].values() if isinstance(a.available, list)]
+        if any("profile" in available for available in declared):
+            base["default_confirm"] = [*AssistantConfig().default_confirm, "profile.update_profile"]
     return AssistantConfig(**base)
 
 

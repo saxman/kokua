@@ -45,8 +45,17 @@ def profile_guidance(config: AssistantConfig) -> str:
     return f" {_HEADER} (their profile):\n{text}{note}"
 
 
-def _stamp(path: Path) -> Optional[int]:
-    return path.stat().st_mtime_ns if path.is_file() else None
+def _stamp(path: Path) -> Optional[tuple[int, int]]:
+    """The file's identity for the hand-edit guard: ``None`` when absent, else (mtime, size).
+
+    Size is there because mtime alone misses an edit landing in the same clock tick as the last write on a
+    coarse-mtime filesystem. An edit of the same size in the same tick still goes unnoticed; that residual
+    is accepted, since the guard is a courtesy against a stale overwrite, not a lock.
+    """
+    if not path.is_file():
+        return None
+    stat = path.stat()
+    return stat.st_mtime_ns, stat.st_size
 
 
 def make_profile_tools(path: Path, on_write: Callable[[], None]) -> list:

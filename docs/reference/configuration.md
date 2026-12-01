@@ -1538,7 +1538,10 @@ the system message enforces too by cutting a longer hand edit and saying so. A w
 conversation's agent so the next turn sees it; `update_profile` refuses if you edited the file since the
 agent last read it, and asks for `read_profile` first. Name it in an agent's `available` (the shipped
 `[agents.assistant]` also keeps it `resident`) and it is gated by `profile.update_profile` in
-`[assistant.tools].confirm`.
+`[assistant.tools].confirm`. The code default does not carry that entry (a default naming a toolset no
+agent declares fails startup), so when an agent holds `profile` and its policy names none of `profile`,
+`profile.*`, or `profile.update_profile`, startup raises a notice naming the table to add the entry to.
+It is a notice, not an error: an ungated profile is a choice a policy may make.
 
 ## Environment variables
 

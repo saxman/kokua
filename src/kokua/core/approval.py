@@ -268,6 +268,42 @@ def ungated_document_writes(config: AssistantConfig, registry: ToolsetRegistry) 
     ]
 
 
+PROFILE_WRITE_ENTRY = "profile.update_profile"
+_PROFILE_GATING_ENTRIES = frozenset({"profile", "profile.*", PROFILE_WRITE_ENTRY})
+
+
+@dataclass(frozen=True)
+class UngatedProfileWrites:
+    """Agents that hold ``profile`` with no profile entry in their approval policy.
+
+    ``source`` is the table holding that policy, where the entry would go.
+    """
+
+    source: str
+    agents: tuple[str, ...]
+
+
+def ungated_profile_writes(config: AssistantConfig, registry: ToolsetRegistry) -> list[UngatedProfileWrites]:
+    """Every policy leaving ``update_profile`` callable without asking, by its table.
+
+    A notice rather than an error for the reason ``ungated_document_writes`` is: the user's policy wins.
+    It earns a notice because the profile is written into every later system message, so an ungated write
+    is how one poisoned page becomes instructions that outlive the conversation. The shipped default
+    cannot carry the entry in the schema, since a default entry naming a toolset nobody declares fails
+    startup, so a config with its own ``[assistant.tools]`` table or a hand-added ``profile`` is where the
+    gate goes missing without anyone choosing that.
+    """
+    by_source: dict[str, list[str]] = {}
+    for name in config.agents:
+        if "profile" not in available_for(config, registry, name):
+            continue
+        confirm, review, source = config.approval_entries_for(name)
+        if _PROFILE_GATING_ENTRIES & {*confirm, *review}:
+            continue
+        by_source.setdefault(source, []).append(name)
+    return [UngatedProfileWrites(source, tuple(agents)) for source, agents in by_source.items()]
+
+
 def resolve_approval_policies(config: AssistantConfig, state: LiveState, entry_agent) -> ApprovalPolicies:
     """Resolve the default tier and every declared pair to tool names, rejecting any that gate nothing.
 

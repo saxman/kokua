@@ -432,7 +432,13 @@ class Assistant:
         self._loop = asyncio.get_running_loop()
         # Imported here, not at module level, for the cycle `create` documents above.
         from kokua.core.agents import configured_but_undeclared, shadowed_tools
-        from kokua.core.approval import DOCUMENT_WRITE_ENTRIES, resolve_approval_policies, ungated_document_writes
+        from kokua.core.approval import (
+            DOCUMENT_WRITE_ENTRIES,
+            PROFILE_WRITE_ENTRY,
+            resolve_approval_policies,
+            ungated_document_writes,
+            ungated_profile_writes,
+        )
 
         config, state = self._config, self._state
         # Reconnect MCP servers BEFORE building the first agent, so `connections` is populated when that
@@ -503,6 +509,17 @@ class Assistant:
                 )
             except Exception:
                 logger.warning("Could not raise the ungated-document-writes notice for %s.", ungated, exc_info=True)
+
+        for ungated in ungated_profile_writes(config, state.registry):
+            agents = ", ".join(repr(agent) for agent in ungated.agents)
+            try:
+                await self._ui.alert(
+                    f"Profile writes are not gated for {agents}: each can change the profile, which is written "
+                    f"into every later system message, without asking, since {ungated.source} does not name "
+                    f'it. To be asked first, add "{PROFILE_WRITE_ENTRY}" to {ungated.source}.confirm.'
+                )
+            except Exception:
+                logger.warning("Could not raise the ungated-profile-writes notice for %s.", ungated, exc_info=True)
 
         state.tasks.arm_all()
         await self._deliver_lifecycle_note()
