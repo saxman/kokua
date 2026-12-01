@@ -271,7 +271,8 @@ what leaves the machine is decided by which models you configure.
   mid-turn can ask the model to send what it found somewhere. Any tool that reaches the network is a
   route: a URL passed to `get_web_content` (the query string is the payload), the `email-report` skill's
   send script (locked to your own address, but still a send), an MCP server's tools, and a delegated or
-  composed worker holding `web`. The shipped config gates none of those routes, and the approval gate
+  composed worker holding `web`, or the shipped entry agent itself, which holds `web` beside `documents`.
+  The shipped config gates none of those routes, and the approval gate
   decides by tool name, not by what an argument carries. So grant collections to the agents that need
   them rather than to every agent, keep network tools off an agent that holds a private vault where you
   can, and gate the routes you care about (`web.get_web_content`, a skill, an MCP server by name) in that

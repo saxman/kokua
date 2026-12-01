@@ -162,9 +162,10 @@ absorbs the file, returning only the findings, and the assistant's guidance tell
 than read once the file is past a few hundred lines. A short export it will usually just read itself,
 which is the right call: a delegation costs a spawn.
 
-**Or ask for an evaluation, and skip the export.** `config.example.toml` ships
-`[agents.introspector]`, a sub-agent whose subject is a conversation and whose job is judging one
-against criteria you give:
+**Or ask for an evaluation, and skip the export.** Declare the `introspector` from [Add a
+sub-agent](add-a-sub-agent.md#example-an-introspector), a sub-agent whose subject is a conversation and
+whose job is judging one against criteria you give (without it, the shipped assistant can compose a
+worker for the job, with instructions it writes in the moment):
 
 > Evaluate yesterday's conversation about the deployment. I care about whether it verified its claims
 > before acting, and whether it delegated work it should have done itself.
@@ -197,10 +198,10 @@ same goes for a conversation whose reply is still streaming somewhere else.
 **This grants a delegate two kinds of reach.** `[agents.introspector]` declares `fs`, which grants read
 of any file on the machine and not only of an export, and `conversations`, which lets it read (and
 rename) any saved conversation rather than only the one you asked about. The first is the same reach
-`[agents.coder]` already ships with; the second matters because a transcript is untrusted text, so an
+the shipped assistant already has; the second matters because a transcript is untrusted text, so an
 injection sitting in one conversation could steer a worker that was spawned from another. Like every
-capability here both are lines in your `config.toml`: delete the agent and its name from
-`[agents.assistant].delegates_to` if you would rather not have them, and asking the assistant to export
+capability here both are lines in your `config.toml`: leave the agent out, or remove it and its name from
+`[agents.assistant].delegates_to`, if you would rather not have them, and asking the assistant to export
 still works (it will read the file itself, or hand you the path).
 
 ## The store, mid-write

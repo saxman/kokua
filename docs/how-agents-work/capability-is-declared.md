@@ -45,7 +45,10 @@ defensible exception is one bounded in time, or one entered through the rule its
 ## Watch it
 
 Two prompts at the terminal: what can you do, and then something it cannot. Quoted exactly as it was
-printed ([`qwen3.5:9b` on Ollama](get-it-running.md), Kokua commit `34831a1`).
+printed ([`qwen3.5:9b` on Ollama](get-it-running.md), Kokua commit `34831a1`). This run used the
+earlier default config, whose assistant delegated to declared specialists rather than holding `web`,
+`fs`, and `compute` itself; [Add a sub-agent](../how-to/add-a-sub-agent.md) has those tables if you want
+to reproduce it.
 
 ```text
 [notice] This assistant can author and run Python/shell scripts with full access to this machine (no sandbox), and can connect to remote MCP servers and run whatever tools they expose. Only use it with a model, inputs, and MCP servers you trust.
@@ -156,7 +159,9 @@ table asked for, and no flag can disagree with a declaration.
 
 The table is one block in
 [`config.example.toml`](https://github.com/saxman/kokua/blob/main/src/kokua/config.example.toml), and
-the transcript above is that block's behavior:
+the transcript above is that block's behavior as it stood at the captured commit (the shipped block now
+declares `web`, `fs`, `fs_write`, and `compute` itself and no `delegates_to`; the point below holds for
+either):
 
 ```toml
 [agents.assistant]
@@ -251,8 +256,8 @@ diagnosis is a command rather than a warning. `kokua --list-toolsets` prints eve
 your MCP servers and your skills. What it does not tell you is which agent holds what: `kokua agents` does, printing each
 agent's availability, residency, and approval lists as the config declares them.
 
-**Declaration is per agent, and workers are the easy thing to get wrong.** The shipped `researcher`
-declares `["web", "misc", "time", "messaging"]`. It cannot read a file, and delegating a file-reading task to it
+**Declaration is per agent, and workers are the easy thing to get wrong.** The `researcher` in [Add a
+sub-agent](../how-to/add-a-sub-agent.md) declares `["web", "misc", "time", "messaging"]`. It cannot read a file, and delegating a file-reading task to it
 returns an apology rather than an error. Widening the entry agent widens nothing for its workers.
 
 **"Everything" is a declaration too.** An agent can write `available = "all"` instead of a list, and

@@ -39,7 +39,10 @@ only moved it somewhere unaudited and added a relay that sounds confident.
 ## Watch it
 
 One prompt, one delegation, quoted exactly as the terminal printed it ([`qwen3.5:9b` on
-Ollama](get-it-running.md), Kokua commit `34831a1`):
+Ollama](get-it-running.md), Kokua commit `34831a1`). This run used the earlier default config, whose
+assistant delegated to declared specialists; to reproduce it now, declare the specialists from [Add a
+sub-agent](../how-to/add-a-sub-agent.md) (the shipped assistant composes a sub-agent instead, which draws
+the same kind of card under its own label):
 
 ```text
 [notice] This assistant can author and run Python/shell scripts with full access to this machine (no sandbox), and can connect to remote MCP servers and run whatever tools they expose. Only use it with a model, inputs, and MCP servers you trust.
@@ -83,9 +86,8 @@ designed and is also why this page cannot show you one from a CLI capture.
 
 **The choice was made from one line of prose per role.** The model's reasoning lists what it can
 delegate to, and those two lines are verbatim the `description` fields of `[agents.coder]` and
-`[agents.researcher]` in the config file. (This run was captured before the shipped config grew a third
-delegate, `introspector`; your own run of the same prompt lists three roles rather than two, and the point
-below holds for all of them.) Watch it reason honestly and still get stuck: `This seems
+`[agents.researcher]` in the config file it ran on. (A roster with a third role lists three lines rather
+than two, and the point below holds for all of them.) Watch it reason honestly and still get stuck: `This seems
 like it could be handled by either sub-agent`. Neither role fits a request to summarize a concept, and
 there is no "none of these" option, so it picked one and justified it afterwards. A role menu always
 returns a role.
@@ -113,12 +115,13 @@ There are two routes, and the difference between them is the whole design.
 
 **`delegates_to` names declared agents.** A non-empty list earns the agent
 `spawn_subagent(agent_type, task)` over exactly the agents it names, and each of those is a full
-`[agents.<name>]` table with its own tools, model, reasoning effort, and system message:
+`[agents.<name>]` table with its own tools, model, reasoning effort, and system message. The shipped
+config declares none; this is the example it carries commented out:
 
 ```toml
 [agents.assistant]
 ...
-delegates_to = ["researcher", "coder", "introspector"]
+delegates_to = ["researcher"]
 
 [agents.researcher]
 description = "Research specialist: gather and verify information from the web."
@@ -170,7 +173,9 @@ tool injected into its spec, and AIMU is called with `max_depth=1` at each level
 **`capabilities` composes a worker instead of naming one.** An agent declaring that toolset holds
 `list_capabilities` and `compose_subagent(name, task, tools, instructions)`
 ([`toolsets/capabilities.py`](https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/capabilities.py)),
-which resolves a worker's tools from names the model picked out of the registry. This is the documented
+which resolves a worker's tools from names the model picked out of the registry. It is the route the
+shipped assistant has: `capabilities` is deferred on it, so the toolset costs nothing until loaded, and
+its `deferred_guidance` puts the rule for when to delegate in the prompt meanwhile. This is the documented
 exception to [a capability is declared, never
 defaulted](../explanation/design-principles.md#corollary-a-capability-is-declared-never-defaulted), and
 it is bounded on four sides. Only an agent whose own table names `capabilities` holds the tool, so the
@@ -212,6 +217,16 @@ One `spawn_subagent` line can cost more than every round of the caller's turn pu
 records it (`events=record_event` above, feeding [what a turn
 cost](../explanation/architecture.md#what-a-turn-cost)), which is worth knowing precisely because the
 terminal gives you one line to look at.
+
+**Measured, the multiplier is large, and quality does not always follow it.** On a sequential research,
+design, and coding task with one local model, an orchestrator delegating to specialists spent about five
+times the tokens and four times the wall time of a single agent doing the same work, with no
+answer-quality difference three runs could detect. Anthropic reports multi-agent systems using about
+fifteen times the tokens of a chat, buying their gains on broad, parallel research and naming shared
+context and dependent steps as poor fits. Delegation pays when the material would flood the caller's
+context or the work splits into independent pieces, and costs without paying otherwise. That is why Kokua
+ships one agent that delegates only by its own decision, under a rule in its prompt; [Add a
+sub-agent](../how-to/add-a-sub-agent.md#what-it-costs) has the numbers, their sources, and their limits.
 
 **Concurrency is opt-in, and serial otherwise.** `[assistant].concurrent_tools = true` in the shipped
 config is what lets several independent `spawn_subagent` calls overlap. Without it, three delegations

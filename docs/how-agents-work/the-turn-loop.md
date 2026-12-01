@@ -43,7 +43,9 @@ do with them. That is [Tool calling](tool-calling.md).
 ## Watch it
 
 One question, asked at the terminal, that took three visible rounds of the loop to answer. Quoted
-exactly as it was printed ([`qwen3.5:9b` on Ollama](get-it-running.md), Kokua commit `34831a1`):
+exactly as it was printed ([`qwen3.5:9b` on Ollama](get-it-running.md), Kokua commit `34831a1`). This
+run used the earlier default config, whose assistant delegated to declared specialists; [Add a
+sub-agent](../how-to/add-a-sub-agent.md) has those tables if you want to reproduce it:
 
 ```text
 [notice] This assistant can author and run Python/shell scripts with full access to this machine (no sandbox), and can connect to remote MCP servers and run whatever tools they expose. Only use it with a model, inputs, and MCP servers you trust.

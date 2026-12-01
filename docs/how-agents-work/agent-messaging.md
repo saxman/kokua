@@ -102,7 +102,8 @@ sees one, and why "delivered" is a claim about a boundary rather than about a mo
 ## Watch it
 
 Two real turns of one conversation, `qwen3.5:9b` on Ollama, Kokua commit `164d10b`, quoted from
-`kokua export --full`. The export rather than the terminal, because a worker's own rounds are only
+`kokua export --full`. This run used the earlier default config, which declared a `researcher`; [Add a
+sub-agent](../how-to/add-a-sub-agent.md) has that table if you want to reproduce it. The export rather than the terminal, because a worker's own rounds are only
 drawn on a card and the terminal has no card to draw. Every line below is verbatim; the only edits are
 cuts, marked where a cut is not simply the end of a block (the models' reasoning blocks are long and
 say nothing about messaging).
