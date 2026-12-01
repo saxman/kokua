@@ -61,7 +61,8 @@ from kokua.core.lifecycle import (
     consume_note,
     prepare,
 )
-from kokua.core.messages import TITLE_MAX, first_user_text, message_text
+from aimu.models import PROVENANCE_KEY
+from kokua.core.messages import PROVENANCE_OPENING, TITLE_MAX, OpeningRefused, first_user_text, message_text
 from kokua.core.messaging import EVERYONE, USER
 from kokua.core.subagents import SubagentReporter
 from kokua.core import titles
@@ -853,6 +854,9 @@ class Assistant:
         if not text.strip() and not image_paths:
             raise ImagesUnavailable()
         request: dict = {} if token is None else {"token": token}
+        if message.get(PROVENANCE_KEY) == PROVENANCE_OPENING:
+            # Kokua's words, resent as Kokua's: without the key the turn would tag them as the user's.
+            request["opening"] = True
         recorded_effort = metadata.get("thinking", {}).get(key)
         if workflow is None and isinstance(recorded_effort, str):
             request["thinking"] = recorded_effort
@@ -962,23 +966,26 @@ class Assistant:
         """
         self._track_title(self._deferred_rename(conversation_id, title))
 
-    def schedule_opening(self, calling_id: str, title: str, skill: str) -> None:
+    def schedule_opening(self, calling_id: str, title: str, skill: str) -> bool:
         """Ask for a conversation titled ``title`` to be opened once the calling turn has ended.
 
         What the ``start_conversation`` tool calls. It cannot open the conversation itself: switching
         the view mid-turn would take the user away from the reply they are reading, and a turn started
         from inside a tool would overlap the one that asked. So the request waits in the calling turn's
         slot (see `_OpeningSlot`) and `_handle` acts on it once ``reactive`` returns. A second call in
-        the same turn replaces the first.
+        the same turn replaces the first, and the return value says whether it did, so a tool can tell the
+        model its earlier request is gone.
 
         ``skill`` names the skill the opening turn begins with; an empty string opens the conversation
-        with no turn at all. Raises ``RuntimeError`` outside a reactive turn on ``calling_id``: a
+        with no turn at all. Raises ``OpeningRefused`` outside a reactive turn on ``calling_id``: a
         scheduled firing has no slot, since it never moves the view (invariant 4 in `core/turns.py`).
         """
         slot = _opening_slot.get()
         if slot is None or slot.conversation_id != calling_id:
-            raise RuntimeError(f"No reactive turn on {calling_id} is running to open a conversation after.")
+            raise OpeningRefused(f"No reactive turn on {calling_id} is running to open a conversation after.")
+        replaced = slot.opening is not None
         slot.opening = PendingOpening(title=title, skill=skill)
+        return replaced
 
     def _track_opening(self, coroutine) -> None:
         """Run an opening in the background, held so shutdown can cancel it (see `_track_title`)."""

@@ -31,6 +31,7 @@ from kokua.core.messages import (
     LOOP_INJECTED_PROVENANCE,
     PROVENANCE_AGENT,
     PROVENANCE_MIXED,
+    PROVENANCE_OPENING,
     message_text,
 )
 
@@ -662,7 +663,12 @@ def replay_items(
                 # writes a turn's model, effort, usage, and failure under. A caller (the Markdown export)
                 # joins on this instead of deriving the index itself, which is how the off-by-one
                 # resolve_user_index's docstring warns about would come back in a second place.
-                add({"type": "user", "text": text, "message_index": index, "turn": turns[index]}, ts)
+                item = {"type": "user", "text": text, "message_index": index, "turn": turns[index]}
+                if provenance == PROVENANCE_OPENING:
+                    # Kokua wrote these words, so a renderer must not present them as the user's. Still a
+                    # turn-opening user item: the tag is for attribution, not for dropping the turn.
+                    item["from"] = "kokua"
+                add(item, ts)
             for url in image_refs_of(message.get("content")):  # uploaded images, replayed under the bubble
                 # Carries the same message_index as the text item above (or is the only item to carry
                 # it, when the user sent an image with no text): the renderer opens a turn at the first

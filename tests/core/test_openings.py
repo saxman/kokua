@@ -10,7 +10,7 @@ from aimu import PROVENANCE_KEY
 from aimu.aio.channels.base import ChannelMessage
 
 from kokua.core.assistant import Assistant
-from kokua.core.messages import PROVENANCE_OPENING, is_user_turn
+from kokua.core.messages import PROVENANCE_OPENING, OpeningRefused, is_user_turn
 from kokua.core.messaging import EVERYONE, USER, current_bus
 from tests.channels import AlertCapturingChannel, FakeChannel, _config
 from tests.helpers import BlockingModelClient, MockAsyncModelClient
@@ -121,14 +121,17 @@ async def test_second_schedule_replaces_first(tmp_path):
     calling = assistant._active_id
     before = _ids(assistant)
 
+    replaced = []
+
     def ask_twice():
-        assistant.schedule_opening(calling, "First", "about-you")
-        assistant.schedule_opening(calling, "Second", "about-you")
+        replaced.append(assistant.schedule_opening(calling, "First", "about-you"))
+        replaced.append(assistant.schedule_opening(calling, "Second", "about-you"))
 
     client.ask = ask_twice
     assistant._submit_turn(ChannelMessage(text="set me up", channel="fake"), calling)
     await _settle(assistant)
 
+    assert replaced == [False, True]
     created = _ids(assistant) - before
     assert len(created) == 1
     assert assistant._store.get(created.pop()).metadata["title"] == "Second"
@@ -349,7 +352,7 @@ async def test_an_opening_asked_for_outside_a_turn_is_refused(tmp_path):
     opening with no turn to wait for would have nothing to say when it runs."""
     assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient(["ok"]))
 
-    with pytest.raises(RuntimeError):
+    with pytest.raises(OpeningRefused):
         assistant.schedule_opening(assistant._active_id, "About you", "about-you")
 
 

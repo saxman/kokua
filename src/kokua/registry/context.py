@@ -111,7 +111,7 @@ class LiveState:
     # Asks for a conversation to be opened once the calling turn has ended, as (calling conversation id,
     # title, skill). Deferred for ``schedule_rename``'s reason and one more: switching the view mid-turn
     # would take the user away from the reply they are reading. Assigned by the composition root.
-    schedule_opening: Optional[Callable[[str, str, str], None]] = None
+    schedule_opening: Optional[Callable[[str, str, str], bool]] = None
     # Cancels a scheduled task's in-flight firings, returning (how many, whether one was the run the call
     # came from). Assigned by the composition root, which owns the turn bookkeeping this reads.
     stop_task_runs: Optional[Callable[[str], tuple[int, bool]]] = None

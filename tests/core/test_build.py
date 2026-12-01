@@ -289,6 +289,7 @@ ENTRY_AGENT_TOOLS = {
         "search_conversations",
         "rename_conversation",
         "export_conversation",
+        "start_conversation",
     },
     "kokua toolsets/config.py": {"read_config", "update_config"},
     "kokua toolsets/mcp.py": {"add_mcp_server", "remove_mcp_server"},
@@ -474,6 +475,8 @@ async def test_undeclaring_the_store_toolsets_drops_exactly_their_tools(tmp_path
 
 
 CONVERSATION_TOOL_NAMES = ENTRY_AGENT_TOOLS["kokua toolsets/conversations.py"]
+# `start_conversation` moves the user, which only the agent they are talking to can do.
+WORKER_CONVERSATION_TOOL_NAMES = CONVERSATION_TOOL_NAMES - {"start_conversation"}
 
 
 async def test_create_registers_the_conversation_tools(tmp_path):
@@ -490,7 +493,9 @@ def test_only_the_introspector_reads_history_among_the_declared_workers(tmp_path
     subject."""
     specs = _specs(_config(tmp_path, agents=delegating_agents()))
     assert specs  # the roster's entry agent delegates, so this is not vacuous
-    assert CONVERSATION_TOOL_NAMES <= {fn.__name__ for fn in specs["introspector"]["tools"]}
+    introspector_tools = {fn.__name__ for fn in specs["introspector"]["tools"]}
+    assert WORKER_CONVERSATION_TOOL_NAMES <= introspector_tools
+    assert "start_conversation" not in introspector_tools
     for name, spec in specs.items():
         if name == "introspector":
             continue

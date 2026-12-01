@@ -71,6 +71,14 @@ PROVENANCE_MIXED = "agent_mixed_message"
 PROVENANCE_OPENING = "kokua_opening"
 
 
+class OpeningRefused(Exception):
+    """A conversation could not be scheduled to open, because no reactive turn on the caller is running.
+
+    Typed so the ``start_conversation`` tool can say so in its own words: a scheduled firing has no slot
+    to wait in, since it never moves the user's view (invariant 4 in ``core/turns.py``).
+    """
+
+
 def is_user_turn(message: dict) -> bool:
     """Whether *message* is one the user actually sent, rather than one a machine put in their place.
 

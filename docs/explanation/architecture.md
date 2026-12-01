@@ -749,9 +749,9 @@ unconfigured, which is what `email-report` did on the entry agent until the seco
 
 #### The shipped entry agent's inventory
 
-All 56 tools the shipped `[agents.assistant]` table resolves to, and where each comes from. This is what
+All 57 tools the shipped `[agents.assistant]` table resolves to, and where each comes from. This is what
 `config.example.toml` declares, not a fixed list: a different `available` list produces a different set.
-Twenty-eight of the 56 come from AIMU, more than half, and so are not greppable in this repository (more
+Twenty-eight of the 57 come from AIMU, more than half, and so are not greppable in this repository (more
 once skills are installed, since AIMU injects a tool per skill script on top of this set), which is why
 this table exists rather than a naming convention alone. The table declares a `resident` list too, so
 only part of the inventory is in the agent's tools from its first turn; the rest arrives when the model
@@ -762,7 +762,7 @@ loads it:
 | `store_memory`, `search_memories`, `list_memories` | AIMU `make_memory_tools` | `memory` | resident |
 | `read_profile`, `update_profile` | `toolsets/profile.py` | `profile` | resident |
 | `read_config`, `update_config` | `toolsets/config.py` | `config` | resident |
-| `list_conversations`, `read_conversation`, `search_conversations`, `rename_conversation`, `export_conversation` | `toolsets/conversations.py` | `conversations` | resident |
+| `list_conversations`, `read_conversation`, `search_conversations`, `rename_conversation`, `export_conversation`, `start_conversation` | `toolsets/conversations.py` | `conversations` | resident |
 | `get_current_date_and_time`, `convert_time` | AIMU `builtin.time` | `time` | resident |
 | `web_search`, `get_web_content`, `get_webpage_html`, `wikipedia`, `get_weather`, `fetch_page`, `read_page`, `find_in_page` | AIMU `builtin.web` and `make_page_tools` | `web` | resident |
 | `list_capabilities`, `compose_subagent` | `toolsets/capabilities.py` | `capabilities` | deferred, with a pre-load note |
@@ -781,7 +781,7 @@ loads it:
 `planning` is resident too and contributes no tools, only its `/plan` workflow and its guidance. Holding
 anything deferred adds AIMU's `available_tools` and `load_tools`, which no toolset provides (a gate names
 them `core.available_tools` and `core.load_tools`). So the agent starts each conversation with twenty-two
-of the 56 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
+of the 57 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
 18,437 bytes, against 50,075 bytes once every deferred toolset is loaded: 63.2% smaller, on every round of
 every turn that loads nothing. It declares no `delegates_to`, so it holds no `spawn_subagent`; an agent
 that does gets one, built by AIMU's `make_async_subagent_tool` and gated as `core.spawn_subagent`.
@@ -1127,7 +1127,14 @@ its controls on save too, where it used to stay bare until the next repaint.
 ### Opening a conversation for the user
 
 A turn can ask Kokua to open a new, titled conversation, optionally tied to a skill, through
-`Assistant.schedule_opening(calling_id, title, skill)`. Nothing happens while the turn runs: switching the
+`Assistant.schedule_opening(calling_id, title, skill)`, which the entry agent reaches as the
+`start_conversation` tool (`toolsets/conversations.py`). The call returns whether it replaced a request
+already pending in the turn, and raises `OpeningRefused` (`core/messages.py`) when no reactive turn on the
+caller is running; the tool turns the first into a note that the earlier request was replaced and the
+second into a sentence. The tool also refuses an empty title, a skill that is not installed (naming the
+ones that are), and an unattended run (`proactive_turn`), and is ungated because it creates only Kokua's
+own state: a conversation, and at most one opening turn that runs under the same tools and gates as any
+other. A spawned worker does not hold it, since moving the user is the entry agent's act. Nothing happens while the turn runs: switching the
 view mid-turn would take the user away from the reply they are reading, and a turn started from inside a
 tool would overlap the one that asked. So the request waits in a slot belonging to that one turn, and
 `Assistant._handle` acts on it once `reactive` returns, which is after the turn's `_persist` and after any
@@ -1153,7 +1160,10 @@ is ready, and `select_conversation` runs the opening turn the first time they op
 
 The message is tagged `PROVENANCE_OPENING` and deliberately left out of `INJECTED_USER_PROVENANCE`, on the
 `PROVENANCE_MIXED` precedent: `is_user_turn` stays true, so the opening turn keeps its turn-keyed records
-and its retry and branch controls, while a reader can still say who wrote it.
+and its retry and branch controls, while a reader can still say who wrote it. Every reader does: the
+replay item carries `"from": "kokua"` and the web page labels the bubble "Sent by Kokua", the Markdown
+export heads it "Kokua (opening)" rather than "User", and `retry_turn` carries the `opening` flag forward so
+a retried opening turn is tagged again instead of being signed as the user's.
 
 ### Duplicating a conversation
 

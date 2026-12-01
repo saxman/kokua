@@ -1235,6 +1235,13 @@ function addBubble(cls, text, ts) {
   return el;
 }
 
+function addSentByKokuaLabel(bubble) {
+  const label = document.createElement("span");
+  label.className = "sent-by-kokua";
+  label.textContent = "Sent by Kokua";
+  bubbleBody(bubble).prepend(label);
+}
+
 function notice(text) { return addBubble("notice", text); }
 
 // A collapsed row's label, in three parts: the kind word, the payload (the call with its condensed
@@ -2493,6 +2500,8 @@ function handleFrame(event) {
       }
       if (item.type === "user") {
         const bubble = addBubble("user", item.text, item.ts);
+        // Kokua wrote this message, so the bubble says so instead of passing as the user's.
+        if (item.from === "kokua") addSentByKokuaLabel(bubble);
         addTurnBadge(bubble, item.turn);
         stampTurnStart(bubble);
         registerReplayedBubble(bubble, item);

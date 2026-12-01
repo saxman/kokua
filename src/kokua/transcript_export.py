@@ -49,11 +49,12 @@ import json
 from pathlib import Path
 from typing import Any, Optional
 
+from aimu.models import PROVENANCE_KEY
 from aimu.sessions import Session
 
 from kokua import payloads
 from kokua.core.conversations import turn_numbers
-from kokua.core.messages import derive_title, message_text
+from kokua.core.messages import PROVENANCE_OPENING, derive_title, message_text
 from kokua.core.transcripts import replay_items, short_time
 
 # The rendered size of a tool call's arguments or result, a sub-agent's own text, or a failure
@@ -726,7 +727,8 @@ def _render_body(
                     lines.extend(block)
             lines.append("")
         if item["type"] == "user":
-            lines.append(f"**User:** {item['text']}")
+            speaker = "Kokua (opening)" if item.get("from") == "kokua" else "User"
+            lines.append(f"**{speaker}:** {item['text']}")
         else:
             lines.extend(_render_item(item, max_payload_chars, payloads_path))
         index += 1
@@ -867,7 +869,13 @@ def render_turn_markdown(session: Session, turn: int, *, payloads_path: Path) ->
         raise ValueError(f"turn {turn} is out of range; this conversation has turns 1 to {len(index_of_turn)}")
     user_index = index_of_turn[turn]
     title = session.metadata.get("title") or derive_title(session.messages) or "Untitled conversation"
-    lines = [f"# {title}: turn {turn}", "", f"**User:** {message_text(session.messages[user_index].get('content'))}"]
+    opening = session.messages[user_index].get(PROVENANCE_KEY) == PROVENANCE_OPENING
+    speaker = "Kokua (opening)" if opening else "User"
+    lines = [
+        f"# {title}: turn {turn}",
+        "",
+        f"**{speaker}:** {message_text(session.messages[user_index].get('content'))}",
+    ]
 
     record = (session.metadata.get("requests") or {}).get(str(user_index)) or {}
     calls = record.get("calls") or []

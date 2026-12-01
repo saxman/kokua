@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Opening a conversation for you
+
+- **`start_conversation`**: the entry agent can open a new, titled conversation for you, optionally
+  beginning with an installed skill, once its current reply finishes. You are moved into it if you are
+  still on the conversation that asked; otherwise it is left ready and an alert says so. It refuses an
+  empty title, an unknown skill (naming the installed ones), and an unattended run such as a scheduled
+  task, which never moves your view. It is ungated because it creates only Kokua's own state. A spawned
+  worker does not hold it.
+- **"Sent by Kokua"**: the opening turn's first message is Kokua's words, not yours. The web page labels it
+  "Sent by Kokua", and the Markdown export heads it "Kokua (opening)" instead of "User". Retrying that turn
+  keeps the mark.
+
 ### Adding a document collection
 
 - **`add_document_collection`**: on a whole `documents` grant, the assistant can append a read-only

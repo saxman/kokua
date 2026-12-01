@@ -33,11 +33,12 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable, Union
+from typing import TYPE_CHECKING, Callable, Optional, Union
 
 from aimu.sessions import Session, SessionSummary
 from aimu.tools import tool
 
+from kokua.core.messages import OpeningRefused
 from kokua.core.transcripts import flatten_transcript, readable_messages, search, short_time, truncate_lines
 from kokua.registry.registry import Toolset
 from kokua.transcript_export import DEFAULT_MAX_PAYLOAD_CHARS, export_filename, render_markdown
@@ -73,6 +74,12 @@ DELEGATING_CONVERSATION_NOTE = (
 RUNNING_TURN_NOTE = "[... a turn is still running in this conversation; its messages are not saved yet ...]"
 NO_CONVERSATIONS = "No saved conversations."
 BLANK_QUERY = "Give some text to search for."
+BLANK_OPENING_TITLE = "Give a title for the new conversation. An empty title would leave it unnamed."
+UNATTENDED_OPENING = (
+    "An unattended run cannot open a conversation for the user: nobody is here to be moved into it, "
+    "and a scheduled run never changes what the user is looking at."
+)
+OPENING_REPLACED_NOTE = "This replaces the conversation you asked to open earlier in this turn, which will not open."
 BLANK_TITLE = "Give a title to rename the conversation to. An empty title would leave it unnamed."
 
 # Said on every rename, because the model would otherwise have no way to know. The write is queued
@@ -125,6 +132,8 @@ def make_conversation_tools(
     book: "ConversationBook",
     turn_running: Callable[[str], bool],
     schedule_rename: Callable[[str, str], None],
+    schedule_opening: Optional[Callable[[str, str, str], bool]],
+    skill_names: Callable[[], set[str]],
     downloads_path: Path,
     payloads_path: Path,
     is_entry_agent: bool,
@@ -391,7 +400,47 @@ def make_conversation_tools(
             answer.append(RUNNING_TURN_NOTE)
         return "\n".join(answer)
 
-    return [list_conversations, read_conversation, search_conversations, rename_conversation, export_conversation]
+    tools = [list_conversations, read_conversation, search_conversations, rename_conversation, export_conversation]
+    if schedule_opening is None or not is_entry_agent:
+        return tools
+
+    @tool
+    def start_conversation(title: str, skill: str = "") -> str:
+        """Open a new conversation for the user once this reply finishes, optionally beginning with a skill.
+
+        Use this when the user asks to start something in a conversation of its own, such as being walked
+        through a skill. Nothing happens during this call: the conversation is created when you finish
+        answering, and the user is moved into it if they are still here. Say in your reply that it is
+        coming. Calling this again in the same turn replaces the earlier request.
+
+        Ungated, because it creates only Kokua's own state: a new conversation, and at most one opening
+        turn that runs a skill the user already has under the same tools and gates as any other turn.
+
+        Args:
+            title: What the conversation is called in the sidebar. Keep it short, about six words.
+            skill: The name of the skill the conversation begins with. Leave empty to open it with no turn.
+        """
+        # Read inside the call: importing the web channel at module scope would run it during
+        # entry-point discovery (see ``toolsets/lifecycle.py``).
+        from kokua.channels.web import proactive_turn, streaming_conversation
+
+        if not title.strip():
+            return BLANK_OPENING_TITLE
+        known = skill_names()
+        if skill and skill not in known:
+            listed = ", ".join(sorted(known)) or "none installed"
+            return f"No skill named {skill!r}. The skills available are: {listed}."
+        if proactive_turn.get():
+            return UNATTENDED_OPENING
+        try:
+            replaced = schedule_opening(streaming_conversation.get(), title.strip(), skill)
+        except OpeningRefused as refusal:
+            return f"Could not open a conversation: {refusal}"
+        began = f", beginning with the {skill} skill" if skill else ""
+        note = f" {OPENING_REPLACED_NOTE}" if replaced else ""
+        return f"A conversation titled {title.strip()!r} will open when this reply finishes{began}.{note}"
+
+    return [*tools, start_conversation]
 
 
 CONVERSATIONS_GUIDANCE = (
@@ -401,7 +450,8 @@ CONVERSATIONS_GUIDANCE = (
     "said; when you are asked about how a conversation ran, which tools it called, what they returned, "
     "or why a turn failed, use `export_conversation`, which writes all of that to a file and gives you "
     "the path. `rename_conversation` is the only one that changes a conversation, and all it changes is "
-    "the title."
+    "the title. `start_conversation` opens a new one for the user, optionally beginning with a skill, once "
+    "your reply has finished."
 )
 
 TOOLSET = Toolset(
@@ -411,6 +461,8 @@ TOOLSET = Toolset(
         ctx.state.conversation_book,
         ctx.state.turn_running,
         ctx.state.schedule_rename,
+        ctx.state.schedule_opening,
+        lambda: set(ctx.state.skill_manager.skills),
         ctx.config.downloads_path,
         ctx.config.payloads_path,
         ctx.agent_name == ctx.config.entry_agent,

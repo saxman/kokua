@@ -1743,6 +1743,33 @@ async def test_retry_turn_resends_only_the_opening_message(tmp_path, monkeypatch
     assert msg.text == "plan the trip"
 
 
+async def test_retry_turn_keeps_the_opening_tag(tmp_path, monkeypatch):
+    """Without the key the retried turn would tag Kokua's words as the user's."""
+    from aimu.models import PROVENANCE_KEY
+
+    from kokua.core.messages import PROVENANCE_OPENING
+
+    assistant, parent = await _assistant_with_branchable_parent(tmp_path)
+    parent.messages[1][PROVENANCE_KEY] = PROVENANCE_OPENING
+    assistant._store.save(parent)
+    submitted = _capture_submits(assistant, monkeypatch)
+
+    await assistant.retry_turn(parent.key, 1)
+
+    [(_, msg, _, _)] = submitted
+    assert msg.metadata["opening"] is True
+
+
+async def test_retry_turn_does_not_tag_a_users_own_message_as_an_opening(tmp_path, monkeypatch):
+    assistant, parent = await _assistant_with_branchable_parent(tmp_path)
+    submitted = _capture_submits(assistant, monkeypatch)
+
+    await assistant.retry_turn(parent.key, 1)
+
+    [(_, msg, _, _)] = submitted
+    assert "opening" not in msg.metadata
+
+
 async def _assistant_with_image_turn(tmp_path):
     from kokua import images
 

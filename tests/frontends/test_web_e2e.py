@@ -2106,6 +2106,33 @@ def test_a_replayed_blank_answer_segment_is_no_bubble(page, live_server):
     expect(page.locator(".bubble.assistant")).to_have_count(1)
 
 
+def _seed_kokua_opening(config):
+    """Plant a conversation Kokua opened itself: its first user message is Kokua's words, tagged so."""
+    from aimu.models import PROVENANCE_KEY
+    from aimu.sessions import Session, TinyDBSessionStore
+
+    from kokua.core.messages import PROVENANCE_OPENING
+
+    TinyDBSessionStore(str(config.sessions_path)).save(
+        Session(
+            key="seeded",
+            messages=[
+                {"role": "user", "content": "Use the `about-you` skill to begin.", PROVENANCE_KEY: PROVENANCE_OPENING},
+                {"role": "assistant", "content": "Hello! Tell me about yourself."},
+            ],
+            metadata={"title": "About you", "created_at": "2026-08-10T00:00:00", "updated_at": "2026-08-10T00:00:00"},
+        )
+    )
+
+
+def test_a_replayed_opening_message_is_labelled_as_sent_by_kokua(page, live_server):
+    _open(page, live_server(delay=0.0, seed=_seed_kokua_opening))
+
+    bubble = page.locator(".bubble.user", has_text="Use the `about-you` skill to begin.")
+    expect(bubble).to_be_visible()
+    expect(bubble.locator(".sent-by-kokua")).to_have_text("Sent by Kokua")
+
+
 # --- Sidebar export button ------------------------------------------------------------------------
 
 

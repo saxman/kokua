@@ -296,6 +296,6 @@ call, which is the argument [Context and memory](context-and-memory.md) picks up
   and [Architecture: agents and delegation](../explanation/architecture.md#agents-and-delegation) for
   how a declaration becomes a built agent.
 - [The shipped entry agent's
-  inventory](../explanation/architecture.md#the-shipped-entry-agents-inventory): all 56 tools and where
+  inventory](../explanation/architecture.md#the-shipped-entry-agents-inventory): all 57 tools and where
   each comes from.
 - [Configuration reference](../reference/configuration.md): every key in the tables above.
