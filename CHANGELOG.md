@@ -4,6 +4,12 @@
 
 ### Getting started
 
+- **Startup warnings, approval docs, and invariants, follow-ups**: the ungated-profile and ungated-collection
+  notices decide "on the code default" from whether `config.toml` has an `[assistant.tools]` table, so
+  `--confirm-tools` over a table-less file still gets the full-list advice. The architecture page records
+  that legacy zero-skill conversations shift their index-keyed metadata by one on restore, turn invariant 1
+  and `update_profile` say what a `/stop` leaves running, and a dangling "it" in the configuration
+  reference names `lifecycle`.
 - **Welcome and setup skills, follow-ups**: the first-run copy no longer deletes a folder another process
   created mid-install; the welcome logs the model and task lines it could not read, replays with its
   timestamp, and a chip click appends to a draft in the composer on a new line instead of overwriting or

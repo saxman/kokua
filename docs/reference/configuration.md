@@ -454,7 +454,7 @@ that default calls it without asking (for `profile`, startup raises a notice say
 replaces the code default whole, never per entry, so to gate one of them, write all nine default entries
 into `confirm` along with it; a `confirm` naming only `"profile.update_profile"` would stop asking before
 `update_config`, `fs_write`, and the rest. An entry
-agent declaring `available = "all"` holds it, so add `"lifecycle"` to `confirm` yourself (see [Reload and
+agent declaring `available = "all"` holds `lifecycle`, so add `"lifecycle"` to `confirm` yourself (see [Reload and
 restart](../explanation/lifecycle.md#an-available-all-entry-agent-gets-it-on-upgrade)). Enabling auto-approval on that default is
 a startup error until you move entries into `review`, since a reviewer with nothing to answer for would
 do nothing.

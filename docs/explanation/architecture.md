@@ -705,6 +705,15 @@ for `truncate`. Guidance travelling with the capability is the point: installing
 instructions that make the model use it, and removing one takes them away, with no prompt constant to
 keep in step by hand.
 
+A restored conversation sends its system message again: `restore` strips the stored system entry, and the
+client seeds one only into an empty history, so the agent builder reassigns `system_message` after
+restoring to run the setter that reinserts it (`core/build.py`). Until that landed, a conversation with
+no skill installed was persisted with no system entry, and Kokua does not migrate those. Their
+index-keyed metadata (`failure`, `subagent`, `requests`) shifts by one the next time such a conversation
+is restored and persisted, since the reinserted entry takes index zero, so a failure marker, a sub-agent
+card, or a request record from before the fix can attach to the message after the one it described. The
+messages themselves are unaffected, and a conversation started after the fix is exact.
+
 Two of those sentences exist for one failure, a model answering a question it should have looked up, and
 they are split across the two halves because the two halves reach different agents. `DELEGATION_GUIDANCE`
 tells a delegating agent that a request counts as specialized whenever its answer could have moved since

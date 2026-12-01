@@ -1086,3 +1086,14 @@ def test_config_writes_go_through_write_atomically(tmp_path, monkeypatch):
     monkeypatch.setattr(config_store, "write_atomically", lambda path, text: seen.append(path))
     config_store.set_value(tmp_path / "config.toml", "assistant", "model", "m")
     assert seen == [tmp_path / "config.toml"]
+
+
+def test_declares_assistant_tools_reads_the_file_not_the_effective_config(tmp_path):
+    path = tmp_path / "config.toml"
+    assert config_store.declares_assistant_tools(path) is False  # no file
+    path.write_text("[assistant]\nmodel = 'x'\n", encoding="utf-8")
+    assert config_store.declares_assistant_tools(path) is False
+    path.write_text("[assistant.tools]\nconfirm = []\n", encoding="utf-8")
+    assert config_store.declares_assistant_tools(path) is True
+    path.write_text("not = [valid", encoding="utf-8")
+    assert config_store.declares_assistant_tools(path) is False

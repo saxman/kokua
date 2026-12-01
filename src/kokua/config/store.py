@@ -873,3 +873,20 @@ async def apply_setting(
 
     set_value(path, section, key, coerced)
     return AppliedSetting(section, key, coerced, hot=False)
+
+
+def declares_assistant_tools(path: Path) -> bool:
+    """Whether the file at ``path`` has an ``[assistant.tools]`` table, whatever it holds.
+
+    Read from the file because the effective config cannot answer it: a ``--confirm-tools`` flag fills the
+    same field a table does, so a flag over a table-less file looks like a hand-written table. A missing or
+    unparseable file has no table.
+    """
+    try:
+        text = read_text(path)
+        if text is None:
+            return False
+        assistant = tomllib.loads(text).get("assistant", {})
+    except OSError, tomllib.TOMLDecodeError:
+        return False
+    return isinstance(assistant, dict) and "tools" in assistant
