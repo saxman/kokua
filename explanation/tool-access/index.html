@@ -1105,6 +1105,8 @@
       
         
       
+        
+      
     
     
     
@@ -1583,6 +1585,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../lifecycle/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reload and restart
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../design-principles/" class="md-nav__link">
         
   
@@ -2010,7 +2040,7 @@ default for the approval half. The whole reference is
 </span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>
 </span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="k">[agents.assistant.tools]</span>
 </span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="n">available</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"memory"</span><span class="p">,</span><span class="w"> </span><span class="s2">"documents"</span><span class="p">,</span><span class="w"> </span><span class="s2">"skills"</span><span class="p">,</span><span class="w"> </span><span class="s2">"config"</span><span class="p">,</span><span class="w"> </span><span class="s2">"mcp"</span><span class="p">,</span><span class="w"> </span><span class="s2">"scheduling"</span><span class="p">,</span><span class="w"> </span><span class="s2">"conversations"</span><span class="p">,</span><span class="w"> </span><span class="s2">"planning"</span><span class="p">,</span>
-</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="w">             </span><span class="s2">"capabilities"</span><span class="p">,</span><span class="w"> </span><span class="s2">"time"</span><span class="p">,</span><span class="w"> </span><span class="s2">"benchmark"</span><span class="p">,</span><span class="w"> </span><span class="s2">"messaging"</span><span class="p">]</span>
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="w">             </span><span class="s2">"capabilities"</span><span class="p">,</span><span class="w"> </span><span class="s2">"time"</span><span class="p">,</span><span class="w"> </span><span class="s2">"benchmark"</span><span class="p">,</span><span class="w"> </span><span class="s2">"messaging"</span><span class="p">,</span><span class="w"> </span><span class="s2">"lifecycle"</span><span class="p">]</span>
 </span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="n">resident</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"memory"</span><span class="p">,</span><span class="w"> </span><span class="s2">"config"</span><span class="p">,</span><span class="w"> </span><span class="s2">"conversations"</span><span class="p">,</span><span class="w"> </span><span class="s2">"planning"</span><span class="p">,</span><span class="w"> </span><span class="s2">"capabilities"</span><span class="p">,</span><span class="w"> </span><span class="s2">"time"</span><span class="p">,</span><span class="w"> </span><span class="s2">"messaging"</span><span class="p">]</span><span class="w">  </span><span class="c1"># the rest load on demand</span>
 </span></code></pre></div>
 <h2 id="availability-fixed-by-the-host-never-by-the-model">Availability: fixed by the host, never by the model<a class="headerlink" href="#availability-fixed-by-the-host-never-by-the-model" title="Permanent link">&para;</a></h2>
@@ -2102,7 +2132,7 @@ never acquiring one. That is the same line Anthropic's <code>defer_loading</code
 from any toolset: <code>available_tools</code>, which lists every toolset the agent holds or can load, and
 <code>load_tools(name)</code>, which loads one. Its system prompt gains a single line naming what it can load, and
 only the names:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>Also available, load before use: documents, skills, mcp, scheduling, benchmark.
+<div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>Also available, load before use: documents, skills, mcp, scheduling, benchmark, lifecycle.
 </span></code></pre></div>
 <p>This is what <code>available_tools</code> returns for the shipped entry agent, abridged:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>memory [resident]: Facts about the user, remembered across conversations.
@@ -2149,7 +2179,7 @@ had when Kokua started. Each script write reports every skill's tools to the sam
 worker can be handed the new script (see <a href="#what-arrives-mid-session">what arrives mid-session</a>).</p>
 <p>An entry that still matches nothing once its toolset is built, such as <code>mcp.add_mcp_servr</code>, refuses that
 build and every later one, so the toolset cannot be loaded until the entry is fixed and Kokua
-restarted (approval lists are startup-only, and locked by default). That is failing
+reloaded or restarted (approval lists are startup-only, and locked by default). That is failing
 closed on purpose: the alternative is a tool running ungated because its gate was misspelled. On a load,
 the model reads the refusal as a <code>Could not load</code> result and you get the alert; a <code>compose_subagent</code>
 whose build is refused the same way answers <code>Could not compose</code>, naming the entry, with the same alert.
@@ -2167,12 +2197,13 @@ toolset (<code>mcp.add_mcp_server</code> against <code>mcp.remove_mcp_server</co
 wait, and the build-time check stays as the backstop for an overlap no text reveals, such as a review
 list that already holds the same tool name through another toolset.</p>
 <h3 id="when-an-agent-is-rebuilt-it-preloads">When an agent is rebuilt, it preloads<a class="headerlink" href="#when-an-agent-is-rebuilt-it-preloads" title="Permanent link">&para;</a></h3>
-<p>A conversation's agent is rebuilt from the stored transcript more often than you might expect: on
-restart, when switching among more than eight conversations evicts the least recently used one, and when
-a conversation is truncated. The new agent preloads the toolsets the transcript's <code>load_tools</code> calls
-loaded, in the order they were first loaded, instead of replaying the calls. The reason is mechanical: the
-agent builder is synchronous and AIMU's load is async. The end state is the same tools, with the
-restored toolsets' guidance in the prompt and the names line listing only what is still loadable.</p>
+<p>A conversation's agent is rebuilt from the stored transcript more often than you might expect: on a
+reload or restart, when switching among more than eight conversations evicts the least recently used
+one, and when a conversation is truncated. The new agent preloads the toolsets the transcript's
+<code>load_tools</code> calls loaded, in the order they were first loaded, instead of replaying the calls. The
+reason is mechanical: the agent builder is synchronous and AIMU's load is async. The end state is the
+same tools, with the restored toolsets' guidance in the prompt and the names line listing only what is
+still loadable.</p>
 <p>Only a load that succeeded comes back, judged by the result stored beside the call. The call alone is
 not evidence, because it is stored whether or not it ran: if you gate <code>core.load_tools</code> and deny a load,
 or a turn nobody is watching has it auto-denied, the transcript still holds the call, and restoring
@@ -2194,12 +2225,13 @@ with it. A composed worker has no table and so no residency; everything it is co
 when it is.</p>
 <p>The shipped entry agent keeps <code>memory</code>, <code>config</code>, <code>conversations</code>, <code>planning</code>, <code>capabilities</code>, <code>time</code>,
 and <code>messaging</code> resident, the toolsets it reaches for on most turns, and loads <code>documents</code>, <code>skills</code>,
-<code>mcp</code>, <code>scheduling</code>, and <code>benchmark</code> on demand. Measured as the JSON of every tool spec the model is
-sent, its tool block went from 30,560 bytes for all 37 tools to 16,244 bytes for nineteen (seventeen
-resident, plus the two loaders): 46.8% smaller, on every round of every turn that loads nothing. The
-approval gate covers the same tools whether they are resident or deferred. What it costs is a round: a turn that needs a deferred
-toolset spends one model call on <code>load_tools</code> before it can use it. Each model call in the web UI still
-shows its <code>N tools</code> count, which is residency as the model experienced it.</p>
+<code>mcp</code>, <code>scheduling</code>, <code>benchmark</code>, and <code>lifecycle</code> on demand. Measured as the JSON of every tool spec the
+model is sent, its tool block went from 30,560 bytes for every tool (37 when measured, before <code>lifecycle</code>
+added its two) to 16,244 bytes for nineteen (seventeen resident, plus the two loaders): 46.8% smaller, on
+every round of every turn that loads nothing. The approval gate covers the same tools whether they are
+resident or deferred. What it costs is a round: a turn that needs a deferred toolset spends one model
+call on <code>load_tools</code> before it can use it. Each model call in the web UI still shows its <code>N tools</code>
+count, which is residency as the model experienced it.</p>
 <h2 id="available-all-every-installed-toolset-still-declared"><code>available = "all"</code>: every installed toolset, still declared<a class="headerlink" href="#available-all-every-installed-toolset-still-declared" title="Permanent link">&para;</a></h2>
 <p><code>available</code> takes one other value besides a list: the string <code>"all"</code>, meaning every toolset this install
 registers. It needs a <code>resident</code> list, for a reason the section below gives.</p>
@@ -2226,9 +2258,12 @@ list. It is every registered toolset, in <strong>trust order</strong>, most trus
 <p>Within each kind, toolsets keep the order they registered in. Three things are never in it:</p>
 <ul>
 <li><strong>An <code>entry_point_only</code> toolset, on any agent but the entry agent.</strong> That is <code>skills</code> (the authoring
-  tools), which a spawned worker cannot host. <code>"all"</code> leaves it out on a worker rather than listing it
-  and then refusing the config for a name nobody wrote. Individual skills stay in, since a worker holds a
-  skill through the registry rather than through <code>SkillAgent</code>.</li>
+  tools), which a spawned worker cannot host, and <code>lifecycle</code>, which a worker has no conversation to ask
+  for. <code>"all"</code> leaves them out on a worker rather than listing them and then refusing the config for a
+  name nobody wrote. Individual skills stay in, since a worker holds a skill through the registry rather
+  than through <code>SkillAgent</code>. An entry agent declaring <code>"all"</code> does get <code>lifecycle</code>, from the first start
+  after an upgrade that ships it, ungated unless its <code>confirm</code> names it (<a href="../lifecycle/#an-available-all-entry-agent-gets-it-on-upgrade">Reload and
+  restart</a>).</li>
 <li><strong>The <code>core</code> tools.</strong> They belong to no toolset, so a set of toolsets cannot name them.
   <code>spawn_subagent</code> is still earned only by a non-empty <code>delegates_to</code>.</li>
 <li><strong>A toolset named <code>all</code>.</strong> The name is reserved, refused at registration as <code>core</code> is, because no
@@ -2287,7 +2322,7 @@ wins: the resident one is dropped from that agent's tools, and the same startup 
 server's <code>activate_skill</code> would hide the skill catalogue's.</p>
 <h3 id="what-arrives-mid-session">What arrives mid-session<a class="headerlink" href="#what-arrives-mid-session" title="Permanent link">&para;</a></h3>
 <p><code>"all"</code> means every toolset registered at startup, plus every skill written since. Skills arrive at the
-next spawn; MCP servers arrive at the next restart:</p>
+next spawn; MCP servers arrive at the next reload or restart:</p>
 <table>
 <thead>
 <tr>
@@ -2307,19 +2342,19 @@ next spawn; MCP servers arrive at the next restart:</p>
 <tr>
 <td>Agent with a list</td>
 <td>No new skill. A skill it already names reaches its next spawn as now written, new scripts included</td>
-<td>Once named in <code>available</code>, after a restart</td>
+<td>Once named in <code>available</code>, after a reload or restart</td>
 <td>Never</td>
 </tr>
 <tr>
 <td>Agent with <code>"all"</code></td>
 <td>Its next spawn</td>
-<td>Next restart</td>
+<td>Next reload or restart</td>
 <td>Never</td>
 </tr>
 <tr>
 <td>Composed worker</td>
 <td>Its next compose</td>
-<td>Next restart</td>
+<td>Next reload or restart</td>
 <td>Never</td>
 </tr>
 </tbody>
@@ -2340,13 +2375,17 @@ arrives under that tool's gate instead, which for <code>fs_write</code> in the s
 you wrote on the skill itself also covers the new script: the refresh reports each skill's tools as a
 build before it rebuilds any delegate, so an entry naming the skill bare holds the script back for every
 agent, the entry agent included, before any of them can call it. <strong>A new MCP server does.</strong> Its tools and their descriptions arrive from a remote host
-after a person approved only its URL. Keeping servers at restart preserves <code>add_mcp_server</code>'s guarantee
-that it cannot grant a capability in the session that added it, which is what blocks the attack where
-injected text persuades you to approve a malicious server and the agent calls its tools the same turn.
-A bearer-token server's token is never written to disk, so no restart brings it back, and nothing can
-name it this session. The flip side is worth stating plainly: for an <code>"all"</code> agent, approving
-<code>add_mcp_server</code> for a persisted server <em>is</em> the grant, effective at the next restart with no edit of
-yours in between, so approve it as one.</p>
+after a person approved only its URL. Keeping servers until the assistant is rebuilt preserves
+<code>add_mcp_server</code>'s guarantee that it cannot grant a capability in the turn that added it, which is what
+blocks the attack where injected text persuades you to approve a malicious server and the agent calls its
+tools the same turn. The rebuild is a reload or a restart, and since the <code>lifecycle</code> toolset the model can
+ask for one itself: the shipped config gates <code>lifecycle</code> in <code>confirm</code> and floors it in
+<code>never_auto_approve</code>, so a model reaching a new server's tools without you typing anything takes two
+calls you approved, and a later turn (see <a href="../lifecycle/#approval-is-blind">Reload and restart</a>). A
+bearer-token server's token is never written to disk, so no reload or restart brings it back, and nothing
+can name it until then. The flip side is worth stating plainly: for an <code>"all"</code> agent, approving
+<code>add_mcp_server</code> for a persisted server <em>is</em> the grant, effective at the next reload or restart with no
+edit of yours in between, so approve it as one.</p>
 <p>Prior art agrees on both halves. Live skills are the norm: Claude Code hot-reloads skill directories and
 has <code>/reload-skills</code>, OpenClaw refreshes when a <code>SKILL.md</code> changes, and Hermes treats a dropped-in skill
 as live. And in every surveyed system a new MCP server becomes usable only through a human or host

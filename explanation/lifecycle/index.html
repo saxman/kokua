@@ -1,0 +1,2384 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A personal AI assistant built to be understood and extended.">
+      
+      
+      
+        <link rel="canonical" href="https://saxman.info/kokua/explanation/lifecycle/">
+      
+      
+        <link rel="prev" href="../auto-approval/">
+      
+      
+        <link rel="next" href="../design-principles/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/kokua-favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Reload and restart - Kokua</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="teal">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#reload-and-restart" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="Kokua" class="md-header__button md-logo" aria-label="Kokua" data-md-component="logo">
+      
+  <img src="../../assets/kokua-mark-mono.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Kokua
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Reload and restart
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="teal"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="teal"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/saxman/kokua" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    saxman/kokua
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../how-agents-work/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  How agents work
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../how-to/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  How-to
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../reference/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Explanation
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../contributing/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Contributing
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="Kokua" class="md-nav__button md-logo" aria-label="Kokua" data-md-component="logo">
+      
+  <img src="../../assets/kokua-mark-mono.svg" alt="logo">
+
+    </a>
+    Kokua
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/saxman/kokua" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    saxman/kokua
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../how-agents-work/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How agents work
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2" id="__nav_2_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    How agents work
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-agents-work/get-it-running/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Get it running
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-agents-work/the-turn-loop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The turn loop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-agents-work/tool-calling/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tool calling
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-agents-work/capability-is-declared/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Capability is declared
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-agents-work/context-and-memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Context and memory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-agents-work/delegation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Delegation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-agents-work/agent-messaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agent messaging
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../how-to/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How-to
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3" id="__nav_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    How-to
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/set-up-toolsets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Set up a toolset
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/install-a-third-party-toolset/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install a third-party toolset
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/add-skills/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Add a skill
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/add-mcp-services/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Add an MCP service
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/back-up-to-github/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Back up to GitHub
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/export-a-conversation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Export a conversation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Explanation
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5" id="__nav_5_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Explanation
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tool-access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tool access
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../retrieval/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Retrieval
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../auto-approval/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Auto-approval
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reload and restart
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reload and restart
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-commands-and-the-tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The commands and the tools
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-happens-in-order" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What happens, in order
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-check-opens-nothing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The check opens nothing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-change-report" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The change report
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-a-reload-cannot-apply" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What a reload cannot apply
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#waiting-for-turns" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Waiting for turns
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Waiting for turns">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#why-the-wait-runs-outside-the-turn" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why the wait runs outside the turn
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-is-turned-away-meanwhile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What is turned away meanwhile
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-happens-to-a-scheduled-task" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What happens to a scheduled task
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reload-per-front-end" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reload, per front end
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#restart" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Restart
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Restart">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#a-restart-validates-the-config-not-the-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A restart validates the config, not the code
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#outcome-reports" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Outcome reports
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#approval-is-blind" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Approval is blind
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-protections-are-config-and-yours-to-loosen" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The protections are config, and yours to loosen
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The protections are config, and yours to loosen">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#an-available-all-entry-agent-gets-it-on-upgrade" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        An available = "all" entry agent gets it on upgrade
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-this-does-not-do" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What this does not do
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#is-this-a-core-change-or-a-plugin" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Is this a core change or a plugin?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#see-also" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        See also
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-principles/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design principles
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-commands-and-the-tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The commands and the tools
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-happens-in-order" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What happens, in order
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-check-opens-nothing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The check opens nothing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-change-report" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The change report
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-a-reload-cannot-apply" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What a reload cannot apply
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#waiting-for-turns" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Waiting for turns
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Waiting for turns">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#why-the-wait-runs-outside-the-turn" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why the wait runs outside the turn
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-is-turned-away-meanwhile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What is turned away meanwhile
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-happens-to-a-scheduled-task" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What happens to a scheduled task
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reload-per-front-end" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reload, per front end
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#restart" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Restart
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Restart">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#a-restart-validates-the-config-not-the-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A restart validates the config, not the code
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#outcome-reports" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Outcome reports
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#approval-is-blind" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Approval is blind
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-protections-are-config-and-yours-to-loosen" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The protections are config, and yours to loosen
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The protections are config, and yours to loosen">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#an-available-all-entry-agent-gets-it-on-upgrade" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        An available = "all" entry agent gets it on upgrade
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-this-does-not-do" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What this does not do
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#is-this-a-core-change-or-a-plugin" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Is this a core change or a plugin?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#see-also" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        See also
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="reload-and-restart">Reload and restart<a class="headerlink" href="#reload-and-restart" title="Permanent link">&para;</a></h1>
+<p>Almost every key in <code>config.toml</code> is read when an assistant is built, so an edit takes effect only when
+the assistant is rebuilt. Restarting Kokua from a shell does that, which is fine at a desk and a dead end
+on a remote deployment, where the browser is the only way in. So there are two verbs for it, reachable
+from the chat:</p>
+<ul>
+<li><strong>Reload</strong> re-reads <code>config.toml</code> and rebuilds the assistant inside the running process.</li>
+<li><strong>Restart</strong> replaces the process with a fresh run of the same command, for what a reload cannot apply.</li>
+</ul>
+<p>Both sound like one line of code, and neither is. A running assistant has turns in flight, approval
+prompts on screen, scheduled tasks about to fire, and a socket a browser is reading. This page is about
+what has to be true before the old assistant can go away, and what the design does about each of those,
+including the parts it does not cover.</p>
+<h2 id="the-commands-and-the-tools">The commands and the tools<a class="headerlink" href="#the-commands-and-the-tools" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>You type</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/reload</code></td>
+<td>check <code>config.toml</code>, wait for running turns, then rebuild the assistant from the file</td>
+</tr>
+<tr>
+<td><code>/restart</code></td>
+<td>check <code>config.toml</code>, wait for running turns, then replace the process</td>
+</tr>
+<tr>
+<td><code>/restart force</code></td>
+<td>the same restart without the check, for the case <a href="#a-restart-validates-the-config-not-the-code">below</a></td>
+</tr>
+<tr>
+<td><code>/reload cancel</code>, <code>/restart cancel</code></td>
+<td>withdraw the pending request and let turns start again</td>
+</tr>
+</tbody>
+</table>
+<p>The commands are core, dispatched in <code>Assistant._serve_channel</code> beside <code>/stop</code> and <code>/diag</code>, and always
+available whatever any agent declares. A terminal user whose assistant holds no <code>lifecycle</code> toolset still
+needs a way to pick up a config edit. They are reserved words (<code>core/agents.py</code>'s <code>RESERVED_COMMANDS</code>), so
+no workflow can claim them, and typing one is the authorization: there is no prompt. Their wording lives
+in <a href="https://github.com/saxman/kokua/blob/main/src/kokua/core/lifecycle_commands.py"><code>core/lifecycle_commands.py</code></a>,
+for the reason <code>core/conversation_commands.py</code> holds what <code>/new</code> prints.</p>
+<p>The model gets the same two verbs as tools, <code>reload()</code> and <code>restart()</code>, from the <code>lifecycle</code> toolset
+(<a href="https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/lifecycle.py"><code>toolsets/lifecycle.py</code></a>).
+Both take no arguments and both call <code>Assistant.request_lifecycle</code>, the method the typed commands call, so
+a request from the model and one from you are checked, scheduled, and carried out identically. The
+toolset is <code>entry_point_only</code>: a worker spawned for a task would be asking on the strength of that task,
+not of anything you said. There is no force variant, because skipping the check is your call to make.
+Neither tool acts inside its call: the request runs after the reply that made it is saved, which is why
+the tool can promise "after this reply" and not "now".</p>
+<p>The shipped config declares <code>lifecycle</code> in the entry agent's <code>available</code> list, deferred rather than
+resident, and gates it twice: bare <code>lifecycle</code> is in <a href="../../reference/configuration/#confirm"><code>[assistant.tools].confirm</code></a>
+and in <a href="../../reference/configuration/#never_auto_approve"><code>[security].never_auto_approve</code></a>.</p>
+<h2 id="what-happens-in-order">What happens, in order<a class="headerlink" href="#what-happens-in-order" title="Permanent link">&para;</a></h2>
+<p>Every request, from either route and for either verb, goes through the same five steps. A forced restart
+is the one exception, and skips both checks.</p>
+<ol>
+<li><strong>Check.</strong> <code>config.toml</code> is checked as it is now, without opening anything
+   (<a href="#the-check-opens-nothing"><code>lifecycle.prepare</code></a>). A file that would not load is refused with its error,
+   and nothing is scheduled.</li>
+<li><strong>Report.</strong> The same check says how the file differs from what is running
+   (<a href="#the-change-report">the change report</a>). You get the report in the reply, or the model gets it in the
+   tool result.</li>
+<li><strong>Wait.</strong> The request is held until every turn in flight has finished
+   (<a href="#waiting-for-turns">waiting for turns</a>). Nothing new starts meanwhile.</li>
+<li><strong>Check again, then act.</strong> The file can change during the wait, so it is checked again before the
+   front end rebuilds or restarts (<code>lifecycle.carry_out</code>). A check that fails now keeps the running config,
+   and says why in the conversation that asked.</li>
+<li><strong>Report the outcome.</strong> The next assistant says what happened, in the conversation that asked
+   (<a href="#outcome-reports">outcome reports</a>).</li>
+</ol>
+<h2 id="the-check-opens-nothing">The check opens nothing<a class="headerlink" href="#the-check-opens-nothing" title="Permanent link">&para;</a></h2>
+<p><code>prepare</code> in <a href="https://github.com/saxman/kokua/blob/main/src/kokua/core/lifecycle.py"><code>core/lifecycle.py</code></a>
+answers one question: would <code>config.toml</code> as it is now load? It re-resolves the config through the front
+end's own <code>resolve</code>, which is <code>cli.resolve_config</code> with the command line this process started with, so a
+flag still beats the file after a reload exactly as it did at startup. Then it runs every check that touches
+nothing: the schema and its keys, the toolset registry and every agent against it (<code>validated_registry</code>),
+command collisions (<code>build_command_map</code>), and the shape of every approval and floor entry, including that
+each names <code>core</code> or an installed toolset, never a part.</p>
+<p>It resolves against the toolsets the process started with. <code>plugins.discover_toolsets</code> is cached for the
+process, so a plugin installed while Kokua runs is not imported beside modules already loaded; the
+report names it instead, as needing a restart.</p>
+<p>What it does not do is build anything. There is no throwaway assistant, no second <code>LiveState</code>, no second
+memory, document, or skills store opened on the live files, and no MCP handshake or OAuth flow. Each of
+those would be a side effect on the running process from a check whose whole job is to leave that process
+alone when it fails. The price is two things it cannot catch, because catching them takes the built
+thing:</p>
+<ul>
+<li><strong>A gate entry naming a deferred or MCP-backed toolset.</strong> Its tools do not exist until it is built, so
+  only the entry's shape and toolset name are checked.</li>
+<li><strong>A <code>model</code> string that does not resolve to a client.</strong></li>
+</ul>
+<p>A reload covers both with a fallback. If the new config passed the check and the assistant built from it
+still fails to build or start, the front end releases what the failed build opened and rebuilds on the
+previous config, and the outcome report says the reload failed, why, and that the previous config is still
+running. A restart has no such fallback; see <a href="#a-restart-validates-the-config-not-the-code">below</a>.</p>
+<h2 id="the-change-report">The change report<a class="headerlink" href="#the-change-report" title="Permanent link">&para;</a></h2>
+<p>The report (<code>ChangeReport</code>) is the same record everywhere: in the reply to a typed command, in the tool's
+result, and in the note the next assistant delivers. Keys are named as <code>section.key</code>, and each line says
+one kind of difference:</p>
+<ul>
+<li><strong>Changed.</strong> Every key whose value differs from the file the running config was read from.</li>
+<li><strong>Locked.</strong> A changed key that <a href="../../reference/configuration/#locked_config_keys"><code>[security].locked_config_keys</code></a>
+  covers, so <code>update_config</code> did not write it. Something else did: your editor, or a tool that writes
+  files. A <code>[scheduling.task.*]</code> key is never on this line, even though the shipped list locks it: the
+  scheduling tools write tasks as a matter of course (a one-shot marks itself <code>enabled = false</code> with a
+  <code>fired_at</code> once it runs), so a task key changing says nothing about who edited the file, and it is
+  listed as an ordinary change.</li>
+<li><strong>Needs a restart.</strong> A changed process-level key (below), which a reload leaves as it runs.</li>
+<li><strong>Overridden by a flag.</strong> A changed key a command-line flag beats, so the file's value does not apply.
+  A process-level key a flag beats (<code>--port</code> over <code>web.port</code>) is listed here only, not as needing a
+  restart nor, afterward, as applied by one, since the flag wins on every start.</li>
+<li><strong>Toolsets installed or removed since start</strong>, which only a restart picks up.</li>
+</ul>
+<p>A typed <code>/reload</code> with one ordinary edit and one turn still running elsewhere answers like this (the
+conversation is named by its short id):</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>A reload is scheduled and runs once every turn has finished. /reload cancel calls it off.
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>Changed: assistant.model.
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>Waiting for turns still running in: 3f9c2a. /stop ends them.
+</span></code></pre></div>
+<p>and once the reload has run, the conversation that asked shows:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>Reloaded: the assistant is now running config.toml as it is on disk.
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>Changed: assistant.model.
+</span></code></pre></div>
+<p>The locked line deserves a closer look, because it is the one place the report tells you something about
+<em>who</em> made a change. <strong><code>locked_config_keys</code> constrains <code>update_config</code> and nothing else.</strong> It is not a file
+permission. The <code>fs_write</code> tools can rewrite <code>config.toml</code> whole, and so can <code>run_command</code>, and both ask
+first in the shipped config precisely because of what they can reach (they are in <code>review</code>, so with
+auto-approval on, a reviewer may answer for you). So a locked
+key in the report is a key that arrived by some route other than the assistant's own config tool: your
+editor, or a file write you approved. If you did not make the edit, that line is the one to read before
+the next one.</p>
+<p>A forced restart skips the check, so its report says <code>config.toml</code> "was not compared" rather than claiming
+it had not changed.</p>
+<h2 id="what-a-reload-cannot-apply">What a reload cannot apply<a class="headerlink" href="#what-a-reload-cannot-apply" title="Permanent link">&para;</a></h2>
+<p>A reload rebuilds the whole assistant: agents, approval policies, MCP connections, toolset stores, and the
+scheduler. Two things stay as the process started.</p>
+<p><strong>Five process-level keys.</strong> <code>web.host</code>, <code>web.port</code>, <code>frontend.name</code>, <code>logging.level</code>, and
+<code>paths.data_dir</code> are read once, outside the call tree that builds an assistant: the listening socket, the
+front end itself, the log handler, and the state directory. <code>lifecycle.keep_process_level</code> holds each at
+its running value, and the report names any that changed as needing <code>/restart</code>. <code>data_dir</code> is in the set
+by decision as well as by that rule: moving the session store out from under a live page is a surprise,
+not a feature. These are compared against the file the process <em>started</em> with, not the last one a reload
+read, so a port you changed three reloads ago is still reported until a restart applies it. After a
+restart, the same keys come back in its note as "Applied by the restart".</p>
+<p><strong>New code.</strong> A plugin installed since startup is not loaded, for the reason the check pins toolsets: a
+running process importing new code beside modules already loaded is a half-upgraded state nobody can
+reason about. The report names it.</p>
+<h2 id="waiting-for-turns">Waiting for turns<a class="headerlink" href="#waiting-for-turns" title="Permanent link">&para;</a></h2>
+<p>The request runs once every turn has finished: the turn that asked, which saves its reply first, every
+other conversation's turn, the sub-agents inside them, and a scheduled firing already running. There is
+no timeout. A turn waiting on an approval waits as long as the approval does, and <code>/stop</code> is how you cut
+the wait short.</p>
+<h3 id="why-the-wait-runs-outside-the-turn">Why the wait runs outside the turn<a class="headerlink" href="#why-the-wait-runs-outside-the-turn" title="Permanent link">&para;</a></h3>
+<p>The wait is <code>TurnGate.exclusive()</code>, the same hold a settings change takes, which is granted when no turn is
+reading. The lifecycle tool asks from inside a turn, and that turn holds a reader for its whole length, so
+a tool taking the hold itself would wait on its own turn forever. The gate prefers writers, so every other
+conversation would then freeze behind it as well. That is the deadlock invariant 1 in
+<a href="https://github.com/saxman/kokua/blob/main/src/kokua/core/turns.py"><code>core/turns.py</code></a> describes. So
+<code>request_lifecycle</code> only records the request and starts <code>Assistant._carry_out</code>, a task of its own, outside
+every turn, and returns at once. Invariant 11 is the rule for everything that follows.</p>
+<h3 id="what-is-turned-away-meanwhile">What is turned away meanwhile<a class="headerlink" href="#what-is-turned-away-meanwhile" title="Permanent link">&para;</a></h3>
+<p>A turn started during the wait would extend a wait that has no timeout, and a message queued during it
+would be lost to a restart. So while a request is pending, every route that would start or join a turn is
+refused with a reply rather than queued:</p>
+<ul>
+<li>a typed message, a workflow command such as <code>/plan</code>, and a retry;</li>
+<li>every web control that would wait on the turn gate: deleting, truncating, or renaming a conversation,
+  regenerating a title, changing a setting, and running a task now (<code>Assistant._refuse_while_pending</code>);</li>
+<li>the model's <code>run_scheduled_task</code>, which is told the run would be cancelled before it began;</li>
+<li>a scheduled firing, refused in <code>Assistant._proactive</code> before it resolves a conversation.</li>
+</ul>
+<p>What still passes is what the wait may depend on. <strong>Approval replies go through</strong>, since a turn being
+waited on may be waiting on one. <strong><code>/stop</code> reaches every turn being waited on</strong>, not only the one on
+screen, and each saves its partial state as a stopped turn always does, which is what lets the wait end.
+<code>/reload cancel</code> or <code>/restart cancel</code> withdraws the request. A second request while one is pending is
+refused, naming the one already pending.</p>
+<h3 id="what-happens-to-a-scheduled-task">What happens to a scheduled task<a class="headerlink" href="#what-happens-to-a-scheduled-task" title="Permanent link">&para;</a></h3>
+<p>There are two cases, told apart by whether the firing arrives after the request or before it:</p>
+<ul>
+<li><strong>A firing that reaches entry while a request is pending is refused there.</strong> It never resolves a
+  conversation, so it leaves no empty "Scheduled task" conversation behind.</li>
+<li><strong>A firing already queued on the gate when the request arrived is cancelled at teardown.</strong> The drain's
+  hold is kept, on success, until <code>Assistant.run</code>'s teardown cancels it, precisely so a queued firing is
+  not let through onto an assistant about to close its store.</li>
+</ul>
+<p>Either way an alert names the task that did not run, and the scheduler's own bookkeeping then runs as it
+does after any firing: a recurring task waits for its next occurrence (nothing re-runs the one it missed),
+and a one-shot is consumed and retired in place, as a stopped run's is, although it never ran. The alert is
+the only sign of that, which is why it is raised. Re-running a skipped one-shot after the rebuild is not
+done yet; if one mattered, schedule it again once the reload or restart is done.</p>
+<p>One gap is known and written down in invariant 11: a message typed into a running turn, accepted by the
+message bus before the request and never read by any run, is re-submitted by <code>_resubmit_messages</code> from
+inside the finishing turn's own task. That follow-up queues behind the drain and is cancelled at teardown,
+so it is lost.</p>
+<h2 id="reload-per-front-end">Reload, per front end<a class="headerlink" href="#reload-per-front-end" title="Permanent link">&para;</a></h2>
+<p>Only the front end knows what rebuilding means for it, so the core holds the request and the front end
+acts on it. The seam is <code>LifecycleHost</code> in <code>core/lifecycle.py</code>: what the front end <code>supports</code>, and the
+request it currently <code>held</code>, set by <code>hold</code> and cleared by <code>withdraw</code>. Both of Kokua's front ends use
+<code>RequestHolder</code>, which only holds the request, and read it once <code>Assistant.run</code> returns. They then call
+<code>lifecycle.carry_out</code>, which runs the second check and returns either a <code>Rebuild</code> (the config and note to
+build the next assistant with) or <code>Restarting</code>. A front end that passes no host gets a plain refusal ("This
+front end cannot reload, so nothing was scheduled"), which is the degradation principle 1 asks for: no
+<code>isinstance</code> on a front end anywhere in <code>core/</code>.</p>
+<p><strong>The terminal</strong> (<a href="https://github.com/saxman/kokua/blob/main/src/kokua/frontends/cli.py"><code>frontends/cli.py</code></a>)
+loops. When <code>run</code> returns with a request held, it builds the next assistant from the new config on the
+same <code>CLIChannel</code>. That needed one change below it: the channel reads stdin with one daemon thread for its
+whole life (<code>channels/cli.py</code>'s <code>_StdinLines</code>), because a blocked read per line cannot be cancelled, and
+the one left behind by the old assistant would swallow the first line typed to the new one. If input ends
+(Ctrl-D) during the wait, the session ends there and the request is not carried out: there is no
+terminal left to serve a rebuilt assistant on, and a restarted process would read the same end of input
+and exit.</p>
+<p><strong>The web front end</strong> (<a href="https://github.com/saxman/kokua/blob/main/src/kokua/frontends/web.py"><code>frontends/web.py</code></a>)
+already built an assistant per connection, so a reload is a connection rebuild. <code>build_app</code> holds the
+config it serves from (<code>_Served</code>). Once the drain finishes, the connection ends, the app swaps in the new
+config, and the page's own reconnect builds an assistant from it. The request is held by the app, not by
+the connection's assistant, and that is the reason for the seam's shape: a page that closes during the
+wait ends its connection first, which cancels that connection's running turns, as any disconnect does.
+The request survives, and is checked again and carried out once that connection's teardown has finished.
+The previous config is kept beside the new one until a connection has built on the new one, so a reloaded
+config that fails to build falls back rather than leaving every reconnect refused.</p>
+<h2 id="restart">Restart<a class="headerlink" href="#restart" title="Permanent link">&para;</a></h2>
+<p>After the wait and a normal shutdown, the process replaces itself:
+<code>os.execv(sys.executable, sys.orig_argv)</code>, in <code>cli._exec_restart</code>. An exec rather than a child process,
+because it keeps three things a wrapper depends on: the PID (so <code>uv run</code>, or a service manager, keeps
+waiting on the same process), the environment (so secrets a launch script exported survive), and the
+command line (so the flags still win). The exec happens in <code>kokua.cli</code>, after the event loop has returned
+and every assistant is torn down. The front end only asks for it (<code>lifecycle.request_restart</code>), because a
+<code>FrontEnd</code>'s <code>run</code> returns nothing and third-party front ends already implement it that way. The web front
+end stops uvicorn to get there; an open page reconnects to the new process on its own. A page that
+reconnects while the old server is still exiting (a refresh during the drain always does) is closed with
+WebSocket code 1012 and no frame, rather than given an assistant on the old config: that assistant's
+startup would consume the note meant for the new process, and a close the page heard nothing on is one it
+retries.</p>
+<p>Ctrl-C or a termination signal while a restart is pending drops it: the process exits, and leaves no note
+about a restart that never happened.</p>
+<h3 id="a-restart-validates-the-config-not-the-code">A restart validates the config, not the code<a class="headerlink" href="#a-restart-validates-the-config-not-the-code" title="Permanent link">&para;</a></h3>
+<p>The check runs in the old process, with the old code. It cannot know whether the new code starts, and that
+cuts both ways:</p>
+<ul>
+<li><strong>A code or AIMU change that breaks startup leaves nothing running.</strong> There is no supervisor and no
+  recovery from a failed exec. On a remote deployment, that is the case where you need a shell after all.</li>
+<li><strong>A config only the new code understands is refused.</strong> After upgrading Kokua or a plugin, a key or
+  toolset the new version adds fails the old version's check, so the restart that would load it refuses.
+  <code>/restart force</code> exists for exactly this: it skips the check, warns that a failed start leaves nothing
+  running, and its report says the file was not compared. It is typed-only on purpose. A model that could
+  skip the check could restart into a config that does not load.</li>
+</ul>
+<h2 id="outcome-reports">Outcome reports<a class="headerlink" href="#outcome-reports" title="Permanent link">&para;</a></h2>
+<p>The outcome of each request (reloaded; reload failed and the previous config still running; restarted; or
+the second check failed after the request had been scheduled) is recorded in the conversation that asked,
+as a display-only record (<code>ConversationBook.record_lifecycle</code>, under <code>metadata["lifecycle"]</code>). It replays
+when that conversation is reloaded or switched to, the Markdown export renders it, and it never enters the
+model's context. A live notice alone was not enough: on the web it would arrive before the reconnect's
+history replay, which wipes the transcript.</p>
+<p>The outcome has to cross the rebuild, and for a restart the process boundary too, so it travels as a note
+file, <code>lifecycle-note.json</code> under <code>data/</code> (<code>AssistantConfig.lifecycle_note_path</code>), written atomically and
+consumed by the next assistant at the end of its startup. A note is a courtesy, so one that cannot be
+written (a full disk, say) is dropped with a warning in the log rather than stopping the restart it
+describes or failing the connection that would deliver it. No note survives a path that does not reach a
+running assistant on the config it describes: a failed build deletes it, and the web front end holds a
+reload's note in memory until the next connection builds, so a process that exits first leaves nothing
+behind. A restart that changes <code>data_dir</code> writes its note to the new location, where the asking
+conversation may not exist; the note is then sent live and recorded nowhere. The live copy goes into the
+conversation on screen only when that is the one that asked. The new assistant opens on whichever
+conversation it adopts, so when that is another one the outcome arrives as an alert instead, which the web
+page links to the conversation that asked.</p>
+<h2 id="approval-is-blind">Approval is blind<a class="headerlink" href="#approval-is-blind" title="Permanent link">&para;</a></h2>
+<p>When the model calls <code>lifecycle.reload</code>, the prompt reads <code>lifecycle.reload()</code> and shows nothing about the
+file. You approve a reload without seeing what it will apply, and whatever is on disk when the second check
+runs is what loads, which may not be what was there when you approved. Binding an approval to the config
+revision you were shown is <a href="https://github.com/saxman/kokua/issues/37">#37</a>. Until then, the change report
+afterward is the record, and the cautious route is to read the file yourself and type <code>/reload</code>.</p>
+<p>This matters more than it first appears, because a reload is the moment pending capability lands. A
+persisted server <code>add_mcp_server</code> wrote reaches an <code>available = "all"</code> agent at the next rebuild, and a
+<code>config.toml</code> rewritten through <code>fs_write</code> or <code>run_command</code> can say anything at all, locked keys included.
+Each of those was its own approved call, and the reload is a second one. That is why <code>lifecycle</code> is in
+<code>never_auto_approve</code>: a reviewer judges one call's arguments, and <code>reload()</code> has none that constrain what it
+applies, which is the line <a href="../auto-approval/#action-versus-capability-and-the-floor-beneath-the-gate">Auto-approval</a>
+draws between an action and a capability.</p>
+<h2 id="the-protections-are-config-and-yours-to-loosen">The protections are config, and yours to loosen<a class="headerlink" href="#the-protections-are-config-and-yours-to-loosen" title="Permanent link">&para;</a></h2>
+<p>The design has three anti-goals. Only one of them is code.</p>
+<table>
+<thead>
+<tr>
+<th>Anti-goal</th>
+<th>What enforces it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A restart never kills a turn you did not stop</td>
+<td>the drain, in code</td>
+</tr>
+<tr>
+<td>A scheduled (unattended) turn never reloads or restarts</td>
+<td><code>lifecycle</code> in <code>confirm</code>: an unattended turn denies every call there outright</td>
+</tr>
+<tr>
+<td>A reviewer never approves a reload or restart for you</td>
+<td><code>lifecycle</code> in <code>never_auto_approve</code></td>
+</tr>
+</tbody>
+</table>
+<p>The second and third are entries in <code>config.toml</code>, by principle 6: a control is a value you can read and
+change, never a constant in the source. Take <code>lifecycle</code> out of <code>confirm</code> and the model reloads or restarts
+without asking, and so can a scheduled task. Take it out of <code>never_auto_approve</code> and name it in <code>review</code>,
+with auto-approval on, and a reviewer can approve one. Both are hand-edits (<code>assistant.tools.*</code> and
+<code>security.*</code> are locked against <code>update_config</code>), and both are yours to make.</p>
+<h3 id="an-available-all-entry-agent-gets-it-on-upgrade">An <code>available = "all"</code> entry agent gets it on upgrade<a class="headerlink" href="#an-available-all-entry-agent-gets-it-on-upgrade" title="Permanent link">&para;</a></h3>
+<p><code>"all"</code> expands to every installed toolset, and <code>entry_point_only</code> keeps <code>lifecycle</code> from workers but not
+from the entry agent. So an entry agent declaring <code>available = "all"</code> holds <code>reload</code> and <code>restart</code> from the
+first start after upgrading, and both are <strong>ungated</strong> unless that config's own <code>confirm</code> names <code>lifecycle</code>.
+Leaving out the <code>[assistant.tools]</code> table does not help: the code default for <code>confirm</code> does not name it
+either, because that default must fit a config whose agents do not declare <code>lifecycle</code>. This was accepted
+rather than closed with a mechanism, and the fix is one line in your <code>confirm</code>. An entry agent with an
+explicit <code>available</code> list is unaffected, since it holds <code>lifecycle</code> only once the list names it.</p>
+<h2 id="what-this-does-not-do">What this does not do<a class="headerlink" href="#what-this-does-not-do" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>No preview before approval</strong>, and no binding of an approval to what the file says. That is
+  <a href="https://github.com/saxman/kokua/issues/37">#37</a>.</li>
+<li><strong>No validation of new code</strong> before a restart, and no recovery from a failed one.</li>
+<li><strong>No partial reload.</strong> A reload rebuilds the whole assistant, so every MCP server reconnects, even when
+  only one key changed.</li>
+<li><strong>No timeout on the wait.</strong> A turn that never finishes holds the request until you <code>/stop</code> it or cancel
+  the request.</li>
+<li><strong>No new plugins on reload</strong>, and no process-level keys.</li>
+<li><strong>No protection for <code>config.toml</code> beyond <code>update_config</code>'s locks.</strong> A tool that writes files can rewrite
+  it, and the gate on that tool is the control.</li>
+</ul>
+<h2 id="is-this-a-core-change-or-a-plugin">Is this a core change or a plugin?<a class="headerlink" href="#is-this-a-core-change-or-a-plugin" title="Permanent link">&para;</a></h2>
+<p>Mostly core, and each half for a reason. The commands are core because a user whose assistant holds no
+<code>lifecycle</code> toolset still needs one, and because only the serve loop can refuse a message while a request
+is pending. Waiting for turns is core because the turn gate is. The model's half is an ordinary toolset,
+one file and one entry-point line, which is why the shipped config can grant it, gate it, or leave it out.
+And the front-end half is an optional seam rather than a branch on the front end's type, so a third-party
+front end that offers no host still works, and simply answers that it cannot reload.</p>
+<h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="../../reference/configuration/#which-keys-apply-live">Configuration reference: which keys apply live</a>:
+  hot keys, keys a reload applies, and the five only a restart does.</li>
+<li><a href="../architecture/">Architecture</a>: where the seam sits, and how the web front end builds per connection.</li>
+<li><a href="../auto-approval/">Auto-approval</a>: the floor <code>lifecycle</code> sits on, and why.</li>
+<li><a href="https://github.com/saxman/kokua/blob/main/src/kokua/core/turns.py"><code>core/turns.py</code></a>: invariant 11, the
+  rule for the wait, and its known gap.</li>
+<li><a href="https://github.com/saxman/kokua/blob/main/src/kokua/core/lifecycle.py"><code>core/lifecycle.py</code></a>: <code>prepare</code>,
+  <code>carry_out</code>, and the seam, each docstring making the argument for its own shape.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://github.com/saxman/kokua" target="_blank" rel="noopener" title="github.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+    </a>
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://saxman.info/aimu/" target="_blank" rel="noopener" title="saxman.info" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.8 200.5c-7.7-30.9-22.3-54.2-53.4-54.2h-40.1v47.4c0 36.8-31.2 67.8-66.8 67.8H172.7c-29.2 0-53.4 25-53.4 54.3v101.8c0 29 25.2 46 53.4 54.3 33.8 9.9 66.3 11.7 106.8 0 26.9-7.8 53.4-23.5 53.4-54.3v-40.7H226.2v-13.6h160.2c31.1 0 42.6-21.7 53.4-54.2 11.2-33.5 10.7-65.7 0-108.6M286.2 444.7a20.4 20.4 0 1 1 0-40.7 20.4 20.4 0 1 1 0 40.7M167.8 248.1h106.8c29.7 0 53.4-24.5 53.4-54.3V91.9c0-29-24.4-50.7-53.4-55.6-35.8-5.9-74.7-5.6-106.8.1-45.2 8-53.4 24.7-53.4 55.6v40.7h106.9v13.6h-147c-31.1 0-58.3 18.7-66.8 54.2-9.8 40.7-10.2 66.1 0 108.6 7.6 31.6 25.7 54.2 56.8 54.2H101v-48.8c0-35.3 30.5-66.4 66.8-66.4m-6.6-183.4a20.4 20.4 0 1 1 0 40.8 20.4 20.4 0 1 1 0-40.8"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.indexes", "content.code.copy", "content.code.annotate", "search.highlight", "search.suggest"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

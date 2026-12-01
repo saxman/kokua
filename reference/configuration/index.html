@@ -1881,6 +1881,8 @@
       
         
       
+        
+      
     
     
     
@@ -2034,6 +2036,34 @@
     
   
     Auto-approval
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/lifecycle/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reload and restart
   
 
     
@@ -3055,7 +3085,7 @@ assistant, because the shipped <code>security.*</code> pattern was the only thin
 </tr>
 <tr>
 <td><code>agents.*</code></td>
-<td>lets the assistant rewrite any agent's <code>[agents.&lt;name&gt;.tools]</code> table (its <code>available</code> list and its own <code>confirm</code> and <code>review</code>), <code>model</code>, <code>thinking</code>, <code>max_iterations</code>, <code>system_message</code>, <code>description</code>, and <code>delegates_to</code>, set its <code>[agents.&lt;name&gt;.generation]</code> parameters, and create new agents (under a name of letters, digits, hyphens, or underscores). It can widen its own reach, effective on the next restart.</td>
+<td>lets the assistant rewrite any agent's <code>[agents.&lt;name&gt;.tools]</code> table (its <code>available</code> list and its own <code>confirm</code> and <code>review</code>), <code>model</code>, <code>thinking</code>, <code>max_iterations</code>, <code>system_message</code>, <code>description</code>, and <code>delegates_to</code>, set its <code>[agents.&lt;name&gt;.generation]</code> parameters, and create new agents (under a name of letters, digits, hyphens, or underscores). It can widen its own reach, effective at the next reload or restart, and with <code>lifecycle</code> it can ask for that reload itself.</td>
 </tr>
 <tr>
 <td><code>reviewers.*</code></td>
@@ -3099,30 +3129,41 @@ the list either, and <code>update_config</code> refuses it whatever the list say
 the assistant may read, so declaring one is a hand-edit.</p>
 <h2 id="which-keys-apply-live">Which keys apply live<a class="headerlink" href="#which-keys-apply-live" title="Permanent link">&para;</a></h2>
 <p>A <strong>hot</strong> key takes effect on the next turn, with no restart, and is written back to <code>config.toml</code>
-immediately. Everything else is <strong>startup-only</strong>: change it, then restart.</p>
+immediately. Everything else is <strong>startup-only</strong>: it is read when an assistant is built, so change it, then
+<code>/reload</code> or restart. A reload applies every startup-only key except five <strong>process-level</strong> ones, which
+are read once when the process starts: <code>web.host</code>, <code>web.port</code>, <code>frontend.name</code>, <code>logging.level</code>, and
+<code>paths.data_dir</code>. A reload keeps their running values and names each one you changed as needing
+<code>/restart</code>. Wherever this page says a startup-only key needs a restart, <code>/reload</code> is enough for every key
+but those five. A plugin installed since startup also needs a restart. <a href="../../explanation/lifecycle/">Reload and
+restart</a> covers both verbs.</p>
 <table>
 <thead>
 <tr>
 <th>Hot</th>
-<th>Startup-only</th>
+<th>Startup-only: applied by <code>/reload</code></th>
+<th>Process-level: applied only by <code>/restart</code></th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>[assistant].generate_titles</code>, <code>[assistant].capture_requests</code></td>
 <td>the rest of <code>[assistant]</code>, including <code>[assistant.generation]</code>, and <code>[planning].review_rounds</code></td>
+<td><code>[web].host</code>, <code>[web].port</code></td>
 </tr>
 <tr>
 <td><code>[planning].plan_review</code>, <code>plan_review_agent</code>, <code>result_review</code>, <code>show_reasoning</code></td>
-<td></td>
+<td>all of <code>[agents.*]</code> (including each <code>[agents.&lt;name&gt;.tools]</code>), <code>[assistant.tools]</code>, and <code>[reviewers.*]</code></td>
+<td><code>[frontend].name</code></td>
 </tr>
 <tr>
 <td><code>[capabilities].max_depth</code></td>
-<td>all of <code>[agents.*]</code> (including each <code>[agents.&lt;name&gt;.tools]</code>), <code>[assistant.tools]</code>, and <code>[reviewers.*]</code>, <code>[mcp]</code> (including <code>[[mcp.server]]</code>), <code>[security]</code> (including <code>[security.auto_approval]</code>), <code>[paths]</code>, <code>[frontend]</code>, <code>[web]</code>, <code>[logging]</code>, <code>[email]</code>, <code>[documents]</code> (including <code>[[documents.collection]]</code>)</td>
+<td><code>[mcp]</code> (including <code>[[mcp.server]]</code>), <code>[security]</code> (including <code>[security.auto_approval]</code>), <code>[email]</code>, <code>[documents]</code> (including <code>[[documents.collection]]</code>)</td>
+<td><code>[logging].level</code></td>
 </tr>
 <tr>
 <td><code>[scheduling].max_task_conversations</code></td>
-<td></td>
+<td>every toolset section's keys not declared hot</td>
+<td><code>[paths].data_dir</code></td>
 </tr>
 </tbody>
 </table>
@@ -3394,8 +3435,9 @@ worker (see <a href="#capabilities"><code>[capabilities]</code></a>) always uses
 </span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">    </span><span class="s2">"config.update_config"</span><span class="p">,</span>
 </span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="w">    </span><span class="s2">"documents.save_document"</span><span class="p">,</span>
 </span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="w">    </span><span class="s2">"documents.edit_document"</span><span class="p">,</span>
-</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="p">]</span>
-</span><span id="__span-6-9"><a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="n">review</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"compute.run_command"</span><span class="p">,</span><span class="w"> </span><span class="s2">"compute.execute_python"</span><span class="p">,</span><span class="w"> </span><span class="s2">"fs_write"</span><span class="p">]</span>
+</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="w">    </span><span class="s2">"lifecycle"</span><span class="p">,</span>
+</span><span id="__span-6-9"><a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="p">]</span>
+</span><span id="__span-6-10"><a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="n">review</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"compute.run_command"</span><span class="p">,</span><span class="w"> </span><span class="s2">"compute.execute_python"</span><span class="p">,</span><span class="w"> </span><span class="s2">"fs_write"</span><span class="p">]</span>
 </span></code></pre></div>
 <table>
 <thead>
@@ -3422,8 +3464,12 @@ worker (see <a href="#capabilities"><code>[capabilities]</code></a>) always uses
 </tbody>
 </table>
 <p>The block above is what <code>config.example.toml</code> ships. A config that sets neither key gets the code
-default instead: the same eight tools, all in <code>confirm</code> (the five above plus <code>compute.execute_python</code>,
-<code>compute.run_command</code>, and <code>fs_write</code>), and an empty <code>review</code>. Enabling auto-approval on that default is
+default instead: eight entries, all in <code>confirm</code> (the five <code>confirm</code> entries above other than <code>lifecycle</code>,
+plus <code>compute.execute_python</code>, <code>compute.run_command</code>, and <code>fs_write</code>), and an empty <code>review</code>. The code
+default does not name <code>lifecycle</code>, because it must fit a config whose agents do not declare that toolset,
+so an entry agent holding <code>lifecycle</code> under that default reloads and restarts without asking. An entry
+agent declaring <code>available = "all"</code> holds it, so add <code>"lifecycle"</code> to <code>confirm</code> yourself (see <a href="../../explanation/lifecycle/#an-available-all-entry-agent-gets-it-on-upgrade">Reload and
+restart</a>). Enabling auto-approval on that default is
 a startup error until you move entries into <code>review</code>, since a reviewer with nothing to answer for would
 do nothing.</p>
 <p>The default is checked like an entry you wrote, so it only fits a config whose agents declare every
@@ -3444,7 +3490,9 @@ starts unprompted) <strong>auto-deny</strong> a gated call regardless, since the
 <p>The default entries each reach past the model: <code>config.update_config</code> rewrites this file (except the
 locked keys it can never change, and this table is one of them by default), <code>skills.add_skill_script</code>
 and <code>mcp.add_mcp_server</code> each install something that will run later, and <code>documents.save_document</code> and
-<code>documents.edit_document</code> change a file in a folder that may be your own vault. The gate decides by tool
+<code>documents.edit_document</code> change a file in a folder that may be your own vault. <code>lifecycle</code>
+applies whatever <code>config.toml</code> says when the request runs, and the prompt does not show the file. Being in
+<code>confirm</code> is also what keeps a scheduled task from reloading or restarting. The gate decides by tool
 name, so it cannot tell a write to Kokua's own <code>kokua</code> collection from one to a vault you marked
 writable; both ask. Name the toolset, never a part: <code>work_write.edit_document</code> is refused with the entry
 to write instead (see <a href="#documentscollection"><code>[[documents.collection]]</code></a>).</p>
@@ -3562,18 +3610,22 @@ may not write. The approval policies themselves live in <a href="#assistanttools
 <h3 id="never_auto_approve"><code>never_auto_approve</code><a class="headerlink" href="#never_auto_approve" title="Permanent link">&para;</a></h3>
 <p>Tools no reviewer may ever approve on your behalf, whatever
 <a href="#securityauto_approval"><code>[security.auto_approval]</code></a> names. Same vocabulary as <a href="#assistanttools"><code>[assistant.tools]</code></a>.
-Default:</p>
+What <code>config.example.toml</code> ships (the code default is the first three, since it must fit a config whose
+agents do not declare <code>lifecycle</code>):</p>
 <div class="language-toml highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">never_auto_approve</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span>
 </span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">    </span><span class="s2">"config.update_config"</span><span class="p">,</span>
 </span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">    </span><span class="s2">"skills.add_skill_script"</span><span class="p">,</span>
 </span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">    </span><span class="s2">"mcp.add_mcp_server"</span><span class="p">,</span>
-</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="p">]</span>
+</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="w">    </span><span class="s2">"lifecycle"</span><span class="p">,</span>
+</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="p">]</span>
 </span></code></pre></div>
-<p>The three are the tools that change what may act <em>later</em> rather than acting once, so the arguments a
+<p>The first three are the tools that change what may act <em>later</em> rather than acting once, so the arguments a
 review was about stop constraining anything the moment the write lands. A waved <code>update_config</code> can
 widen this very list, a waved <code>add_skill_script</code> writes a script that becomes a tool the next turn can
 call, and a waved <code>add_mcp_server</code> adds a whole source of tools. Reviewing the arguments of a call like
-that answers a question about one action, when what the call actually grants is a capability.</p>
+that answers a question about one action, when what the call actually grants is a capability.
+<code>lifecycle</code> is here for a related reason: a waved <code>reload</code> applies whatever config.toml says at that
+moment, and the approval prompt does not show the file.</p>
 <p>Naming one of these in any policy's <code>review</code> list, by the tool or by its whole toolset, is a startup
 error saying so, and so is an entry here that matches no tool at all: a floor holding nothing back is
 the same silent gap a gate matching nothing is. (An entry on a toolset nobody has built yet, such as
@@ -3586,7 +3638,12 @@ is a reviewer that can approve a capability grant.</p>
 <p>This list is not a second approval gate: <code>confirm</code> and <code>review</code> decide what stops and asks, and this
 decides what a reviewer may never answer for.</p>
 <h3 id="locked_config_keys"><code>locked_config_keys</code><a class="headerlink" href="#locked_config_keys" title="Permanent link">&para;</a></h3>
-<p>A list of patterns naming which keys <code>update_config</code> refuses. Default:
+<p>A list of patterns naming which keys <code>update_config</code> refuses. <strong>It constrains <code>update_config</code> and nothing
+else.</strong> It is not a file permission: a tool that writes files (<code>fs_write</code>'s <code>write_file</code> and <code>edit_file</code>,
+or <code>compute.run_command</code>) can rewrite <code>config.toml</code> whole, locked keys included, which is why those tools
+ask first in the shipped config. A <code>/reload</code> or <code>/restart</code> report flags every changed key this list covers,
+since <code>update_config</code> did not write it, except a <code>[scheduling.task.*]</code> key, which the scheduling tools
+write routinely. Default:
 <code>["security.*", "email.to", "paths.data_dir", "agents.*", "assistant.tools.*", "reviewers.*",
 "scheduling.task.*", "compute.command_env_passthrough", "documents.embedding_model"]</code>. Startup-only, and
 always locked against <code>update_config</code> regardless of its own value. See
@@ -3807,7 +3864,7 @@ The page that explains the shape is <a href="../../explanation/tool-access/">Too
 </span><span id="__span-11-7"><a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a>
 </span><span id="__span-11-8"><a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a><span class="k">[agents.assistant.tools]</span>
 </span><span id="__span-11-9"><a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a><span class="n">available</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"memory"</span><span class="p">,</span><span class="w"> </span><span class="s2">"documents"</span><span class="p">,</span><span class="w"> </span><span class="s2">"skills"</span><span class="p">,</span><span class="w"> </span><span class="s2">"config"</span><span class="p">,</span><span class="w"> </span><span class="s2">"mcp"</span><span class="p">,</span><span class="w"> </span><span class="s2">"scheduling"</span><span class="p">,</span><span class="w"> </span><span class="s2">"conversations"</span><span class="p">,</span><span class="w"> </span><span class="s2">"planning"</span><span class="p">,</span>
-</span><span id="__span-11-10"><a id="__codelineno-11-10" name="__codelineno-11-10" href="#__codelineno-11-10"></a><span class="w">             </span><span class="s2">"capabilities"</span><span class="p">,</span><span class="w"> </span><span class="s2">"time"</span><span class="p">,</span><span class="w"> </span><span class="s2">"benchmark"</span><span class="p">,</span><span class="w"> </span><span class="s2">"messaging"</span><span class="p">]</span>
+</span><span id="__span-11-10"><a id="__codelineno-11-10" name="__codelineno-11-10" href="#__codelineno-11-10"></a><span class="w">             </span><span class="s2">"capabilities"</span><span class="p">,</span><span class="w"> </span><span class="s2">"time"</span><span class="p">,</span><span class="w"> </span><span class="s2">"benchmark"</span><span class="p">,</span><span class="w"> </span><span class="s2">"messaging"</span><span class="p">,</span><span class="w"> </span><span class="s2">"lifecycle"</span><span class="p">]</span>
 </span><span id="__span-11-11"><a id="__codelineno-11-11" name="__codelineno-11-11" href="#__codelineno-11-11"></a><span class="n">resident</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"memory"</span><span class="p">,</span><span class="w"> </span><span class="s2">"config"</span><span class="p">,</span><span class="w"> </span><span class="s2">"conversations"</span><span class="p">,</span><span class="w"> </span><span class="s2">"planning"</span><span class="p">,</span><span class="w"> </span><span class="s2">"capabilities"</span><span class="p">,</span><span class="w"> </span><span class="s2">"time"</span><span class="p">,</span><span class="w"> </span><span class="s2">"messaging"</span><span class="p">]</span>
 </span></code></pre></div>
 <table>
@@ -3854,8 +3911,8 @@ key; either way the toolset is the agent's to call. The one alternative to writi
 <a href="#available-all"><code>"all"</code></a>, below.</p>
 <p>There is one namespace for every capability, so a name may be an AIMU built-in tool group (<code>web</code>, <code>fs</code>,
 <code>fs_write</code>, <code>compute</code>, <code>time</code>, <code>misc</code>, <code>audio</code>, <code>speech</code>, <code>transcription</code>), one of Kokua's own (<code>memory</code>,
-<code>documents</code>, <code>skills</code>, <code>capabilities</code>, <code>config</code>, <code>conversations</code>, <code>mcp</code>, <code>messaging</code>, <code>planning</code>,
-<code>scheduling</code>),
+<code>documents</code>, <code>skills</code>, <code>capabilities</code>, <code>config</code>, <code>conversations</code>, <code>lifecycle</code>, <code>mcp</code>, <code>messaging</code>,
+<code>planning</code>, <code>scheduling</code>),
 one of Kokua's optional toolsets (<code>aimu_agents</code>, <code>benchmark</code>, <code>github_backup</code>, <code>image</code>, which
 <code>--list-toolsets</code> groups with the rest of Kokua's as built-in toolsets), a third-party plugin toolset, a
 skill in your skills folder
@@ -3896,10 +3953,10 @@ access</a>.</p>
 <li><strong>Write it exactly.</strong> <code>["all"]</code>, <code>"All"</code>, and <code>"all"</code> in any casing inside a list fail startup with the fix, and
   <code>all</code> is a reserved toolset name, so no toolset can take it. <code>update_config</code> writes the same string
   when <code>[agents.*]</code> is unlocked, and refuses the same near misses.</li>
-<li><strong>Skills written mid-session reach it; servers wait for a restart.</strong> A skill written with
+<li><strong>Skills written mid-session reach it; servers wait for a reload or restart.</strong> A skill written with
   <code>author_skill</code>, <code>add_skill_script</code>, or <code>update_skill</code> reaches an <code>"all"</code> worker on its next spawn. An
-  MCP server added with <code>add_mcp_server</code> reaches it after the next restart if the server was written to
-  this file, and never if it was added with a bearer token.</li>
+  MCP server added with <code>add_mcp_server</code> reaches it after the next reload or restart if the server was
+  written to this file, and never if it was added with a bearer token.</li>
 </ul>
 <p><code>kokua agents</code> prints the expansion with its count (<code>available: all (22): aimu_agents, audio, ...</code>), and
 the startup summary reads <code>researcher: all (22) available, 4 resident, ...</code>. The shipped config keeps
@@ -3931,7 +3988,7 @@ every available toolset is resident. Why the axis exists, and what a load costs 
   whole, is a startup error: name every part <code>available</code> grants for that toolset, or none of them.</li>
 </ul>
 <p>The shipped <code>[agents.assistant]</code> keeps <code>memory</code>, <code>config</code>, <code>conversations</code>, <code>planning</code>, <code>capabilities</code>,
-<code>time</code>, and <code>messaging</code> resident and defers <code>documents</code>, <code>skills</code>, <code>mcp</code>, <code>scheduling</code>, and <code>benchmark</code>;
+<code>time</code>, and <code>messaging</code> resident and defers <code>documents</code>, <code>skills</code>, <code>mcp</code>, <code>scheduling</code>, <code>benchmark</code>, and <code>lifecycle</code>;
 the shipped workers declare no <code>resident</code>, so every toolset they name is resident.</p>
 <h3 id="confirm-and-review"><code>confirm</code> and <code>review</code><a class="headerlink" href="#confirm-and-review" title="Permanent link">&para;</a></h3>
 <p>An agent's own pair. <strong>They are declared or inherited together:</strong> a table that declares either key
@@ -4168,11 +4225,12 @@ server an agent defers. It must be a string.</p>
 </span></code></pre></div>
 <p>Servers added at runtime with the <code>add_mcp_server</code> tool are appended here automatically, with a <code>name</code>
 derived from the host and a numeric suffix if that name is taken (by another server, or by any toolset,
-skill, or collection), so the file always loads. Nothing can
-use that server in the session that added it, since the toolset namespace and the agent tables are both
-read only at startup. <strong>After a restart</strong> it reaches every agent declaring <code>available = "all"</code>, and any
-other agent once you add its name to that agent's <code>available</code> list. A server added with a bearer token is
-not appended (its token is never written to disk), so it lasts the session and nothing can name it. See
+skill, or collection), so the file always loads. Nothing can use that server until the assistant is
+rebuilt, since the toolset namespace and the agent tables are both read only when an assistant is built.
+<strong>After a reload or restart</strong> it reaches every agent declaring <code>available = "all"</code>, and any other agent
+once you add its name to that agent's <code>available</code> list. A server added with a bearer token is not
+appended (its token is never written to disk), so it lasts until the next reload or restart and nothing
+can name it. See
 <a href="../../how-to/add-mcp-services/">add an MCP service</a>.</p>
 <h3 id="the-oauth-callback">The OAuth callback<a class="headerlink" href="#the-oauth-callback" title="Permanent link">&para;</a></h3>
 <p>Two scalar keys sit in <code>[mcp]</code> itself, alongside the server array. They decide where an OAuth provider
@@ -4231,13 +4289,16 @@ Locked by default.</p>
 </span><span id="__span-17-11"><a id="__codelineno-17-11" name="__codelineno-17-11" href="#__codelineno-17-11"></a>    downloads/           generated artifacts (PDFs, exported conversation Markdown), served at /download
 </span><span id="__span-17-12"><a id="__codelineno-17-12" name="__codelineno-17-12" href="#__codelineno-17-12"></a>    logs/kokua.log       the rotating diagnostic log
 </span></code></pre></div>
+<p>Process-level: a <code>/reload</code> keeps the running value, and only <code>/restart</code> applies a new one, writing its
+outcome note to the new location.</p>
 <p>To move the whole tree including <code>config.toml</code>, set <code>$KOKUA_HOME</code> instead. That one is an environment
 variable rather than a setting because the config file lives inside it, so it has to resolve before the
 file can be read.</p>
 <h2 id="frontend"><code>[frontend]</code><a class="headerlink" href="#frontend" title="Permanent link">&para;</a></h2>
 <h3 id="name"><code>name</code><a class="headerlink" href="#name" title="Permanent link">&para;</a></h3>
 <p>Which front end <code>kokua</code> runs: <code>"cli"</code>, <code>"web"</code>, or any installed plugin. Default <code>"cli"</code>. <code>kokua-web</code> is
-a convenience for <code>--frontend web</code>. List what is installed with <code>kokua --list-frontends</code>.</p>
+a convenience for <code>--frontend web</code>. List what is installed with <code>kokua --list-frontends</code>. Process-level:
+only <code>/restart</code> applies a change.</p>
 <h2 id="web"><code>[web]</code><a class="headerlink" href="#web" title="Permanent link">&para;</a></h2>
 <p>Bind address for the web front end. Ignored by other front ends.</p>
 <table>
@@ -4261,6 +4322,7 @@ a convenience for <code>--frontend web</code>. List what is installed with <code
 </tr>
 </tbody>
 </table>
+<p>Both are process-level: the socket is opened once, so only <code>/restart</code> applies a change.</p>
 <p>The default binds to loopback only. Kokua is a single-user assistant with no authentication layer of its
 own, so putting it on a routable address exposes an unauthenticated assistant holding your machine's
 tools. Front it with something that authenticates if you need remote access.</p>
@@ -4269,7 +4331,7 @@ tools. Front it with something that authenticates if you need remote access.</p>
 <p>Level for the rotating diagnostic log at <code>&lt;data_dir&gt;/logs/kokua.log</code> (5 files, 2 MB each). One of
 <code>DEBUG</code>, <code>INFO</code>, <code>WARNING</code>, <code>ERROR</code>. Default <code>"INFO"</code>. <code>--debug</code> sets <code>DEBUG</code> for one run. At <code>DEBUG</code>,
 startup also prints each agent's access summary (the lines <code>kokua agents</code> expands on) to stderr; at any
-level it is written to the log.</p>
+level it is written to the log. Process-level: only <code>/restart</code> applies a change.</p>
 <p>The log records the turn lifecycle (submitted, lock acquired, done, error), so a hung turn is visible
 after the fact. It is also where a dropped generation parameter reports itself, and where the MCP SDK's
 own failures land: a server whose OAuth client registration fails used to print an unattributed
@@ -4798,7 +4860,9 @@ through the web UI (upload or paste) or the CLI's <code>/attach &lt;path&gt;</co
 stored under <code>data/images</code> and served by the web UI at <code>/images</code>; a conversation keeps only a small
 reference, not inline data.</p>
 <h2 id="command-line-flags">Command-line flags<a class="headerlink" href="#command-line-flags" title="Permanent link">&para;</a></h2>
-<p>Flags override the file for one run and are never written back.</p>
+<p>Flags override the file for one run and are never written back. They keep winning across a <code>/reload</code>,
+which re-resolves the file with the same command line, and across a <code>/restart</code>, which re-runs it; the
+report names any key you changed in the file that a flag overrides.</p>
 <table>
 <thead>
 <tr>

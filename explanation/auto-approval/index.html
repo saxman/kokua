@@ -16,7 +16,7 @@
         <link rel="prev" href="../retrieval/">
       
       
-        <link rel="next" href="../design-principles/">
+        <link rel="next" href="../lifecycle/">
       
       
         
@@ -1105,6 +1105,8 @@
       
         
       
+        
+      
     
     
     
@@ -1449,6 +1451,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../lifecycle/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reload and restart
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../design-principles/" class="md-nav__link">
         
   
@@ -1778,7 +1808,7 @@ a machine is by acting competently on the wrong target, where there is no intent
 <em>acts</em>: <code>run_command</code> with a specific command, <code>write_file</code> at a specific path. It breaks for a tool
 that <em>grants</em>, because the moment such a call lands, the arguments it was reviewed for stop
 constraining anything.</p>
-<p>Three tools are therefore floored in
+<p>Three tools and one toolset are therefore floored in
 <a href="../../reference/configuration/#never_auto_approve"><code>[security].never_auto_approve</code></a>, and no reviewer
 may ever answer for them:</p>
 <ul>
@@ -1786,6 +1816,8 @@ may ever answer for them:</p>
   itself.</li>
 <li><code>skills.add_skill_script</code> writes a script that becomes a tool the next turn can call.</li>
 <li><code>mcp.add_mcp_server</code> adds a whole source of tools.</li>
+<li><code>lifecycle</code> reloads or restarts the assistant on whatever <code>config.toml</code> says when the request runs, and
+  takes no argument a review could weigh (<a href="../lifecycle/#approval-is-blind">Reload and restart</a>).</li>
 </ul>
 <p>Naming one of them in any policy's <code>review</code> list is a startup error, not a warning, whether by the
 tool itself or by its whole toolset (<code>mcp</code>, <code>mcp.*</code>), and even while that toolset is still waiting to be
@@ -1967,8 +1999,8 @@ entry anywhere is a startup error). Read
 <a href="../../reference/configuration/#securityauto_approval"><code>[security.auto_approval]</code></a> and
 <a href="../../reference/configuration/#reviewersname"><code>[reviewers.&lt;name&gt;]</code></a> for every key, then edit
 <code>config.toml</code> by hand (the whole <code>[security]</code> section and <code>[assistant.tools]</code> are locked against the
-assistant's own <code>update_config</code>, and both are startup-only, so a hand-edit and a restart is the only
-route).</p>
+assistant's own <code>update_config</code>, and both are startup-only, so a hand-edit and a <code>/reload</code> or restart is
+the only route).</p>
 <p>The shipped
 <a href="https://github.com/saxman/kokua/blob/main/src/kokua/config.example.toml"><code>config.example.toml</code></a>
 already carries a <code>[reviewers.approval]</code> table with a real prompt, so switching on is <code>enabled = true</code>
