@@ -216,11 +216,12 @@ list that already holds the same tool name through another toolset.
 ### When an agent is rebuilt, it preloads
 
 A conversation's agent is rebuilt from the stored transcript more often than you might expect: on a
-reload or restart, when switching among more than eight conversations evicts the least recently used one, and when
-a conversation is truncated. The new agent preloads the toolsets the transcript's `load_tools` calls
-loaded, in the order they were first loaded, instead of replaying the calls. The reason is mechanical: the
-agent builder is synchronous and AIMU's load is async. The end state is the same tools, with the
-restored toolsets' guidance in the prompt and the names line listing only what is still loadable.
+reload or restart, when switching among more than eight conversations evicts the least recently used
+one, and when a conversation is truncated. The new agent preloads the toolsets the transcript's
+`load_tools` calls loaded, in the order they were first loaded, instead of replaying the calls. The
+reason is mechanical: the agent builder is synchronous and AIMU's load is async. The end state is the
+same tools, with the restored toolsets' guidance in the prompt and the names line listing only what is
+still loadable.
 
 Only a load that succeeded comes back, judged by the result stored beside the call. The call alone is
 not evidence, because it is stored whether or not it ran: if you gate `core.load_tools` and deny a load,
@@ -247,12 +248,13 @@ when it is.
 
 The shipped entry agent keeps `memory`, `config`, `conversations`, `planning`, `capabilities`, `time`,
 and `messaging` resident, the toolsets it reaches for on most turns, and loads `documents`, `skills`,
-`mcp`, `scheduling`, `benchmark`, and `lifecycle` on demand. Measured as the JSON of every tool spec the model is
-sent, its tool block went from 30,560 bytes for every tool (37 when measured, before `lifecycle` added its two) to 16,244 bytes for nineteen (seventeen
-resident, plus the two loaders): 46.8% smaller, on every round of every turn that loads nothing. The
-approval gate covers the same tools whether they are resident or deferred. What it costs is a round: a turn that needs a deferred
-toolset spends one model call on `load_tools` before it can use it. Each model call in the web UI still
-shows its `N tools` count, which is residency as the model experienced it.
+`mcp`, `scheduling`, `benchmark`, and `lifecycle` on demand. Measured as the JSON of every tool spec the
+model is sent, its tool block went from 30,560 bytes for every tool (37 when measured, before `lifecycle`
+added its two) to 16,244 bytes for nineteen (seventeen resident, plus the two loaders): 46.8% smaller, on
+every round of every turn that loads nothing. The approval gate covers the same tools whether they are
+resident or deferred. What it costs is a round: a turn that needs a deferred toolset spends one model
+call on `load_tools` before it can use it. Each model call in the web UI still shows its `N tools`
+count, which is residency as the model experienced it.
 
 ## `available = "all"`: every installed toolset, still declared
 

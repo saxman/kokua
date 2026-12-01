@@ -4232,11 +4232,15 @@ async def test_web_reload_falls_back_when_new_config_fails_to_build(monkeypatch)
 
 async def test_web_pending_request_survives_disconnect(monkeypatch):
     """The page closes during the drain, so the assistant's own check never ran: the app carries the request
-    out once that connection has torn down, and the next connection builds on the new config."""
+    out once that connection has torn down, and the next connection builds on the new config.
+
+    The reload is asked from a second conversation while the first is still running, and the rebuilt
+    assistant opens on the first, the one its cancelled turn saved last. So the outcome arrives as an alert
+    linked to the conversation that asked, not as a line in the one on screen."""
     import json
 
     blocking, factory = _blocking_first_conversation()
-    app, _, builds, _ = _lifecycle_app(monkeypatch, client_factory=factory)
+    app, _, builds, assistants = _lifecycle_app(monkeypatch, client_factory=factory)
     first = _WatchedSocket()
     serving = await _serve(app, first)
     try:
@@ -4245,6 +4249,7 @@ async def test_web_pending_request_survives_disconnect(monkeypatch):
         mark = len(first.frames())
         first.type(json.dumps({"type": "new"}))
         await first.until(lambda sock: any(frame["type"] == "history" for frame in sock.frames()[mark:]))
+        asker = assistants[0].active_id
         _edit_shipped_config("agent_cache_cap = 8", "agent_cache_cap = 3")
         first.type("/reload")
         await first.until(_says("Waiting for turns still running in"))
@@ -4256,8 +4261,18 @@ async def test_web_pending_request_survives_disconnect(monkeypatch):
         serving.cancel()
         await asyncio.gather(serving, return_exceptions=True)
 
-    await _connect_once(app, until=_says("Reloaded:"))
+    def reloaded_alert(sock):
+        return [
+            frame
+            for frame in sock.frames()
+            if frame["type"] == "notification" and frame["text"].startswith("Reloaded:")
+        ]
+
+    second = await _connect_once(app, until=lambda sock: bool(reloaded_alert(sock)))
     assert [build.agent_cache_cap for build in builds] == [8, 3]
+    assert assistants[1].active_id != asker
+    assert [frame["conversation_id"] for frame in reloaded_alert(second)] == [asker]
+    assert not any(text.startswith("Reloaded:") for text in second.texts())
 
 
 async def test_web_restart_calls_on_restart_and_writes_note(monkeypatch):
@@ -4567,6 +4582,48 @@ async def test_web_a_note_survives_a_build_that_fails_for_another_reason(
     assert [build.agent_cache_cap for build in builds] == caps
 
 
+def _unwritable_note(config) -> None:
+    """Make every note write under ``config`` fail, the way a full or read-only disk does."""
+    path = config.lifecycle_note_path
+    path.with_name(path.name + ".tmp").mkdir(parents=True)
+
+
+async def test_web_a_note_that_cannot_be_written_is_dropped_not_retried(monkeypatch, caplog):
+    """A note is a courtesy. A write that raised failed the connection building on it, and since the note is
+    held again for the next connection, every reconnect after it, so a disk problem refused the page for good."""
+    app, config, builds, _ = _lifecycle_app(monkeypatch)
+    first = _WatchedSocket()
+    serving = await _serve(app, first)
+    _edit_shipped_config("agent_cache_cap = 8", "agent_cache_cap = 3")
+    _unwritable_note(config)
+    first.type("/reload")
+    await _ended(serving)
+
+    with caplog.at_level("WARNING", logger="kokua.core.lifecycle"):
+        second = await _connect_once(app)
+    third = await _connect_once(app)
+
+    assert [build.agent_cache_cap for build in builds] == [8, 3, 3]
+    assert not any(text.startswith("Reloaded:") for text in second.texts() + third.texts())
+    assert any("Dropped the lifecycle note" in record.getMessage() for record in caplog.records)
+
+
+async def test_web_a_restart_whose_note_cannot_be_written_still_restarts(monkeypatch):
+    from kokua.core import lifecycle
+
+    restarts = []
+    app, config, builds, _ = _lifecycle_app(monkeypatch, on_restart=lambda: restarts.append(None))
+    _unwritable_note(config)
+    first = _WatchedSocket()
+    serving = await _serve(app, first)
+    first.type("/restart")
+    await _ended(serving)
+
+    assert restarts == [None]
+    assert lifecycle.restart_requested()
+    assert not config.lifecycle_note_path.exists()
+
+
 async def test_web_a_carry_out_that_raises_keeps_serving_the_running_config(monkeypatch):
     from kokua.frontends import web as web_frontend
 
@@ -4584,6 +4641,31 @@ async def test_web_a_carry_out_that_raises_keeps_serving_the_running_config(monk
     second = await _connect_once(app, until=_says("No space left on device"))
     assert [build.agent_cache_cap for build in builds] == [8, 8]
     assert any(text.startswith("The config check failed") for text in second.texts())
+
+
+async def test_web_a_start_cancelled_part_way_releases_what_the_assistant_opened(tmp_path, monkeypatch):
+    """A page closing mid-connect cancels the build, which a release on `Exception` alone never saw: the
+    session store and every MCP connection `start` had reached stayed open for the life of the process."""
+    from kokua.frontends import web as web_frontend
+
+    starting, started = [], asyncio.Event()
+
+    async def start_that_hangs(self):
+        starting.append(self)
+        started.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(web_frontend.Assistant, "start", start_that_hangs)
+    app = build_app(_config(tmp_path), client=MockAsyncModelClient([]))
+    sock = _WatchedSocket()
+    serving = asyncio.create_task(app(_ws_scope(), sock.receive, sock.send))
+    await asyncio.wait_for(started.wait(), timeout=_RECEIVE_DEADLINE)
+    serving.cancel()
+    await asyncio.gather(serving, return_exceptions=True)
+
+    (assistant,) = starting
+    assert assistant._closed
+    assert assistant._store._db._opened is False
 
 
 def test_web_app_built_without_a_resolver_cannot_reload(tmp_path):

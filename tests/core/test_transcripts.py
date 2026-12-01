@@ -466,6 +466,20 @@ def test_replay_clamps_a_lifecycle_record_past_the_end_to_the_end():
     assert [item["type"] for item in items] == ["user", "message", "lifecycle"]
 
 
+def test_replay_skips_a_malformed_lifecycle_record_and_keeps_the_rest(caplog):
+    messages = [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello"}]
+
+    with caplog.at_level("WARNING", logger="kokua.core.transcripts"):
+        items = replay_items(
+            messages,
+            lifecycle=[{"after": "soon", "text": "Bad."}, "not a record", {"after": None}, {"after": 1, "text": "Ok."}],
+        )
+
+    assert [item.get("text") for item in items if item["type"] == "lifecycle"] == ["Ok."]
+    assert [item["type"] for item in items] == ["user", "lifecycle", "message"]
+    assert sum("malformed lifecycle record" in record.getMessage() for record in caplog.records) == 3
+
+
 def test_replay_places_lifecycle_after_the_previous_turns_trailing_items():
     """The failure notice is deferred to the turn's end, so a record at the next turn's start follows it."""
     messages = [_said("user", "first"), _said("assistant", "answer"), _said("user", "second")]

@@ -134,6 +134,11 @@ class CLIChannel(BaseCLIChannel):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self._stdin = _StdinLines(sys.stdin)
+        # What `/attach` has staged and the effort `/think` set. On the channel rather than in `receive`,
+        # because the terminal front end serves every assistant a reload builds on this one channel, each
+        # with a receive loop of its own, and a setting the user typed must not end with the assistant.
+        self._staged: list[str] = []
+        self._thinking: Optional[str] = None
 
     @property
     def at_eof(self) -> bool:
@@ -169,27 +174,24 @@ class CLIChannel(BaseCLIChannel):
         await self.send(ending_line(ending))
 
     async def receive(self) -> AsyncIterator[ChannelMessage]:
-        pending: list[str] = []
-        thinking: Optional[str] = None
         async for message in self._messages():
             text = message.text
             if text.startswith(_ATTACH_PREFIX):
                 path = Path(text[len(_ATTACH_PREFIX) :].strip()).expanduser()
                 if path.is_file():
-                    pending.append(str(path))
+                    self._staged.append(str(path))
                     print(f"[attached] {path.name} (sent with your next message)", flush=True)
                 else:
                     print(f"[attach] no such file: {path}", file=sys.stderr, flush=True)
                 continue
             stripped = text.strip()
             if stripped == _THINK_COMMAND or stripped.startswith(_THINK_COMMAND + " "):
-                thinking = _apply_think(stripped[len(_THINK_COMMAND) :].strip(), thinking)
+                self._thinking = _apply_think(stripped[len(_THINK_COMMAND) :].strip(), self._thinking)
                 continue
-            if pending:
-                message.images = pending
-                pending = []
-            if thinking is not None:
+            if self._staged:
+                message.images, self._staged = self._staged, []
+            if self._thinking is not None:
                 # A fresh dict rather than a mutation, so nothing this channel does can be seen by a
                 # message object its caller still holds.
-                message.metadata = {**(message.metadata or {}), "thinking": thinking}
+                message.metadata = {**(message.metadata or {}), "thinking": self._thinking}
             yield message

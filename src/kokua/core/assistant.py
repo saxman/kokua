@@ -66,7 +66,7 @@ from kokua.core.subagents import SubagentReporter
 from kokua.core import titles
 from kokua.mcp.auth import OAuthSettings
 from kokua.mcp.servers import ServerConnection, reconnect_mcp_servers
-from kokua.plugins import discover_toolsets
+from kokua.plugins import pinned_toolset_names
 from kokua.core.settings_runtime import SettingsApplier
 from kokua.core.turn_gate import TurnGate
 from kokua.core.turns import TurnRunner
@@ -516,25 +516,30 @@ class Assistant:
         note needs. And on the web it lands after the front end has painted the history, which would wipe
         a message sent before it.
 
-        The record is what a later visit to the conversation replays; the send is what the user sees now.
-        The send goes out even when the conversation is gone, since the user still asked for the outcome.
+        The record is what a later visit to the conversation replays; the live copy is what the user sees
+        now, and goes out even when the conversation is gone, since the user still asked for the outcome.
+        It is sent into the conversation on screen only when that is the one that asked: the new assistant
+        opens on whichever conversation it adopts, which need not be the asker (a tool's request from a
+        backgrounded conversation, say). Otherwise it is an alert, linked to the asker where a front end
+        can link one, rather than a line in a conversation it is not about.
         """
         note = consume_note(self._config.lifecycle_note_path)
         if note is None:
             return
-        if note.conversation_id is not None:
-            if self._book.exists(note.conversation_id):
-                # Display-only: a store error here must not fail `start()` after everything else succeeded.
-                try:
-                    self._book.record_lifecycle(note.conversation_id, note.text)
-                except Exception:
-                    logger.warning("Could not record the lifecycle note.", exc_info=True)
-            else:
-                logger.info(
-                    "The conversation %s a lifecycle note was for is gone; sending it only.", note.conversation_id
-                )
+        exists = note.conversation_id is not None and self._book.exists(note.conversation_id)
+        if exists:
+            # Display-only: a store error here must not fail `start()` after everything else succeeded.
+            try:
+                self._book.record_lifecycle(note.conversation_id, note.text)
+            except Exception:
+                logger.warning("Could not record the lifecycle note.", exc_info=True)
+        elif note.conversation_id is not None:
+            logger.info("The conversation %s a lifecycle note was for is gone; sending it only.", note.conversation_id)
         try:
-            await self._ui.send(note.text)
+            if note.conversation_id is None or note.conversation_id == self._active_id:
+                await self._ui.send(note.text)
+            else:
+                await self._ui.alert(note.text, conversation_id=note.conversation_id if exists else None)
         except Exception:
             logger.warning("Could not send the lifecycle note.", exc_info=True)
 
@@ -1140,8 +1145,8 @@ class Assistant:
             startup_text=self._startup_text,
             process_text=self._process_text,
             flag_keys=self._flag_keys,
-            # Cached for the process by `discover_toolsets`, so this is the set the process started with.
-            pinned_toolsets=frozenset(discover_toolsets()),
+            # Pinned by `discover_toolsets`, cached for the process, so these are the names it started with.
+            pinned_toolsets=pinned_toolset_names(),
         )
 
     async def _carry_out(self, request: Request) -> None:

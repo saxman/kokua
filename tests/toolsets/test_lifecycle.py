@@ -38,6 +38,19 @@ async def test_reload_tool_reports_scheduled():
     assert "web.port" in text
 
 
+async def test_a_scheduled_request_names_the_command_that_calls_it_off():
+    tools, _ = _tools(Scheduled(ChangeReport(), waiting=()))
+
+    assert "/reload cancel" in await tools["reload"]()
+    assert "/restart cancel" in await tools["restart"]()
+
+
+def test_the_restart_description_does_not_assume_a_front_end():
+    tools, _ = _tools(Scheduled(ChangeReport(), waiting=()))
+
+    assert "connection" not in tools["restart"].__doc__
+
+
 async def test_restart_tool_relays_refusal_errors():
     tools, calls = _tools(Refused(("[web] port must be an integer",)))
 

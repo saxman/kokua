@@ -158,6 +158,28 @@ def test_prepare_lists_flag_overridden_keys():
     assert "assistant.model" in prepared.report.flag_overridden
 
 
+@pytest.mark.parametrize("after_a_reload", [False, True])
+def test_a_process_level_key_a_flag_overrides_is_reported_only_as_overridden(after_a_reload):
+    """`--port` beats `[web].port` on every start, so a restart neither needs to apply the file's value nor
+    applies it, and after a reload the key is still overridden though no longer in `changed`."""
+    from kokua.core.lifecycle_commands import describe_report
+
+    edited = "[web]\nport = 9000\n"
+    prepared = check(
+        edited,
+        flag_keys=frozenset({"web.port"}),
+        startup=edited if after_a_reload else STARTUP,
+        process_text=STARTUP,
+    )
+
+    assert prepared.report.flag_overridden == ("web.port",)
+    for restarted in (False, True):
+        described = describe_report(prepared.report, restarted=restarted)
+        assert "Needs a restart" not in described
+        assert "Applied by the restart" not in described
+        assert "flag overrides these" in described and "web.port" in described
+
+
 def test_prepare_reports_plugin_drift(monkeypatch):
     pinned = lifecycle.installed_toolset_names()
     monkeypatch.setattr(lifecycle, "installed_toolset_names", lambda: pinned | {"newthing"})
@@ -751,6 +773,33 @@ async def test_start_consumes_note_into_conversation(tmp_path):
     assert not path.exists()
     assert assistant._book.get(assistant.active_id).metadata["lifecycle"][-1]["text"] == "Restarted."
     assert channel.sent == ["Restarted."]
+
+
+async def test_a_note_for_a_conversation_not_on_screen_is_an_alert_linked_to_it(tmp_path):
+    """The new assistant opens on the conversation it adopts, which need not be the one that asked. A plain
+    send would put the outcome into the transcript on screen, a conversation it is not about."""
+
+    class AlertingChannel(FakeChannel):
+        def __init__(self):
+            super().__init__()
+            self.alerts = []
+
+        async def send_notification(self, text, *, conversation_id=None, url=None, group=None):
+            self.alerts.append((text, conversation_id))
+
+    channel = AlertingChannel()
+    assistant, _ = await lifecycle_assistant(tmp_path, channel, client=MockAsyncModelClient([]))
+    asker = assistant.active_id
+    await assistant.new_conversation()
+    assert assistant.active_id != asker
+    sent_before = list(channel.sent)
+    lifecycle.write_note(assistant._config.lifecycle_note_path, lifecycle.Note(conversation_id=asker, text="Reloaded."))
+
+    await assistant.start()
+
+    assert channel.alerts == [("Reloaded.", asker)]
+    assert channel.sent == sent_before
+    assert assistant._book.get(asker).metadata["lifecycle"][-1]["text"] == "Reloaded."
 
 
 async def test_start_still_sends_a_note_whose_conversation_is_gone(tmp_path, caplog):

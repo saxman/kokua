@@ -662,6 +662,9 @@ def preflight() -> None:
 def _exec_restart() -> None:
     """Replace this process with a fresh run of the same command line.
 
+    Stdin bytes the terminal channel's reader thread has read but no receive loop has consumed are lost:
+    they live in this process's memory, and the exec discards it.
+
     Called once the event loop has returned, so every assistant has been torn down. An exec keeps the
     PID, the environment (secrets a launch wrapper exported), and the command line, and under ``uv run``
     the parent keeps waiting on the same PID. Nothing after an exec runs, ``atexit`` included, so the two
@@ -753,14 +756,14 @@ def main() -> None:
 
 
 def main_web() -> None:
-    """The `kokua-web` console script: preflight, then hand off to the web front end's own `main`.
+    """The `kokua-web` console script, and `python -m kokua.frontends.web`: preflight, serve, then exec a restart.
 
-    A thin wrapper rather than pointing the script straight at `kokua.frontends.web:main`, because
-    importing that module pulls in the AIMU surface `preflight` checks, so the check has to happen
-    before the import rather than inside it.
+    A thin wrapper rather than pointing the script straight at the web front end, because importing that
+    module pulls in the AIMU surface `preflight` checks, so the check has to happen before the import
+    rather than inside it.
     """
     preflight()
-    from .frontends.web import main as web_main
+    from .frontends.web import serve_command_line as web_main
 
     # The same one-line report `main` gives a ConfigError, because the mistake and its fix do not depend
     # on which of the two console scripts the user typed. This route reaches the front end without

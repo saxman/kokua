@@ -522,7 +522,9 @@ def build_app(
                 await _sync_view(channel, assistant)
                 await channel.send_settings(assistant.current_settings())
                 await assistant.start()
-            except Exception:
+            except BaseException:
+                # A cancellation too (the page closing mid-connect), which would otherwise leave the store and
+                # every MCP connection `start` reached open for the life of the process.
                 await assistant.aclose()
                 raise
         except BaseException:
@@ -1038,16 +1040,32 @@ def serve(config: AssistantConfig, args: argparse.Namespace, **uvicorn_kwargs) -
         raise SystemExit(STARTUP_FAILURE)
 
 
-def main() -> None:
-    # Resolve config (defaults < file < flags), then serve. The `kokua-web` console script reaches
-    # this through `cli.main_web`, which runs the AIMU preflight first: importing *this* module
-    # already pulls in the AIMU surface that preflight exists to check, so the check cannot live here.
+def serve_command_line() -> None:
+    """Resolve config (defaults < file < flags) from this process's command line, then serve.
+
+    Reached only through ``kokua.cli.main_web``, which runs the AIMU preflight first (importing *this*
+    module already pulls in the AIMU surface that preflight exists to check, so the check cannot live
+    here) and execs a restart once this returns.
+    """
     from ..cli import build_arg_parser, print_access_summary, resolve_config
 
     args = build_arg_parser("kokua-web").parse_args()
     config = resolve_config(args)
     print_access_summary(config)
     serve(config, args)
+
+
+def main() -> None:
+    """``python -m kokua.frontends.web``: the ``kokua-web`` console script's own path, restart exec included.
+
+    Routed through ``kokua.cli.main_web`` rather than serving here, because the exec that carries out a
+    ``/restart`` happens there, after the server returns. This module is already imported by the time
+    the preflight runs on this route, which is the one ordering ``main_web`` cannot keep for it; the
+    console script keeps it.
+    """
+    from ..cli import main_web
+
+    main_web()
 
 
 FRONTEND = FrontEnd(

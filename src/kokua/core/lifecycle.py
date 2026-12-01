@@ -25,7 +25,7 @@ from typing import Any, Callable, Literal, Mapping, Optional, Protocol
 from kokua.config.file import ConfigError
 from kokua.config.schema import AssistantConfig
 from kokua.config.store import locked_by, read_text
-from kokua.plugins import discover_toolsets, installed_toolset_names
+from kokua.plugins import installed_toolset_names, pinned_toolset_names
 from kokua.registry.registry import ToolsetError
 
 logger = logging.getLogger(__name__)
@@ -253,7 +253,7 @@ def carry_out(
             startup_text=startup_text,
             process_text=process_text,
             flag_keys=flag_keys,
-            pinned_toolsets=frozenset(discover_toolsets()),
+            pinned_toolsets=pinned_toolset_names(),
         )
         if prepared.errors:
             note = Note(request.conversation_id, lifecycle_commands.failure_text(prepared.errors))
@@ -313,7 +313,11 @@ def _diff(
             if not key.startswith(_SCHEDULER_WRITTEN) and _is_locked(key, running.locked_config_keys)
         ),
         process_level=tuple(key for key in since_process_start if key in PROCESS_LEVEL_KEYS),
-        flag_overridden=tuple(key for key in changed if key in flag_keys),
+        # A process-level key is diffed against the process start, so it is overridden for as long as it is
+        # reported, which a later reload's `changed` no longer shows.
+        flag_overridden=tuple(
+            sorted(key for key in set(changed) | (set(since_process_start) & PROCESS_LEVEL_KEYS) if key in flag_keys)
+        ),
     )
 
 
@@ -410,15 +414,24 @@ class Note:
 
 
 def write_note(path: Path, note: Note) -> None:
-    """Write the note atomically, so the next process reads all of it or none of it.
+    """Write the note atomically, so the next process reads all of it or none of it, or drop it with a warning.
 
     A restart replaces the process image right after this call, and a half-written file would be read
-    by an assistant that cannot tell it from a corrupt one.
+    by an assistant that cannot tell it from a corrupt one. A write that fails is not raised, by
+    ``consume_note``'s rule that a note is a courtesy: raised, it would stop the restart it describes, or
+    on the web fail the connection building on it, and every reconnect after, since the note is retried.
     """
-    path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(json.dumps({"conversation_id": note.conversation_id, "text": note.text}), encoding="utf-8")
-    os.replace(temporary, path)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary.write_text(json.dumps({"conversation_id": note.conversation_id, "text": note.text}), encoding="utf-8")
+        os.replace(temporary, path)
+    except OSError as error:
+        logger.warning("Dropped the lifecycle note, which could not be written to %s: %s", path, error)
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def discard_note(path: Path) -> None:

@@ -40,6 +40,17 @@
   only to an agent holding them, since a worker never does.
 - Turn invariant 11 in `core/turns.py` covers the wait, including its one known gap.
 
+### Compatibility
+
+- A third-party workflow whose command is `reload` or `restart` now fails startup: both are in
+  `RESERVED_COMMANDS`, beside `stop`, `diag`, and the conversation commands.
+- `kokua.plugins.discover_toolsets` is now cached for the process. A test that installs or removes an entry
+  point mid-process has to call `discover_toolsets.cache_clear()` to see it. The new
+  `kokua.plugins.pinned_toolset_names()` is every entry-point name that scan saw, the set
+  `installed_toolset_names()` is compared with to report plugins added or removed since start.
+- `kokua.frontends.web.serve` now takes the parsed command line, `serve(config, args)`, since a reload
+  re-resolves the config from it.
+
 ## 0.1.0 (2026-11-22)
 
 First release. Kokua starts from AIMU's `examples/personal-assistant/` and restructures it into an

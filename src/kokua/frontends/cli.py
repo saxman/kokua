@@ -66,9 +66,10 @@ async def run(config: AssistantConfig, args: argparse.Namespace) -> None:
             )
             try:
                 await assistant.start()
-            except Exception:
+            except BaseException:
                 # Released before anything is built in its place: the fallback would otherwise open a second
-                # handle on the sessions file beside this one, with this one's MCP connections still open.
+                # handle on the sessions file beside this one, with this one's MCP connections still open. A
+                # cancellation (Ctrl-C mid-start) is released too, or the store and those connections leak.
                 await assistant.aclose()
                 raise
         except BaseException:

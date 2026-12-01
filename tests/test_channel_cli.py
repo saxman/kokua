@@ -166,3 +166,37 @@ async def test_a_receive_loop_cancelled_mid_read_loses_no_line(monkeypatch):
         os.close(write_end)
     assert [message async for message in channel.receive()] == []
     assert channel.at_eof
+
+
+async def test_an_effort_and_a_staged_file_outlive_the_receive_loop_a_reload_ends(tmp_path, monkeypatch):
+    """The terminal front end serves each assistant a reload builds on this one channel, each with a receive
+    loop of its own, so what the user typed before the reload has to hold after it."""
+    image = tmp_path / "cat.png"
+    image.write_bytes(b"png")
+    staged = asyncio.Event()
+
+    def printed(*args, **kwargs):
+        if args and str(args[0]).startswith("[attached]"):
+            staged.set()
+
+    monkeypatch.setattr("kokua.channels.cli.print", printed, raising=False)
+    read_end, write_end = os.pipe()
+    monkeypatch.setattr("sys.stdin", os.fdopen(read_end, "r"))
+    channel = CLIChannel()
+    try:
+        before = channel.receive()
+        os.write(write_end, b"/think high\nfirst\n")
+        assert (await anext(before)).metadata["thinking"] == "high"
+        waiting = asyncio.ensure_future(anext(before))
+        os.write(write_end, f"/attach {image}\n".encode())
+        await asyncio.wait_for(staged.wait(), timeout=5)
+        waiting.cancel()  # what the reload's teardown does to the old assistant's loop
+        await asyncio.gather(waiting, return_exceptions=True)
+
+        os.write(write_end, b"second\n")
+        after = await asyncio.wait_for(anext(channel.receive()), timeout=5)
+        assert after.text == "second"
+        assert after.metadata["thinking"] == "high"
+        assert after.images == [str(image)]
+    finally:
+        os.close(write_end)

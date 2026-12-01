@@ -105,6 +105,8 @@ one kind of difference:
   listed as an ordinary change.
 - **Needs a restart.** A changed process-level key (below), which a reload leaves as it runs.
 - **Overridden by a flag.** A changed key a command-line flag beats, so the file's value does not apply.
+  A process-level key a flag beats (`--port` over `web.port`) is listed here only, not as needing a
+  restart nor, afterward, as applied by one, since the flag wins on every start.
 - **Toolsets installed or removed since start**, which only a restart picks up.
 
 A typed `/reload` with one ordinary edit and one turn still running elsewhere answers like this (the
@@ -281,11 +283,16 @@ history replay, which wipes the transcript.
 
 The outcome has to cross the rebuild, and for a restart the process boundary too, so it travels as a note
 file, `lifecycle-note.json` under `data/` (`AssistantConfig.lifecycle_note_path`), written atomically and
-consumed by the next assistant at the end of its startup. No note survives a path that does not reach a
+consumed by the next assistant at the end of its startup. A note is a courtesy, so one that cannot be
+written (a full disk, say) is dropped with a warning in the log rather than stopping the restart it
+describes or failing the connection that would deliver it. No note survives a path that does not reach a
 running assistant on the config it describes: a failed build deletes it, and the web front end holds a
 reload's note in memory until the next connection builds, so a process that exits first leaves nothing
 behind. A restart that changes `data_dir` writes its note to the new location, where the asking
-conversation may not exist; the note is then sent live and recorded nowhere.
+conversation may not exist; the note is then sent live and recorded nowhere. The live copy goes into the
+conversation on screen only when that is the one that asked. The new assistant opens on whichever
+conversation it adopts, so when that is another one the outcome arrives as an alert instead, which the web
+page links to the conversation that asked.
 
 ## Approval is blind
 

@@ -148,3 +148,31 @@ def test_installed_toolset_names_scans_without_loading(monkeypatch):
     monkeypatch.setattr(plugins, "entry_points", lambda group: [_NeverLoaded("x"), _NeverLoaded("y")])
 
     assert plugins.installed_toolset_names() == frozenset({"x", "y"})
+
+
+def test_an_entry_point_that_is_not_a_toolset_is_not_reported_as_drift(monkeypatch):
+    """`discover_toolsets` drops an entry point resolving to something else, but it is still installed, so
+    comparing installed names against discovered toolsets read it as installed since start, forever."""
+
+    class _EntryPoint:
+        dist = None
+
+        def __init__(self, name, value):
+            self.name, self._value = name, value
+
+        def load(self):
+            return self._value
+
+    good = Toolset(name="good", description="good", build=lambda ctx: [])
+    installed = [_EntryPoint("good", good), _EntryPoint("stray", object())]
+    monkeypatch.setattr(plugins, "entry_points", lambda group: installed)
+    plugins.discover_toolsets.cache_clear()
+    try:
+        assert set(plugins.discover_toolsets()) == {"good"}
+        assert plugins.pinned_toolset_names() == frozenset({"good", "stray"})
+        assert plugins.installed_toolset_names() - plugins.pinned_toolset_names() == frozenset()
+
+        installed.append(_EntryPoint("later", good))  # installed mid-process: genuine drift
+        assert plugins.installed_toolset_names() - plugins.pinned_toolset_names() == frozenset({"later"})
+    finally:
+        plugins.discover_toolsets.cache_clear()

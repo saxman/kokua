@@ -2543,6 +2543,9 @@ function handleFrame(event) {
       // Why a turn stopped early. A scheduled run's error never reached this conversation live, so on
       // reload this is the only account of it the conversation has.
       else if (item.type === "notice") addBubble("notice", item.text, item.ts);
+      // A reload or restart's outcome (`ConversationBook.record_lifecycle`): display-only, so a reload of
+      // the page keeps what the live notice said.
+      else if (item.type === "lifecycle") addBubble("notice", item.text, item.ts);
       // One of the turn's own agents sent this and no reader ever took it (`MessageBus.close()`'s
       // report, see `core/transcripts.py`'s `undelivered` item). The live turn said so too
       // (`TurnRunner._report_undeliverable`), as an ordinary send rather than a frame of its own, so
@@ -2551,9 +2554,6 @@ function handleFrame(event) {
       // as a message that arrived, which is the opposite of what happened -- and the sender and the
       // selector after it are what a reader can act on, the same two facts the live sentence and the
       // Markdown export both lead with.
-      // A reload or restart's outcome (`ConversationBook.record_lifecycle`): display-only, so a reload of
-      // the page keeps what the live notice said.
-      else if (item.type === "lifecycle") addBubble("notice", item.text, item.ts);
       else if (item.type === "undelivered") addBubble("notice", `Undelivered: ${item.sender} -> ${item.to}: ${item.text}`, item.ts);
     }
     autoscroll();

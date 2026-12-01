@@ -14,7 +14,7 @@ from kokua.config.paths import config_path
 from kokua.core import lifecycle, lifecycle_commands
 from kokua.frontends import cli as cli_frontend
 from kokua.frontends.cli import FRONTEND
-from kokua.plugins import discover_toolsets
+from kokua.plugins import pinned_toolset_names
 from tests.channels import FakeChannel, example_agents
 from tests.fakes import _FakeMCP
 from tests.helpers import MockAsyncModelClient
@@ -229,7 +229,7 @@ def _note_report(running: AssistantConfig, kwargs: dict) -> lifecycle.ChangeRepo
         startup_text=kwargs["startup_text"],
         process_text=kwargs["process_text"],
         flag_keys=kwargs["flag_keys"],
-        pinned_toolsets=frozenset(discover_toolsets()),
+        pinned_toolsets=pinned_toolset_names(),
     ).report
 
 
@@ -373,3 +373,26 @@ async def test_cli_rechecks_the_config_before_carrying_out_a_request(monkeypatch
     assert len(calls) == 3
     assert builds[1][0] is config
     assert terminal.sent[-1] == lifecycle_commands.failure_text(("config.toml broke after the drain",))
+
+
+async def test_a_start_cancelled_part_way_releases_what_the_assistant_opened(monkeypatch):
+    """Ctrl-C during `start` cancels the build, which a release on `Exception` alone never saw: the session
+    store and every MCP connection `start` had reached stayed open."""
+    _terminal_session(monkeypatch)
+    starting, started = [], asyncio.Event()
+
+    async def start_that_hangs(self):
+        starting.append(self)
+        started.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(cli_frontend.Assistant, "start", start_that_hangs)
+    args = build_arg_parser().parse_args([])
+    running = asyncio.create_task(cli_frontend.run(resolve_config(args), args))
+    await asyncio.wait_for(started.wait(), timeout=5)
+    running.cancel()
+    await asyncio.gather(running, return_exceptions=True)
+
+    (assistant,) = starting
+    assert assistant._closed
+    assert assistant._store._db._opened is False

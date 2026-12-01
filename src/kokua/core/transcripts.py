@@ -18,6 +18,7 @@ it sits here rather than in either of them.
 from __future__ import annotations
 
 import json
+import logging
 import re
 from typing import Any, Optional
 
@@ -32,6 +33,8 @@ from kokua.core.messages import (
     PROVENANCE_MIXED,
     message_text,
 )
+
+logger = logging.getLogger(__name__)
 
 # Cut one message on its own, before any whole-transcript budget, so a single pasted document cannot
 # consume a read and hide every message around it.
@@ -465,7 +468,13 @@ def replay_items(
     requests = requests or {}
     lifecycle_by_position: dict[int, list[dict]] = {}
     for record in lifecycle or []:
-        position = min(max(int(record.get("after", 0)), 0), len(messages))
+        # A record is display-only, so one malformed by a hand edit or an older writer is skipped rather than
+        # allowed to break the replay of the whole conversation it sits in.
+        try:
+            position = min(max(int(record.get("after", 0)), 0), len(messages))
+        except AttributeError, TypeError, ValueError:
+            logger.warning("Skipped a malformed lifecycle record: %.200r", record)
+            continue
         lifecycle_by_position.setdefault(position, []).append(record)
     turns = turn_numbers(messages, {"messages": mid_turn or {}})
     # Flattened across turns: the question asked per message is "was this one mid-turn", and a

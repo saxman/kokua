@@ -35,7 +35,7 @@ NOT_AVAILABLE = (
 )
 
 
-def _tell(answer: Answer) -> str:
+def _tell(action: Action, answer: Answer) -> str:
     match answer:
         case Scheduled(report=report, waiting=waiting):
             lines = [
@@ -44,7 +44,7 @@ def _tell(answer: Answer) -> str:
             if waiting:
                 named = ", ".join(short_id(conversation_id) for conversation_id in waiting)
                 lines.append(f"Still waiting on turns in: {named}.")
-            lines.append("Tell the user it is pending: they can call it off with a cancel command.")
+            lines.append(f"Tell the user it is pending: they can call it off by typing /{action} cancel.")
             return "\n".join(lines)
         case Refused(errors=errors):
             return "config.toml would not load, so nothing was scheduled:\n" + "\n".join(errors)
@@ -62,7 +62,7 @@ def make_lifecycle_tools(request_lifecycle: Callable[..., Awaitable[Answer]]) ->
 
     async def ask(action: Action) -> str:
         answer = await request_lifecycle(action, source="tool", conversation_id=streaming_conversation.get())
-        return _tell(answer)
+        return _tell(action, answer)
 
     @tool
     async def reload() -> str:
@@ -81,8 +81,8 @@ def make_lifecycle_tools(request_lifecycle: Callable[..., Awaitable[Answer]]) ->
 
         config.toml is checked first, and nothing is scheduled if it would not load. The restart does
         not run during this call: it waits for this reply and for any other running turn to finish, and
-        then ends the conversation's connection while the process comes back. Prefer reload unless the
-        change needs a restart. The user may prefer to type /restart themselves.
+        then the assistant is unavailable for a moment while the process starts again. Prefer reload
+        unless the change needs a restart. The user may prefer to type /restart themselves.
         """
         return await ask(Action.RESTART)
 

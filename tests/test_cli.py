@@ -843,10 +843,32 @@ def test_main_web_execs_once_the_web_front_end_returns_asking_for_a_restart(monk
     calls: list[tuple] = []
     monkeypatch.setattr(cli, "execv", lambda *call: calls.append(call))
     monkeypatch.setattr(lifecycle, "_restart_requested", False)
-    monkeypatch.setattr("kokua.frontends.web.main", lifecycle.request_restart)
+    monkeypatch.setattr("kokua.frontends.web.serve_command_line", lifecycle.request_restart)
 
     cli.main_web()
 
+    assert calls == [(sys.executable, sys.orig_argv)]
+
+
+def test_python_dash_m_web_execs_a_restart_as_the_console_script_does(monkeypatch):
+    """`python -m kokua.frontends.web` used to serve from the module's own `main`, which never reached the
+    exec, so a /restart there stopped the server and ended the process."""
+    import sys
+
+    from kokua import cli
+    from kokua.core import lifecycle
+    from kokua.frontends import web
+
+    calls: list[tuple] = []
+    preflights: list[None] = []
+    monkeypatch.setattr(cli, "execv", lambda *call: calls.append(call))
+    monkeypatch.setattr(cli, "preflight", lambda: preflights.append(None))
+    monkeypatch.setattr(lifecycle, "_restart_requested", False)
+    monkeypatch.setattr(web, "serve_command_line", lifecycle.request_restart)
+
+    web.main()
+
+    assert preflights == [None]
     assert calls == [(sys.executable, sys.orig_argv)]
 
 

@@ -74,10 +74,13 @@ def describe_report(report: ChangeReport, *, restarted: bool = False) -> str:
             + ", ".join(report.locked)
             + "."
         )
-    if report.process_level and restarted:
-        lines.append("Applied by the restart: " + ", ".join(report.process_level) + ".")
-    elif report.process_level:
-        lines.append("Needs a restart, because a reload leaves it as it was: " + ", ".join(report.process_level) + ".")
+    # A flag beats the file on every start, so a restart neither needs to apply these nor applies them; the
+    # flag line below is the one that is true of them.
+    process_level = [key for key in report.process_level if key not in report.flag_overridden]
+    if process_level and restarted:
+        lines.append("Applied by the restart: " + ", ".join(process_level) + ".")
+    elif process_level:
+        lines.append("Needs a restart, because a reload leaves it as it was: " + ", ".join(process_level) + ".")
     if report.flag_overridden:
         lines.append(
             "A command-line flag overrides these, so the file's value does not apply: "

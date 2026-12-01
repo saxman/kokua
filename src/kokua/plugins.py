@@ -49,6 +49,7 @@ __all__ = [
     "discover_frontends",
     "discover_toolsets",
     "installed_toolset_names",
+    "pinned_toolset_names",
     "get_frontend",
     "own_distribution_toolset_names",
 ]
@@ -103,6 +104,13 @@ def get_frontend(name: str) -> FrontEnd:
         raise KeyError(f"unknown front end {name!r}; available: {choices}") from None
 
 
+# Every entry-point name `discover_toolsets` saw, set by the scan it caches. Kept apart from that function's
+# result because the result drops an entry point that loads to something other than a `Toolset`, and the
+# drift comparison has to be between two sets of entry-point names, or that entry reads as newly installed
+# for the life of the process.
+_pinned_toolset_names: frozenset[str] = frozenset()
+
+
 @cache
 def discover_toolsets() -> dict[str, Toolset]:
     """Every installed toolset by name, from the ``kokua.toolsets`` entry-point group.
@@ -110,18 +118,31 @@ def discover_toolsets() -> dict[str, Toolset]:
     Cached for the process, so a running process resolves against the toolsets it started with. A plugin
     installed mid-process would otherwise be imported beside modules already loaded and stale, and a
     reload, which rebuilds the assistant from a re-read config, must not change which code it builds from.
-    ``installed_toolset_names`` is how a caller learns the installed set has moved since startup.
-    Tests that install or remove an entry point call ``discover_toolsets.cache_clear()``.
+    ``installed_toolset_names`` against ``pinned_toolset_names`` is how a caller learns the installed set
+    has moved since startup. Tests that install or remove an entry point call
+    ``discover_toolsets.cache_clear()``.
     """
-    return {name: obj for name, obj in _load_group(TOOLSET_GROUP).items() if isinstance(obj, Toolset)}
+    global _pinned_toolset_names
+    loaded = _load_group(TOOLSET_GROUP)
+    _pinned_toolset_names = frozenset(loaded)
+    return {name: obj for name, obj in loaded.items() if isinstance(obj, Toolset)}
+
+
+def pinned_toolset_names() -> frozenset[str]:
+    """Every entry-point name in the ``kokua.toolsets`` group as ``discover_toolsets`` found it at startup.
+
+    Names, not toolsets: the set to compare ``installed_toolset_names`` with, which is names too.
+    """
+    discover_toolsets()
+    return _pinned_toolset_names
 
 
 def installed_toolset_names() -> frozenset[str]:
     """Names currently registered in the ``kokua.toolsets`` group, read fresh and loading nothing.
 
-    The counterpart to the pinned ``discover_toolsets``: comparing the two shows plugins added or removed
-    since startup, which only a restart can pick up. It reads entry-point metadata alone, so it imports no
-    plugin code and is safe to call on a process that must not load anything new.
+    The counterpart to ``pinned_toolset_names``: comparing the two shows plugins added or removed since
+    startup, which only a restart can pick up. It reads entry-point metadata alone, so it imports no plugin
+    code and is safe to call on a process that must not load anything new.
     """
     return frozenset(ep.name for ep in entry_points(group=TOOLSET_GROUP))
 

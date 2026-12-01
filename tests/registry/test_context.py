@@ -139,3 +139,17 @@ def test_close_closes_every_document_store_together(tmp_path):
     state.close()
     assert all(store.closed for store in stores)
     assert time.monotonic() - started < 0.6
+
+
+def test_tasks_reads_lifecycle_pending_when_a_run_is_asked_for(tmp_path):
+    """`tasks` can be built before the composition root assigns `lifecycle_pending`; a value captured then
+    would leave run-now unrefused while a reload or restart is pending, for the life of the process."""
+    state = _state(tmp_path)
+    tasks = state.tasks
+    assert tasks.run_refused() is False
+
+    pending = [True]
+    state.lifecycle_pending = lambda: bool(pending)
+    assert tasks.run_refused() is True
+    pending.clear()
+    assert tasks.run_refused() is False

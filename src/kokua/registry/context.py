@@ -420,7 +420,9 @@ class LiveState:
                 "max_task_conversations", DEFAULT_MAX_TASK_CONVERSATIONS
             ),
             stop_run=self.stop_task_runs,
-            run_refused=self.lifecycle_pending or (lambda: False),
+            # Read per call rather than captured: this property can be first reached before the assistant
+            # has assigned `lifecycle_pending`, and a captured None would refuse nothing for the process.
+            run_refused=lambda: bool(self.lifecycle_pending and self.lifecycle_pending()),
             rename_conversations=(
                 (lambda old, new: self.conversation_book.retag_task(old, new)) if self.conversation_book else None
             ),
