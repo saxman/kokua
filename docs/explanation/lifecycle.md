@@ -98,8 +98,11 @@ one kind of difference:
 
 - **Changed.** Every key whose value differs from the file the running config was read from.
 - **Locked.** A changed key that [`[security].locked_config_keys`](../reference/configuration.md#locked_config_keys)
-  covers. `update_config` could not have written it, so it was edited by hand, or by a tool that writes
-  files.
+  covers, so `update_config` did not write it. Something else did: your editor, or a tool that writes
+  files. A `[scheduling.task.*]` key is never on this line, even though the shipped list locks it: the
+  scheduling tools write tasks as a matter of course (a one-shot marks itself `enabled = false` with a
+  `fired_at` once it runs), so a task key changing says nothing about who edited the file, and it is
+  listed as an ordinary change.
 - **Needs a restart.** A changed process-level key (below), which a reload leaves as it runs.
 - **Overridden by a flag.** A changed key a command-line flag beats, so the file's value does not apply.
 - **Toolsets installed or removed since start**, which only a restart picks up.

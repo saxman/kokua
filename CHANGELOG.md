@@ -13,7 +13,8 @@
   `/reload cancel` and `/restart cancel` withdraw a request. The commands are core and always available.
   See [Reload and restart](https://saxman.info/kokua/explanation/lifecycle/).
 - **A change report** names every changed key as `section.key`, flags those `locked_config_keys` covers
-  (`update_config` cannot have written them), names the five process-level keys a reload leaves as they
+  (`update_config` did not write them; a scheduled task's keys, which the scheduling tools write, are not
+  flagged), names the five process-level keys a reload leaves as they
   run (`web.host`, `web.port`, `frontend.name`, `logging.level`, `paths.data_dir`), the keys a flag
   overrides, and toolsets installed or removed since start, which only a restart loads.
 - **A reload that fails to build falls back** to the previous config and says so. A restart has no such

@@ -70,7 +70,7 @@ def describe_report(report: ChangeReport, *, restarted: bool = False) -> str:
         lines.append("Changed: " + ", ".join(ordinary) + ".")
     if report.locked:
         lines.append(
-            "Locked (the assistant cannot write these, so someone edited them by hand): "
+            "Locked (covered by locked_config_keys, so update_config did not write these): "
             + ", ".join(report.locked)
             + "."
         )

@@ -73,6 +73,39 @@ def test_prepare_marks_locked_keys():
     assert "agents.coder.tools.available" in prepared.report.locked
 
 
+def test_a_task_key_the_scheduler_wrote_is_a_change_and_not_a_locked_one():
+    """`scheduling.task.*` is locked by default, but `TaskService` writes those keys itself: a one-shot that
+    fires retires in place. The locked flag reports who edited the file, so it must say nothing about them."""
+    from kokua.config.schema import DEFAULT_LOCKED_CONFIG_KEYS
+    from kokua.core.lifecycle_commands import describe_report
+    from kokua.scheduling import TaskService
+    from tests.scheduling.test_tasks import FakeScheduler, _noop_fire
+
+    path = config_path()
+    path.write_text(
+        '[scheduling.task.brief]\nprompt = "p"\nschedule = { type = "once", at = "2026-12-01T09:00" }\n',
+        encoding="utf-8",
+    )
+    startup = path.read_text(encoding="utf-8")
+    tasks = TaskService(FakeScheduler(), path, _noop_fire, default_max_conversations=lambda: 3)
+    tasks._retire(tasks._lookup("brief"))  # what a one-shot's own firing writes
+
+    config = valid_config(locked_config_keys=list(DEFAULT_LOCKED_CONFIG_KEYS))
+    prepared = prepare(
+        config,
+        lambda: config,
+        startup_text=startup,
+        flag_keys=frozenset(),
+        pinned_toolsets=lifecycle.installed_toolset_names(),
+    )
+
+    assert "scheduling.task.brief.enabled" in prepared.report.changed
+    assert prepared.report.locked == ()
+    described = describe_report(prepared.report)
+    assert "Locked" not in described and "by hand" not in described
+    assert "scheduling.task.brief.enabled" in described
+
+
 def test_prepare_lists_process_level_keys():
     prepared = check("[web]\nport = 9000\n")
     assert "web.port" in prepared.report.process_level

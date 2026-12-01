@@ -44,6 +44,11 @@ PROCESS_LEVEL_KEYS = frozenset(_PROCESS_LEVEL_FIELDS)
 
 _CORE = "core"
 
+# The scheduling tools and `TaskService` write these routinely (a one-shot retires itself with `enabled` and
+# `fired_at`), so their lock is about routing writes through the scheduler, not about capability: one of
+# them changing says nothing about who edited the file, which is the only thing the locked flag reports.
+_SCHEDULER_WRITTEN = "scheduling.task."
+
 
 class Action(StrEnum):
     RELOAD = "reload"
@@ -302,7 +307,11 @@ def _diff(
     since_process_start = _changed_keys(process_text, now_text)
     return ChangeReport(
         changed=tuple(changed),
-        locked=tuple(key for key in changed if _is_locked(key, running.locked_config_keys)),
+        locked=tuple(
+            key
+            for key in changed
+            if not key.startswith(_SCHEDULER_WRITTEN) and _is_locked(key, running.locked_config_keys)
+        ),
         process_level=tuple(key for key in since_process_start if key in PROCESS_LEVEL_KEYS),
         flag_overridden=tuple(key for key in changed if key in flag_keys),
     )

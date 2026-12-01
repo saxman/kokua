@@ -628,7 +628,8 @@ A list of patterns naming which keys `update_config` refuses. **It constrains `u
 else.** It is not a file permission: a tool that writes files (`fs_write`'s `write_file` and `edit_file`,
 or `compute.run_command`) can rewrite `config.toml` whole, locked keys included, which is why those tools
 ask first in the shipped config. A `/reload` or `/restart` report flags every changed key this list covers,
-since `update_config` cannot have written it. Default:
+since `update_config` did not write it, except a `[scheduling.task.*]` key, which the scheduling tools
+write routinely. Default:
 `["security.*", "email.to", "paths.data_dir", "agents.*", "assistant.tools.*", "reviewers.*",
 "scheduling.task.*", "compute.command_env_passthrough", "documents.embedding_model"]`. Startup-only, and
 always locked against `update_config` regardless of its own value. See
