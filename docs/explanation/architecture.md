@@ -1124,6 +1124,35 @@ token the way it registers one it sent, so the turn's `turn_saved` stamps its co
 now rides the record of every tokened turn, so a bubble seen after switching into a running turn gains
 its controls on save too, where it used to stay bare until the next repaint.
 
+### Opening a conversation for the user
+
+A turn can ask Kokua to open a new, titled conversation, optionally tied to a skill, through
+`Assistant.schedule_opening(calling_id, title, skill)`. Nothing happens while the turn runs: switching the
+view mid-turn would take the user away from the reply they are reading, and a turn started from inside a
+tool would overlap the one that asked. So the request waits in a slot belonging to that one turn, and
+`Assistant._handle` acts on it once `reactive` returns, which is after the turn's `_persist` and after any
+follow-up turn it ran. The slot is per `_handle` call, reached through a contextvar, rather than keyed by
+conversation, because two `_handle` calls on one conversation can overlap and the first to finish must not
+take the other's request.
+
+`reactive` returns whether the turn ended well, and a turn that failed, was stopped, or raised opens
+nothing. A follow-up turn's result is folded into that answer, since a stop of the follow-up is caught
+inside the calling turn's own call and would otherwise be invisible. A reload or restart pending when the
+opening runs discards it (turn invariant 11).
+
+The opening itself runs on a task of its own, started as the calling turn's task ends, so the sidebar and
+the switch headline see the calling conversation as idle. It mints the conversation with
+`metadata["opening_skill"]` naming the skill. A user still on the calling conversation is switched to the
+new one and its opening turn is submitted, a reactive turn whose first message Kokua wrote: "Use the
+`<skill>` skill to begin." The catch-up record is opened before the repaint, as `retry_turn` does, so the
+page has a bubble to draw. A user who moved elsewhere is not switched (the reason invariant 4 gives for a
+scheduled firing): an alert says the conversation is ready, and `select_conversation` runs the opening turn
+the first time they open it. `opening_skill` is removed as the turn is submitted, so it runs once.
+
+The message is tagged `PROVENANCE_OPENING` and deliberately left out of `INJECTED_USER_PROVENANCE`, on the
+`PROVENANCE_MIXED` precedent: `is_user_turn` stays true, so the opening turn keeps its turn-keyed records
+and its retry and branch controls, while a reader can still say who wrote it.
+
 ### Duplicating a conversation
 
 `ConversationBook.duplicate(conversation_id)` copies a whole conversation into a new one. It is the

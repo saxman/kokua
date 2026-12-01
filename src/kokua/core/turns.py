@@ -123,12 +123,14 @@ Every rule here was learned from a bug. Read them before changing anything in th
    viewed conversation: a reactive turn is tracked when it is *submitted* rather than when it takes the
    gate, so a message sent during a firing replaces the firing's entry, and the stop that message queued
    behind is the one a stop then reaches. Both follow from one entry per conversation, which is what
-   keeps a finished turn from ever cancelling a live one. Reactive turns are submitted from two places,
-   both through ``Assistant._submit_turn``: the serve loop, for a typed message, and
-   ``Assistant.retry_turn``, called from a front end's control task rather than the serve loop. A
-   message typed just after a retry is submitted can therefore find the retried turn's entry before its
-   message bus exists, which ``Assistant._offer_message``'s ``bus is None`` check already answers by
-   running the message as its own turn.
+   keeps a finished turn from ever cancelling a live one. Reactive turns are submitted from three places,
+   all through ``Assistant._submit_turn``: the serve loop, for a typed message;
+   ``Assistant.retry_turn``, called from a front end's control task rather than the serve loop; and
+   ``Assistant._start_opening``, for the first turn of a conversation Kokua opened, called from the task
+   ``Assistant._open_pending`` runs on or from ``select_conversation``. A message typed just after
+   either of the last two submits can therefore find the new turn's entry before its message bus
+   exists, which ``Assistant._offer_message``'s ``bus is None`` check already answers by running the
+   message as its own turn.
    The terminal's conversation commands add a second way to lose a firing's stop there, and it is a
    known gap rather than a covered case: ``/switch`` mid-firing points ``/stop`` at the conversation
    moved to, and since nothing is muted on that channel the firing keeps printing wherever the user
@@ -141,7 +143,10 @@ Every rule here was learned from a bug. Read them before changing anything in th
    list of turns still running; ``TurnTracker.live()`` is, and shutdown cancels and awaits that instead.
    A turn left out of it is cancelled by the event loop after the store has closed, and the record
    invariant 5 makes on the way down then raises ``I/O operation on closed file`` out of a task nobody
-   is watching, losing that turn's partial answer with it.
+   is watching, losing that turn's partial answer with it. An opening still waiting to run
+   (``Assistant._open_pending``) would submit a turn after that list is read, so teardown cancels the
+   openings first; none can be started after, since a turn cancelled there ends stopped, and a stopped
+   turn opens nothing.
    (Regressions: ``test_a_running_firing_is_tracked_under_its_task_so_it_can_be_stopped``,
    ``test_shutdown_cancellation_still_takes_the_firing_down_with_it``,
    ``test_shutdown_waits_for_a_turn_a_later_message_displaced``.)
@@ -330,7 +335,10 @@ Every rule here was learned from a bug. Read them before changing anything in th
     its firing is enqueued and would otherwise be reported as started. A firing already queued on the
     gate when the request arrived is the one case left to teardown. Both raise an alert naming the task,
     since the scheduler retires a one-shot as spent whether or not it ran. The guarded routes are therefore a
-    typed message, a workflow command, retry, every gate-taking front-end operation, and a firing.
+    typed message, a workflow command, retry, every gate-taking front-end operation, a firing, and the
+    opening turn of a conversation Kokua opened: ``Assistant._open_pending`` drops an opening it finds a
+    request pending for, and ``Assistant._start_opening`` leaves a conversation's opening owed for a
+    later select rather than submitting it.
     One route is uncovered and known: a message the bus accepted before the request and no run read is
     re-submitted by ``_resubmit_messages`` from inside the finishing turn's own task, after its hold has
     released. That follow-up queues behind the drain and is cancelled with the turn at teardown, so it
@@ -370,6 +378,7 @@ from kokua.core.errors import describe_error
 from kokua.core.artifacts import ArtifactSink, current_artifacts
 from kokua.core.messages import (
     PROVENANCE_MIXED,
+    PROVENANCE_OPENING,
     answer_stranded_tool_calls,
     derive_title,
     last_assistant_index,
@@ -627,8 +636,15 @@ class TurnRunner:
 
     async def reactive(
         self, msg: ChannelMessage, *, conversation_id: str, workflow=None, tid: Optional[int] = None
-    ) -> None:
-        """Run a user-initiated turn and send its reply. See the module's concurrency invariants."""
+    ) -> bool:
+        """Run a user-initiated turn and send its reply. See the module's concurrency invariants.
+
+        Returns whether the turn ended well: True only when it succeeded and was not stopped, which is
+        what ``Assistant._handle`` reads before opening a conversation the turn asked for. A follow-up
+        turn (invariant 9) runs inside this call, so its result is folded in: it is caught by its own
+        ``reactive``, a stop included, and the answer returned here is the only place that stop is
+        still visible to the caller.
+        """
         started = time.monotonic()
         agent = self._book.agent_for(conversation_id)
         # The effort this turn runs at, resolved once so the run and the record cannot disagree. A
@@ -779,6 +795,10 @@ class TurnRunner:
                             # Before `_persist` writes these messages to the store, which is what the
                             # tag has to reach; see `_tag_agent_messages`.
                             self._tag_agent_messages(agent, bus, message_indices)
+                            if (msg.metadata or {}).get("opening") and user_index >= 0:
+                                # Kokua wrote this message, on the user's request; the tag says so to
+                                # every reader without making it any less a turn (see PROVENANCE_OPENING).
+                                agent.model_client.messages[user_index].setdefault(PROVENANCE_KEY, PROVENANCE_OPENING)
                 except asyncio.CancelledError:
                     # `/stop` (or shutdown) cancelled this turn. Record first: the "(stopped)" send
                     # below is one more await, and a second cancellation racing it would otherwise
@@ -808,7 +828,7 @@ class TurnRunner:
                     except Exception:
                         pass
                     await self._persist(conversation_id, user_index, token=bubble_token)
-                    return
+                    return False
                 except (ModelConnectionError, ModelNotInstalledError) as exc:
                     # before the send: invariant 5
                     self._record_provenance(
@@ -907,7 +927,9 @@ class TurnRunner:
             # follow-up turn is the fallback the design promises: a message is delivered or it is the
             # next turn, never neither (invariant 9). Only the user's own messages are here; an
             # agent's were reported just above, for the reason invariant 10 gives.
-            await self._resubmit_messages(conversation_id, resubmit, like=msg)
+            followed = await self._resubmit_messages(conversation_id, resubmit, like=msg)
+            return succeeded and followed
+        return succeeded
 
     async def _report_undeliverable(
         self, conversation_id: str, messages: list[Message], *, reply_to: Optional[ChannelMessage] = None
@@ -973,8 +995,9 @@ class TurnRunner:
 
     async def _resubmit_messages(
         self, conversation_id: str, messages: list[Message], *, like: Optional[ChannelMessage] = None
-    ) -> None:
-        """Run messages the turn never read as an ordinary follow-up turn on the same conversation.
+    ) -> bool:
+        """Run messages the turn never read as an ordinary follow-up turn on the same conversation, and
+        return whether it ended well (see ``reactive``).
 
         The several messages become one turn, so only one front-end bubble can carry that turn's
         controls, and it is the first: the same rule a replay follows for a turn that drew several
@@ -995,7 +1018,7 @@ class TurnRunner:
         was started by a prompt and not by a message: its follow-up is as anonymous as the firing was.
         """
         template = like if like is not None else ChannelMessage(text="")
-        await self.reactive(
+        return await self.reactive(
             replace(
                 template,
                 text="\n\n".join(message.text for message in messages),

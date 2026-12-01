@@ -59,6 +59,17 @@ INJECTED_USER_PROVENANCE = LOOP_INJECTED_PROVENANCE | {PROVENANCE_AGENT}
 # would be, for the reason the mixed case has always stayed untagged there.
 PROVENANCE_MIXED = "agent_mixed_message"
 
+# Written onto the first message of a conversation Kokua opened on the user's request (see
+# ``Assistant.schedule_opening``): a ``user``-role message whose words Kokua wrote, asking the model to
+# begin with a skill. A tag for readers, on the ``PROVENANCE_MIXED`` precedent, so a replay or an export
+# can say who wrote it instead of signing it as the user's.
+#
+# Deliberately **not** added to :data:`INJECTED_USER_PROVENANCE`, so :func:`is_user_turn` stays true for
+# it. The message opens a turn the user asked for, and everything keyed by a turn's user message (its
+# provenance, metrics, and sub-agent cards, and the retry and branch controls) needs it to count as one.
+# Excluding it would leave the opening turn's records with no turn to attach to.
+PROVENANCE_OPENING = "kokua_opening"
+
 
 def is_user_turn(message: dict) -> bool:
     """Whether *message* is one the user actually sent, rather than one a machine put in their place.

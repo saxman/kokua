@@ -291,12 +291,17 @@ class ConversationBook:
         summaries = self.summaries()
         return self.get(summaries[0].key) if summaries else self.new_session()
 
-    def new_session(self, title: Optional[str] = None, task_id: Optional[str] = None) -> Session:
+    def new_session(
+        self, title: Optional[str] = None, task_id: Optional[str] = None, extra: Optional[dict] = None
+    ) -> Session:
         """Mint and persist an empty session, optionally pre-titled and attributed to a task.
 
         ``task_id`` marks a conversation a scheduled task minted, which is how the sidebar nests it
         under that task. It is the task's id rather than its name because a name is optional and
         ``update_scheduled_task`` can change it, so only the id survives an edit.
+
+        ``extra`` is merged into the metadata as given, for a key the caller owns (the skill an opened
+        conversation still owes its opening turn, for one), so it is written in the same save.
         """
         now = _now()
         metadata = {"created_at": now, "updated_at": now}
@@ -304,6 +309,8 @@ class ConversationBook:
             metadata["title"] = title
         if task_id:
             metadata["task_id"] = task_id
+        if extra:
+            metadata.update(extra)
         session = Session(key=uuid.uuid4().hex, metadata=metadata)
         self._store.save(session)
         return session

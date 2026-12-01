@@ -18,7 +18,8 @@ import functools
 import logging
 import threading
 import time
-from dataclasses import replace
+from contextvars import ContextVar
+from dataclasses import dataclass, replace
 from typing import Awaitable, Callable, Literal, Optional
 
 from aimu import aio
@@ -88,6 +89,39 @@ __all__ = [
     "ModelRefusalError",
     "WorkflowUnavailable",
 ]
+
+
+# The metadata key on a conversation Kokua opened that still owes its opening turn, naming the skill to
+# begin with. Popped as that turn is submitted, so it never runs twice.
+OPENING_SKILL = "opening_skill"
+
+
+@dataclass(frozen=True)
+class PendingOpening:
+    """A conversation a turn asked Kokua to open once that turn has ended (see `Assistant.schedule_opening`)."""
+
+    title: str
+    skill: str
+
+
+@dataclass
+class _OpeningSlot:
+    """Where one reactive turn's request to open a conversation waits for that turn to end.
+
+    One per `Assistant._handle` call, reached through `_opening_slot`, rather than one per conversation:
+    two `_handle` calls on the same conversation can overlap (a turn queued on the gate behind another,
+    or one that runs whole while the first waits to run its follow-up turn), and a slot keyed by
+    conversation would let the one finishing first take the other's request and open it before the
+    turn that asked had ended. A contextvar reaches every place a tool runs inside the turn: the turn's
+    own task, a child task, and a worker thread all copy the context, and the slot is a mutable object
+    they all share.
+    """
+
+    conversation_id: str
+    opening: Optional[PendingOpening] = None
+
+
+_opening_slot: ContextVar[Optional[_OpeningSlot]] = ContextVar("kokua_opening_slot", default=None)
 
 
 class WorkflowUnavailable(Exception):
@@ -235,6 +269,9 @@ class Assistant:
         # end them: a task that outlives `self._store.close()` writes to a closed file, out of a task
         # nobody is watching -- the same failure invariant 7 in `core/turns.py` describes for turns.
         self._title_tasks: set[asyncio.Task] = set()
+        # The conversations being opened on a finished turn's request (see `_handle`), held for the same
+        # two reasons as the title writers, and cancelled at shutdown before the turns are (see `run`).
+        self._opening_tasks: set[asyncio.Task] = set()
         # The event loop `start()` ran on, and the frames scheduled onto it from synchronous code (see
         # `_frame_soon`). Held so an unreferenced task is not collected before it runs, and so shutdown
         # can cancel them (see `_cancel_frames`).
@@ -376,6 +413,7 @@ class Assistant:
             conversation_book=assistant._book,
             turn_running=assistant.turn_running,
             schedule_rename=assistant.schedule_rename,
+            schedule_opening=assistant.schedule_opening,
             stop_task_runs=assistant.stop_task_runs,
             gate_for=assistant._gate_for,
             reapply_config=assistant._settings.apply_one,
@@ -682,9 +720,14 @@ class Assistant:
         return self._book.create()
 
     async def select_conversation(self, conversation_id: str) -> None:
-        """Switch the active conversation to an existing one; its agent (re)builds from the store."""
+        """Switch the active conversation to an existing one; its agent (re)builds from the store.
+
+        A conversation Kokua opened while the user was elsewhere runs its opening turn here, on its
+        first select, which is when the user is first there to see it (see `_open_pending`).
+        """
         self._human.abandon_all()
         self._book.select(conversation_id)
+        self._start_opening(conversation_id)
 
     async def branch_conversation(self, conversation_id: str, message_index: int) -> str:
         """Fork a conversation at one of its turns and switch to the copy; returns the copy's id.
@@ -918,6 +961,104 @@ class Assistant:
         that turn produced, which is the order the user asked for them in.
         """
         self._track_title(self._deferred_rename(conversation_id, title))
+
+    def schedule_opening(self, calling_id: str, title: str, skill: str) -> None:
+        """Ask for a conversation titled ``title`` to be opened once the calling turn has ended.
+
+        What the ``start_conversation`` tool calls. It cannot open the conversation itself: switching
+        the view mid-turn would take the user away from the reply they are reading, and a turn started
+        from inside a tool would overlap the one that asked. So the request waits in the calling turn's
+        slot (see `_OpeningSlot`) and `_handle` acts on it once ``reactive`` returns. A second call in
+        the same turn replaces the first.
+
+        ``skill`` names the skill the opening turn begins with; an empty string opens the conversation
+        with no turn at all. Raises ``RuntimeError`` outside a reactive turn on ``calling_id``: a
+        scheduled firing has no slot, since it never moves the view (invariant 4 in `core/turns.py`).
+        """
+        slot = _opening_slot.get()
+        if slot is None or slot.conversation_id != calling_id:
+            raise RuntimeError(f"No reactive turn on {calling_id} is running to open a conversation after.")
+        slot.opening = PendingOpening(title=title, skill=skill)
+
+    def _track_opening(self, coroutine) -> None:
+        """Run an opening in the background, held so shutdown can cancel it (see `_track_title`)."""
+        task = asyncio.create_task(coroutine)
+        self._opening_tasks.add(task)
+        task.add_done_callback(self._opening_tasks.discard)
+
+    async def _open_pending(self, calling_id: str, opening: PendingOpening) -> None:
+        """Create the conversation a finished turn asked for, and move the user into it if they stayed.
+
+        Runs as its own task, started by `_handle` as the calling turn's task ends, so by the time it
+        runs that task is done: the switch headline and the sidebar then report the calling
+        conversation as idle, which it is, rather than as a turn left running. It takes no gate hold,
+        and the opening turn it starts is an ordinary submitted turn taking its own (invariant 1).
+
+        A user still on the calling conversation is switched to the new one and the opening turn starts
+        there. A user who has moved elsewhere is told it is ready instead, and the opening turn waits
+        for their first select of it (`select_conversation`): moving the view for a turn nobody is
+        watching is what invariant 4 refuses a scheduled firing, for the same reason. Nothing awaits
+        this, so nothing escapes it, as for `_write_title`.
+        """
+        # Checked here, when the opening runs, rather than where the turn ended: a request arriving in
+        # between would otherwise see a conversation minted and a turn queued behind its drain
+        # (invariant 11). The opening is dropped rather than kept, since a restart would lose it anyway.
+        if self._pending is not None:
+            logger.info("Discarded the opening of %r: a %s is pending.", opening.title, self._pending.action)
+            return
+        try:
+            extra = {OPENING_SKILL: opening.skill} if opening.skill else None
+            new_id = self._book.new_session(title=opening.title, extra=extra).key
+            if self._active_id != calling_id:
+                await self._announce_ready(opening.title, new_id)
+                return
+            # Abandons every pending approval, as `select_conversation` does, and safe here for the same
+            # reason plus one: only the viewed conversation's turn can be waiting on one (a background
+            # turn's gated call auto-denies), and that is the calling turn, which has already ended.
+            self._human.abandon_all()
+            try:
+                self._book.select(new_id)
+            except ModelClientError:
+                logger.warning("Could not build the agent for an opened conversation", exc_info=True)
+                await self._announce_ready(opening.title, new_id)
+                return
+            # Submitted before the repaint, so the history frame carries the opening's user bubble from
+            # its catch-up record: the same order `retry_turn` uses for a turn the server starts.
+            self._start_opening(new_id)
+            await self._report_switch(f"Opened '{opening.title}'.", leaving=calling_id)
+        except Exception:
+            logger.warning("Could not open the conversation %r", opening.title, exc_info=True)
+
+    async def _announce_ready(self, title: str, conversation_id: str) -> None:
+        """Say that an opened conversation is waiting, without moving the view onto it.
+
+        An alert rather than a completion notice: a notice is silence on a channel that cannot
+        background a turn, so the terminal's user would never learn the conversation exists.
+        """
+        await self._ui.push_conversations(self.list_conversations())
+        await self._ui.alert(f"'{title}' is ready.", conversation_id=conversation_id, group=conversation_id)
+
+    def _start_opening(self, conversation_id: str) -> None:
+        """Submit a conversation's opening turn if it still owes one, and clear the debt.
+
+        Owed while ``OPENING_SKILL`` is set and the conversation holds no message and runs no turn;
+        anything else means it already ran, or the user spoke there first. Left owed while a reload or
+        restart is pending, which refuses every new turn (invariant 11), so a later select still runs
+        it. The catch-up record is opened here, as `retry_turn` opens one, because the page draws no
+        bubble for a message it did not send itself.
+        """
+        session = self._book.get(conversation_id)
+        skill = session.metadata.get(OPENING_SKILL)
+        if not skill or session.messages or self.turn_running(conversation_id):
+            return
+        if self._pending is not None:
+            logger.info("Left %s's opening for later: a %s is pending.", conversation_id, self._pending.action)
+            return
+        del session.metadata[OPENING_SKILL]
+        self._book.save(session)
+        text = f"Use the `{skill}` skill to begin."
+        self._ui.begin_catch_up(conversation_id, text)
+        self._submit_turn(ChannelMessage(text=text, metadata={"opening": True}), conversation_id)
 
     async def _deferred_rename(self, conversation_id: str, title: str) -> None:
         """Write a queued rename. Catches everything, for the reason ``_write_title`` documents."""
@@ -1270,6 +1411,13 @@ class Assistant:
             # from the per-conversation entries: a turn submitted while another was running on its
             # conversation holds no entry, and one left running here is cancelled by the event loop
             # after the `close()` below, part way through the record it makes on its way down.
+            # Openings first: one still to run would submit a turn after the list below was read, which
+            # would then outlive the store (invariant 7 in `core/turns.py`). None can start after this,
+            # since a turn cancelled below ends stopped, and a stopped turn opens nothing.
+            for task in list(self._opening_tasks):
+                task.cancel()
+            if self._opening_tasks:
+                await asyncio.gather(*list(self._opening_tasks), return_exceptions=True)
             turns = self._tracker.live()
             for handle in turns:
                 handle.cancel()
@@ -1664,7 +1812,27 @@ class Assistant:
     async def _handle(
         self, msg: ChannelMessage, *, conversation_id: str, workflow=None, tid: Optional[int] = None
     ) -> None:
-        await self._turns.reactive(msg, conversation_id=conversation_id, workflow=workflow, tid=tid)
+        """Run a submitted turn, then act on a conversation it asked to open (`schedule_opening`).
+
+        The opening is never carried out inside the calling turn's gate hold: ``reactive`` has released
+        the hold before it returns, and its follow-up turn (invariant 9) has taken and released its own.
+        It is handed to a task of its own rather than awaited here, because a task started now runs
+        once this one is done, so the calling turn is no longer reported as running when the view
+        moves (see `_open_pending`). A turn that failed, was stopped, or raised opens nothing: the user
+        asked for the opening as part of a turn that did not happen.
+        """
+        slot = _OpeningSlot(conversation_id)
+        slot_token = _opening_slot.set(slot)
+        try:
+            succeeded = await self._turns.reactive(msg, conversation_id=conversation_id, workflow=workflow, tid=tid)
+        finally:
+            _opening_slot.reset(slot_token)
+        if slot.opening is None:
+            return
+        if not succeeded:
+            logger.info("Discarded the opening of %r: the turn that asked for it did not finish.", slot.opening.title)
+            return
+        self._track_opening(self._open_pending(conversation_id, slot.opening))
 
     def _diag_report(self) -> str:
         return diag_report(

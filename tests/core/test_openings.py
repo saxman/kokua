@@ -1,0 +1,303 @@
+"""Opening a conversation on the model's request, once the turn that asked for it has ended."""
+
+from __future__ import annotations
+
+import asyncio
+from types import SimpleNamespace
+
+import pytest
+from aimu import PROVENANCE_KEY
+from aimu.aio.channels.base import ChannelMessage
+
+from kokua.core.assistant import Assistant
+from kokua.core.messages import PROVENANCE_OPENING, is_user_turn
+from kokua.core.messaging import EVERYONE, USER, current_bus
+from tests.channels import AlertCapturingChannel, FakeChannel, _config
+from tests.helpers import BlockingModelClient, MockAsyncModelClient
+
+OPENING_TEXT = "Use the `about-you` skill to begin."
+
+
+class _AskingClient(MockAsyncModelClient):
+    """Calls ``ask`` from inside its first model call, which is where a tool asking for an opening runs."""
+
+    def __init__(self, responses: list, ask=None):
+        super().__init__(responses)
+        self.ask = ask
+
+    async def _chat(self, user_message, generate_kwargs=None, use_tools=True, stream=False, images=None, audio=None):
+        if self.ask is not None and not stream:
+            ask, self.ask = self.ask, None
+            ask()
+        return await super()._chat(user_message, generate_kwargs, use_tools, stream=stream, images=images, audio=audio)
+
+
+class _BlockingAskingClient(BlockingModelClient):
+    """Asks, then holds the turn in flight until ``release``, so a test can act while it runs."""
+
+    def __init__(self, ask=None):
+        super().__init__("done")
+        self.ask = ask
+
+    async def _chat_streamed(self, user_message, generate_kwargs=None, use_tools=True, images=None):
+        if self.ask is not None:
+            ask, self.ask = self.ask, None
+            ask()
+        async for chunk in super()._chat_streamed(user_message, generate_kwargs, use_tools, images=images):
+            yield chunk
+
+
+async def _build(tmp_path, calling_client, channel=None) -> Assistant:
+    """An assistant whose first conversation runs on ``calling_client`` and every other on a fresh mock."""
+    holder: dict = {}
+
+    def factory(conversation_id: str):
+        if conversation_id == holder.get("calling"):
+            return calling_client
+        return MockAsyncModelClient(["Hello! Tell me about yourself."])
+
+    assistant = await Assistant.create(_config(tmp_path), channel or FakeChannel(), client_factory=factory)
+    holder["calling"] = assistant._active_id
+    return assistant
+
+
+async def _settle(assistant: Assistant) -> None:
+    """Wait out every opening and every turn, including the opening turns the openings start."""
+    for _ in range(10):
+        pending = [*assistant._opening_tasks, *(handle.task for handle in assistant._tracker.live())]
+        if not pending:
+            return
+        await asyncio.wait_for(asyncio.gather(*pending, return_exceptions=True), timeout=5)
+    raise AssertionError("openings and turns did not settle")
+
+
+def _ids(assistant: Assistant) -> set[str]:
+    return {item["id"] for item in assistant.list_conversations()}
+
+
+async def test_opening_switches_and_runs_skill_turn(tmp_path):
+    client = _AskingClient(["Opening it now."])
+    assistant = await _build(tmp_path, client)
+    calling = assistant._active_id
+    client.ask = lambda: assistant.schedule_opening(calling, "About you", "about-you")
+
+    assistant._submit_turn(ChannelMessage(text="set me up", channel="fake"), calling)
+    await _settle(assistant)
+
+    opened = assistant._active_id
+    assert opened != calling
+    session = assistant._store.get(opened)
+    assert session.metadata["title"] == "About you"
+    assert "opening_skill" not in session.metadata
+    first = next(m for m in session.messages if m["role"] == "user")
+    assert first["content"] == OPENING_TEXT
+    assert first[PROVENANCE_KEY] == PROVENANCE_OPENING
+    assert is_user_turn(first)
+    assert session.messages[-1]["role"] == "assistant"
+
+
+async def test_the_switch_does_not_report_the_calling_turn_as_still_running(tmp_path):
+    """The opening runs once the calling turn's task has finished, so the switch headline cannot claim
+    that turn was left running, which is what it says of any conversation left with a live turn."""
+    channel = FakeChannel()
+    client = _AskingClient(["Opening it now."])
+    assistant = await _build(tmp_path, client, channel)
+    calling = assistant._active_id
+    client.ask = lambda: assistant.schedule_opening(calling, "About you", "about-you")
+
+    assistant._submit_turn(ChannelMessage(text="set me up", channel="fake"), calling)
+    await _settle(assistant)
+
+    assert "Opened 'About you'." in channel.sent
+    assert not any("still running" in text or "keeps running" in text for text in channel.sent)
+
+
+async def test_second_schedule_replaces_first(tmp_path):
+    client = _AskingClient(["Opening it now."])
+    assistant = await _build(tmp_path, client)
+    calling = assistant._active_id
+    before = _ids(assistant)
+
+    def ask_twice():
+        assistant.schedule_opening(calling, "First", "about-you")
+        assistant.schedule_opening(calling, "Second", "about-you")
+
+    client.ask = ask_twice
+    assistant._submit_turn(ChannelMessage(text="set me up", channel="fake"), calling)
+    await _settle(assistant)
+
+    created = _ids(assistant) - before
+    assert len(created) == 1
+    assert assistant._store.get(created.pop()).metadata["title"] == "Second"
+
+
+async def test_stopped_turn_opens_nothing(tmp_path):
+    client = _BlockingAskingClient()
+    assistant = await _build(tmp_path, client)
+    calling = assistant._active_id
+    client.ask = lambda: assistant.schedule_opening(calling, "About you", "about-you")
+    before = _ids(assistant)
+
+    assistant._submit_turn(ChannelMessage(text="set me up", channel="fake"), calling)
+    await asyncio.wait_for(client.started.wait(), timeout=5)
+    assistant._stop_active_turn()
+    await _settle(assistant)
+
+    assert _ids(assistant) == before
+    assert assistant._active_id == calling
+
+
+async def test_failed_turn_opens_nothing(tmp_path):
+    client = _AskingClient([RuntimeError("model down")])
+    assistant = await _build(tmp_path, client)
+    calling = assistant._active_id
+    client.ask = lambda: assistant.schedule_opening(calling, "About you", "about-you")
+    before = _ids(assistant)
+
+    assistant._submit_turn(ChannelMessage(text="set me up", channel="fake"), calling)
+    await _settle(assistant)
+
+    assert _ids(assistant) == before
+    assert assistant._active_id == calling
+
+
+async def test_a_stopped_follow_up_turn_opens_nothing(tmp_path):
+    """A follow-up turn runs inside the calling turn's own task, and its stop is caught there, so only
+    the return value can say the run the user stopped was the one asking for the opening."""
+    assistant = await _build(tmp_path, MockAsyncModelClient(["unused"]))
+    calling = assistant._active_id
+    agent = assistant._book.agent_for(calling)
+    calls = []
+
+    async def run(*args, **kwargs):
+        calls.append(args)
+        if len(calls) == 1:
+            assistant.schedule_opening(calling, "About you", "about-you")
+            current_bus.get().send("one more thing", sender=USER, to=EVERYONE)
+            return "done"
+        raise asyncio.CancelledError()
+
+    agent.run = run
+    before = _ids(assistant)
+
+    await assistant._handle(ChannelMessage(text="set me up", channel="fake"), conversation_id=calling)
+    await _settle(assistant)
+
+    assert len(calls) == 2
+    assert _ids(assistant) == before
+
+
+async def test_pending_lifecycle_discards_the_opening(tmp_path):
+    client = _AskingClient(["Opening it now."])
+    assistant = await _build(tmp_path, client)
+    calling = assistant._active_id
+    before = _ids(assistant)
+
+    def ask_then_request_reload():
+        assistant.schedule_opening(calling, "About you", "about-you")
+        assistant._pending = SimpleNamespace(action="reload")
+
+    client.ask = ask_then_request_reload
+    assistant._submit_turn(ChannelMessage(text="set me up", channel="fake"), calling)
+    await _settle(assistant)
+
+    assert _ids(assistant) == before
+    assert assistant._active_id == calling
+
+
+async def test_user_elsewhere_gets_notice_not_switch(tmp_path):
+    channel = AlertCapturingChannel()
+    client = _BlockingAskingClient()
+    assistant = await _build(tmp_path, client, channel)
+    calling = assistant._active_id
+    client.ask = lambda: assistant.schedule_opening(calling, "About you", "about-you")
+    elsewhere = assistant._book.new_session().key
+    before = _ids(assistant)
+
+    assistant._submit_turn(ChannelMessage(text="set me up", channel="fake"), calling)
+    await asyncio.wait_for(client.started.wait(), timeout=5)
+    try:
+        await assistant.select_conversation(elsewhere)
+    finally:
+        client.release.set()
+    await _settle(assistant)
+
+    assert assistant._active_id == elsewhere
+    (opened,) = _ids(assistant) - before
+    assert ("'About you' is ready.", opened) in [(text, cid) for text, cid, _url, _group in channel.alerts]
+    session = assistant._store.get(opened)
+    assert session.metadata["opening_skill"] == "about-you"
+    assert session.messages == []
+
+    await assistant.select_conversation(opened)
+    await _settle(assistant)
+
+    session = assistant._store.get(opened)
+    assert "opening_skill" not in session.metadata
+    first = next(m for m in session.messages if m["role"] == "user")
+    assert first["content"] == OPENING_TEXT
+    assert first[PROVENANCE_KEY] == PROVENANCE_OPENING
+
+
+async def test_selecting_an_opened_conversation_again_does_not_rerun_its_opening(tmp_path):
+    channel = AlertCapturingChannel()
+    client = _BlockingAskingClient()
+    assistant = await _build(tmp_path, client, channel)
+    calling = assistant._active_id
+    client.ask = lambda: assistant.schedule_opening(calling, "About you", "about-you")
+    elsewhere = assistant._book.new_session().key
+    before = _ids(assistant)
+
+    assistant._submit_turn(ChannelMessage(text="set me up", channel="fake"), calling)
+    await asyncio.wait_for(client.started.wait(), timeout=5)
+    try:
+        await assistant.select_conversation(elsewhere)
+    finally:
+        client.release.set()
+    await _settle(assistant)
+    (opened,) = _ids(assistant) - before
+    await assistant.select_conversation(opened)
+    await _settle(assistant)
+    count = len(assistant._store.get(opened).messages)
+
+    await assistant.select_conversation(elsewhere)
+    await assistant.select_conversation(opened)
+    await _settle(assistant)
+
+    assert len(assistant._store.get(opened).messages) == count
+
+
+async def test_no_skill_opens_without_turn(tmp_path):
+    client = _AskingClient(["Opening it now."])
+    assistant = await _build(tmp_path, client)
+    calling = assistant._active_id
+    client.ask = lambda: assistant.schedule_opening(calling, "Notes", "")
+
+    assistant._submit_turn(ChannelMessage(text="make me a notes conversation", channel="fake"), calling)
+    await _settle(assistant)
+
+    opened = assistant._active_id
+    assert opened != calling
+    session = assistant._store.get(opened)
+    assert session.metadata["title"] == "Notes"
+    assert "opening_skill" not in session.metadata
+    assert session.messages == []
+
+
+async def test_an_opening_asked_for_outside_a_turn_is_refused(tmp_path):
+    """Only a reactive turn can ask: a scheduled firing never moves the view (invariant 4), and an
+    opening with no turn to wait for would have nothing to say when it runs."""
+    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient(["ok"]))
+
+    with pytest.raises(RuntimeError):
+        assistant.schedule_opening(assistant._active_id, "About you", "about-you")
+
+
+async def test_reactive_reports_whether_the_turn_succeeded(tmp_path):
+    assistant = await Assistant.create(
+        _config(tmp_path), FakeChannel(), client=MockAsyncModelClient(["fine", RuntimeError("down")])
+    )
+    calling = assistant._active_id
+
+    assert await assistant._turns.reactive(ChannelMessage(text="one"), conversation_id=calling) is True
+    assert await assistant._turns.reactive(ChannelMessage(text="two"), conversation_id=calling) is False
