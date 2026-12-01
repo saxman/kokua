@@ -13,15 +13,16 @@ Work one question at a time. Wait for each answer before asking the next. Say up
 1. Ask for their name. Then ask their timezone, their role, and how they like answers (short, detailed,
    formal, casual). One question per message.
 
-2. Call `update_profile` with those essentials, and with what each of their folders is for if they have
-   named any. This asks the user first. The profile is read at the start of every conversation, so keep
-   it short.
+2. Call `read_profile` first. `update_profile` replaces the whole profile, so write the new text to
+   include everything from the old one that should stay. Then call `update_profile` with those
+   essentials, and with what each of their folders is for if they have named any. This asks the user
+   first. The profile is read at the start of every conversation, so keep it short.
 
 3. For anything else they mention (family, projects, preferences, routines), call `store_memory` with one
    fact per call. Do not put these in the profile.
 
 4. Ask which folders hold documents they want Kokua to search. For each one, load the `documents` toolset
-   with `load_tools`, then call `add_document_collection` with a short name and the folder path. This asks
+   with `load_tools`, then call `add_document_collection` with a short name, the folder path, and a one-line description of what the folder holds. This asks
    the user first. Collections are read-only: Kokua will never change those files. Tell the user to run
    `/reload` so the new collection takes effect.
 

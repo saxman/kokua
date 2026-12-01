@@ -50,3 +50,17 @@ def test_setup_skills_parse():
     skills = SkillManager(skill_dirs=[str(root)]).skills
     assert set(skills) == set(welcome.SETUP_SKILLS)
     assert all(skill.description.strip() for skill in skills.values())
+
+
+def test_setup_skill_links_name_published_pages():
+    import re
+    from pathlib import Path
+
+    docs = Path(__file__).resolve().parents[2] / "docs"
+    links = []
+    for name in welcome.SETUP_SKILLS:
+        text = (Path(welcome.__file__).resolve().parents[1] / "setup_skills" / name / "SKILL.md").read_text("utf-8")
+        links += re.findall(r"https://saxman\.info/kokua/([\w/-]+?)/(?=[\s)]|$)", text)
+    assert links
+    for slug in links:
+        assert (docs / f"{slug}.md").is_file() or (docs / slug / "index.md").is_file(), slug

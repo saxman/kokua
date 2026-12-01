@@ -17,8 +17,10 @@ Work one question at a time, and wait for each answer.
    accept.
 
 3. Load the `scheduling` toolset with `load_tools`. Then, for each accepted task, call `schedule_task`
-   with a name, the time, and a prompt that stands on its own: the task starts with no memory of this
-   conversation.
+   with a short kebab-case `name` and a `prompt` that stands on its own: the task starts with no memory
+   of this conversation. For a task every day, pass `schedule_type="daily"` and `time_of_day="HH:MM"`
+   (24-hour, for example "07:30"). For a weekly one, pass `schedule_type="weekly"`, `time_of_day`, and
+   `weekday` as one of mon, tue, wed, thu, fri, sat, sun.
 
 4. Explain once: a task runs unattended, with nobody there to answer a prompt. Any tool that asks first
    (writing a file, running a command, editing the profile) is refused inside a task. Write each task's
