@@ -233,3 +233,56 @@ def test_building_an_hf_embedding_client_imports_neither_torch_nor_sentence_tran
 
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip().splitlines()[-1] == "HEAVY:"
+
+
+async def test_start_reports_connecting_with_server_names_then_building(tmp_path, monkeypatch):
+    """What a front end shows while startup waits: first the remote handshakes, then the tool build."""
+    from kokua.core.assistant import StartupStep
+    from kokua.mcp import servers
+
+    async def fake_connect(url, **kw):
+        return _FakeClient(["remote_tool"]), "none"
+
+    monkeypatch.setattr(servers, "connect_mcp", fake_connect)
+    cfg = _config(
+        tmp_path,
+        mcp_servers=[
+            MCPServerConfig(url="https://one/mcp", name="github"),
+            MCPServerConfig(url="https://two/mcp", name="stocks"),
+        ],
+    )
+    steps = []
+
+    async def progress(step):
+        steps.append(step)
+
+    assistant = await Assistant.create(cfg, FakeChannel(), client=MockAsyncModelClient([]))
+    await assistant.start(progress=progress)
+
+    assert steps == [StartupStep("connecting", ("github", "stocks")), StartupStep("building")]
+
+
+async def test_start_with_no_mcp_servers_reports_only_building(tmp_path):
+    from kokua.core.assistant import StartupStep
+
+    steps = []
+
+    async def progress(step):
+        steps.append(step)
+
+    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient([]))
+    await assistant.start(progress=progress)
+
+    assert steps == [StartupStep("building")]
+
+
+async def test_a_progress_callback_that_raises_does_not_stop_start(tmp_path):
+    """A notice is never worth a failed start, the same rule the shadowed-tool notices follow."""
+
+    async def progress(step):
+        raise RuntimeError("the page went away")
+
+    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient([]))
+    await assistant.start(progress=progress)
+
+    assert assistant._registry.live_agents() != []

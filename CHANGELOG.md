@@ -11,6 +11,11 @@
   Only the setting's shape (`provider:model_id`) is checked at startup. A model that cannot be built is
   reported on first use instead: search runs keyword-only and says why, one alert tells the user, and
   later searches do not retry the build.
+- **A slow startup says what it is waiting on** (#49). `Assistant.start(progress=...)` reports each step as
+  a `StartupStep` (`connecting` to the named MCP servers, then `building` the assistant's tools). In the
+  terminal, both front ends print nothing for a start under about two seconds; past that they name each
+  step (`Kokua is still starting: connecting to MCP servers: github, stocks...`) and end with `Kokua is
+  ready (started in N s).`
 
 ### A single agent by default
 

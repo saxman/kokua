@@ -28,6 +28,7 @@ src/kokua/
   logging_setup.py     rotating file log + a SIGUSR1 thread-stack dump
   transcript_export.py render_markdown: a saved conversation as Markdown a person can read and judge,
                         imports no channel and no front end, so the CLI export works without `web`
+  startup_notice.py    what the terminal says while the assistant starts, shared by both front ends
   config.example.toml  every key, one line each (long form: docs/reference/configuration.md)
   web_static/          the single-page web UI plus vendored marked/DOMPurify/KaTeX
 
@@ -2024,6 +2025,15 @@ calls it explicitly, as both of Kokua's do, only to choose where its errors get 
 also idempotent and terminal: it records that it ran before its body does anything, so a failed start is
 not retried, since a retry would reconnect a server that a first attempt already appended to the live
 connection list.
+
+`start(progress=...)` also says what it is waiting on. It reports each step as it begins, as a
+`StartupStep` record (`connecting`, naming the MCP servers, then `building`, the synchronous wiring of the
+entry agent), and leaves the words to the front ends, which share them through `startup_notice.describe`.
+Both front ends hand it a `StartupNotice`, which keeps the terminal quiet unless startup passes about two
+seconds, since the web front end starts an assistant on every page load. Past that it prints each step
+and how long startup took. Its delay runs on a thread, not the event loop, because `building` can block
+the loop for as long as it takes. The web front end also sends each step to the page as a `starting`
+frame (see below). A `progress` that raises is logged and startup carries on.
 
 The page shows that state rather than pretending to be ready: until the `ready` frame lands it marks
 itself as starting, dimming the conversation and task rows and disabling clicks on them, so a row that
