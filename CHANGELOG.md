@@ -34,6 +34,9 @@
 - **A scheduled firing during the wait is not run.** One reaching entry while a request is pending is
   refused, and one already queued on the turn gate is cancelled at teardown. A recurring task waits for
   its next occurrence; a one-shot is consumed, as a stopped run's is.
+- **`update_config` says a saved setting takes effect on the next `/reload` or restart**, and on a restart
+  alone for a process-level key, rather than only at the next restart. It offers the `lifecycle` tools
+  only to an agent holding them, since a worker never does.
 - Turn invariant 11 in `core/turns.py` covers the wait, including its one known gap.
 
 ## 0.1.0 (2026-11-22)

@@ -28,6 +28,7 @@ from kokua.config import file as settings
 from kokua.config import store as config_store
 from kokua.config.schema import ALL_TOOLSETS, AgentConfig
 from kokua.config.settings_sources import startup_schema
+from kokua.core.lifecycle import PROCESS_LEVEL_KEYS
 from kokua.registry.registry import Toolset
 
 
@@ -312,9 +313,10 @@ def make_config_tools(
         comma-separated lists are understood). A hot setting -- [assistant].generate_titles,
         [assistant].capture_requests, a planning flag, or any other setting flagged to apply live -- takes effect
         immediately in this session. Every other setting, the model and the reasoning effort among them, is saved and
-        takes effect only the next time Kokua restarts. The result says which of the two happened; pass that on,
-        because a saved setting is not yet in force and only the user can restart. A model string is checked against the
-        providers actually installed before it is saved, so a name that does not resolve is refused here
+        takes effect on the next /reload or restart; a few, such as [web].port, only on a restart. The result says
+        which applies; pass that on, because a saved setting is not yet in force. The user can type /reload or
+        /restart, and if you hold the lifecycle tools you can ask for either yourself. A model string is checked
+        against the providers actually installed before it is saved, so a name that does not resolve is refused here
         rather than breaking the next startup. Which keys are refused is the user's own
         [security].locked_config_keys list, not a fixed set; read_config opens with the list in force.
         """
@@ -350,8 +352,13 @@ def make_config_tools(
             return f"[{section}].{key} could not be applied: {error}. No change was saved."
         if applied.hot:
             return f"Set [{section}].{key} = {applied.value!r} and applied it to the current session."
+        if f"{section}.{key}" in PROCESS_LEVEL_KEYS:
+            return (
+                f"Set [{section}].{key} = {applied.value!r} in config.toml. It takes effect on the next restart; "
+                "a reload leaves it as it is."
+            )
         return (
-            f"Set [{section}].{key} = {applied.value!r} in config.toml. It takes effect the next time Kokua restarts."
+            f"Set [{section}].{key} = {applied.value!r} in config.toml. It takes effect on the next /reload or restart."
         )
 
     return [read_config, update_config]
