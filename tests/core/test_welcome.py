@@ -135,3 +135,34 @@ async def test_create_opens_on_the_welcome_and_a_second_start_keeps_the_user_con
 
     again = await Assistant.create(config, FakeChannel(), client_factory=lambda cid: MockAsyncModelClient(["ok"]))
     assert len(again._book.summaries()) == 1
+
+
+async def test_serve_offers_welcome_once(tmp_path):
+    config = _config(tmp_path)
+    channel = FakeChannel()
+    assistant = await Assistant.create(config, channel, client_factory=lambda cid: MockAsyncModelClient(["ok"]))
+
+    await assistant._serve_channel()
+    assert channel.sent[0] == assistant._book.session.metadata["welcome"]["text"]
+    assert channel.sent[1:4] == [f"  > {line}" for line in welcome.SUGGESTIONS]
+    offered = len(channel.sent)
+
+    # The user has written in: a later serve of this conversation has nothing to offer.
+    session = assistant._book.session
+    session.messages.append({"role": "user", "content": "hi"})
+    assistant._book.save(session)
+    await assistant._serve_channel()
+    assert len(channel.sent) == offered
+
+
+async def test_serve_offers_nothing_without_a_welcome(tmp_path):
+    config = _config(tmp_path)
+    channel = FakeChannel()
+    assistant = await Assistant.create(config, channel, client_factory=lambda cid: MockAsyncModelClient(["ok"]))
+    session = assistant._book.session
+    session.metadata.pop("welcome")
+    assistant._book.save(session)
+
+    await assistant._serve_channel()
+
+    assert channel.sent == []

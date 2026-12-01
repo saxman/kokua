@@ -475,6 +475,14 @@ sys.orig_argv)` once the event loop has returned. The outcome reaches the next a
 (`AssistantConfig.lifecycle_note_path`), which it records in the asking conversation as a display-only
 item, replayed like any other and never part of the model's context.
 
+The first-run welcome note travels the same way: it is kept in `metadata["welcome"]`, never as a message,
+and `replay_items` emits it first as a `welcome` item whose `suggestions` are emptied once the conversation
+has a user message. The page renders its text as sanitized Markdown with a chip per suggestion, each chip
+filling the composer and submitting its form, so a click takes exactly the path of a typed message. The
+terminal offers no history frame, so `ChannelUI.offer_welcome` prints the text and the suggestions as
+"  > " lines when the serve loop starts on a conversation holding a note and no messages; on a channel
+with a history frame it does nothing, the replay having carried the note.
+
 ## Agents and delegation
 
 Every agent is declared whole in `config.toml`, as one `[agents.<name>]` table carrying a

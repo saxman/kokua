@@ -643,3 +643,26 @@ def test_an_opening_flag_reaches_a_rich_channel_only_when_set():
     ui.begin_catch_up("c1", "hi", opening=True)
     ui.begin_catch_up("c2", "hi")
     assert channel.calls == [("begin_catch_up", ("c1", True)), ("begin_catch_up", ("c2", False))]
+
+
+_NOTE = {"text": "Welcome.", "suggestions": ["one", "two", "three"], "ts": "2026-12-01T00:00:00"}
+
+
+async def test_offer_welcome_prints_on_plain_channel():
+    channel = BareChannel()
+
+    await ChannelUI(channel).offer_welcome(_NOTE)
+
+    assert channel.sent == ["Welcome.", "  > one", "  > two", "  > three"]
+
+
+async def test_offer_welcome_noop_with_history_frame():
+    class WithHistory(BareChannel):
+        async def send_history(self, messages, metadata=None) -> None:
+            pass
+
+    channel = WithHistory()
+
+    await ChannelUI(channel).offer_welcome(_NOTE)
+
+    assert channel.sent == []

@@ -1478,6 +1478,11 @@ class Assistant:
         self._store.close()
 
     async def _serve_channel(self) -> None:
+        # Once, at entry: only a first start (or one retried after a failed first start) opens on a
+        # conversation holding a note and nothing else, and the moment the user writes in, it is spent.
+        session = self._book.session
+        if "welcome" in session.metadata and not session.messages:
+            await self._ui.offer_welcome(session.metadata["welcome"])
         try:
             async for msg in self._ui.receive():
                 raw = msg.text or ""

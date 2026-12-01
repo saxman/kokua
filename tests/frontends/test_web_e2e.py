@@ -301,6 +301,20 @@ def test_send_message_renders_reply(page, live_server):
     expect(page.locator(".bubble", has_text=REPLY)).to_be_visible(timeout=10_000)
 
 
+def test_welcome_chip_sends_suggestion(page, live_server, first_run):
+    """A fresh store opens on the welcome bubble with one chip per suggestion. Clicking one sends it
+    through the composer's own submit, so the user bubble is theirs and the chips go away."""
+    _open(page, live_server())
+
+    chips = page.locator(".welcome-chip")
+    expect(chips).to_have_count(3)
+    chips.first.click()
+
+    expect(page.locator(".bubble.user", has_text="Start a conversation to learn about me")).to_be_visible()
+    expect(page.locator(".bubble", has_text=REPLY)).to_be_visible(timeout=10_000)
+    expect(page.locator(".welcome-chip")).to_have_count(0)
+
+
 def test_an_answer_stays_above_a_tool_call_that_followed_it(page, live_server):
     """A turn that writes prose, calls a tool, then writes more renders in that order. The answer bubble
     the user watched arrive first must not be relocated below the card when the second half starts

@@ -10,7 +10,10 @@
   to the pages that explain each, and three requests to try. It is made without a model call, so it appears even
   when the model is misconfigured, and a first start that failed leaves it to be rebuilt on the next one. It is
   display-only, kept beside the conversation and never sent to the model, and `kokua export` heads it
-  "Kokua". An existing install never sees it.
+  "Kokua". An existing install never sees it. The web page draws it as a Markdown bubble with one chip per
+  request; a chip puts its words in the composer and sends them like a message you typed, so the model
+  answers it as yours, and the chips are gone once you have written in. The terminal prints the text and the
+  requests as "  > " lines to type.
 
 ### Setup skills
 

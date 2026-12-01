@@ -172,6 +172,21 @@ class ChannelUI:
         if self._history is not None:
             await self._history(messages, metadata)
 
+    async def offer_welcome(self, note: dict) -> None:
+        """Say the first-run welcome in words, then list its suggestions as lines to type.
+
+        A channel that offers a history frame already carries the note in the replay it draws on
+        connect, with the suggestions as controls, so this is a no-op there. The terminal offers no
+        history frame (it prints as it goes and never replays), which is why that probe is the right
+        predicate: it is exactly the channel the replay never reaches. Each suggestion is a plain
+        "  > " line because a terminal has nothing to click; typing the words is the same act.
+        """
+        if self._history is not None:
+            return
+        await self.send(note["text"])
+        for suggestion in note.get("suggestions", []):
+            await self.send(f"  > {suggestion}")
+
     async def show_working(self, elapsed: Optional[float]) -> None:
         """Say whether the conversation now in view has a turn already running behind it, and for how
         long (None when none is).
