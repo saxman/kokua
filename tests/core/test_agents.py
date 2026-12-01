@@ -411,7 +411,7 @@ def test_all_expands_in_trust_order(monkeypatch):
     ranks = [TRUST_ORDER.index(registry.providers[name]) for name in expanded]
     assert ranks == sorted(ranks)
     # Within a rank, registration order is kept rather than re-sorted.
-    entry_point_only = {"skills", "lifecycle"}  # a worker is never given these
+    entry_point_only = {"skills", "lifecycle", "profile"}  # a worker is never given these
     own = [name for name in registry if registry.providers[name] == "built-in toolset" and name not in entry_point_only]
     assert [name for name in expanded if registry.providers[name] == "built-in toolset"] == own
 

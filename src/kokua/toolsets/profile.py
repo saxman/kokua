@@ -16,18 +16,26 @@ agent last read or wrote it: the profile's analogue of ``save_document``'s read-
 from __future__ import annotations
 
 import logging
+import os
+import tempfile
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable, Optional
+from typing import TYPE_CHECKING
 
 from aimu.tools import tool
 
 from kokua.config.schema import AssistantConfig
 from kokua.registry import Toolset
 
+if TYPE_CHECKING:
+    from kokua.registry.context import ToolsetContext
+
 
 logger = logging.getLogger(__name__)
 
 PROFILE_CAP = 2000
+# How far past the cap a build reads: enough to say the file is over, without paying for a huge one on every build.
+_READ_MARGIN = 1000
 
 _HEADER = "What the user has told you about themselves"
 
@@ -40,40 +48,75 @@ def profile_guidance(config: AssistantConfig) -> str:
     """
     path = config.profile_path
     try:
-        text = _read(path).strip()
+        text = _read(path, limit=PROFILE_CAP + _READ_MARGIN + 1).strip()
     except OSError:
         return f" The user's profile at {path} could not be read, so ignore it for now."
     if not text:
-        return " The user has no profile yet. When they share an essential about themselves, record it with `update_profile`."
+        return (
+            " The user has no profile yet. "
+            "When they share an essential about themselves, record it with `update_profile`."
+        )
     note = ""
     if len(text) > PROFILE_CAP:
-        note = f"(The profile is {len(text) - PROFILE_CAP} characters over its {PROFILE_CAP} limit and was cut.)\n"
+        over = len(text) - PROFILE_CAP
+        amount = f"more than {_READ_MARGIN}" if over > _READ_MARGIN else str(over)
+        note = f"(The profile is {amount} characters over its {PROFILE_CAP} limit and was cut.)\n"
         text = text[:PROFILE_CAP]
+    # The delimiter is a convention the model reads, so a literal closing tag in the text is defused
+    # (a space breaks it) rather than allowed to end the block early and promote what follows to instructions.
+    text = text.replace("</profile>", "</ profile>")
     # Delimited, and ended with a newline, because the next toolset's guidance is joined on directly and
     # would otherwise continue the user's last line, leaving no mark of where their words stop.
     return f" {_HEADER}:\n<profile>\n{text}\n</profile>\n{note}"
 
 
-def _read(path: Path) -> str:
-    """The file's text, or ``""`` when absent. Invalid bytes from a hand edit are replaced, not fatal."""
-    return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+def _read(path: Path, limit: int | None = None) -> str:
+    """The file's text (at most ``limit`` characters), or ``""`` when absent.
+
+    Invalid bytes from a hand edit are replaced, not fatal.
+    """
+    if not path.is_file():
+        return ""
+    with path.open(encoding="utf-8", errors="replace") as file:
+        return file.read(-1 if limit is None else limit)
 
 
-def _stamp(path: Path) -> Optional[tuple[int, int]]:
+def _write_atomically(path: Path, text: str) -> None:
+    """Replace the file whole or not at all, so a crash mid-write cannot leave a truncated profile."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as file:
+            file.write(text)
+        os.replace(temporary, path)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
+
+
+def _stamp(path: Path) -> tuple[int, int] | None:
     """The file's identity for the hand-edit guard: ``None`` when absent, else (mtime, size).
 
     Size is there because mtime alone misses an edit landing in the same clock tick as the last write on a
     coarse-mtime filesystem. An edit of the same size in the same tick still goes unnoticed; that residual
-    is accepted, since the guard is a courtesy against a stale overwrite, not a lock.
+    is accepted, since the guard is a courtesy against a stale overwrite, not a lock. A path that cannot
+    be examined reads as absent, so building the tools never raises over it.
     """
-    if not path.is_file():
+    try:
+        if not path.is_file():
+            return None
+        stat = path.stat()
+    except OSError:
         return None
-    stat = path.stat()
     return stat.st_mtime_ns, stat.st_size
 
 
-def make_profile_tools(path: Path, on_write: Callable[[], None]) -> list:
-    """``read_profile`` and ``update_profile`` over one file; ``on_write`` runs after each successful write."""
+def make_profile_tools(path: Path, on_write: Callable[[], bool]) -> list:
+    """``read_profile`` and ``update_profile`` over one file.
+
+    ``on_write`` runs after each successful write and says whether it reached a live system message, which
+    decides what the reply promises.
+    """
     last_seen = _stamp(path)
 
     @tool
@@ -99,22 +142,25 @@ def make_profile_tools(path: Path, on_write: Callable[[], None]) -> list:
             return f"Not saved: the profile is {len(text)} characters and the limit is {PROFILE_CAP}. Shorten it."
         if _stamp(path) != last_seen:
             return "Not saved: the profile changed since you last read it. Call `read_profile`, then update it."
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
+        _write_atomically(path, text)
         last_seen = _stamp(path)
-        on_write()
-        return "Profile saved. It applies from the next turn of this conversation."
+        if on_write():
+            return "Profile saved. It applies from the next turn of this conversation."
+        return (
+            "Profile saved. It is not in this conversation's system message, so it reaches the model once "
+            "the profile toolset is loaded or the conversation's agent is rebuilt."
+        )
 
     return [read_profile, update_profile]
 
 
-def _build(ctx) -> list:
+def _build(ctx: ToolsetContext) -> list:
     config = ctx.config
     # The text this agent's system message was assembled with, so a write can swap it for the new text.
     applied = profile_guidance(config)
 
-    def on_write() -> None:
-        """Rewrite the profile's part of the owning agent's system message, in place.
+    def on_write() -> bool:
+        """Rewrite the profile's part of the owning agent's system message, in place; whether it did.
 
         In place, not by dropping the agent for a rebuild: a turn queued on this conversation has already
         fetched this agent object and will run on it, and an agent dropped from under it would persist
@@ -128,15 +174,16 @@ def _build(ctx) -> list:
         nonlocal applied
         agent = ctx.agent
         if agent is None:
-            return
+            return False
         client = agent.model_client
         message = client.system_message or ""
         if applied not in message:
             logger.warning("The profile's text is not in this agent's system message; it keeps the old profile")
-            return
+            return False
         applied_new = profile_guidance(config)
         client.system_message = message.replace(applied, applied_new, 1)
         applied = applied_new
+        return True
 
     return make_profile_tools(config.profile_path, on_write)
 
@@ -147,4 +194,7 @@ TOOLSET = Toolset(
     build=_build,
     compute_guidance=profile_guidance,
     cross_cutting=True,
+    # A worker's write would update the file but never the entry agent's system message, and rewriting the
+    # user's profile is not a task's business.
+    entry_point_only=True,
 )

@@ -4,6 +4,11 @@
 
 ### Getting started
 
+- **`profile` hardened**: the toolset is entry point only (a worker declaring it fails startup), a write is
+  atomic, a literal `</profile>` in the text is defused, a build reads at most the cap plus a margin, and
+  the reply to `update_profile` says so when the write did not reach a live system message (a deferred
+  `profile`).
+
 - **A first run that teaches**: the welcome, the three setup skills, `start_conversation`, the `profile`
   toolset, and `add_document_collection` (entries below) are one experience: a new user asks for setup in
   their own words and watches the model activate a skill, open a conversation, and record what matters, the

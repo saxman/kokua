@@ -1568,6 +1568,17 @@ agent declares fails startup), so when an agent holds `profile` and its policy n
 `profile.*`, or `profile.update_profile`, startup raises a notice naming the table to add the entry to.
 It is a notice, not an error: an ungated profile is a choice a policy may make.
 
+`profile` is entry point only, like `lifecycle`: a worker that declares it fails startup, and
+`available = "all"` leaves it out on a worker. A worker's write would update the file but never the entry
+agent's system message. If `profile` is deferred (not `resident`), its text reaches the model only once
+`load_tools` has loaded it, so a write before then is saved and the reply says it has not yet reached the model.
+The tag marking the end of the `<profile>` block is a convention the model reads, not a boundary: a literal
+`</profile>` in the text is rewritten as `</ profile>` when it is embedded. Other tools can write the file too
+(`fs_write.write_file`, `compute.execute_python`, `compute.run_command`), and none of them goes through
+`profile.update_profile`'s gate, so a policy that gates only `profile.update_profile` does not protect it: with
+[`[security.auto_approval]`](#securityauto_approval) on, a reviewer judging one of those calls does not know the
+path is the profile.
+
 ## Environment variables
 
 Kokua reads these directly; none of them has a `config.toml` key.

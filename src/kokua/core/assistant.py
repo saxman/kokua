@@ -1248,10 +1248,11 @@ class Assistant:
         self._track_title(self._write_title(conversation_id))
 
     def _track_title(self, coroutine) -> None:
-        """Run a title writer in the background, held so shutdown can cancel it.
+        """Run background work nobody awaits (a title writer, a rewrite) in a task shutdown can cancel.
 
         The set is what keeps the task from being garbage collected mid-flight and what shutdown
-        cancels rather than awaits (see `run`), so every title writer goes through here.
+        cancels rather than awaits (see `run`), so every such task goes through here. The name predates
+        the non-title work that now shares it.
         """
         task = asyncio.create_task(coroutine)
         self._title_tasks.add(task)
