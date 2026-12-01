@@ -64,3 +64,74 @@ def test_setup_skill_links_name_published_pages():
     assert links
     for slug in links:
         assert (docs / f"{slug}.md").is_file() or (docs / slug / "index.md").is_file(), slug
+
+
+def _built(config):
+    from kokua.core.agents import validated_registry
+
+    return welcome.build_welcome(config, validated_registry(config))
+
+
+def test_build_welcome_reports_machine(tmp_path):
+    config = _config(tmp_path, model="ollama:llama3.2")
+
+    note = _built(config)
+
+    assert "ollama:llama3.2" in note.text
+    assert "kokua" in note.text
+    assert "0 scheduled tasks" in note.text
+    assert note.suggestions == welcome.SUGGESTIONS
+    assert len(note.suggestions) == 3
+
+
+def test_build_welcome_when_no_model_resolves(tmp_path, monkeypatch):
+    from kokua.config import AssistantConfig, ConfigError
+
+    def refuse(self, agent_name):
+        raise ConfigError("nothing configured")
+
+    monkeypatch.setattr(AssistantConfig, "model_for", refuse)
+
+    note = _built(_config(tmp_path))
+
+    assert "[assistant].model" in note.text
+
+
+def test_build_welcome_survives_a_broken_task_table(tmp_path):
+    config = _config(tmp_path)
+    config.config_path.write_text("[scheduling.task.broken\n", encoding="utf-8")
+
+    note = _built(config)
+
+    assert "could not be read" in note.text
+
+
+def test_build_welcome_does_not_open_memory(tmp_path):
+    config = _config(tmp_path)
+
+    note = _built(config)
+
+    assert not config.memory_path.exists()
+    assert "nothing stored yet" in note.text
+
+
+def test_build_welcome_links_published_pages(tmp_path):
+    import re
+    from pathlib import Path
+
+    docs = Path(__file__).resolve().parents[2] / "docs"
+    links = re.findall(r"https://saxman\.info/kokua/([\w/-]+?)/(?=[\s)]|$)", _built(_config(tmp_path)).text)
+
+    assert len(links) == 3
+    for slug in links:
+        assert (docs / f"{slug}.md").is_file(), slug
+
+
+async def test_create_opens_on_the_welcome_and_a_second_start_keeps_the_user_conversation(tmp_path):
+    config = _config(tmp_path)
+    first = await Assistant.create(config, FakeChannel(), client_factory=lambda cid: MockAsyncModelClient(["ok"]))
+    assert first._book.session.metadata["title"] == "Welcome to Kokua"
+    assert first._book.session.messages == []
+
+    again = await Assistant.create(config, FakeChannel(), client_factory=lambda cid: MockAsyncModelClient(["ok"]))
+    assert len(again._book.summaries()) == 1

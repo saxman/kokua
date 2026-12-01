@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### A welcome on first start
+
+- **"Welcome to Kokua"**: a start with no saved conversations opens on a conversation holding a written note
+  rather than a blank one. It says what Kokua is, what this install has (the model, toolset counts, document
+  collections, scheduled tasks, memory, and whether you have a profile), what to watch for on screen with links
+  to the pages that explain each, and three requests to try. It is made without a model call, so it appears even
+  when the model is misconfigured, and a first start that failed leaves it to be rebuilt on the next one. It is
+  display-only, kept beside the conversation and never sent to the model, and `kokua export` heads it
+  "Kokua". An existing install never sees it.
+
 ### Setup skills
 
 - **`about-you`, `daily-tasks`, `kokua-tour`**: three short skills that guide the conversations a new user

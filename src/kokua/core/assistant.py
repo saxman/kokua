@@ -377,7 +377,7 @@ class Assistant:
         assistant._startup_text = startup_text
         assistant._process_text = process_text
         assistant._flag_keys = flag_keys
-        initial_id = assistant._book.adopt_most_recent()
+        initial_id = assistant._book.adopt_most_recent(welcome=lambda: welcome.build_welcome(config, registry))
         assistant._mcp_servers = connections  # same list the MCP tools append to / remove from
 
         # Per-conversation model clients: an explicit factory wins; else the injected client backs the

@@ -617,6 +617,7 @@ class WebChannel(BaseWebChannel):
             toolsets=meta.get("toolsets"),
             artifacts=meta.get("artifacts"),
             lifecycle=meta.get("lifecycle"),
+            welcome=meta.get("welcome"),
         )
         record = self._catch_up.get(self.active_conversation_id)
         if record is not None:

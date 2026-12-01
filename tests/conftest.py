@@ -139,14 +139,16 @@ def stop_chroma_systems():
 
 @pytest.fixture(autouse=True)
 def no_first_run(monkeypatch, request):
-    """Keep the first-run skill install from changing any other test's skills catalogue.
+    """Keep the first-run skill install and welcome conversation from changing any other test.
 
     ``Assistant.create`` copies the setup skills in when no sessions file exists yet, which is the state of
-    almost every test's fresh tmp dir. A test about that install requests the ``first_run`` fixture.
+    almost every test's fresh tmp dir, and the welcome would be that tmp dir's only conversation, with a title and
+    a note most tests never expect. A test about either requests the ``first_run`` fixture.
     """
     if "first_run" in request.fixturenames:
         return
     monkeypatch.setattr("kokua.core.welcome.install_setup_skills", lambda config: [])
+    monkeypatch.setattr("kokua.core.welcome.build_welcome", lambda config, registry: None)
 
 
 @pytest.fixture

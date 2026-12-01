@@ -349,6 +349,7 @@ def replay_items(
     toolsets: Optional[dict] = None,
     artifacts: Optional[dict] = None,
     lifecycle: Optional[list[dict]] = None,
+    welcome: Optional[dict] = None,
 ) -> list[dict]:
     """Flatten stored conversation messages into ordered display items the page replays on reload.
 
@@ -458,6 +459,11 @@ def replay_items(
     behind, is clamped to the end rather than dropped: the outcome still happened, and the end is the
     nearest place a reader can still see it.
 
+    ``welcome`` is the first-run note (``metadata["welcome"]``: ``text``, ``suggestions``, ``ts``), which is
+    display-only like ``lifecycle`` and emitted first as a ``welcome`` item. Its ``suggestions`` are dropped
+    once the conversation holds a user message: they are offers to a user who has not yet said anything, and
+    a chip still sitting there after they replied would read as a question nobody answered.
+
     Every item opening a turn carries ``turn``, its ordinal from
     :func:`kokua.core.conversations.turn_numbers`.
     """
@@ -482,6 +488,15 @@ def replay_items(
     # message belongs to at most one turn, so which turn recorded it adds nothing here.
     mid_turn_set = {index for indices in (mid_turn or {}).values() for index in indices}
     items: list[dict] = []
+    if welcome:
+        replied = any(message.get("role") == "user" for message in messages)
+        items.append(
+            {
+                "type": "welcome",
+                "text": welcome.get("text", ""),
+                "suggestions": [] if replied else list(welcome.get("suggestions", [])),
+            }
+        )
     results = tool_results_by_call_id(messages)
     # Flattened across turns for `mid_turn_set`'s reason: a call id belongs to one turn.
     call_toolsets = {call_id: toolset for calls in (toolsets or {}).values() for call_id, toolset in calls.items()}

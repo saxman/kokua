@@ -1332,3 +1332,12 @@ def test_a_single_turn_export_heads_an_opening_as_kokua(tmp_path):
     out = render_turn_markdown(session, 1, payloads_path=tmp_path)
 
     assert "**Kokua (opening):** Use the `about-you` skill to begin." in out
+
+
+def test_export_renders_a_welcome_note_as_kokuas_with_no_messages():
+    session = Session(key="w" * 32, metadata={"title": "Welcome to Kokua", "welcome": {"text": "Hello there."}})
+
+    text = render_markdown(session)
+
+    assert "**Kokua:**" in text and "Hello there." in text
+    assert "no messages" not in text

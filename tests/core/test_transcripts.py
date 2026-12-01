@@ -517,3 +517,14 @@ def test_replay_leaves_a_users_own_message_unmarked():
     [user] = [item for item in replay_items([{"role": "user", "content": "hi"}]) if item["type"] == "user"]
 
     assert "from" not in user
+
+
+def test_replay_welcome_first_and_chips_drop_after_reply():
+    welcome = {"text": "Hello.", "suggestions": ["a", "b", "c"], "ts": "2026-12-01T09:00:00"}
+
+    before = replay_items([], welcome=welcome)
+    after = replay_items([{"role": "user", "content": "hi"}, {"role": "assistant", "content": "yo"}], welcome=welcome)
+
+    assert before == [{"type": "welcome", "text": "Hello.", "suggestions": ["a", "b", "c"]}]
+    assert after[0] == {"type": "welcome", "text": "Hello.", "suggestions": []}
+    assert [item["type"] for item in after[1:]] == ["user", "message"]

@@ -2265,3 +2265,62 @@ def test_turn_numbers_skip_a_mixed_delivery_which_replay_also_does_not_open_a_tu
         {"role": "user", "content": "second"},
     ]
     assert turn_numbers(messages, {}) == {0: 1, 2: 2}
+
+
+def _book(tmp_path, *sessions):
+    from aimu.sessions import TinyDBSessionStore
+
+    from kokua.core.conversations import ConversationBook
+    from kokua.core.turn_gate import TurnGate
+
+    config = _config(tmp_path)
+    store = TinyDBSessionStore(str(config.sessions_path))
+    for session in sessions:
+        store.save(session)
+    return ConversationBook(store, TurnGate(lambda cid: asyncio.Lock()), config, on_active_change=lambda _cid: None)
+
+
+def _welcome_note(text="Hello."):
+    from kokua.core.welcome import SUGGESTIONS, WelcomeNote
+
+    return lambda: WelcomeNote(text=text, suggestions=SUGGESTIONS)
+
+
+def test_adopt_mints_welcome_on_empty_store(tmp_path):
+    book = _book(tmp_path)
+
+    key = book.adopt_most_recent(welcome=_welcome_note())
+
+    session = book.get(key)
+    assert session.metadata["title"] == "Welcome to Kokua"
+    assert len(session.metadata["welcome"]["suggestions"]) == 3
+    assert session.metadata["welcome"]["text"] == "Hello."
+    assert session.messages == []
+
+
+def test_adopt_remints_untouched_welcome(tmp_path):
+    book = _book(tmp_path)
+    first = book.adopt_most_recent(welcome=_welcome_note("old"))
+    old_ts = book.get(first).metadata["welcome"]["ts"]
+
+    second = book.adopt_most_recent(welcome=_welcome_note("new"))
+
+    assert len(book.summaries()) == 1
+    assert book.get(second).metadata["welcome"]["text"] == "new"
+    assert book.get(second).metadata["welcome"]["ts"] >= old_ts
+
+
+def test_adopt_keeps_existing_conversations(tmp_path):
+    book = _book(tmp_path)
+    existing = book.new_session(title="Mine")
+    built = []
+
+    def welcome():
+        built.append(1)
+        return _welcome_note()()
+
+    key = book.adopt_most_recent(welcome=welcome)
+
+    assert key == existing.key
+    assert built == []
+    assert len(book.summaries()) == 1

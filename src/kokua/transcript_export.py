@@ -183,7 +183,7 @@ def render_markdown(
     ``payloads_path`` no system prompt is shown at all.
     """
     lines = _render_header(session)
-    if not session.messages:
+    if not session.messages and not session.metadata.get("welcome"):
         lines.append("")
         lines.append("_This conversation has no messages._")
         return "\n".join(lines) + "\n"
@@ -200,6 +200,7 @@ def render_markdown(
         toolsets=metadata.get("toolsets"),
         artifacts=metadata.get("artifacts"),
         lifecycle=metadata.get("lifecycle"),
+        welcome=metadata.get("welcome"),
     )
     lines.extend(_render_body(items, metadata, max_payload_chars, payloads_path))
     return "\n".join(lines) + "\n"
@@ -623,6 +624,8 @@ def _render_item(item: dict, max_payload_chars: Optional[int], payloads_path: Op
         to = item.get("to", "")
         text = _capped(item.get("text", ""), max_payload_chars)
         return [f"> **Undelivered:** {sender} -> {to}: {text}"]
+    if item_type == "welcome":
+        return ["**Kokua:**", "", item.get("text", "")]
     if item_type == "lifecycle":
         # A blockquote like `notice`: the assistant reporting on itself, not on the turn above it.
         return [f"> {line}" for line in item.get("text", "").splitlines()] or ["> "]
