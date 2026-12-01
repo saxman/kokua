@@ -4,6 +4,13 @@
 
 ### Getting started
 
+- **`add_document_collection` hardened, and config writes made atomic**: every `config.toml` write goes
+  through a temp file and `os.replace` (the same helper `update_profile` uses), so a crash cannot leave a
+  truncated config. The tool also refuses the home folder's ancestors, resolves hand-written `~user` entries
+  when checking for duplicates, answers a NUL byte, an unreadable file, or an OS error with a sentence, and
+  takes `data_dir` as required. An unknown user in a collection `path` is now a `ConfigError` naming the
+  entry rather than a startup traceback.
+
 - **`profile` hardened**: the toolset is entry point only (a worker declaring it fails startup), a write is
   atomic, a literal `</profile>` in the text is defused, a build reads at most the cap plus a margin, and
   the reply to `update_profile` says so when the write did not reach a live system message (a deferred

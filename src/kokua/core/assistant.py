@@ -526,8 +526,8 @@ class Assistant:
             DOCUMENT_WRITE_ENTRIES,
             PROFILE_WRITE_ENTRY,
             resolve_approval_policies,
-            ungated_document_writes,
             ungated_collection_adds,
+            ungated_document_writes,
             ungated_profile_writes,
         )
 

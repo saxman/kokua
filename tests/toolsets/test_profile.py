@@ -129,23 +129,6 @@ def test_update_profile_refuses_a_change_of_size_at_the_same_mtime(tmp_path):
     assert path.read_text(encoding="utf-8") == "three"
 
 
-def test_update_profile_leaves_the_old_file_when_the_write_fails(tmp_path, monkeypatch):
-    path = _config(tmp_path).profile_path
-    path.write_text("keep", encoding="utf-8")
-    tools = _tools(path)
-
-    def fail(source, destination):
-        raise OSError("disk full")
-
-    monkeypatch.setattr(os, "replace", fail)
-    try:
-        tools["update_profile"]("new")
-    except OSError:
-        pass
-    assert path.read_text(encoding="utf-8") == "keep"
-    assert [entry.name for entry in path.parent.glob(".profile.md.*")] == []
-
-
 def test_building_the_tools_survives_a_path_that_cannot_be_examined(tmp_path, monkeypatch):
     path = _config(tmp_path).profile_path
 
@@ -170,19 +153,9 @@ def test_profile_is_entry_point_only():
     assert TOOLSET.entry_point_only
 
 
-def test_update_profile_keeps_an_existing_files_mode(tmp_path):
+def test_update_profile_writes_through_the_shared_atomic_helper(tmp_path, monkeypatch):
     path = _config(tmp_path).profile_path
-    path.write_text("one", encoding="utf-8")
-    path.chmod(0o644)
-    _tools(path)["update_profile"]("two")
-    assert path.stat().st_mode & 0o777 == 0o644
-
-
-def test_update_profile_gives_a_new_file_the_umask_default(tmp_path):
-    path = _config(tmp_path).profile_path
-    previous = os.umask(0o027)
-    try:
-        _tools(path)["update_profile"]("one")
-    finally:
-        os.umask(previous)
-    assert path.stat().st_mode & 0o777 == 0o640
+    seen = []
+    monkeypatch.setattr("kokua.toolsets.profile.write_atomically", lambda target, text: seen.append((target, text)))
+    _tools(path)["update_profile"]("Name: Ada")
+    assert seen == [(path, "Name: Ada")]

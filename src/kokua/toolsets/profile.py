@@ -16,9 +16,6 @@ agent last read or wrote it: the profile's analogue of ``save_document``'s read-
 from __future__ import annotations
 
 import logging
-import os
-import secrets
-import stat
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -26,6 +23,7 @@ from typing import TYPE_CHECKING
 from aimu.tools import tool
 
 from kokua.config.schema import AssistantConfig
+from kokua.config.store import write_atomically
 from kokua.registry import Toolset
 
 if TYPE_CHECKING:
@@ -84,33 +82,6 @@ def _read(path: Path, limit: int | None = None) -> str:
         return file.read(-1 if limit is None else limit)
 
 
-def _write_atomically(path: Path, text: str) -> None:
-    """Replace the file whole or not at all, so a crash mid-write cannot leave a truncated profile.
-
-    The temp file is created with ``os.open`` and mode 0666 rather than ``mkstemp`` (which makes 0600 and
-    would carry that over the file's own mode): the kernel applies the umask, so a new file gets what a plain
-    write would have made, with no process-wide umask flip that a concurrent thread could trip over. An
-    existing file's mode is copied on instead.
-    """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    while True:
-        temporary = path.parent / f".{path.name}.{secrets.token_hex(8)}.tmp"
-        try:
-            descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
-            break
-        except FileExistsError:
-            continue
-    try:
-        with os.fdopen(descriptor, "w", encoding="utf-8") as file:
-            file.write(text)
-        if path.exists():
-            os.chmod(temporary, stat.S_IMODE(path.stat().st_mode))
-        os.replace(temporary, path)
-    except BaseException:
-        temporary.unlink(missing_ok=True)
-        raise
-
-
 def _stamp(path: Path) -> tuple[int, int] | None:
     """The file's identity for the hand-edit guard: ``None`` when absent, else (mtime, size).
 
@@ -159,7 +130,7 @@ def make_profile_tools(path: Path, on_write: Callable[[], bool]) -> list:
             return f"Not saved: the profile is {len(text)} characters and the limit is {PROFILE_CAP}. Shorten it."
         if _stamp(path) != last_seen:
             return "Not saved: the profile changed since you last read it. Call `read_profile`, then update it."
-        _write_atomically(path, text)
+        write_atomically(path, text)
         last_seen = _stamp(path)
         if on_write():
             return "Profile saved. It applies from the next turn of this conversation."

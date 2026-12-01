@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import tomllib
 
 import pytest
@@ -821,7 +822,7 @@ def test_add_collection_appends_table(tmp_path, monkeypatch):
     path = tmp_path / "config.toml"
     path.write_text('[assistant]\nmodel = "m"\n', encoding="utf-8")
 
-    resolved = config_store.add_document_collection(path, "notes", "~/n", "d", taken=set())
+    resolved = config_store.add_document_collection(path, "notes", "~/n", "d", taken=set(), data_dir=tmp_path / "data")
 
     assert resolved == (tmp_path / "n").resolve()
     assert _read(path)["documents"]["collection"][-1] == {"name": "notes", "path": "~/n", "description": "d"}
@@ -880,7 +881,7 @@ def test_add_collection_refuses_user_home_forms(tmp_path, monkeypatch, folder):
     before = path.read_bytes()
 
     with pytest.raises(config_store.CollectionFolderRefused) as raised:
-        config_store.add_document_collection(path, "a", folder, "d", taken=set())
+        config_store.add_document_collection(path, "a", folder, "d", taken=set(), data_dir=tmp_path / "data")
 
     assert raised.value.reason == "not_absolute"
     assert path.read_bytes() == before
@@ -895,7 +896,7 @@ def test_add_collection_reads_a_double_slash_tilde_path_as_startup_does(tmp_path
     assert folder.startswith("~//")
 
     with pytest.raises(config_store.CollectionFolderRefused) as raised:
-        config_store.add_document_collection(path, "a", folder, "d", taken=set())
+        config_store.add_document_collection(path, "a", folder, "d", taken=set(), data_dir=tmp_path / "data")
 
     assert raised.value.reason == "missing"
     assert path.read_bytes() == before
@@ -905,7 +906,77 @@ def test_add_collection_refuses_a_taken_write_twin(tmp_path, monkeypatch):
     path = _collection_file(tmp_path, monkeypatch)
 
     with pytest.raises(config_store.CollectionNameTaken):
-        config_store.add_document_collection(path, "notes", "~/fresh", "d", taken={"notes_write"})
+        config_store.add_document_collection(
+            path, "notes", "~/fresh", "d", taken={"notes_write"}, data_dir=tmp_path / "data"
+        )
+
+
+def test_add_collection_requires_data_dir(tmp_path, monkeypatch):
+    path = _collection_file(tmp_path, monkeypatch)
+
+    with pytest.raises(TypeError):
+        config_store.add_document_collection(path, "a", "~/fresh", "d", taken=set())
+
+
+def test_add_collection_refuses_every_ancestor_of_home(tmp_path, monkeypatch):
+    home = tmp_path / "people" / "ada"
+    home.mkdir(parents=True)
+    monkeypatch.setattr("pathlib.Path.home", classmethod(lambda cls: home))
+    path = tmp_path / "config.toml"
+
+    for folder in (str(home.parent), str(tmp_path)):
+        with pytest.raises(config_store.CollectionFolderRefused) as raised:
+            config_store.add_document_collection(path, "a", folder, "d", taken=set(), data_dir=tmp_path / "elsewhere")
+        assert raised.value.reason == "too_broad"
+    assert not path.exists()
+
+
+def test_add_collection_refuses_a_symlink_to_home_or_root(tmp_path, monkeypatch):
+    path = _collection_file(tmp_path, monkeypatch)
+    (tmp_path / "to_home").symlink_to(tmp_path)
+    (tmp_path / "to_root").symlink_to("/")
+
+    for link in ("to_home", "to_root"):
+        with pytest.raises(config_store.CollectionFolderRefused) as raised:
+            config_store.add_document_collection(path, "a", f"~/{link}", "d", taken=set(), data_dir=tmp_path / "data")
+        assert raised.value.reason == "too_broad"
+
+
+def test_add_collection_resolves_dot_dot_segments(tmp_path, monkeypatch):
+    path = _collection_file(tmp_path, monkeypatch)
+
+    with pytest.raises(config_store.CollectionFolderRefused) as home_raised:
+        config_store.add_document_collection(path, "a", "~/fresh/..", "d", taken=set(), data_dir=tmp_path / "data")
+    with pytest.raises(config_store.CollectionFolderRefused) as duplicate_raised:
+        config_store.add_document_collection(
+            path, "a", "~/fresh/../taken", "d", taken=set(), data_dir=tmp_path / "data"
+        )
+
+    assert home_raised.value.reason == "too_broad"
+    assert duplicate_raised.value.reason == "duplicate"
+
+
+def test_add_collection_sees_a_hand_written_user_home_entry_as_a_duplicate(tmp_path, monkeypatch):
+    path = _collection_file(tmp_path, monkeypatch)
+    path.write_text(
+        path.read_text() + '\n[[documents.collection]]\nname = "other"\npath = "~root/x"\n'
+        '\n[[documents.collection]]\nname = "ghost"\npath = "~nosuchuser_kokua/x"\n',
+        encoding="utf-8",
+    )
+
+    config_store.add_document_collection(path, "a", "~/fresh", "d", taken=set(), data_dir=tmp_path / "data")
+
+    assert _read(path)["documents"]["collection"][-1]["name"] == "a"
+
+
+def test_add_collection_raises_value_error_for_a_nul_byte(tmp_path, monkeypatch):
+    path = _collection_file(tmp_path, monkeypatch)
+    before = path.read_bytes()
+
+    with pytest.raises(ValueError):
+        config_store.add_document_collection(path, "a", "~/x\0y", "d", taken=set(), data_dir=tmp_path / "data")
+
+    assert path.read_bytes() == before
 
 
 def test_collection_claims_are_names_and_write_twins(tmp_path, monkeypatch):
@@ -913,3 +984,57 @@ def test_collection_claims_are_names_and_write_twins(tmp_path, monkeypatch):
 
     assert config_store.collection_claims(path) == {"existing", "existing_write", "vault", "vault_write"}
     assert config_store.collection_claims(tmp_path / "absent.toml") == set()
+
+
+# --- write_atomically -----------------------------------------------------------------------------------
+
+
+def test_write_atomically_keeps_an_existing_files_mode(tmp_path):
+    path = tmp_path / "f"
+    path.write_text("one", encoding="utf-8")
+    path.chmod(0o644)
+
+    config_store.write_atomically(path, "two")
+
+    assert path.read_text(encoding="utf-8") == "two"
+    assert path.stat().st_mode & 0o777 == 0o644
+
+
+def test_write_atomically_gives_a_new_file_the_umask_default(tmp_path):
+    path = tmp_path / "f"
+    previous = os.umask(0o027)
+    try:
+        config_store.write_atomically(path, "one")
+    finally:
+        os.umask(previous)
+    assert path.stat().st_mode & 0o777 == 0o640
+
+
+def test_write_atomically_never_touches_the_umask(tmp_path, monkeypatch):
+    def forbidden(mask):
+        raise AssertionError("umask touched")
+
+    monkeypatch.setattr(os, "umask", forbidden)
+    config_store.write_atomically(tmp_path / "f", "one")
+
+
+def test_write_atomically_leaves_the_old_file_and_no_temp_when_the_write_fails(tmp_path, monkeypatch):
+    path = tmp_path / "f"
+    path.write_text("keep", encoding="utf-8")
+
+    def fail(source, destination):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(os, "replace", fail)
+    with pytest.raises(OSError):
+        config_store.write_atomically(path, "new")
+
+    assert path.read_text(encoding="utf-8") == "keep"
+    assert list(tmp_path.glob(".f.*")) == []
+
+
+def test_config_writes_go_through_write_atomically(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(config_store, "write_atomically", lambda path, text: seen.append(path))
+    config_store.set_value(tmp_path / "config.toml", "assistant", "model", "m")
+    assert seen == [tmp_path / "config.toml"]

@@ -1347,6 +1347,7 @@ def test_document_collections_parse():
         ('name = "all"\npath = "/x"', "'all' is reserved.*Choose another name"),
         ('name = "work"\npath = "/x"\ncolour = "red"', "colour"),
         ('path = "/x"', "#1"),
+        ('name = "work"\npath = "~nosuchuser_kokua/x"', "work.*cannot be expanded"),
     ],
 )
 def test_bad_collection_entries_are_refused(entry, message):
