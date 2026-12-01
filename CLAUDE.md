@@ -663,9 +663,14 @@ Points worth knowing before changing the core:
 Tests are mock-only: no model, no network, no keys. `tests/helpers.py` provides
 `MockAsyncModelClient`; `tests/channels.py` and `tests/fakes.py` hold the shared channel and
 MCP/client doubles; `tests/conftest.py` redirects `KOKUA_HOME` to a temp dir. The mock **fakes
-tool-call rounds** rather than running AIMU's real dispatch, so features that hook dispatch (the
-tool-approval gate) are tested by calling `agent._prepare_run()` then
-`agent.model_client._handle_tool_calls([...])` directly.
+tool-call rounds** rather than running AIMU's real dispatch, so features that hook dispatch are tested one
+of two ways. The approval gate is asked directly: `assistant._gate_for("assistant")(tool_name, arguments)`
+(see `tests/core/test_approval.py`). A tool that must run under AIMU's own dispatch, in a worker thread
+inside a real turn, is called through `aimu.aio._tool_loop._AsyncToolLoop(client, [tool],
+agent_name=...)._call_plain_tool(call, call_id)` from inside a client's `_chat` override (see
+`test_start_conversation_through_real_dispatch_opens_the_conversation` in
+`tests/toolsets/test_conversations.py`). Both reach into private AIMU names, so a failure there after an
+AIMU bump is the first place to look.
 
 `tests/` mirrors `src/kokua/`; a test goes where its module does. Client-side page JS is covered by
 an **opt-in** end-to-end suite (`tests/frontends/test_web_e2e.py`, marked `e2e`, deselected by

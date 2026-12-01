@@ -1,0 +1,75 @@
+# Getting started, and what it teaches
+
+A first start of Kokua does not open a blank conversation. It opens a welcome, and each step from there is
+meant to show you one mechanism of an agentic system by using it. This page walks that first run and says,
+for each step, what is happening and where to read it.
+
+## The welcome is pre-written
+
+The welcome is a note on the first conversation, "Welcome to Kokua". It says what Kokua is, what this
+install holds (model, toolset counts, document collections, scheduled tasks, memory, whether a profile
+exists), what to watch for on screen, and three requests to try.
+
+No model writes it. It is built by `core/welcome.py` from config and the registry, so it appears even when
+the model is unreachable or misconfigured, which is when a new user most needs it. If a first start fails
+before anything is said, the next start builds it again. It is also display-only: it is kept beside the
+conversation and never sent to the model. A strict chat template rejects a conversation that opens with an
+assistant message, and the model would read the note as its own words. It does not need to: each request
+matches a setup skill's description in the catalogue the model already holds.
+
+The web page draws the requests as chips that send their text as a message you typed. The terminal prints
+them as lines to type. A chip is only saved typing; the model handles the request exactly as if you had
+written it. An existing install never sees the welcome.
+
+## A request is matched to a skill
+
+"Start a conversation to learn about me" is not a button wired to code. The model reads it, sees the
+`about-you` skill in the skill catalogue, and activates it. The three setup skills, `about-you`,
+`daily-tasks`, and `kokua-tour`, ship in `src/kokua/setup_skills/` and are copied into `data/skills` on a
+first run only. `kokua skills install` copies them later and never over a copy you edited. You can watch the
+match happen: the activation is a tool card. A skill is instructions the model loads when a request calls
+for them, which is how Kokua grows without growing its core.
+
+## `start_conversation` defers its switch
+
+The first two requests open a new, titled conversation, through the `start_conversation` tool. The call
+returns at once; the move happens when the calling turn ends, so the reply that asked for it is not cut off.
+Kokua moves you there only if you are still on the conversation that asked and no other turn is running on
+the new one. Otherwise it leaves the conversation ready and raises an alert, and the opening runs when you
+first open it.
+
+The opening message is written by Kokua and labeled "Sent by Kokua", because you did not type it. It still
+counts as a user turn to the model, so retry and branch work on it. The lesson is that a tool can act on the
+application's own state, here the set of conversations, only at a point where doing so is safe.
+
+## The profile is always in context; memory is fetched
+
+The `about-you` conversation sorts what it learns into two places, and the difference is the lesson.
+
+- **The profile** is a short file, `data/profile.md`, capped at 2,000 characters and embedded in every
+  turn's system message between `<profile>` markers. The model never has to remember to look. The price is
+  that every turn pays for it in tokens; a stable prefix like this is a good fit for the provider's prompt
+  caching where it is offered, which makes repeated tokens cheaper but not free. So the profile holds only
+  essentials.
+- **Memory** holds everything else. It is retrieved: the model searches it when it thinks to, and gets back
+  the best few matches. Nothing costs a token until it is fetched, and nothing is guaranteed to be fetched.
+
+`update_profile` asks first, because its text lands in every later prompt. A write updates the live agent's
+system message in place, so the next turn sees it; other conversations see it when their agent is next
+built.
+
+## A collection is a capability, gated and on the floor
+
+Local folders you mention become document collections through `add_document_collection`. The tool is
+read-only by design. The entry agent also holds `/reload`, so a collection it could add as writable would
+let it widen its own write reach within one session. It asks first, and it sits on the never-auto-approve
+floor: it grants a capability rather than taking one action, so a reviewer reasoning about one call's
+arguments cannot judge it. It takes effect on `/reload`. See [Retrieval](retrieval.md) and
+[Auto-approval](auto-approval.md).
+
+## Existing installs
+
+An existing `config.toml` is never rewritten. If its policy lacks the new gates, an agent holding `profile`
+or a whole `documents` grant with no gate on `update_profile` or `add_document_collection` gets a startup
+warning naming the entries to add. To opt in to the profile, add `profile` to an agent's `available` and
+`resident`. See [Tool access](tool-access.md) for why each of those is its own key.

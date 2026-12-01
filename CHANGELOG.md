@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Getting started
+
+- **A first run that teaches**: the welcome, the three setup skills, `start_conversation`, the `profile`
+  toolset, and `add_document_collection` (entries below) are one experience: a new user asks for setup in
+  their own words and watches the model activate a skill, open a conversation, and record what matters, the
+  profile when it must always be known and memory when it can be fetched. The new page
+  [Getting started](https://saxman.info/kokua/explanation/getting-started/) maps each step to its mechanism. An existing
+  `config.toml` is untouched; startup warns when an agent holds `profile` or a whole `documents` grant with
+  no gate on `update_profile` or `add_document_collection`.
+
 ### A welcome on first start
 
 - **"Welcome to Kokua"**: a start with no saved conversations opens on a conversation holding a written note

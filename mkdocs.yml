@@ -130,6 +130,7 @@ nav:
   - Explanation:
       - explanation/index.md
       - Architecture: explanation/architecture.md
+      - Getting started: explanation/getting-started.md
       - Tool access: explanation/tool-access.md
       - Retrieval: explanation/retrieval.md
       - Auto-approval: explanation/auto-approval.md
