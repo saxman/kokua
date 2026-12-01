@@ -423,6 +423,7 @@ confirm = [
     "config.update_config",
     "documents.save_document",
     "documents.edit_document",
+    "lifecycle",
 ]
 review = ["compute.run_command", "compute.execute_python", "fs_write"]
 ```
@@ -583,14 +584,17 @@ never_auto_approve = [
     "config.update_config",
     "skills.add_skill_script",
     "mcp.add_mcp_server",
+    "lifecycle",
 ]
 ```
 
-The three are the tools that change what may act *later* rather than acting once, so the arguments a
+The first three are the tools that change what may act *later* rather than acting once, so the arguments a
 review was about stop constraining anything the moment the write lands. A waved `update_config` can
 widen this very list, a waved `add_skill_script` writes a script that becomes a tool the next turn can
 call, and a waved `add_mcp_server` adds a whole source of tools. Reviewing the arguments of a call like
 that answers a question about one action, when what the call actually grants is a capability.
+`lifecycle` is here for a related reason: a waved `reload` applies whatever config.toml says at that
+moment, and the approval prompt does not show the file.
 
 Naming one of these in any policy's `review` list, by the tool or by its whole toolset, is a startup
 error saying so, and so is an entry here that matches no tool at all: a floor holding nothing back is
@@ -794,7 +798,7 @@ confirm = ["fs_write"]
 
 [agents.assistant.tools]
 available = ["memory", "documents", "skills", "config", "mcp", "scheduling", "conversations", "planning",
-             "capabilities", "time", "benchmark", "messaging"]
+             "capabilities", "time", "benchmark", "messaging", "lifecycle"]
 resident = ["memory", "config", "conversations", "planning", "capabilities", "time", "messaging"]
 ```
 

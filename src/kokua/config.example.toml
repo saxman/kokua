@@ -46,6 +46,7 @@ confirm = [
     "config.update_config",
     "documents.save_document",
     "documents.edit_document",
+    "lifecycle",
 ]
 # Ask a reviewer first (see [security.auto_approval]), then you. With auto-approval off, these ask you.
 review = [
@@ -60,6 +61,7 @@ never_auto_approve = [
     "config.update_config",
     "skills.add_skill_script",
     "mcp.add_mcp_server",
+    "lifecycle",
 ]
 # Keys update_config refuses: "section.key", "section.*", or "*". This key itself is always locked.
 locked_config_keys = [
@@ -92,7 +94,7 @@ description = "The assistant the user talks to."
 system_message = "You are a personal assistant running on the user's own machine. Be concise and helpful."
 delegates_to = ["researcher", "coder", "introspector"]
 [agents.assistant.tools]
-available = ["memory", "documents", "skills", "config", "mcp", "scheduling", "conversations", "planning", "capabilities", "time", "benchmark", "messaging"]
+available = ["memory", "documents", "skills", "config", "mcp", "scheduling", "conversations", "planning", "capabilities", "time", "benchmark", "messaging", "lifecycle"]
 # available = "all"   # every installed toolset; requires resident
 # In context from the first turn; the rest of `available` loads on demand.
 resident = ["memory", "config", "conversations", "planning", "capabilities", "time", "messaging"]

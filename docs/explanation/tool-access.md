@@ -248,7 +248,7 @@ when it is.
 The shipped entry agent keeps `memory`, `config`, `conversations`, `planning`, `capabilities`, `time`,
 and `messaging` resident, the toolsets it reaches for on most turns, and loads `documents`, `skills`,
 `mcp`, `scheduling`, and `benchmark` on demand. Measured as the JSON of every tool spec the model is
-sent, its tool block went from 30,560 bytes for all 37 tools to 16,244 bytes for nineteen (seventeen
+sent, its tool block went from 30,560 bytes for every tool (37 when measured, before `lifecycle` added its two) to 16,244 bytes for nineteen (seventeen
 resident, plus the two loaders): 46.8% smaller, on every round of every turn that loads nothing. The
 approval gate covers the same tools whether they are resident or deferred. What it costs is a round: a turn that needs a deferred
 toolset spends one model call on `load_tools` before it can use it. Each model call in the web UI still

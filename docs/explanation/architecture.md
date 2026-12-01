@@ -710,9 +710,9 @@ unconfigured, which is what `email-report` did on the entry agent until the seco
 
 #### The shipped entry agent's inventory
 
-All 37 tools the shipped `[agents.assistant]` table resolves to, and where each comes from. This is what
+All 39 tools the shipped `[agents.assistant]` table resolves to, and where each comes from. This is what
 `config.example.toml` declares, not a fixed list: a different `available` list produces a different set.
-Fourteen of the 37 come from AIMU, more than a third, and so are not greppable in this repository (more
+Fourteen of the 39 come from AIMU, more than a third, and so are not greppable in this repository (more
 once skills are installed, since AIMU injects a tool per skill script on top of this set), which is why
 this table exists rather than a naming convention alone. The table declares a `resident` list too, so
 only part of the inventory is in the agent's tools from its first turn; the rest arrives when the model
@@ -732,12 +732,13 @@ loads it:
 | `add_mcp_server`, `remove_mcp_server` | `toolsets/mcp.py` | `mcp` | deferred |
 | `schedule_task`, `list_scheduled_tasks`, `get_scheduled_task`, `update_scheduled_task`, `cancel_scheduled_task`, `enable_scheduled_task`, `disable_scheduled_task`, `run_scheduled_task`, `stop_scheduled_task` | `toolsets/scheduling.py` | `scheduling` | deferred |
 | `benchmark_model` | `toolsets/benchmark.py` | `benchmark` | deferred |
+| `reload`, `restart` | `toolsets/lifecycle.py` | `lifecycle` (entry agent only) | deferred |
 
 `planning` is resident too and contributes no tools, only its `/plan` workflow and its guidance. Holding
 anything deferred adds AIMU's `available_tools` and `load_tools`, which no toolset provides (a gate names
 them `core.available_tools` and `core.load_tools`). So the agent starts each conversation with seventeen
-of the 37 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
-16,244 bytes, against 30,560 bytes for all 37 tools resident: 46.8% smaller, on every round of every turn
+of the 39 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
+16,244 bytes, against 30,560 bytes for every tool resident (37 when measured, before `lifecycle` added its two): 46.8% smaller, on every round of every turn
 that loads nothing.
 
 Two conventions keep this honest. Every Kokua-side agent tool lives under `toolsets/` and nowhere else,

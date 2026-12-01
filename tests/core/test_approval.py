@@ -750,7 +750,7 @@ async def test_the_shipped_example_resolves_to_todays_gate(tmp_path):
     assistant = await Assistant.create(config, FakeChannel(), client=MockAsyncModelClient([]))
     await assistant.start()
 
-    # `skills`, `mcp`, and `documents` are deferred by the shipped entry agent, so the entries naming
+    # `skills`, `mcp`, `documents`, and `lifecycle` are deferred by the shipped entry agent, so the entries naming
     # their tools wait for the build instead of resolving at startup.
     at_startup = assistant._human.policies.default
     assert at_startup.confirm == {"update_config"}
@@ -760,11 +760,12 @@ async def test_the_shipped_example_resolves_to_todays_gate(tmp_path):
         "mcp.add_mcp_server",
         "documents.save_document",
         "documents.edit_document",
+        "lifecycle",
     }
     assert at_startup.pending_review == frozenset()
     assert len(at_startup.gated) == 5
 
-    for toolset in ("skills", "mcp", "documents"):
+    for toolset in ("skills", "mcp", "documents", "lifecycle"):
         await assistant._agent.load_tool_group(toolset)
 
     # The old six-entry gate plus the two document writes, which reach folders the user keeps outside
@@ -778,6 +779,8 @@ async def test_the_shipped_example_resolves_to_todays_gate(tmp_path):
         "update_config",
         "save_document",
         "edit_document",
+        "reload",
+        "restart",
     }
     assert after_load.review == {"execute_python", "run_command", "write_file", "edit_file"}
     assert after_load.gated == {
@@ -790,6 +793,8 @@ async def test_the_shipped_example_resolves_to_todays_gate(tmp_path):
         "update_config",
         "save_document",
         "edit_document",
+        "reload",
+        "restart",
     }
     assistant._state.close()
 
