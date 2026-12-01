@@ -433,6 +433,12 @@ def test_a_failed_embedding_load_leaves_keyword_search_working_and_alerts(
     assert "[work] /roadmap.md" in found
     assert "semantic search is unavailable" in found
     assert "[hf] extra" in found
+    # AIMU reports this through its vector-open failure, which ends by suggesting the vectors be deleted.
+    # Here the cause is the setting, not the index, and deleting it would throw embeddings away for nothing,
+    # so the message the model reads says so first.
+    assert "the index is not damaged" in found
+    assert "do not delete it" in found
+    assert "alone.." not in found
     assert len(alerts) == 1
     state.close()
 

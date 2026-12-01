@@ -95,6 +95,11 @@ class LazyEmbeddingClient:
     ``ToolsetError`` (a ``RuntimeError``) even when AIMU raised ``ImportError``, which is the usual case,
     a missing ``[hf]`` extra: ``PassageIndex`` re-raises an ``ImportError`` from opening its vectors, which
     fails the search, and runs keyword-only on anything else, saying why in the search's result.
+
+    That result is AIMU's note for a vector index that would not open, which ends by suggesting the index
+    be deleted. Here the index is fine and the setting is the cause, and deleting the index would throw
+    away embeddings that took hours to compute, so the raised text says so before AIMU's suggestion. It
+    also ends without a period, since AIMU's note punctuates what it quotes.
     """
 
     def __init__(self, model: str, *, on_failure: Optional[Callable[[str], None]] = None):
@@ -116,7 +121,9 @@ class LazyEmbeddingClient:
                     if self._on_failure is not None:
                         self._on_failure(self._failure)
             if self._failure is not None:
-                raise ToolsetError(self._failure)
+                raise ToolsetError(
+                    f"{self._failure} The cause is this setting and the index is not damaged, so do not delete it"
+                )
             return self._client
 
     @property

@@ -1424,10 +1424,13 @@ rerank = false
 **`embedding_model`** is any embedding model AIMU can build, as a `provider:model_id` string. The default
 runs locally: nothing is fetched at startup, and the first search downloads the model (about 440 MB)
 while indexing begins in the background, so early searches say their results may be incomplete. Set it to
-`""` to search by keyword alone: no model, no download, and no vectors. A string AIMU cannot build as an
-embedding model fails when the documents toolset is first built, naming the value and both fixes. One
-AIMU can build but not load (the download fails, say) leaves keyword search working, and each search says
-so in its result.
+`""` to search by keyword alone: no model, no download, and no vectors. The model's libraries load on
+the first search too, not at startup, so the first search can take noticeably longer (seconds for an
+`hf:` model). A string naming no provider fails when the documents toolset is first built. Any other
+string AIMU cannot build as an embedding model (an unknown provider, a missing `[hf]` extra) is found
+on the first search instead: search runs by keyword, one alert names the value and both fixes, and the
+build is not retried. One AIMU can build but not load (the download fails, say) also leaves keyword
+search working, and each search says so in its result.
 Changing it re-embeds every collection on the next search.
 
 A remote embedding model (AIMU accepts `openai:` ones) reads every passage of every collection while it
