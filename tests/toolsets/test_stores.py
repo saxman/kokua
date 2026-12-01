@@ -477,3 +477,30 @@ def test_add_collection_tool_renders_a_refused_folder_as_a_sentence(tmp_path):
 
     assert result.startswith("Not added:") and "does not exist" in result
     state.close()
+
+
+def test_add_collection_tool_refuses_a_name_whose_write_twin_is_a_toolset(tmp_path):
+    from kokua.registry import Toolset
+
+    twin = Toolset(name="shelf_write", description="d", build=lambda ctx: [])
+    folder = tmp_path / "papers"
+    folder.mkdir()
+    config = AssistantConfig(data_dir=tmp_path / "data", config_path=tmp_path / "config.toml")
+    state = LiveState(config=config, registry=with_parts(register([("kokua", [DOCUMENTS, twin])]), config))
+    result = _granted(state, "documents")["add_document_collection"]("shelf", str(folder), "d")
+
+    assert "already in use" in result
+    assert not (tmp_path / "config.toml").exists()
+    state.close()
+
+
+def test_add_collection_tool_refuses_the_name_of_a_server_added_this_session(tmp_path):
+    state, folder = _addable(tmp_path)
+    (tmp_path / "config.toml").write_text('[[mcp.server]]\nurl = "https://x/mcp"\nname = "broker"\n', encoding="utf-8")
+    before = (tmp_path / "config.toml").read_bytes()
+
+    result = _granted(state, "documents")["add_document_collection"]("broker", str(folder), "d")
+
+    assert "already in use" in result
+    assert (tmp_path / "config.toml").read_bytes() == before
+    state.close()

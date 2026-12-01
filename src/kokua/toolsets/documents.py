@@ -21,6 +21,7 @@ from aimu.tools import tool
 from aimu.tools.builtin import make_collection_tools
 
 from kokua.config import store as config_store
+from kokua.config.file import ConfigError
 from kokua.config.schema import BUILTIN_COLLECTION, AssistantConfig
 from kokua.registry import Toolset
 from kokua.registry.registry import Setting, claimed_names
@@ -110,7 +111,7 @@ def _parts(config: AssistantConfig) -> dict[str, tuple[str, bool]]:
 _FOLDER_REFUSALS = {
     "missing": "{folder} does not exist.",
     "not_a_directory": "{folder} is a file, not a folder.",
-    "not_absolute": "{folder} must be an absolute path or start with ~.",
+    "not_absolute": "{folder} must be an absolute path, or ~ or start with ~/ (~user forms are not accepted).",
     "too_broad": "{folder} is the filesystem root or the home folder, which is too broad to index. Pick a folder inside it.",
     "overlaps_data": "{folder} overlaps Kokua's own data folder, which holds its sessions and index.",
     "duplicate": "{folder} is already a collection.",
@@ -146,6 +147,12 @@ def _add_collection_tool(ctx: "ToolsetContext"):
         """
         taken = claimed_names(ctx.state.registry) | {BUILTIN_COLLECTION}
         try:
+            # A server `add_mcp_server` recorded this session is on file and not in the registry yet, and
+            # the next start would refuse a collection of the same name.
+            taken |= set(config_store.mcp_server_names(ctx.config.config_path))
+        except (ConfigError, OSError, ValueError) as error:
+            return f"Not added: {ctx.config.config_path} could not be read ({error}). Fix it first."
+        try:
             folder = config_store.add_document_collection(
                 ctx.config.config_path,
                 name,
@@ -161,6 +168,8 @@ def _add_collection_tool(ctx: "ToolsetContext"):
             )
         except config_store.CollectionNameTaken:
             return f"The name {name!r} is already in use. Choose a different collection name."
+        except ConfigError as error:
+            return f"Not added: {error}"
         except config_store.CollectionFolderRefused as refused:
             return "Not added: " + _FOLDER_REFUSALS[refused.reason].format(folder=refused.folder)
         embedding_model = ctx.config.toolset_settings.get(TOOLSET_NAME, {}).get(

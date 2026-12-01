@@ -441,11 +441,11 @@ review = ["compute.run_command", "compute.execute_python", "fs_write"]
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `confirm` | list of strings | eight entries, see below | calls that ask you |
+| `confirm` | list of strings | nine entries, see below | calls that ask you |
 | `review` | list of strings | `[]` | calls that ask a reviewer first, then you |
 
 The block above is what `config.example.toml` ships. A config that sets neither key gets the code
-default instead: eight entries, all in `confirm` (the five `confirm` entries above other than `lifecycle`,
+default instead: nine entries, all in `confirm` (the six `confirm` entries above other than `lifecycle`,
 plus `compute.execute_python`, `compute.run_command`, and `fs_write`), and an empty `review`. The code
 default does not name `lifecycle`, because it must fit a config whose agents do not declare that toolset,
 so an entry agent holding `lifecycle` under that default reloads and restarts without asking. An entry

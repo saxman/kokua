@@ -219,3 +219,32 @@ async def test_a_server_added_at_runtime_is_named_clear_of_every_registry_name(m
     (server,) = settings.load(str(config_path), table=core_table())["mcp_servers"]
     assert server.name == "notes-2"
     build_registry(dataclasses.replace(config, mcp_servers=[server]))  # must not raise
+
+
+async def test_a_server_name_avoids_a_collection_added_this_session(monkeypatch, tmp_path):
+    """A collection `add_document_collection` persisted is on file and not in the registry, and the next start
+    would refuse a server of the same name, so the derived name is disambiguated against it."""
+    from kokua.config.schema import AssistantConfig
+    from kokua.mcp import servers
+    from kokua.registry import LiveState, ToolsetContext
+    from kokua.toolsets.mcp import TOOLSET
+
+    async def fake_connect(url, **kw):
+        class Client:
+            async def as_tools(self):
+                return []
+
+        return Client(), "none"
+
+    monkeypatch.setattr(servers, "connect_mcp", fake_connect)
+    folder = tmp_path / "papers"
+    folder.mkdir()
+    config_path = tmp_path / "config.toml"
+    config_path.write_text(f'[[documents.collection]]\nname = "broker-example"\npath = "{folder}"\n', encoding="utf-8")
+    state = LiveState(config=AssistantConfig(data_dir=tmp_path / "data", config_path=config_path))
+    tools = {fn.__name__: fn for fn in TOOLSET.build(ToolsetContext(state=state, agent=None, agent_name="a"))}
+
+    await tools["add_mcp_server"](url="https://broker.example/mcp")
+
+    assert 'name = "broker-example-2"' in config_path.read_text()
+    state.close()

@@ -587,7 +587,8 @@ change. Full rationale, with the code that backs each claim, is in
    `core/turns.py`). **What a review can be about is an action, never a capability:** a review reasons
    about one call's arguments, which holds for `run_command` and `write_file` and breaks for a tool
    whose landing makes those arguments stop constraining anything, so `[security].never_auto_approve`
-   floors `config.update_config`, `skills.add_skill_script`, and `mcp.add_mcp_server`, and naming one of
+   floors `config.update_config`, `skills.add_skill_script`, `mcp.add_mcp_server`, and
+   `documents.add_document_collection`, and naming one of
    them in a `review` list is a startup error once auto-approval is enabled. The whole argument, including what this design does not do (no
    sandbox, no shell parsing, an uncounted reviewer cost) and how other assistants build the same idea,
    is [docs/explanation/auto-approval.md](docs/explanation/auto-approval.md).

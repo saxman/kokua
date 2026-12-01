@@ -226,11 +226,19 @@ class CollectionFolderRefused(Exception):
         self.reason = reason
 
 
-def _resolve_folder(folder: str) -> Path:
-    """``folder`` with a leading ``~`` expanded against ``Path.home()``, then resolved."""
-    if folder == "~" or folder.startswith("~/"):
-        return (Path.home() / folder[2:]).resolve()
-    return Path(folder).expanduser().resolve()
+def _resolve_folder(folder: str) -> Path | None:
+    """``folder`` resolved the way startup reads it, or ``None`` for a form startup would not accept.
+
+    Only an absolute path, ``~``, or ``~/...`` is accepted. The home part is joined segment by segment, as
+    ``Path.expanduser`` does, so ``~//etc`` is ``~/etc`` here as it is at startup, and a ``~user`` form
+    (whose meaning depends on the machine's accounts) is refused rather than expanded.
+    """
+    if folder.startswith("~"):
+        if folder != "~" and not folder.startswith("~/"):
+            return None
+        return Path.home().joinpath(*Path(folder).parts[1:]).resolve()
+    candidate = Path(folder)
+    return candidate.resolve() if candidate.is_absolute() else None
 
 
 def _collection_array(doc: TOMLDocument):
@@ -270,9 +278,9 @@ def add_document_collection(
     """
     if not settings.valid_collection_name(name):
         raise CollectionNameInvalid(name)
-    if not (folder.startswith("~") or Path(folder).is_absolute()):
-        raise CollectionFolderRefused(folder, "not_absolute")
     resolved = _resolve_folder(folder)
+    if resolved is None:
+        raise CollectionFolderRefused(folder, "not_absolute")
     if resolved == Path(resolved.anchor) or resolved == Path.home().resolve():
         raise CollectionFolderRefused(folder, "too_broad")
     if not resolved.exists():
@@ -286,13 +294,15 @@ def add_document_collection(
 
     doc = _load(path)
     collections = _collection_array(doc)
-    if name in taken or name in {entry.get("name") for entry in collections}:
+    if {name, f"{name}_write"} & set(taken) or name in {entry.get("name") for entry in collections}:
         raise CollectionNameTaken(name)
     for entry in collections:
         existing = entry.get("path")
         if not isinstance(existing, str):
             continue
         held = _resolve_folder(existing)
+        if held is None:
+            continue
         if held == resolved:
             raise CollectionFolderRefused(folder, "duplicate")
         if entry.get("writable") is True and held in resolved.parents:
@@ -306,13 +316,11 @@ def add_document_collection(
     return resolved
 
 
-def mcp_server_names(path: Path) -> list[str]:
-    """The ``name`` of every ``[[mcp.server]]`` entry on file, or none when there is no file yet.
+def _persisted_names(path: Path, section: str, key: str) -> list[str]:
+    """The ``name`` of every ``[[<section>.<key>]]`` entry on file, or none when there is no file yet.
 
-    Read from the file rather than the live config because ``add_mcp_server`` persists a server the running
-    session's registry never learns, and the next start registers it. Entries without a string name are
-    skipped: the startup parse refuses them, so they claim nothing. Raises ``ConfigError`` for a file that
-    is not valid TOML.
+    Entries without a string name are skipped: the startup parse refuses them, so they claim nothing.
+    Raises ``ConfigError`` for a file that is not valid TOML.
     """
     text = read_text(path)
     if text is None:
@@ -321,11 +329,32 @@ def mcp_server_names(path: Path) -> list[str]:
         document = tomllib.loads(text)
     except tomllib.TOMLDecodeError as error:
         raise settings.ConfigError(f"{path} is not valid TOML: {error}") from error
-    mcp = document.get("mcp")
-    entries = mcp.get("server") if isinstance(mcp, dict) else None
+    table = document.get(section)
+    entries = table.get(key) if isinstance(table, dict) else None
     if not isinstance(entries, list):
         return []
     return [entry["name"] for entry in entries if isinstance(entry, dict) and isinstance(entry.get("name"), str)]
+
+
+def mcp_server_names(path: Path) -> list[str]:
+    """The ``name`` of every ``[[mcp.server]]`` entry on file.
+
+    Read from the file rather than the live config because ``add_mcp_server`` persists a server the running
+    session's registry never learns, and the next start registers it.
+    """
+    return _persisted_names(path, "mcp", "server")
+
+
+def collection_claims(path: Path) -> set[str]:
+    """Every name the ``[[documents.collection]]`` entries on file take in the toolset namespace.
+
+    Each collection is a part of ``documents`` named ``<name>``, and startup also refuses a collection whose
+    ``<name>_write`` twin is taken, so both are claimed. Read from the file for the reason
+    ``mcp_server_names`` is: ``add_document_collection`` persists one the running registry never learns, so a
+    skill or MCP server named the same would stop the next start.
+    """
+    names = _persisted_names(path, "documents", "collection")
+    return {*names, *(f"{name}_write" for name in names)}
 
 
 def remove_mcp_server(path: Path, url: str) -> bool:

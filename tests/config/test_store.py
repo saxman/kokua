@@ -872,3 +872,44 @@ def test_add_collection_refuses(tmp_path, monkeypatch, name, folder, error, reas
     if reason:
         assert raised.value.reason == reason
     assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("folder", ["~root", "~nosuchuser/x", "~root/x"])
+def test_add_collection_refuses_user_home_forms(tmp_path, monkeypatch, folder):
+    path = _collection_file(tmp_path, monkeypatch)
+    before = path.read_bytes()
+
+    with pytest.raises(config_store.CollectionFolderRefused) as raised:
+        config_store.add_document_collection(path, "a", folder, "d", taken=set())
+
+    assert raised.value.reason == "not_absolute"
+    assert path.read_bytes() == before
+
+
+def test_add_collection_reads_a_double_slash_tilde_path_as_startup_does(tmp_path, monkeypatch):
+    """`Path("~//x").expanduser()` is `~/x`, so the writer must not check the absolute `/x` instead."""
+    path = _collection_file(tmp_path, monkeypatch)
+    before = path.read_bytes()
+    absolute_folder_that_exists = tmp_path / "fresh"
+    folder = f"~/{absolute_folder_that_exists}"
+    assert folder.startswith("~//")
+
+    with pytest.raises(config_store.CollectionFolderRefused) as raised:
+        config_store.add_document_collection(path, "a", folder, "d", taken=set())
+
+    assert raised.value.reason == "missing"
+    assert path.read_bytes() == before
+
+
+def test_add_collection_refuses_a_taken_write_twin(tmp_path, monkeypatch):
+    path = _collection_file(tmp_path, monkeypatch)
+
+    with pytest.raises(config_store.CollectionNameTaken):
+        config_store.add_document_collection(path, "notes", "~/fresh", "d", taken={"notes_write"})
+
+
+def test_collection_claims_are_names_and_write_twins(tmp_path, monkeypatch):
+    path = _collection_file(tmp_path, monkeypatch)
+
+    assert config_store.collection_claims(path) == {"existing", "existing_write", "vault", "vault_write"}
+    assert config_store.collection_claims(tmp_path / "absent.toml") == set()
