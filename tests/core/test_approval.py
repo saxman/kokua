@@ -2044,7 +2044,24 @@ async def test_an_agent_holding_profile_with_no_profile_gate_raises_a_notice_nam
     config = _config(tmp_path, agents=agents, default_confirm=[], default_review=[])
     (notice,) = await _profile_notices_after_start(config)
     assert "'assistant'" in notice
-    assert '"profile.update_profile"' in notice and "[assistant.tools].confirm" in notice
+    assert 'add "profile.update_profile" to [assistant.tools].confirm.' in notice
+    assert "built-in default" not in notice
+
+
+async def test_on_the_code_default_the_profile_notice_names_the_whole_list_to_write(tmp_path):
+    """A table-less config runs on the code default, and a confirm list naming only the profile entry
+    would replace all nine of its entries, ungating `update_config`, `fs_write`, and `compute`. So the
+    notice gives the whole list rather than the one entry."""
+    from kokua.config.schema import DEFAULT_CONFIRM
+
+    config = _config(tmp_path, default_confirm=list(DEFAULT_CONFIRM))  # what a config with no table resolves to
+    (notice,) = await _profile_notices_after_start(config)
+
+    assert "built-in default" in notice
+    assert 'add "profile.update_profile" to' not in notice
+    written = notice.split("confirm = [\n", 1)[1].split("\n]", 1)[0]
+    entries = [line.strip().strip(",").strip('"') for line in written.splitlines()]
+    assert entries == [*DEFAULT_CONFIRM, "profile.update_profile"]
 
 
 async def test_the_shipped_example_raises_no_profile_notice(tmp_path):
@@ -2093,7 +2110,8 @@ async def test_an_agent_holding_documents_with_no_collection_gate_raises_a_notic
     config = _config(tmp_path, agents=agents, default_confirm=old_policy, default_review=[])
     (notice,) = await _collection_notices_after_start(config)
     assert "'assistant'" in notice
-    assert '"documents.add_document_collection"' in notice and "[assistant.tools].confirm" in notice
+    assert 'add "documents.add_document_collection" to [assistant.tools].confirm.' in notice
+    assert "built-in default" not in notice
 
 
 async def test_the_shipped_example_raises_no_collection_notice(tmp_path):

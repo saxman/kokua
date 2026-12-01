@@ -817,11 +817,13 @@ def test_start_conversation_says_when_it_replaced_an_earlier_request(tmp_path):
     assert "replaces" in answer
 
 
-def test_start_conversation_renders_a_refusal_as_a_sentence(tmp_path):
+def test_start_conversation_renders_a_refusal_in_its_own_words(tmp_path):
+    """Core's reason names a raw conversation id, which is for a log, not for the model."""
     from kokua.core.messages import OpeningRefused
+    from kokua.toolsets.conversations import OPENING_OUTSIDE_TURN
 
     def refuse(cid, title, skill):
-        raise OpeningRefused("no turn is running")
+        raise OpeningRefused("No reactive turn on calling-id is running to open a conversation after.")
 
     tools = _tools(_book(tmp_path), schedule_opening=refuse)
     leave = _in_turn("calling-id")
@@ -830,7 +832,8 @@ def test_start_conversation_renders_a_refusal_as_a_sentence(tmp_path):
     finally:
         leave()
 
-    assert answer == "Could not open a conversation: no turn is running"
+    assert answer == OPENING_OUTSIDE_TURN
+    assert "calling-id" not in answer
 
 
 def test_worker_lacks_start_conversation(tmp_path):

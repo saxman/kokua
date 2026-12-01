@@ -5,6 +5,10 @@ description: Set up recurring daily or weekly tasks for the user. Use when the u
 
 # Set up daily tasks
 
+If the user asked to start a conversation for this, call `start_conversation` with `skill` set to
+`daily-tasks`, and do not begin here. If this conversation opened with "Use the `daily-tasks` skill to begin.",
+you are already in that conversation: do not call `start_conversation`, and begin at step 1.
+
 Work one question at a time, and wait for each answer.
 
 ## Steps

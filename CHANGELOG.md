@@ -29,14 +29,19 @@
 
 - **`about-you`, `daily-tasks`, `kokua-tour`**: three short skills that guide the conversations a new user
   starts with. They ship inside the package (an exception to `skills/` living outside it) and are copied into
-  your skills folder on a first run only, never over an existing copy. An existing install gets them with
+  your skills folder on a first run only, never over an existing copy. A copy that fails is logged and
+  skipped, so a full or read-only disk costs a skill rather than the first start. `about-you` and
+  `daily-tasks` send a request to start a conversation for them to `start_conversation`, and begin their
+  steps only inside the conversation that opens. An existing install gets them with
   `kokua skills install`, which now works from a wheel for these three.
 
 ### Opening a conversation for you
 
 - **`start_conversation`**: the entry agent can open a new, titled conversation for you, optionally
   beginning with an installed skill, once its current reply finishes. You are moved into it if you are
-  still on the conversation that asked; otherwise it is left ready and an alert says so. It refuses an
+  still on the conversation that asked; otherwise it is left ready and an alert says so, and its opening
+  runs when you first open it, or when Kokua next starts on it (a web page reload counts). Its title is
+  kept to one line and cut to the sidebar's length, as a rename's is. It refuses an
   empty title, an unknown skill (naming the installed ones), and an unattended run such as a scheduled
   task, which never moves your view. It is ungated because it creates only Kokua's own state. A spawned
   worker does not hold it.
@@ -120,6 +125,11 @@
 
 ### Fixes
 
+- **A restored conversation sends its system message again when no skill is installed.** AIMU's `restore`
+  drops the stored system entry and a client seeds one only into an empty history; the skill catalogue's
+  reinjection put it back, but does nothing with no skill installed. So a conversation reopened from the
+  store, after a restart or a switch back, ran on no system prompt at all, profile and toolset guidance
+  included. The agent builder now reinserts it after restoring.
 - **A task the model schedules mid-chat now appears in the web sidebar.** The page used to learn about
   tasks only on connect, from its own task controls, or from the Tasks section's refresh button. A first
   task never appeared at all, because that section, refresh button included, is hidden while the list is

@@ -5,6 +5,10 @@ description: Get to know the user and set Kokua up for them. Use when the user a
 
 # Get to know the user
 
+If the user asked to start a conversation for this, call `start_conversation` with `skill` set to
+`about-you`, and do not begin here. If this conversation opened with "Use the `about-you` skill to begin.",
+you are already in that conversation: do not call `start_conversation`, and begin at step 1.
+
 Work one question at a time. Wait for each answer before asking the next. Say up front that two steps
 (saving the profile, adding a folder) will show an approval prompt, so the user expects it.
 

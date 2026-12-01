@@ -856,6 +856,58 @@ def test_make_agent_builder_wires_and_restores(tmp_path):
     assert any(m.get("content") == "hello" for m in agent.model_client.messages)
 
 
+def _restored_agent(tmp_path, *, skill: bool):
+    """An agent built from a stored two-message history, on a client carrying the real system message."""
+    from aimu.sessions import Session, TinyDBSessionStore
+    from kokua.core.build import entry_agent_system_message, make_agent_builder
+
+    config = _config(tmp_path)
+    config.profile_path.parent.mkdir(parents=True, exist_ok=True)
+    config.profile_path.write_text("Name: Ada", encoding="utf-8")
+    if skill:
+        skill_dir = config.skills_dir / "weekly-review"
+        skill_dir.mkdir(parents=True)
+        (skill_dir / "SKILL.md").write_text("---\nname: weekly-review\ndescription: Review the week.\n---\nDo it.\n")
+    store = TinyDBSessionStore(str(config.sessions_path))
+    history = [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello"}]
+    store.save(Session(key="c1", metadata={}, messages=history))
+    state = LiveState(gate_for=allow_all_gates, config=config, registry=build_registry(config))
+
+    def client(cid):
+        mock = MockAsyncModelClient(["again"])
+        mock.system_message = entry_agent_system_message(config, state)
+        return mock
+
+    build = make_agent_builder(config, state, client_factory=client, store=store, images_path=config.images_path)
+    return build("c1")
+
+
+async def test_a_restored_conversation_with_no_skills_still_sends_its_system_message(tmp_path):
+    """`restore` strips the stored system entry and the client seeds one only into an empty history, and
+    the skill catalogue's reinjection, which would put it back, does nothing with no skill installed."""
+    agent = _restored_agent(tmp_path, skill=False)
+    assert not agent.skill_manager.skills
+
+    await agent.run("who am I?")
+
+    messages = agent.model_client.messages
+    assert messages[0]["role"] == "system"
+    assert "<profile>\nName: Ada\n</profile>" in messages[0]["content"]
+    assert [m["role"] for m in messages].count("system") == 1
+
+
+async def test_a_restored_conversation_with_skills_holds_one_system_message(tmp_path):
+    agent = _restored_agent(tmp_path, skill=True)
+    assert agent.skill_manager.skills
+
+    await agent.run("who am I?")
+
+    messages = agent.model_client.messages
+    assert messages[0]["role"] == "system"
+    assert "weekly-review" in messages[0]["content"]
+    assert [m["role"] for m in messages].count("system") == 1
+
+
 def _observer_capturing_factory(captured: list):
     """A make_async_subagent_tool stand-in that records the `observer` each build received."""
 

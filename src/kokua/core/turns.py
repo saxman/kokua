@@ -127,7 +127,8 @@ Every rule here was learned from a bug. Read them before changing anything in th
    all through ``Assistant._submit_turn``: the serve loop, for a typed message;
    ``Assistant.retry_turn``, called from a front end's control task rather than the serve loop; and
    ``Assistant._start_opening``, for the first turn of a conversation Kokua opened, called from the task
-   ``Assistant._open_pending`` runs on or from ``select_conversation``. A message typed just after
+   ``Assistant._open_pending`` runs on, from ``select_conversation``, or as ``_serve_channel`` begins on a
+   conversation still owing one. A message typed just after
    either of the last two submits can therefore find the new turn's entry before its message bus
    exists, which ``Assistant._offer_message``'s ``bus is None`` check already answers by running the
    message as its own turn.

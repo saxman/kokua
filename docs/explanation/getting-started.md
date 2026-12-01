@@ -37,7 +37,8 @@ The first two requests open a new, titled conversation, through the `start_conve
 returns at once; the move happens when the calling turn ends, so the reply that asked for it is not cut off.
 Kokua moves you there only if you are still on the conversation that asked and no turn is running on that
 conversation, since switching would background a reply you are still watching. Otherwise it leaves the conversation ready and raises an alert, and the opening runs when you
-first open it.
+first open it, or when Kokua next starts on it: the web page builds a fresh assistant on every reload, and
+a reload lands on the newest conversation without anyone selecting it.
 
 The opening message is written by Kokua and labeled "Sent by Kokua", because you did not type it. It still
 counts as a user turn to the model, so retry and branch work on it. The lesson is that a tool can act on the

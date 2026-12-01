@@ -40,7 +40,7 @@ from kokua.core.build import (
     model_record,
 )
 from kokua.config import AssistantConfig
-from kokua.config.schema import BUILTIN_COLLECTION
+from kokua.config.schema import BUILTIN_COLLECTION, DEFAULT_CONFIRM
 from kokua.core import conversation_commands, lifecycle_commands, welcome
 from kokua.core.auto_approval import resolve_auto_approval
 from kokua.core.conversations import UNTITLED, ConversationBook, TurnInFlight
@@ -123,6 +123,28 @@ class _OpeningSlot:
 
 
 _opening_slot: ContextVar[Optional[_OpeningSlot]] = ContextVar("kokua_opening_slot", default=None)
+
+
+def _confirm_advice(source: str, entry: str, *, on_code_default: bool) -> str:
+    """How to gate ``entry``, for a startup notice that found it ungated.
+
+    On the code default the short advice is a trap: a ``confirm`` list holding only ``entry`` replaces the
+    default whole, so following it would stop asking before ``update_config``, ``fs_write``, and the rest.
+    That case gets the full list to write instead.
+    """
+    if not on_code_default:
+        return f'To be asked first, add "{entry}" to {source}.confirm.'
+    lines = "\n".join(f'    "{name}",' for name in (*DEFAULT_CONFIRM, entry))
+    return (
+        f"{source} is the built-in default here, and a confirm list naming only that entry would replace the "
+        f"default whole, so every other call it asks about would stop asking. To be asked first, write the "
+        f"full list to config.toml:\n{source}\nconfirm = [\n{lines}\n]"
+    )
+
+
+def _normalized_title(title: str) -> str:
+    """A title as the sidebar holds one: a single line with no runs of whitespace, cut at ``TITLE_MAX``."""
+    return " ".join(title.split())[:TITLE_MAX]
 
 
 class WorkflowUnavailable(Exception):
@@ -557,11 +579,12 @@ class Assistant:
 
         for ungated in ungated_profile_writes(config, state.registry):
             agents = ", ".join(repr(agent) for agent in ungated.agents)
+            advice = _confirm_advice(ungated.source, PROFILE_WRITE_ENTRY, on_code_default=ungated.on_code_default)
             try:
                 await self._ui.alert(
                     f"Profile writes are not gated for {agents}: each can change the profile, which is written "
                     f"into every later system message, without asking, since {ungated.source} does not name "
-                    f'it. To be asked first, add "{PROFILE_WRITE_ENTRY}" to {ungated.source}.confirm.'
+                    f"it. {advice}"
                 )
             except Exception:
                 logger.warning("Could not raise the ungated-profile-writes notice for %s.", ungated, exc_info=True)
@@ -571,8 +594,8 @@ class Assistant:
             try:
                 await self._ui.alert(
                     f"Adding document collections is not gated for {agents}: each can add a read-only folder "
-                    f"to config.toml without asking, since {ungated.source} does not name it. To be asked "
-                    f'first, add "{COLLECTION_ADD_ENTRY}" to {ungated.source}.confirm.'
+                    f"to config.toml without asking, since {ungated.source} does not name it. "
+                    + _confirm_advice(ungated.source, COLLECTION_ADD_ENTRY, on_code_default=ungated.on_code_default)
                 )
             except Exception:
                 logger.warning("Could not raise the ungated-collection-adds notice for %s.", ungated, exc_info=True)
@@ -728,7 +751,8 @@ class Assistant:
         """Switch the active conversation to an existing one; its agent (re)builds from the store.
 
         A conversation Kokua opened while the user was elsewhere runs its opening turn here, on its
-        first select, which is when the user is first there to see it (see `_open_pending`).
+        first select, which is when the user is first there to see it (see `_open_pending`). A start that
+        lands on one runs it too, in `_serve_channel`.
         """
         self._human.abandon_all()
         self._book.select(conversation_id)
@@ -920,7 +944,7 @@ class Assistant:
     async def _rename_conversation(self, conversation_id: str, title: str, *, replacing: Optional[str]) -> bool:
         """Rename without the pending refusal, for the rename a tool queued (see :meth:`schedule_rename`),
         which is written from a background task rather than a front end's."""
-        title = " ".join(title.split())[:TITLE_MAX]
+        title = _normalized_title(title)
         if not title:
             return False
         written = await self._book.retitle(conversation_id, title, replacing=replacing)
@@ -988,7 +1012,7 @@ class Assistant:
         if slot is None or slot.conversation_id != calling_id:
             raise OpeningRefused(f"No reactive turn on {calling_id} is running to open a conversation after.")
         replaced = slot.opening is not None
-        slot.opening = PendingOpening(title=title, skill=skill)
+        slot.opening = PendingOpening(title=_normalized_title(title), skill=skill)
         return replaced
 
     def _track_opening(self, coroutine) -> None:
@@ -1055,27 +1079,28 @@ class Assistant:
         await self._ui.push_conversations(self.list_conversations())
         await self._ui.alert(f"'{title}' is ready.", conversation_id=conversation_id, group=conversation_id)
 
-    def _start_opening(self, conversation_id: str) -> None:
-        """Submit a conversation's opening turn if it still owes one, and clear the debt.
+    def _start_opening(self, conversation_id: str) -> bool:
+        """Submit a conversation's opening turn if it still owes one, clear the debt, and say whether it did.
 
         Owed while ``OPENING_SKILL`` is set and the conversation holds no message and runs no turn;
         anything else means it already ran, or the user spoke there first. Left owed while a reload or
-        restart is pending, which refuses every new turn (invariant 11), so a later select still runs
-        it. The catch-up record is opened here, as `retry_turn` opens one, because the page draws no
+        restart is pending, which refuses every new turn (invariant 11), so a later select, or the next
+        start (`_serve_channel`), still runs it. The catch-up record is opened here, as `retry_turn` opens one, because the page draws no
         bubble for a message it did not send itself.
         """
         session = self._book.get(conversation_id)
         skill = session.metadata.get(OPENING_SKILL)
         if not skill or session.messages or self.turn_running(conversation_id):
-            return
+            return False
         if self._pending is not None:
             logger.info("Left %s's opening for later: a %s is pending.", conversation_id, self._pending.action)
-            return
+            return False
         del session.metadata[OPENING_SKILL]
         self._book.save(session)
         text = f"Use the `{skill}` skill to begin."
         self._ui.begin_catch_up(conversation_id, text, opening=True)
         self._submit_turn(ChannelMessage(text=text, metadata={"opening": True}), conversation_id)
+        return True
 
     async def _deferred_rename(self, conversation_id: str, title: str) -> None:
         """Write a queued rename. Catches everything, for the reason ``_write_title`` documents."""
@@ -1483,6 +1508,12 @@ class Assistant:
         session = self._book.session
         if "welcome" in session.metadata and not session.messages:
             await self._ui.offer_welcome(session.metadata["welcome"])
+        # The web front end builds an assistant per connection, so a page reload is a start too, and it lands
+        # on the newest conversation with no select: an opening still owed there would never run. The repaint
+        # is what puts the opening's user bubble on a page that drew its history before this loop began.
+        if self._start_opening(self._active_id):
+            await self._ui.show_history(*self.history_view())
+            await self._ui.show_working(self.turn_elapsed(self._active_id))
         try:
             async for msg in self._ui.receive():
                 raw = msg.text or ""

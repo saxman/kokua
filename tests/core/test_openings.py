@@ -396,3 +396,45 @@ async def test_the_opening_turns_catch_up_record_is_marked_as_kokuas(tmp_path):
     assert channel.catch_ups[0] == ("set me up", False)
     assert channel.catch_ups[-1] == (OPENING_TEXT, True)
     assert all(not opening for text, opening in channel.catch_ups if text != OPENING_TEXT)
+
+
+async def test_a_start_on_a_conversation_owing_its_opening_runs_it_once(tmp_path):
+    """The web front end builds an assistant per connection, so a page reload is a start that lands on the
+    newest conversation with no select. An opening still owed there runs as the serve loop begins, and
+    only once however many starts follow."""
+    config = _config(tmp_path)
+    seed = await Assistant.create(config, FakeChannel(), client=MockAsyncModelClient([]))
+    owed = seed._book.new_session(title="About you", extra={"opening_skill": "about-you"}).key
+    await seed.aclose()
+
+    for _ in range(2):
+        assistant = await Assistant.create(
+            config, FakeChannel(), client_factory=lambda cid: MockAsyncModelClient(["Hello! Tell me about yourself."])
+        )
+        assert assistant._active_id == owed
+        await assistant.start()
+        await assistant._serve_channel()
+        await _settle(assistant)
+        session = assistant._store.get(owed)
+        await assistant.aclose()
+
+    assert "opening_skill" not in session.metadata
+    openings = [m for m in session.messages if m.get(PROVENANCE_KEY) == PROVENANCE_OPENING]
+    assert [m["content"] for m in openings] == [OPENING_TEXT]
+
+
+async def test_an_opened_conversations_title_is_one_line_and_capped(tmp_path):
+    from kokua.core.messages import TITLE_MAX
+
+    client = _AskingClient(["Opening it now."])
+    assistant = await _build(tmp_path, client)
+    calling = assistant._active_id
+    long_title = "About   you\nand " + "x" * (TITLE_MAX * 2)
+    client.ask = lambda: assistant.schedule_opening(calling, long_title, "")
+
+    assistant._submit_turn(ChannelMessage(text="set me up", channel="fake"), calling)
+    await _settle(assistant)
+
+    title = assistant._store.get(assistant._active_id).metadata["title"]
+    assert title == " ".join(long_title.split())[:TITLE_MAX]
+    assert title.startswith("About you and x") and len(title) == TITLE_MAX

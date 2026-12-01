@@ -461,6 +461,12 @@ def make_agent_builder(
         )
         if session is not None and session.messages:
             agent.restore(expand_message_images(session.messages, images_path))
+            # `restore` strips the stored system entry, and the client seeds one only into an empty history,
+            # so a restored conversation would otherwise send none. SkillAgent's catalogue reinjection would
+            # put it back, but it returns early when no skill is installed. Reassigning the value runs the
+            # setter, which inserts the entry; with skills installed, the reinjection then rewrites that same
+            # entry in place, so there is still only one.
+            agent.model_client.system_message = agent.model_client.system_message
         return agent
 
     return build

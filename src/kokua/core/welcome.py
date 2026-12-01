@@ -53,14 +53,25 @@ class WelcomeNote:
 
 
 def install_setup_skills(config: AssistantConfig) -> list[str]:
-    """Copy each setup skill missing from the skills folder into it, and return the names copied."""
+    """Copy each setup skill missing from the skills folder into it, and return the names copied.
+
+    A copy that fails (a read-only or full disk) is logged and skipped rather than raised: this runs on a
+    first start, before the welcome, and a missing setup skill costs one suggestion where a raise would cost
+    the user the whole first screen.
+    """
     copied = []
     for name in SETUP_SKILLS:
         destination = config.skills_dir / name
         if destination.exists():
             continue
-        with as_file(files("kokua") / "setup_skills" / name) as source:
-            shutil.copytree(source, destination)
+        try:
+            with as_file(files("kokua") / "setup_skills" / name) as source:
+                shutil.copytree(source, destination)
+        except OSError:
+            logger.warning("Could not install the %s setup skill into %s", name, config.skills_dir, exc_info=True)
+            # A partial copy would pass for an installed one, and `kokua skills install` skips what exists.
+            shutil.rmtree(destination, ignore_errors=True)
+            continue
         copied.append(name)
     return copied
 

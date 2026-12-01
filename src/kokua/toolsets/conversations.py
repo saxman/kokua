@@ -79,6 +79,9 @@ UNATTENDED_OPENING = (
     "An unattended run cannot open a conversation for the user: nobody is here to be moved into it, "
     "and a scheduled run never changes what the user is looking at."
 )
+OPENING_OUTSIDE_TURN = (
+    "Could not open a conversation: only a reply to the user can open one, and this call is not part of one."
+)
 OPENING_REPLACED_NOTE = "This replaces the conversation you asked to open earlier in this turn, which will not open."
 BLANK_TITLE = "Give a title to rename the conversation to. An empty title would leave it unnamed."
 
@@ -409,7 +412,8 @@ def make_conversation_tools(
         """Open a new conversation for the user once this reply finishes, optionally beginning with a skill.
 
         Use this when the user asks to start something in a conversation of its own, such as being walked
-        through a skill. Nothing happens during this call: the conversation is created when you finish
+        through a skill: pass the skill's name as ``skill`` and do not activate it here, since the new
+        conversation begins by using it. Nothing happens during this call: the conversation is created when you finish
         answering, and the user is moved into it if they are still here. Say in your reply that it is
         coming. Calling this again in the same turn replaces the earlier request.
 
@@ -434,8 +438,8 @@ def make_conversation_tools(
             return UNATTENDED_OPENING
         try:
             replaced = schedule_opening(streaming_conversation.get(), title.strip(), skill)
-        except OpeningRefused as refusal:
-            return f"Could not open a conversation: {refusal}"
+        except OpeningRefused:
+            return OPENING_OUTSIDE_TURN
         began = f", beginning with the {skill} skill" if skill else ""
         note = f" {OPENING_REPLACED_NOTE}" if replaced else ""
         return f"A conversation titled {title.strip()!r} will open when this reply finishes{began}.{note}"

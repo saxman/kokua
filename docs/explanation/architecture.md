@@ -1139,7 +1139,8 @@ A turn can ask Kokua to open a new, titled conversation, optionally tied to a sk
 `start_conversation` tool (`toolsets/conversations.py`). The call returns whether it replaced a request
 already pending in the turn, and raises `OpeningRefused` (`core/messages.py`) when no reactive turn on the
 caller is running; the tool turns the first into a note that the earlier request was replaced and the
-second into a sentence. The tool also refuses an empty title, a skill that is not installed (naming the
+second into a sentence of its own, since core's reason names a raw conversation id. The title is kept to
+one line and cut at `TITLE_MAX`, as a rename's is. The tool also refuses an empty title, a skill that is not installed (naming the
 ones that are), and an unattended run (`proactive_turn`), and is ungated because it creates only Kokua's
 own state: a conversation, and at most one opening turn that runs under the same tools and gates as any
 other. A spawned worker does not hold it, since moving the user is the entry agent's act. Nothing happens while the turn runs: switching the
@@ -1164,7 +1165,10 @@ page has a bubble to draw. A user who moved elsewhere is not switched (the reaso
 scheduled firing), and nor is one watching another turn on the calling conversation, such as an image
 message sent during the calling turn and run as its own turn once the caller releases the gate: switching
 would take them off its live reply and auto-deny its gated calls. Either way an alert says the conversation
-is ready, and `select_conversation` runs the opening turn the first time they open it. `opening_skill` is removed as the turn is submitted, so it runs once.
+is ready, and `select_conversation` runs the opening turn the first time they open it. A start that
+lands on such a conversation runs it too, as `_serve_channel` begins, and repaints so the page has the
+bubble: the web front end builds an assistant per connection, so a page reload lands on the newest
+conversation with no select at all. `opening_skill` is removed as the turn is submitted, so it runs once.
 
 The message is tagged `PROVENANCE_OPENING` and deliberately left out of `INJECTED_USER_PROVENANCE`, on the
 `PROVENANCE_MIXED` precedent: `is_user_turn` stays true, so the opening turn keeps its turn-keyed records

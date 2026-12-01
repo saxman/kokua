@@ -29,6 +29,32 @@ def test_install_copies_missing_only(tmp_path):
         assert (config.skills_dir / name / "SKILL.md").is_file()
 
 
+async def test_a_failed_copy_skips_that_skill_and_the_welcome_still_opens(tmp_path, monkeypatch):
+    import shutil
+
+    real_copytree = shutil.copytree
+
+    def copytree(source, destination, *args, **kwargs):
+        if destination.name == "daily-tasks":
+            (destination / "partial").mkdir(parents=True)
+            raise OSError(28, "No space left on device")
+        return real_copytree(source, destination, *args, **kwargs)
+
+    monkeypatch.setattr("kokua.core.welcome.shutil.copytree", copytree)
+    config = _config(tmp_path)
+    installed = []
+    monkeypatch.setattr(
+        "kokua.core.welcome.install_setup_skills",
+        lambda config, real=welcome.install_setup_skills: installed.extend(real(config)) or installed,
+    )
+
+    assistant = await Assistant.create(config, FakeChannel(), client_factory=lambda cid: MockAsyncModelClient(["ok"]))
+
+    assert installed == ["about-you", "kokua-tour"]
+    assert not (config.skills_dir / "daily-tasks").exists()  # the partial copy is not left to pass for a skill
+    assert assistant._book.session.metadata["title"] == "Welcome to Kokua"
+
+
 async def test_create_installs_on_first_run_only(tmp_path):
     config = _config(tmp_path)
     await Assistant.create(config, FakeChannel(), client_factory=lambda cid: MockAsyncModelClient(["ok"]))
@@ -166,3 +192,16 @@ async def test_serve_offers_nothing_without_a_welcome(tmp_path):
     await assistant._serve_channel()
 
     assert channel.sent == []
+
+
+@pytest.mark.parametrize("name", ["about-you", "daily-tasks"])
+def test_a_suggested_setup_skill_tells_a_start_request_from_its_own_opening(name):
+    """The welcome's first two requests ask for a conversation of its own, so the skill they match has to
+    send the model to `start_conversation` there, and to the procedure in the conversation that opens,
+    whose first message is the opening text `Assistant._start_opening` writes."""
+    from pathlib import Path
+
+    path = Path(welcome.__file__).resolve().parents[1] / "setup_skills" / name / "SKILL.md"
+    text = " ".join(path.read_text("utf-8").split())
+    assert f"call `start_conversation` with `skill` set to `{name}`" in text
+    assert f'"Use the `{name}` skill to begin."' in text
