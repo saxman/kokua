@@ -2089,13 +2089,22 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
   <code>installed_toolset_names()</code> is compared with to report plugins added or removed since start.</li>
 <li><code>kokua.frontends.web.serve</code> now takes the parsed command line, <code>serve(config, args)</code>, since a reload
   re-resolves the config from it.</li>
+<li><strong>Requires <a href="https://github.com/saxman/aimu">AIMU</a> 0.42.0 or newer.</strong> Today the floor is <strong>0.42.0</strong>, for
+  <code>SemanticMemoryStore.close()</code>, which <code>LiveState.close()</code> now calls, so the memory store releases its share
+  of a Chroma system (about seventeen native threads, stopped only when the last client on a path closes)
+  instead of keeping it for the life of the process. The web front end builds a <code>LiveState</code> per connection
+  and per reload, so each one used to leave a client behind. The preflight probes
+  <code>aimu.memory.SemanticMemoryStore.close</code>, a plain name lookup: neither the class nor its base had a <code>close</code>
+  before 0.42.0. What the name cannot see is pinned in <code>tests/test_aimu_compat.py</code>: that close releases the
+  client, that a second call does nothing, and that a closed store refuses use rather than reopening.</li>
 </ul>
 <h2 id="010-2026-11-22">0.1.0 (2026-11-22)<a class="headerlink" href="#010-2026-11-22" title="Permanent link">&para;</a></h2>
 <p>First release. Kokua starts from AIMU's <code>examples/personal-assistant/</code> and restructures it into an
 installable, modular application: a small transport-agnostic core with capability pushed into plugins.
 Because there is no earlier release, this section describes what 0.1.0 <em>is</em> rather than what changed.
 The pre-release development history is in the git log.</p>
-<p>Requires Python 3.14+ and <a href="https://github.com/saxman/aimu">AIMU</a> 0.41.0 or newer. Apache-2.0.</p>
+<p>Released requiring Python 3.14+ and <a href="https://github.com/saxman/aimu">AIMU</a> 0.41.0; the current floor is under
+Unreleased. Apache-2.0.</p>
 <h3 id="package-and-entry-points">Package and entry points<a class="headerlink" href="#package-and-entry-points" title="Permanent link">&para;</a></h3>
 <ul>
 <li><strong>Published to PyPI</strong> as <code>kokua</code> (<code>uv tool install 'kokua[web]'</code>). A pushed <code>vX.Y.Z</code> tag publishes
@@ -4521,7 +4530,7 @@ notice on startup.</p>
   key, whether both drivers drained all three branches a steered turn could take, whether the three
   stream consumers rendered the phase, whether the budget reset on a drained mailbox was bounded, and
   whether a misbehaving host source was caught rather than trusted. <code>Inbox</code> joins the probe's job.
-  Today the floor is <strong>0.41.0</strong>, and the check probes <code>aimu.tools.builtin.make_collection_tools</code>, the
+  At 0.1.0 the floor was <strong>0.41.0</strong>, and the check probed <code>aimu.tools.builtin.make_collection_tools</code>, the
   factory the <code>documents</code> toolset builds its tools from: a plain name lookup on a new export. What it
   cannot see is the floor's job: that a store reads a PDF's text, that the index ranks passages and
   reports its problems, and that the factory takes each collection's <code>descriptions</code>.
