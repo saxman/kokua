@@ -446,3 +446,21 @@ def test_a_recorded_turn_does_not_also_regex_its_tool_results():
 def test_a_turn_stored_before_artifacts_were_recorded_still_shows_its_image():
     items = replay_items(_turn_with_two_tool_rounds())
     assert {"type": "image", "url": "/images/a.png", "from": "assistant"} in items
+
+
+def test_replay_places_lifecycle_item_after_its_message():
+    messages = [_said("user", "first"), _said("assistant", "answer")]
+
+    items = replay_items(messages, lifecycle=[{"after": 1, "text": "Reloaded.", "ts": "2026-11-30T10:00:00"}])
+
+    assert [item["type"] for item in items] == ["user", "lifecycle", "message"]
+    assert items[1] == {"type": "lifecycle", "text": "Reloaded.", "ts": "2026-11-30T10:00:00"}
+
+
+def test_replay_clamps_a_lifecycle_record_past_the_end_to_the_end():
+    """A truncation can leave `after` beyond the shortened transcript; the outcome is still shown."""
+    messages = [_said("user", "first"), _said("assistant", "answer")]
+
+    items = replay_items(messages, lifecycle=[{"after": 9, "text": "Reloaded."}])
+
+    assert [item["type"] for item in items] == ["user", "message", "lifecycle"]

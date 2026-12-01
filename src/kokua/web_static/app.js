@@ -2551,6 +2551,9 @@ function handleFrame(event) {
       // as a message that arrived, which is the opposite of what happened -- and the sender and the
       // selector after it are what a reader can act on, the same two facts the live sentence and the
       // Markdown export both lead with.
+      // A reload or restart's outcome (`ConversationBook.record_lifecycle`): display-only, so a reload of
+      // the page keeps what the live notice said.
+      else if (item.type === "lifecycle") addBubble("notice", item.text, item.ts);
       else if (item.type === "undelivered") addBubble("notice", `Undelivered: ${item.sender} -> ${item.to}: ${item.text}`, item.ts);
     }
     autoscroll();

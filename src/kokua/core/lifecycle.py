@@ -13,9 +13,13 @@ fallback covers both: a reload that fails while applying keeps the old assistant
 
 from __future__ import annotations
 
+import json
+import logging
+import os
 import tomllib
 from dataclasses import dataclass
 from enum import StrEnum
+from pathlib import Path
 from typing import Any, Callable, Literal, Mapping, Optional, Protocol
 
 from kokua.config.file import ConfigError
@@ -24,6 +28,8 @@ from kokua.config.schema import AssistantConfig
 from kokua.config.store import locked_by, read_text
 from kokua.plugins import installed_toolset_names
 from kokua.registry.registry import ToolsetError
+
+logger = logging.getLogger(__name__)
 
 #: Keys read once at process start (the listening socket, the front end, the log handler, the state
 #: directory), so a change to one needs a restart no matter what a reload does.
@@ -191,3 +197,50 @@ def prepare(
     if faults:
         return Prepared(None, tuple(faults), report, now_text)
     return Prepared(config, (), report, now_text)
+
+
+@dataclass(frozen=True)
+class Note:
+    """What the next assistant tells the user about the reload or restart that built it.
+
+    ``conversation_id`` is the conversation that asked, or None when nothing did (a restart from the
+    command line, say), in which case the next assistant has no conversation to speak in.
+    """
+
+    conversation_id: Optional[str]
+    text: str
+
+
+def write_note(path: Path, note: Note) -> None:
+    """Write the note atomically, so the next process reads all of it or none of it.
+
+    A restart replaces the process image right after this call, and a half-written file would be read
+    by an assistant that cannot tell it from a corrupt one.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(json.dumps({"conversation_id": note.conversation_id, "text": note.text}), encoding="utf-8")
+    os.replace(temporary, path)
+
+
+def consume_note(path: Path) -> Optional[Note]:
+    """Read the note and delete it, so it is delivered once and never again on a later start.
+
+    A malformed file is deleted and logged rather than raised: a note is a courtesy, and one that
+    cannot be read must not keep the assistant from starting, or be retried on every start after.
+    """
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+    path.unlink(missing_ok=True)
+    try:
+        data = json.loads(raw)
+        conversation_id = data["conversation_id"]
+        text = data["text"]
+        if not isinstance(text, str) or not (conversation_id is None or isinstance(conversation_id, str)):
+            raise TypeError("wrong field types")
+    except (ValueError, KeyError, TypeError) as error:
+        logger.warning("Dropped an unreadable lifecycle note at %s: %s", path, error)
+        return None
+    return Note(conversation_id=conversation_id, text=text)

@@ -524,6 +524,10 @@ class AssistantConfig:
         return self.data_dir / "sessions.json"
 
     @property
+    def lifecycle_note_path(self) -> Path:
+        return self.data_dir / "lifecycle-note.json"
+
+    @property
     def memory_path(self) -> Path:
         return self.data_dir / "memory"
 

@@ -118,3 +118,28 @@ def test_flatten_toml_keeps_array_of_tables_whole():
 
 def test_empty_report():
     assert ChangeReport().empty
+
+
+def test_note_round_trip_and_consume_deletes(tmp_path):
+    path = tmp_path / "data" / "lifecycle-note.json"
+    lifecycle.write_note(path, lifecycle.Note(conversation_id="abc", text="Reloaded."))
+
+    assert lifecycle.consume_note(path) == lifecycle.Note(conversation_id="abc", text="Reloaded.")
+    assert not path.exists()
+    assert lifecycle.consume_note(path) is None
+
+
+def test_consume_note_drops_malformed_file(tmp_path):
+    path = tmp_path / "lifecycle-note.json"
+    path.write_text("{not json", encoding="utf-8")
+
+    assert lifecycle.consume_note(path) is None
+    assert not path.exists()
+
+
+def test_consume_note_drops_a_file_with_the_wrong_shape(tmp_path):
+    path = tmp_path / "lifecycle-note.json"
+    path.write_text('{"conversation_id": 3, "text": "x"}', encoding="utf-8")
+
+    assert lifecycle.consume_note(path) is None
+    assert not path.exists()

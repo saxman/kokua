@@ -944,6 +944,29 @@ class ConversationBook:
         session.metadata.setdefault("undelivered", {})[str(user_index)] = list(reports)
         self._store.save(session)
 
+    def record_lifecycle(self, conversation_id: str, text: str) -> None:
+        """Persist the outcome of a reload or restart in the conversation that asked, display-only.
+
+        The record is ``{"after": len(messages), "text": ..., "ts": ...}`` in ``metadata["lifecycle"]``:
+        the transcript replay shows it between the messages either side of that index, and it is never a
+        message, so the model's context does not carry it. Placed by message index rather than keyed by
+        turn, so it stays out of ``TURN_KEYED_METADATA``: a branch or truncation leaves the list alone.
+        A truncation can therefore leave an ``after`` past the new end; ``replay_items`` clamps such a
+        record to the end of the transcript rather than dropping it.
+
+        Checked against :meth:`exists` first, for the reason :meth:`record_undelivered` documents: ``get``
+        on a conversation deleted in the meantime returns a fresh empty ``Session``, and ``save`` would
+        resurrect it as a blank one. The note is written by a new assistant after a rebuild, with no turn
+        gate held, so a concurrent delete is not otherwise excluded.
+        """
+        if not self.exists(conversation_id):
+            return
+        session = self._store.get(conversation_id)
+        session.metadata.setdefault("lifecycle", []).append(
+            {"after": len(session.messages), "text": text, "ts": _now()}
+        )
+        self._store.save(session)
+
     def exists(self, conversation_id: str) -> bool:
         """Whether a conversation is still in the store.
 
