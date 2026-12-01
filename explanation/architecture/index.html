@@ -4497,12 +4497,18 @@ button trains the user to approve unread, which is the one thing the gate exists
 on every <code>conversations</code> frame, and a card whose conversation is no longer in that list keeps its text
 and drops its Open control, rather than offering a switch that would land on nothing.</p>
 <h3 id="the-tasks-section-and-the-settings-frames-behind-it">The tasks section, and the settings frames behind it<a class="headerlink" href="#the-tasks-section-and-the-settings-frames-behind-it" title="Permanent link">&para;</a></h3>
-<p>Two page surfaces are pure front-end concerns and deliberately absent from <code>RichChannel</code>: the
-scheduled-tasks section (<code>tasks</code> / <code>get_tasks</code> / <code>task</code>) and the settings frames
-(<code>settings</code> / <code>get_settings</code>). The core never sends either, so there is no capability for <code>ChannelUI</code> to
-probe and no fallback to document; <code>Assistant</code> exposes only accessors (<code>list_tasks</code> / <code>task_action</code>,
-<code>current_settings</code> / <code>apply_settings</code>) and <code>frontends/web.py</code>'s pump handles the control frames. A new
-transport that wants a task list implements its own; it is not a hole in the channel contract.</p>
+<p>The settings frames (<code>settings</code> / <code>get_settings</code>) are a pure front-end concern and deliberately absent
+from <code>RichChannel</code>: the core never sends them, so there is no capability for <code>ChannelUI</code> to probe and no
+fallback to document; <code>Assistant</code> exposes only accessors (<code>current_settings</code> / <code>apply_settings</code>) and
+<code>frontends/web.py</code>'s pump handles the control frames.</p>
+<p>The scheduled-tasks section (<code>tasks</code> / <code>get_tasks</code> / <code>task</code>) started out the same way and is not any
+more. Its control frames are still the pump's, answered through <code>list_tasks</code> / <code>task_action</code>, but the
+<code>tasks</code> frame itself is <code>RichChannel.send_tasks</code>, because the core sends it too: <code>TaskService</code> calls its
+<code>on_change</code> hook after every write to a task's table, and <code>Assistant</code> turns that into
+<code>ChannelUI.push_tasks</code>, a no-op on a channel without the frame. It has to be the core, because the write
+that most needs announcing never passes through the page: a task the model schedules mid-chat. Before
+the push existed, the page learned of one only by asking, and a user's first task could not be asked
+for at all, since the section, its refresh button included, is hidden while the list is empty.</p>
 <p>The shipped page uses only the first pair. There is no settings window: the header's theme button is a
 per-browser <code>localStorage</code> preference that never reaches the server, and the runtime-mutable settings
 are changed through <code>update_config</code>, which hot-applies them by the same <code>SettingsApplier</code> path. The
@@ -4562,8 +4568,9 @@ the list</em>. Requiring the task to be present is what makes
 deleting a task return its conversations to the chat list instead of hiding them: keying on <code>task_id</code>
 alone would leave an orphan unreachable from the sidebar. Because the nesting is client-side, a firing's
 new conversation appears under its task with no task re-fetch -- <code>TurnRunner</code> pushes the conversation list
-when a run starts and again when it ends. The reverse is not true: a task the model schedules or cancels
-mid-chat does not push a <code>tasks</code> frame, which is what the section's refresh button is for.</p>
+when a run starts and again when it ends. The reverse needs a push of its own: a task the model
+schedules, edits, or cancels mid-chat reaches the section as a <code>tasks</code> frame from the core (see above),
+and the section's refresh button is left for a hand-edit to <code>config.toml</code>, which nothing watches.</p>
 <p>That same client-side nesting is how the panel knows a task is running at all. <code>Assistant.list_conversations</code>
 decorates each row with <code>running</code> from the <code>TurnTracker</code> (decorated there rather than in
 <code>ConversationBook.list</code>, which has no view of turn bookkeeping and needs none), and the page offers Stop on

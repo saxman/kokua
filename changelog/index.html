@@ -1465,6 +1465,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#fixes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#compatibility" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1780,6 +1791,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#fixes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#compatibility" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2078,6 +2100,15 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
   alone for a process-level key, rather than only at the next restart. It offers the <code>lifecycle</code> tools
   only to an agent holding them, since a worker never does.</li>
 <li>Turn invariant 11 in <code>core/turns.py</code> covers the wait, including its one known gap.</li>
+</ul>
+<h3 id="fixes">Fixes<a class="headerlink" href="#fixes" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>A task the model schedules mid-chat now appears in the web sidebar.</strong> The page used to learn about
+  tasks only on connect, from its own task controls, or from the Tasks section's refresh button. A first
+  task never appeared at all, because that section, refresh button included, is hidden while the list is
+  empty. <code>TaskService</code> now announces every write through an <code>on_change</code> hook, and the assistant pushes
+  the task list to any channel offering <code>send_tasks</code>, which has moved into <code>RichChannel</code> for this. Edits,
+  cancellations, and a one-shot retiring after its firing redraw the list the same way.</li>
 </ul>
 <h3 id="compatibility">Compatibility<a class="headerlink" href="#compatibility" title="Permanent link">&para;</a></h3>
 <ul>
