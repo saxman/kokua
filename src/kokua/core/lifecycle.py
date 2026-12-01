@@ -1,0 +1,193 @@
+"""Records and the side-effect-free check behind reloading or restarting a running assistant.
+
+:func:`prepare` answers "would config.toml as it is now load?" without opening anything: it re-resolves
+the config through a caller-supplied callable, validates it against the toolset registry, and diffs the
+file text the process started with against the file text now. Nothing it calls starts a model client,
+connects an MCP server, or opens a store, so a refused check leaves the running assistant exactly as it was.
+
+What it cannot catch, because catching it needs the built thing: a gate entry naming a toolset that is
+deferred or backed by an MCP server (its tools do not exist until it is built, so only its shape and its
+toolset name are checked here), and a ``model`` string that does not resolve to a client. The host's
+fallback covers both: a reload that fails while applying keeps the old assistant running.
+"""
+
+from __future__ import annotations
+
+import tomllib
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Any, Callable, Literal, Mapping, Optional, Protocol
+
+from kokua.config.file import ConfigError
+from kokua.config.paths import config_path
+from kokua.config.schema import AssistantConfig
+from kokua.config.store import locked_by, read_text
+from kokua.plugins import installed_toolset_names
+from kokua.registry.registry import ToolsetError
+
+#: Keys read once at process start (the listening socket, the front end, the log handler, the state
+#: directory), so a change to one needs a restart no matter what a reload does.
+PROCESS_LEVEL_KEYS = frozenset({"web.host", "web.port", "frontend.name", "logging.level", "paths.data_dir"})
+
+_CORE = "core"
+
+
+class Action(StrEnum):
+    RELOAD = "reload"
+    RESTART = "restart"
+
+
+@dataclass(frozen=True)
+class ChangeReport:
+    """How config.toml now differs from the text this process started with, as sorted ``section.key`` names."""
+
+    changed: tuple[str, ...] = ()
+    locked: tuple[str, ...] = ()
+    process_level: tuple[str, ...] = ()
+    flag_overridden: tuple[str, ...] = ()
+    plugins_added: tuple[str, ...] = ()
+    plugins_removed: tuple[str, ...] = ()
+
+    @property
+    def empty(self) -> bool:
+        return not (self.changed or self.plugins_added or self.plugins_removed)
+
+
+@dataclass(frozen=True)
+class Prepared:
+    """The outcome of :func:`prepare`: a config that passed, or the reasons it did not."""
+
+    config: Optional[AssistantConfig]
+    errors: tuple[str, ...]
+    report: ChangeReport
+    text: Optional[str]
+
+
+@dataclass(frozen=True)
+class Request:
+    action: Action
+    source: Literal["tool", "command"]
+    conversation_id: Optional[str]
+    force: bool
+    report: ChangeReport
+
+
+class LifecycleHost(Protocol):
+    """What a front end offers so a reload or restart can wait for a safe moment and be called off."""
+
+    supports: frozenset[Action]
+    held: Optional[Request]
+
+    def hold(self, request: Request) -> None: ...
+
+    def withdraw(self) -> None: ...
+
+
+def flatten_toml(text: str) -> dict[str, Any]:
+    """``text`` as one flat dict keyed by dotted path, so two files compare key by key.
+
+    An array of tables (``[[mcp.server]]``) stays one key holding the whole list, because its entries
+    have no names to key them by and a reordering is a change either way.
+    """
+    flat: dict[str, Any] = {}
+
+    def walk(prefix: str, table: dict[str, Any]) -> None:
+        for key, value in table.items():
+            path = f"{prefix}.{key}" if prefix else key
+            if isinstance(value, dict):
+                walk(path, value)
+            else:
+                flat[path] = value
+
+    walk("", tomllib.loads(text))
+    return flat
+
+
+def _is_locked(dotted_key: str, patterns: list[str]) -> bool:
+    section, _, key = dotted_key.rpartition(".")
+    return locked_by(section, key, patterns) is not None
+
+
+def _diff(running: AssistantConfig, startup_text: str, now_text: str, flag_keys: frozenset[str]) -> ChangeReport:
+    before, after = flatten_toml(startup_text), flatten_toml(now_text)
+    changed = sorted(key for key in before.keys() | after.keys() if before.get(key) != after.get(key))
+    return ChangeReport(
+        changed=tuple(changed),
+        locked=tuple(key for key in changed if _is_locked(key, running.locked_config_keys)),
+        process_level=tuple(key for key in changed if key in PROCESS_LEVEL_KEYS),
+        flag_overridden=tuple(key for key in changed if key in flag_keys),
+    )
+
+
+def _gate_faults(config: AssistantConfig, registry: Mapping[str, Any]) -> list[str]:
+    """Shape and toolset faults in every approval list, found from the text alone."""
+    from kokua.core.agents import gate_entry_grammar_fault
+
+    lists: list[tuple[str, list[str]]] = [
+        ("[assistant.tools].confirm", config.default_confirm),
+        ("[assistant.tools].review", config.default_review),
+        ("[security].never_auto_approve", config.never_auto_approve),
+    ]
+    for name, agent in config.agents.items():
+        lists.append((f"[agents.{name}.tools].confirm", agent.confirm or []))
+        lists.append((f"[agents.{name}.tools].review", agent.review or []))
+
+    faults = []
+    for setting, entries in lists:
+        for entry in entries:
+            fault = gate_entry_grammar_fault(entry)
+            toolset = entry.split(".")[0]
+            if not fault and toolset != _CORE and toolset not in registry:
+                fault = f"{entry!r} names no installed toolset"
+            if fault:
+                faults.append(f"{setting}: {fault}")
+    return faults
+
+
+def prepare(
+    running: AssistantConfig,
+    resolve: Callable[[], AssistantConfig],
+    *,
+    startup_text: str,
+    flag_keys: frozenset[str],
+    pinned_toolsets: frozenset[str],
+) -> Prepared:
+    """Check config.toml as it is now, opening nothing, and report how it differs from startup.
+
+    ``resolve`` is the caller's own path from file to config (it knows the flags and environment that
+    layer on top), so the check loads exactly what a reload would. Every way the load can fail becomes an
+    entry in ``errors`` rather than an exception, because the caller is a running assistant that must
+    keep running.
+    """
+    # Imported here: core.agents reaches much of the package, and this module is imported by the
+    # assistant that those modules sit under.
+    from kokua.core.agents import build_command_map, validated_registry
+
+    # Read before resolving, so a file edited in between reads as changed on the next check.
+    now_text = read_text(config_path()) or ""
+    try:
+        diff = _diff(running, startup_text, now_text, flag_keys)
+    except tomllib.TOMLDecodeError as error:
+        return Prepared(None, (f"config.toml is not valid TOML: {error}",), ChangeReport(), None)
+
+    installed = installed_toolset_names()
+    report = ChangeReport(
+        changed=diff.changed,
+        locked=diff.locked,
+        process_level=diff.process_level,
+        flag_overridden=diff.flag_overridden,
+        plugins_added=tuple(sorted(installed - pinned_toolsets)),
+        plugins_removed=tuple(sorted(pinned_toolsets - installed)),
+    )
+
+    try:
+        config = resolve()
+        registry = validated_registry(config)
+        build_command_map(config, registry)
+    except (ConfigError, ToolsetError, OSError) as error:
+        return Prepared(None, (str(error),), report, now_text)
+
+    faults = _gate_faults(config, registry)
+    if faults:
+        return Prepared(None, tuple(faults), report, now_text)
+    return Prepared(config, (), report, now_text)
