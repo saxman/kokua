@@ -127,7 +127,7 @@ def _compose_spec(
         built = built + list(extra_tools)
     opener = instructions.strip() or DEFAULT_SUBAGENT_INSTRUCTIONS
     spec: dict = {
-        "system_message": "".join([opener] + [toolset.guidance for toolset in selected if toolset.guidance]),
+        "system_message": "".join([opener] + [text for toolset in selected if (text := toolset.guidance_for(config))]),
         "tools": built,
     }
     # Written unconditionally, the same way `build_agent_specs` writes it for a declared worker (see

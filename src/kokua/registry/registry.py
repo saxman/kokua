@@ -58,6 +58,10 @@ class Toolset:
     ships the instructions that make the model actually use it instead of relying on a prompt constant
     that has to be kept in step by hand.
 
+    ``compute_guidance`` is for guidance that depends on what is true now (a file the user has or has
+    not written, a setting): it takes the config and returns the text, and when set it is used instead of
+    ``guidance``. Read guidance through ``guidance_for`` so both forms resolve the same way.
+
     ``deferred_guidance`` is what the model reads about this toolset *before* loading it. An agent that
     defers a toolset (declares it in ``available`` but not ``resident``) carries only its name in the
     prompt, and its ``guidance`` arrives with the tools once loaded, so anything the model needs in order
@@ -108,6 +112,7 @@ class Toolset:
     description: str
     build: Callable[["ToolsetContext"], list]
     guidance: str = ""
+    compute_guidance: Optional[Callable[["AssistantConfig"], str]] = None
     deferred_guidance: str = ""
     cross_cutting: bool = False
     entry_point_only: bool = False
@@ -117,6 +122,9 @@ class Toolset:
     build_parts: Optional[Callable[["ToolsetContext", frozenset[Hashable]], list]] = None
     writable_part_remedy: str = ""
     whole: Optional["Toolset"] = field(default=None, repr=False, compare=False)
+
+    def guidance_for(self, config: "AssistantConfig") -> str:
+        return self.compute_guidance(config) if self.compute_guidance else self.guidance
 
 
 class ToolsetRegistry(dict):

@@ -365,7 +365,7 @@ def tool_groups_for(
             toolset.name,
             toolset.description,
             build=build if is_deferred else None,
-            guidance=toolset.guidance if is_deferred else "",
+            guidance=toolset.guidance_for(config) if is_deferred else "",
             note=approval_note(confirm, review, toolset.name),
         )
 

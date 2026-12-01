@@ -357,3 +357,12 @@ def test_a_stray_brace_in_a_plugins_remedy_cannot_break_the_refusal():
     registry = _parted(_shelf(writable_part_remedy="set {writable: true} on shelf '{part}'"))
     with pytest.raises(ToolsetError, match=r"set \{writable: true\} on shelf 'a'"):
         select(["a_write"], registry, agent="assistant", entry_point="assistant")
+
+
+def test_guidance_for_prefers_computed():
+    toolset = _toolset("x", guidance="static", compute_guidance=lambda cfg: "live")
+    assert toolset.guidance_for(AssistantConfig()) == "live"
+
+
+def test_guidance_for_falls_back_to_static():
+    assert _toolset("x", guidance="static").guidance_for(AssistantConfig()) == "static"

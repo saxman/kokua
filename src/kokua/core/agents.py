@@ -895,7 +895,7 @@ def assemble_system_message(
     else:
         opener = agent.system_message or config.system_message or DEFAULT_SYSTEM_MESSAGE
     parts = [opener]
-    parts.extend(toolset.guidance for toolset in toolsets if toolset.guidance)
+    parts.extend(text for toolset in toolsets if (text := toolset.guidance_for(config)))
     if deferred:
         parts.append(f" Also available, load before use: {', '.join(toolset.name for toolset in deferred)}.")
         parts.extend(toolset.deferred_guidance for toolset in deferred if toolset.deferred_guidance)

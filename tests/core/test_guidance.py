@@ -281,3 +281,8 @@ def test_a_resident_toolset_writes_its_guidance_and_never_its_note():
 def test_a_deferred_toolset_without_a_note_adds_nothing_but_its_name():
     message = assemble_system_message(_bare_config(), "assistant", [], [_PLAIN])
     assert message.endswith("Also available, load before use: plain.")
+
+
+def test_assemble_system_message_uses_computed_guidance():
+    toolset = Toolset(name="x", description="", build=lambda c: [], compute_guidance=lambda cfg: " LIVE")
+    assert " LIVE" in assemble_system_message(_bare_config(), "assistant", [toolset])
