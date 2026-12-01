@@ -38,7 +38,7 @@ from typing import TYPE_CHECKING, Callable, Optional, Union
 from aimu.sessions import Session, SessionSummary
 from aimu.tools import tool
 
-from kokua.core.messages import OpeningRefused
+from kokua.core.messages import OpeningRefused, normalized_title
 from kokua.core.transcripts import flatten_transcript, readable_messages, search, short_time, truncate_lines
 from kokua.registry.registry import Toolset
 from kokua.transcript_export import DEFAULT_MAX_PAYLOAD_CHARS, export_filename, render_markdown
@@ -428,7 +428,10 @@ def make_conversation_tools(
         # entry-point discovery (see ``toolsets/lifecycle.py``).
         from kokua.channels.web import proactive_turn, streaming_conversation
 
-        if not title.strip():
+        # Normalized here as well as where the opening is stored, so the reply names the title the sidebar will show.
+        title = normalized_title(title)
+        skill = skill.strip()
+        if not title:
             return BLANK_OPENING_TITLE
         known = skill_names()
         if skill and skill not in known:
@@ -437,12 +440,12 @@ def make_conversation_tools(
         if proactive_turn.get():
             return UNATTENDED_OPENING
         try:
-            replaced = schedule_opening(streaming_conversation.get(), title.strip(), skill)
+            replaced = schedule_opening(streaming_conversation.get(), title, skill)
         except OpeningRefused:
             return OPENING_OUTSIDE_TURN
         began = f", beginning with the {skill} skill" if skill else ""
         note = f" {OPENING_REPLACED_NOTE}" if replaced else ""
-        return f"A conversation titled {title.strip()!r} will open when this reply finishes{began}.{note}"
+        return f"A conversation titled {title!r} will open when this reply finishes{began}.{note}"
 
     return [*tools, start_conversation]
 

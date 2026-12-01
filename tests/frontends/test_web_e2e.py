@@ -2161,6 +2161,18 @@ def test_a_replayed_opening_message_is_labelled_as_sent_by_kokua(page, live_serv
     expect(bubble.locator(".sent-by-kokua")).to_have_text("Sent by Kokua")
 
 
+def test_an_ordinary_user_bubble_carries_no_sent_by_kokua_label(page, live_server):
+    _open(page, live_server(delay=0.0, seed=_seed_kokua_opening))
+    expect(page.locator(".bubble.user .sent-by-kokua")).to_have_count(1)
+
+    page.fill("#msg", "hello there")
+    page.click("#send")
+
+    typed = page.locator(".bubble.user", has_text="hello there")
+    expect(typed).to_be_visible()
+    expect(typed.locator(".sent-by-kokua")).to_have_count(0)
+
+
 # --- Sidebar export button ------------------------------------------------------------------------
 
 

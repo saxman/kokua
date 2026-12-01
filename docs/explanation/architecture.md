@@ -1150,12 +1150,14 @@ A turn can ask Kokua to open a new, titled conversation, optionally tied to a sk
 already pending in the turn, and raises `OpeningRefused` (`core/messages.py`) when no reactive turn on the
 caller is running; the tool turns the first into a note that the earlier request was replaced and the
 second into a sentence of its own, since core's reason names a raw conversation id. The title is kept to
-one line and cut at `TITLE_MAX`, as a rename's is. The tool also refuses an empty title, a skill that is not installed (naming the
-ones that are), and an unattended run (`proactive_turn`), and is ungated because it creates only Kokua's
-own state: a conversation, and at most one opening turn that runs under the same tools and gates as any
-other. A spawned worker does not hold it, since moving the user is the entry agent's act. Nothing happens while the turn runs: switching the
-view mid-turn would take the user away from the reply they are reading, and a turn started from inside a
-tool would overlap the one that asked. So the request waits in a slot belonging to that one turn, and
+one line and cut at `TITLE_MAX`, as a rename's is (`messages.normalized_title`, applied by the tool as well
+so its reply names the title the sidebar will show). The tool also refuses an empty title, a skill that is
+not installed (naming the ones that are; stray spaces around the name are ignored), and an unattended run
+(`proactive_turn`), and is ungated because it creates only Kokua's own state: a conversation, and at most
+one opening turn that runs under the same tools and gates as any other. A spawned worker does not hold it,
+since moving the user is the entry agent's act. Nothing happens while the turn runs: switching the view
+mid-turn would take the user away from the reply they are reading, and a turn started from inside a tool
+would overlap the one that asked. So the request waits in a slot belonging to that one turn, and
 `Assistant._handle` acts on it once `reactive` returns, which is after the turn's `_persist` and after any
 follow-up turn it ran. The slot is per `_handle` call, reached through a contextvar, rather than keyed by
 conversation, because two `_handle` calls on one conversation can overlap and the first to finish must not
@@ -1175,7 +1177,8 @@ page has a bubble to draw. A user who moved elsewhere is not switched (the reaso
 scheduled firing), and nor is one watching another turn on the calling conversation, such as an image
 message sent during the calling turn and run as its own turn once the caller releases the gate: switching
 would take them off its live reply and auto-deny its gated calls. Either way an alert says the conversation
-is ready, and `select_conversation` runs the opening turn the first time they open it. A start that
+is ready, and `select_conversation` runs the opening turn the first time they open it, retiring that
+alert (it shares the conversation's group) so a sidebar click leaves no stale card. A start that
 lands on such a conversation runs it too, as `_serve_channel` begins, and repaints so the page has the
 bubble: the web front end builds an assistant per connection, so a page reload lands on the newest
 conversation with no select at all. `opening_skill` is removed as the turn is submitted, so it runs once.

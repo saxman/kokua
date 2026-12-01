@@ -25,6 +25,7 @@ from typing import Awaitable, Callable, Literal, Optional
 from aimu import aio
 from aimu.aio import Channel, ModelConnectionError, ModelRefusalError, RunHandle, Scheduler
 from aimu.aio.channels.base import ChannelMessage
+from aimu.models import PROVENANCE_KEY
 from aimu.sessions import Session, TinyDBSessionStore
 
 from kokua import images
@@ -61,8 +62,13 @@ from kokua.core.lifecycle import (
     consume_note,
     prepare,
 )
-from aimu.models import PROVENANCE_KEY
-from kokua.core.messages import PROVENANCE_OPENING, TITLE_MAX, OpeningRefused, first_user_text, message_text
+from kokua.core.messages import (
+    PROVENANCE_OPENING,
+    OpeningRefused,
+    first_user_text,
+    message_text,
+    normalized_title,
+)
 from kokua.core.messaging import EVERYONE, USER
 from kokua.core.subagents import SubagentReporter
 from kokua.core import titles
@@ -142,11 +148,6 @@ def _confirm_advice(source: str, entry: str, *, on_code_default: bool) -> str:
         f"default whole, so every other call it asks about would stop asking. To be asked first, write the "
         f"full list to config.toml:\n{source}\nconfirm = [\n{lines}\n]"
     )
-
-
-def _normalized_title(title: str) -> str:
-    """A title as the sidebar holds one: a single line with no runs of whitespace, cut at ``TITLE_MAX``."""
-    return " ".join(title.split())[:TITLE_MAX]
 
 
 @dataclass(frozen=True)
@@ -793,6 +794,10 @@ class Assistant:
         """
         self._human.abandon_all()
         self._book.select(conversation_id)
+        # The user is here now, so a card that pointed them here (an opened conversation's "is ready", a
+        # background turn's completion) has done its job. Its "Open" button retires itself, but a click
+        # on the sidebar would otherwise leave it standing.
+        await self._ui.retire_alert(conversation_id)
         self._start_opening(conversation_id)
 
     async def branch_conversation(self, conversation_id: str, message_index: int) -> str:
@@ -981,7 +986,7 @@ class Assistant:
     async def _rename_conversation(self, conversation_id: str, title: str, *, replacing: Optional[str]) -> bool:
         """Rename without the pending refusal, for the rename a tool queued (see :meth:`schedule_rename`),
         which is written from a background task rather than a front end's."""
-        title = _normalized_title(title)
+        title = normalized_title(title)
         if not title:
             return False
         written = await self._book.retitle(conversation_id, title, replacing=replacing)
@@ -1049,7 +1054,7 @@ class Assistant:
         if slot is None or slot.conversation_id != calling_id:
             raise OpeningRefused(f"No reactive turn on {calling_id} is running to open a conversation after.")
         replaced = slot.opening is not None
-        slot.opening = PendingOpening(title=_normalized_title(title), skill=skill)
+        slot.opening = PendingOpening(title=normalized_title(title), skill=skill)
         return replaced
 
     def _track_opening(self, coroutine) -> None:
@@ -1081,7 +1086,8 @@ class Assistant:
             return
         try:
             extra = {OPENING_SKILL: opening.skill} if opening.skill else None
-            new_id = self._book.new_session(title=opening.title, extra=extra).key
+            session = self._book.new_session(title=opening.title, extra=extra)
+            new_id = session.key
             # A turn still running (or queued) on the calling conversation is one the user is watching: an
             # image message or a workflow command sent during the calling turn is submitted as its own
             # turn and takes the gate as the caller releases it. Switching would take the user off its
@@ -1102,7 +1108,7 @@ class Assistant:
                 return
             # Submitted before the repaint, so the history frame carries the opening's user bubble from
             # its catch-up record: the same order `retry_turn` uses for a turn the server starts.
-            self._start_opening(new_id)
+            self._start_opening(new_id, session)
             await self._report_switch(f"Opened '{opening.title}'.", leaving=calling_id)
         except Exception:
             logger.warning("Could not open the conversation %r", opening.title, exc_info=True)
@@ -1116,7 +1122,7 @@ class Assistant:
         await self._ui.push_conversations(self.list_conversations())
         await self._ui.alert(f"'{title}' is ready.", conversation_id=conversation_id, group=conversation_id)
 
-    def _start_opening(self, conversation_id: str) -> bool:
+    def _start_opening(self, conversation_id: str, session: Optional[Session] = None) -> bool:
         """Submit a conversation's opening turn if it still owes one, clear the debt, and say whether it did.
 
         Owed while ``OPENING_SKILL`` is set and the conversation holds no message and runs no turn;
@@ -1124,8 +1130,12 @@ class Assistant:
         restart is pending, which refuses every new turn (invariant 11), so a later select, or the next
         start (`_serve_channel`), still runs it. The catch-up record is opened here, as `retry_turn` opens one, because the page draws no
         bubble for a message it did not send itself.
+
+        ``session`` is the stored session when the caller just wrote or read it, which spares a read of the
+        store (a whole-file parse). Nothing but this method touches the metadata between that and here.
         """
-        session = self._book.get(conversation_id)
+        if session is None:
+            session = self._book.get(conversation_id)
         skill = session.metadata.get(OPENING_SKILL)
         if not skill or session.messages or self.turn_running(conversation_id):
             return False

@@ -4,6 +4,10 @@
 
 ### Getting started
 
+- **Conversation openings, follow-ups**: `start_conversation` replies with the normalized title the sidebar
+  shows and ignores stray spaces around `skill`; opening a conversation from the sidebar retires its "is
+  ready" alert; a conversation just minted for an opening is not read back from the store. The "Sent by
+  Kokua" label keeps its CSS uppercase, as the "proactive" label does.
 - **`add_document_collection` hardened, and config writes made atomic**: every `config.toml` write goes
   through a temp file and `os.replace` (the same helper `update_profile` uses), so a crash cannot leave a
   truncated config. The tool also refuses the home folder's ancestors, resolves hand-written `~user` entries
