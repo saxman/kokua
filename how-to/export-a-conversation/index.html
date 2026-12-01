@@ -749,6 +749,8 @@
       
         
       
+        
+      
     
     
     
@@ -905,6 +907,34 @@
     
   
     Add an MCP service
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../add-a-sub-agent/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Add a sub-agent
   
 
     
@@ -1817,9 +1847,10 @@ reading it here page by page is the same bill in instalments. So a long export i
 absorbs the file, returning only the findings, and the assistant's guidance tells it to delegate rather
 than read once the file is past a few hundred lines. A short export it will usually just read itself,
 which is the right call: a delegation costs a spawn.</p>
-<p><strong>Or ask for an evaluation, and skip the export.</strong> <code>config.example.toml</code> ships
-<code>[agents.introspector]</code>, a sub-agent whose subject is a conversation and whose job is judging one
-against criteria you give:</p>
+<p><strong>Or ask for an evaluation, and skip the export.</strong> Declare the <code>introspector</code> from <a href="../add-a-sub-agent/#example-an-introspector">Add a
+sub-agent</a>, a sub-agent whose subject is a conversation and
+whose job is judging one against criteria you give (without it, the shipped assistant can compose a
+worker for the job, with instructions it writes in the moment):</p>
 <blockquote>
 <p>Evaluate yesterday's conversation about the deployment. I care about whether it verified its claims
 before acting, and whether it delegated work it should have done itself.</p>
@@ -1848,10 +1879,10 @@ same goes for a conversation whose reply is still streaming somewhere else.</p>
 <p><strong>This grants a delegate two kinds of reach.</strong> <code>[agents.introspector]</code> declares <code>fs</code>, which grants read
 of any file on the machine and not only of an export, and <code>conversations</code>, which lets it read (and
 rename) any saved conversation rather than only the one you asked about. The first is the same reach
-<code>[agents.coder]</code> already ships with; the second matters because a transcript is untrusted text, so an
+the shipped assistant already has; the second matters because a transcript is untrusted text, so an
 injection sitting in one conversation could steer a worker that was spawned from another. Like every
-capability here both are lines in your <code>config.toml</code>: delete the agent and its name from
-<code>[agents.assistant].delegates_to</code> if you would rather not have them, and asking the assistant to export
+capability here both are lines in your <code>config.toml</code>: leave the agent out, or remove it and its name from
+<code>[agents.assistant].delegates_to</code>, if you would rather not have them, and asking the assistant to export
 still works (it will read the file itself, or hand you the path).</p>
 <h2 id="the-store-mid-write">The store, mid-write<a class="headerlink" href="#the-store-mid-write" title="Permanent link">&para;</a></h2>
 <p>TinyDB (the session store's format) rewrites its whole file on every save, so an export that races

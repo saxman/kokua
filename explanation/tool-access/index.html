@@ -747,6 +747,8 @@
       
         
       
+        
+      
     
     
     
@@ -900,6 +902,34 @@
     
   
     Add an MCP service
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/add-a-sub-agent/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Add a sub-agent
   
 
     
@@ -1347,6 +1377,17 @@
     <span class="md-ellipsis">
       
         Workers, and the shipped split
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#one-agent-one-context" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One agent, one context
       
     </span>
   </a>
@@ -1816,6 +1857,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#one-agent-one-context" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One agent, one context
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2074,8 +2126,8 @@ the point is that it is chosen per agent, in the agent's own table, and never th
 AIMU 0.31.0, when the <code>fs</code> group gained <code>write_file</code> and <code>edit_file</code>. Had availability been "whatever
 <code>fs</code> holds", an upgrade alone would have given every agent declaring <code>fs</code> a capability nothing
 declared. Kokua instead split the group by reach into two toolsets, <code>fs</code> (reads) and <code>fs_write</code>
-(writes), so "read a file and do not write one" is something an agent's list can say. The shipped
-<code>introspector</code> holds <code>fs</code> for exactly that reason.</p>
+(writes), so "read a file and do not write one" is something an agent's list can say. The
+<code>introspector</code> in <a href="../../how-to/add-a-sub-agent/">Add a sub-agent</a> holds <code>fs</code> for exactly that reason.</p>
 <h3 id="parts-one-toolset-granted-narrower">Parts: one toolset, granted narrower<a class="headerlink" href="#parts-one-toolset-granted-narrower" title="Permanent link">&para;</a></h3>
 <p>Some capabilities cannot be split by hand into toolsets ahead of time, because their shape comes from your
 config. Document collections are the case: each <code>[[documents.collection]]</code> is a folder, and "read the
@@ -2114,8 +2166,8 @@ when it is wanted. Agent Skills' progressive disclosure is the same idea applied
 <p>Kokua's version is one key and AIMU's tool groups. <strong><code>resident</code> names the toolsets an agent holds from
 its first turn,</strong> and it is a subset of <code>available</code>. Whatever <code>available</code> names and <code>resident</code> does not
 is <em>deferred</em>: the agent can reach it, but none of its tool schemas are in the request until the model
-asks for them. Leave <code>resident</code> out and every available toolset is resident, which is how the shipped
-workers are declared. A <code>resident</code> entry that <code>available</code> does not hold is a startup error, because a
+asks for them. Leave <code>resident</code> out and every available toolset is resident, which is how the example
+workers in <a href="../../how-to/add-a-sub-agent/">Add a sub-agent</a> are declared. A <code>resident</code> entry that <code>available</code> does not hold is a startup error, because a
 resident toolset is one the agent already holds. The order you write <code>resident</code> in changes nothing:
 tools are presented in <code>available</code> order either way (for <code>available = "all"</code>, in trust order). <code>kokua agents</code> prints each agent's resident list,
 or "every available toolset" when it declares none.</p>
@@ -2131,8 +2183,13 @@ never acquiring one. That is the same line Anthropic's <code>defer_loading</code
 <p>An agent with at least one deferred toolset carries two more tools, which come from AIMU rather than
 from any toolset: <code>available_tools</code>, which lists every toolset the agent holds or can load, and
 <code>load_tools(name)</code>, which loads one. Its system prompt gains a single line naming what it can load, and
-only the names:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>Also available, load before use: documents, skills, mcp, scheduling, benchmark, lifecycle.
+only the names, followed by any <code>deferred_guidance</code> a deferred toolset carries: one sentence saying when
+to load it, for the toolset whose name alone cannot say when not to. The shipped entry agent's reads:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>Also available, load before use: documents, skills, mcp, scheduling, capabilities, benchmark, messaging,
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>lifecycle, fs, fs_write, compute. Answer directly by default. Load `capabilities` to compose a sub-agent
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>only when a task's material is too large to bring into your own context, splits into independent
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>subtasks, or needs a capability you do not hold; never for a single lookup or a short task, since each
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>sub-agent costs extra model calls and tokens.
 </span></code></pre></div>
 <p>This is what <code>available_tools</code> returns for the shipped entry agent, abridged:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>memory [resident]: Facts about the user, remembered across conversations.
@@ -2223,15 +2280,41 @@ restored.</p>
 and the same names line, and its loads are its own: a worker is built per spawn, so what it loads ends
 with it. A composed worker has no table and so no residency; everything it is composed from is built
 when it is.</p>
-<p>The shipped entry agent keeps <code>memory</code>, <code>config</code>, <code>conversations</code>, <code>planning</code>, <code>capabilities</code>, <code>time</code>,
-and <code>messaging</code> resident, the toolsets it reaches for on most turns, and loads <code>documents</code>, <code>skills</code>,
-<code>mcp</code>, <code>scheduling</code>, <code>benchmark</code>, and <code>lifecycle</code> on demand. Measured as the JSON of every tool spec the
-model is sent, its tool block went from 30,560 bytes for every tool (37 when measured, before <code>lifecycle</code>
-added its two) to 16,244 bytes for nineteen (seventeen resident, plus the two loaders): 46.8% smaller, on
-every round of every turn that loads nothing. The approval gate covers the same tools whether they are
+<p>The shipped entry agent keeps <code>memory</code>, <code>config</code>, <code>conversations</code>, <code>planning</code>, <code>time</code>, and <code>web</code>
+resident, the toolsets it reaches for on most turns, and loads <code>documents</code>, <code>skills</code>, <code>mcp</code>,
+<code>scheduling</code>, <code>capabilities</code>, <code>benchmark</code>, <code>messaging</code>, <code>lifecycle</code>, <code>fs</code>, <code>fs_write</code>, and <code>compute</code> on
+demand. Measured as the JSON of every tool spec the model is sent, its tool block is 17,741 bytes for
+twenty-two tools (twenty resident, plus the two loaders), against 48,233 bytes with everything loaded:
+63.2% smaller, on every round of every turn that loads nothing. The approval gate covers the same tools whether they are
 resident or deferred. What it costs is a round: a turn that needs a deferred toolset spends one model
 call on <code>load_tools</code> before it can use it. Each model call in the web UI still shows its <code>N tools</code>
 count, which is residency as the model experienced it.</p>
+<h3 id="one-agent-one-context">One agent, one context<a class="headerlink" href="#one-agent-one-context" title="Permanent link">&para;</a></h3>
+<p>Shipping one agent that holds <code>web</code>, <code>fs</code>, <code>fs_write</code>, and <code>compute</code> puts everything those toolsets read
+into one context, beside everything they can do. Three consequences are worth stating rather than
+leaving to be discovered:</p>
+<ul>
+<li><strong>A fetched page sits beside the tools.</strong> Injected text in a page shares a context with <code>compute</code>,
+  <code>fs_write</code>, <code>memory</code>, and <code>config</code>. The shipped approval policy keeps <code>run_command</code>, <code>execute_python</code>,
+  and the <code>fs_write</code> tools in <code>review</code>, so they still ask first; <code>memory</code> writes do not. The earlier
+  split, a researcher fetching for the entry agent, protected less than it looked: the worker's summary
+  of a page entered the entry agent's context as a tool result anyway.</li>
+<li><strong>A file could leave in a URL.</strong> Ungated <code>read_file</code> and ungated web fetches in one context mean a
+  file's contents could be sent out as part of a request. A delegation's task string allowed the same
+  before, for whatever the entry agent held; holding <code>fs</code> widens that to every file this process can read.
+  Gating every fetch would prompt on nearly every turn, so the shipped config does not.</li>
+<li><strong>Composing reaches past the list.</strong> <code>compose_subagent</code> can build a worker from any installed toolset
+  except entry-point-only ones, not only those the entry agent declares, which principle 2 accepts
+  because only an agent declaring <code>capabilities</code> holds it. With the shipped config the extra reach is
+  MCP servers, skills, and plugin toolsets the assistant does not name, and every composed worker runs
+  under the default approval policy as <code>composed:&lt;label&gt;</code>.</li>
+</ul>
+<p>The remedy for the first two is to move a capability, not to copy it: declare <code>web</code> on a worker and remove
+it from the entry agent. That alone does not hold while the entry agent keeps <code>capabilities</code>, since the
+third point means it can still compose a worker holding <code>web</code> beside <code>fs</code> and <code>compute</code>; remove
+<code>capabilities</code> as well (or set <code>[capabilities] max_depth = 0</code>), and fetched content reaches only the
+worker holding nothing else. <a href="../../how-to/add-a-sub-agent/#isolating-a-risky-capability">Add a sub-agent</a>
+walks through it.</p>
 <h2 id="available-all-every-installed-toolset-still-declared"><code>available = "all"</code>: every installed toolset, still declared<a class="headerlink" href="#available-all-every-installed-toolset-still-declared" title="Permanent link">&para;</a></h2>
 <p><code>available</code> takes one other value besides a list: the string <code>"all"</code>, meaning every toolset this install
 registers. It needs a <code>resident</code> list, for a reason the section below gives.</p>
@@ -2240,9 +2323,8 @@ registers. It needs a <code>resident</code> list, for a reason the section below
 </span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">resident</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"web"</span><span class="p">,</span><span class="w"> </span><span class="s2">"misc"</span><span class="p">,</span><span class="w"> </span><span class="s2">"time"</span><span class="p">,</span><span class="w"> </span><span class="s2">"messaging"</span><span class="p">]</span><span class="w">   </span><span class="c1"># the rest load on demand</span>
 </span></code></pre></div>
 <p>The shipped config does not use it. The entry agent keeps its list, with a commented
-<code># available = "all"</code> line beside it, because an entry agent holding everything would undo the lean
-supervisor it is designed as, and would pull untrusted web content into the context of the agent you
-talk to.</p>
+<code># available = "all"</code> line beside it, because <code>"all"</code> would also hand it every MCP server and plugin
+toolset installed later, and a list makes each of those a choice you wrote down.</p>
 <h3 id="what-it-expands-to-and-in-what-order">What it expands to, and in what order<a class="headerlink" href="#what-it-expands-to-and-in-what-order" title="Permanent link">&para;</a></h3>
 <p><code>"all"</code> is expanded wherever an agent's availability is read (<code>core/agents.py</code>'s <code>available_for</code>), so
 <code>kokua agents</code>, the startup summary, the prompt, the build, and the approval checks all see the same
@@ -2410,10 +2492,10 @@ pair must repeat every default entry you still want: a declared pair replaces <c
 and a <code>review</code> it leaves out is empty (see <a href="#the-pair-is-inherited-whole">the pair is inherited whole</a>).
 Writing only <code>confirm = ["core.load_tools"]</code> there would drop every other gate the default carries for
 that agent, <code>run_command</code>, <code>execute_python</code>, and <code>fs_write</code> included.</p>
-<p><code>compose_subagent</code> changes meaning on an <code>"all"</code> agent too. Its guidance gives two reasons to compose: a
-capability you do not hold, or tool output that would flood your context. An agent holding everything
-has only the second, which is the clearest demonstration of what delegation is for once availability is
-not the question.</p>
+<p><code>compose_subagent</code> changes meaning on an <code>"all"</code> agent too. Its guidance gives three reasons to compose:
+tool output that would flood your context, independent subtasks, or a capability you do not hold. An
+agent holding everything has only the first two, which is the clearest demonstration of what delegation
+is for once availability is not the question.</p>
 <h2 id="approval-a-per-call-layer">Approval: a per-call layer<a class="headerlink" href="#approval-a-per-call-layer" title="Permanent link">&para;</a></h2>
 <p>Availability decides whether a call can happen at all. Approval decides, for a call that can, whether
 it asks first. Kokua has two buckets beyond "just runs":</p>

@@ -747,6 +747,8 @@
       
         
       
+        
+      
     
     
     
@@ -900,6 +902,34 @@
     
   
     Add an MCP service
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../how-to/add-a-sub-agent/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Add a sub-agent
   
 
     
@@ -1413,6 +1443,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#a-single-agent-by-default" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A single agent by default
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#reload-and-restart" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1717,6 +1758,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#a-single-agent-by-default" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A single agent by default
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#reload-and-restart" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1974,6 +2026,21 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 
 <h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
+<h3 id="a-single-agent-by-default">A single agent by default<a class="headerlink" href="#a-single-agent-by-default" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong><code>kokua config init</code> writes one agent.</strong> The shipped <code>[agents.assistant]</code> now holds <code>web</code> (resident)
+  and <code>fs</code>, <code>fs_write</code>, and <code>compute</code> (deferred) itself, sets <code>max_iterations = 25</code>, and declares no
+  <code>delegates_to</code>. The shipped <code>researcher</code>, <code>coder</code>, and <code>introspector</code> are gone: delegating to them cost
+  several times the tokens and wall time of doing the work in one agent, with no measured gain in quality
+  on sequential work (AIMU notebook 30; Anthropic's multi-agent research write-up). The assistant still
+  holds <code>capabilities</code> and <code>messaging</code>, both deferred, so it can compose and message a sub-agent when a
+  task warrants one, and its system message and <code>capabilities</code>' pre-load note say when. The config
+  carries a commented <code>researcher</code> to start from. An existing <code>config.toml</code> is untouched.</li>
+<li><strong><code>Toolset.deferred_guidance</code></strong>: a sentence a toolset puts in an agent's prompt while that agent defers
+  it. A deferred toolset used to contribute only its name, so nothing it said reached the model before
+  the model decided whether to load it. Written only while deferred; a resident toolset contributes its
+  <code>guidance</code> instead.</li>
+</ul>
 <h3 id="reload-and-restart">Reload and restart<a class="headerlink" href="#reload-and-restart" title="Permanent link">&para;</a></h3>
 <ul>
 <li><strong><code>/reload</code> and <code>/restart</code></strong> apply a <code>config.toml</code> edit from the chat, with no shell. A reload rebuilds

@@ -747,6 +747,8 @@
       
         
       
+        
+      
     
     
     
@@ -900,6 +902,34 @@
     
   
     Add an MCP service
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/add-a-sub-agent/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Add a sub-agent
   
 
     
@@ -3290,7 +3320,10 @@ persisted state on next access, so the cap bounds memory, not correctness.</p>
 <h3 id="max_iterations"><code>max_iterations</code><a class="headerlink" href="#max_iterations" title="Permanent link">&para;</a></h3>
 <p>The tool-loop cap every agent runs under unless its own <code>[agents.&lt;name&gt;].max_iterations</code> overrides it:
 the most model calls one turn may make before AIMU stops the loop. Default <code>10</code>, which is also AIMU's
-own default, so leaving this unset changes nothing.</p>
+own default, so leaving this unset changes nothing. The shipped <code>[agents.assistant]</code> sets its own <code>25</code>,
+because it does its own research and coding: one agent now spends its rounds searching, reading, running
+code, and loading its deferred toolsets (a round each), where a delegated turn used to get ten rounds on
+the delegator plus ten on the worker. A composed sub-agent runs on this key, not the assistant's <code>25</code>.</p>
 <div class="language-toml highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="k">[assistant]</span>
 </span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="n">max_iterations</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">10</span>
 </span></code></pre></div>
@@ -3506,7 +3539,7 @@ alone. The reviewer can only approve; there is no deny verdict (see
 <p>The default entries are the tools that act with this process's privileges: <code>fs_write</code>'s tools name the
 path, and <code>compute.execute_python</code> and <code>compute.run_command</code> name their own target. The writers are
 gated for a reason worth stating, because leaving them out would have been the quiet mistake:
-<code>[agents.coder]</code> holds <code>run_command</code>, which is gated because a shell can write a file. An ungated
+the shipped assistant holds <code>run_command</code>, which is gated because a shell can write a file. An ungated
 <code>write_file</code> beside it is the same outcome by a shorter route, so the gate would have been approving the
 long way round and waving the short one through.</p>
 <p>Note <code>fs_write</code> is named bare where the rest name a tool. That toolset is
@@ -3960,7 +3993,7 @@ access</a>.</p>
 </ul>
 <p><code>kokua agents</code> prints the expansion with its count (<code>available: all (22): aimu_agents, audio, ...</code>), and
 the startup summary reads <code>researcher: all (22) available, 4 resident, ...</code>. The shipped config keeps
-every agent on a list and carries <code># available = "all"</code> as a commented line in <code>[agents.assistant.tools]</code>.</p>
+its agent on a list and carries <code># available = "all"</code> as a commented line in <code>[agents.assistant.tools]</code>.</p>
 <h3 id="resident"><code>resident</code><a class="headerlink" href="#resident" title="Permanent link">&para;</a></h3>
 <p>The toolsets from <code>available</code> whose tool schemas are sent from the agent's first turn. The rest of
 <code>available</code> is <em>deferred</em>: the agent gets AIMU's <code>available_tools</code> and <code>load_tools</code> tools, its prompt names
@@ -4599,7 +4632,7 @@ one. A backup copies <code>config.toml</code>, the memory store, saved documents
 conversation transcripts, as a single git commit.</p>
 <h2 id="compute"><code>[compute]</code><a class="headerlink" href="#compute" title="Permanent link">&para;</a></h2>
 <p>Declared by the <code>compute</code> toolset: an agent's <code>available</code> must list <code>compute</code> to get <code>calculate</code>,
-<code>execute_python</code>, and <code>run_command</code>. The shipped <code>[agents.coder]</code> is the only agent that declares it.</p>
+<code>execute_python</code>, and <code>run_command</code>. The shipped <code>[agents.assistant]</code> declares it, deferred.</p>
 <table>
 <thead>
 <tr>

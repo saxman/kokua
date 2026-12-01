@@ -747,6 +747,8 @@
       
         
       
+        
+      
     
     
     
@@ -900,6 +902,34 @@
     
   
     Add an MCP service
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/add-a-sub-agent/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Add a sub-agent
   
 
     
@@ -2019,7 +2049,8 @@ what leaves the machine is decided by which models you configure.</p>
   mid-turn can ask the model to send what it found somewhere. Any tool that reaches the network is a
   route: a URL passed to <code>get_web_content</code> (the query string is the payload), the <code>email-report</code> skill's
   send script (locked to your own address, but still a send), an MCP server's tools, and a delegated or
-  composed worker holding <code>web</code>. The shipped config gates none of those routes, and the approval gate
+  composed worker holding <code>web</code>, or the shipped entry agent itself, which holds <code>web</code> beside <code>documents</code>.
+  The shipped config gates none of those routes, and the approval gate
   decides by tool name, not by what an argument carries. So grant collections to the agents that need
   them rather than to every agent, keep network tools off an agent that holds a private vault where you
   can, and gate the routes you care about (<code>web.get_web_content</code>, a skill, an MCP server by name) in that

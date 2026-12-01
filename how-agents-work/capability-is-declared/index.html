@@ -854,6 +854,8 @@
       
         
       
+        
+      
     
     
     
@@ -1007,6 +1009,34 @@
     
   
     Add an MCP service
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/add-a-sub-agent/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Add a sub-agent
   
 
     
@@ -1632,7 +1662,10 @@ move is to name the exceptions out loud rather than to state the rule and quietl
 defensible exception is one bounded in time, or one entered through the rule itself.</p>
 <h2 id="watch-it">Watch it<a class="headerlink" href="#watch-it" title="Permanent link">&para;</a></h2>
 <p>Two prompts at the terminal: what can you do, and then something it cannot. Quoted exactly as it was
-printed (<a href="../get-it-running/"><code>qwen3.5:9b</code> on Ollama</a>, Kokua commit <code>34831a1</code>).</p>
+printed (<a href="../get-it-running/"><code>qwen3.5:9b</code> on Ollama</a>, Kokua commit <code>34831a1</code>). This run used the
+earlier default config, whose assistant delegated to declared specialists rather than holding <code>web</code>,
+<code>fs</code>, and <code>compute</code> itself; <a href="../../how-to/add-a-sub-agent/">Add a sub-agent</a> has those tables if you want
+to reproduce it.</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>[notice] This assistant can author and run Python/shell scripts with full access to this machine (no sandbox), and can connect to remote MCP servers and run whatever tools they expose. Only use it with a model, inputs, and MCP servers you trust.
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>&gt; List your capabilities.
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>&gt; 
@@ -1730,7 +1763,9 @@ agent's capability is what its <code>[agents.&lt;name&gt;]</code> table declares
 table asked for, and no flag can disagree with a declaration.</p>
 <p>The table is one block in
 <a href="https://github.com/saxman/kokua/blob/main/src/kokua/config.example.toml"><code>config.example.toml</code></a>, and
-the transcript above is that block's behavior:</p>
+the transcript above is that block's behavior as it stood at the captured commit (the shipped block now
+declares <code>web</code>, <code>fs</code>, <code>fs_write</code>, and <code>compute</code> itself and no <code>delegates_to</code>; the point below holds for
+either):</p>
 <div class="language-toml highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">[agents.assistant]</span>
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="p">...</span>
 </span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">description</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"The assistant the user talks to."</span>
@@ -1807,8 +1842,8 @@ diagnosis is a command rather than a warning. <code>kokua --list-toolsets</code>
 <code>[agents.&lt;name&gt;.tools].available</code> list may use, grouped by provider, after reading your config, so it includes
 your MCP servers and your skills. What it does not tell you is which agent holds what: <code>kokua agents</code> does, printing each
 agent's availability, residency, and approval lists as the config declares them.</p>
-<p><strong>Declaration is per agent, and workers are the easy thing to get wrong.</strong> The shipped <code>researcher</code>
-declares <code>["web", "misc", "time", "messaging"]</code>. It cannot read a file, and delegating a file-reading task to it
+<p><strong>Declaration is per agent, and workers are the easy thing to get wrong.</strong> The <code>researcher</code> in <a href="../../how-to/add-a-sub-agent/">Add a
+sub-agent</a> declares <code>["web", "misc", "time", "messaging"]</code>. It cannot read a file, and delegating a file-reading task to it
 returns an apology rather than an error. Widening the entry agent widens nothing for its workers.</p>
 <p><strong>"Everything" is a declaration too.</strong> An agent can write <code>available = "all"</code> instead of a list, and
 hold every installed toolset. That looks like the default this page argues against, and it is not: a
@@ -1824,11 +1859,11 @@ nobody notices a prompt that never comes. Note that the gate list speaks the sam
 is about: an entry is <code>&lt;toolset&gt;</code> for a whole capability or <code>&lt;toolset&gt;.&lt;tool&gt;</code> for one of its tools, so
 a gate naming a toolset no agent declares is refused for the same reason a tool nothing provides is.
 The quiet failure is confined to exactly one case: installed, and never named.</p>
-<p><strong>The tax you keep paying.</strong> The declared list is not free either. The shipped entry agent's twelve
-toolsets reach thirty-six tools, plus the <code>spawn_subagent</code> its <code>delegates_to</code> earns. Its <code>resident</code> list
-keeps seven of those toolsets in context, so the descriptions re-sent on every round of every turn are
-seventeen of them plus the two tools that load the rest; a turn that loads a deferred toolset pays for
-its descriptions from then on. Declaring a capability resident that you rarely use costs context on each
+<p><strong>The tax you keep paying.</strong> The declared list is not free either. The shipped entry agent's seventeen
+toolsets reach fifty-three tools, and it declares no <code>delegates_to</code>, so it earns no <code>spawn_subagent</code>. Its
+<code>resident</code> list keeps six of those toolsets in context, so the descriptions re-sent on every round of
+every turn are twenty of them plus the two tools that load the rest; a turn that loads a deferred toolset
+pays for its descriptions from then on. Declaring a capability resident that you rarely use costs context on each
 call, which is the argument <a href="../context-and-memory/">Context and memory</a> picks up.</p>
 <h2 id="go-deeper">Go deeper<a class="headerlink" href="#go-deeper" title="Permanent link">&para;</a></h2>
 <ul>
@@ -1843,7 +1878,7 @@ call, which is the argument <a href="../context-and-memory/">Context and memory<
   and <a href="../../explanation/architecture/#agents-and-delegation">Architecture: agents and delegation</a> for
   how a declaration becomes a built agent.</li>
 <li><a href="../../explanation/architecture/#the-shipped-entry-agents-inventory">The shipped entry agent's
-  inventory</a>: all 39 tools and where
+  inventory</a>: all 53 tools and where
   each comes from.</li>
 <li><a href="../../reference/configuration/">Configuration reference</a>: every key in the tables above.</li>
 </ul>

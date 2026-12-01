@@ -747,6 +747,8 @@
       
         
       
+        
+      
     
     
     
@@ -900,6 +902,34 @@
     
   
     Add an MCP service
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/add-a-sub-agent/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Add a sub-agent
   
 
     
@@ -2875,22 +2905,21 @@ sibling's by accident, and there is no mode to branch on.</p>
 </ul>
 <p>At least one agent is therefore required, and <code>Assistant.create</code> refuses a config with none, or one whose
 <code>[assistant].agent</code> names a table that does not exist.</p>
-<p>What the <em>shipped</em> config declares is a lean entry agent: <code>kokua config init</code> gives
-<code>[agents.assistant]</code> the cross-cutting toolsets (memory, documents, skills, config, <code>mcp</code>,
-scheduling, conversations, <code>planning</code>, <code>capabilities</code>, the clock) and no domain toolset, delegating web
-work to <code>researcher</code>, filesystem and compute work to <code>coder</code>, and evaluating a past conversation to
-<code>introspector</code> (the delegate <code>export_conversation</code> is meant to be paired with; see <a href="#analyzing-another-conversation">Analyzing another
-conversation</a>). There is deliberately no catch-all role
-alongside them: a task neither specialist covers is what <code>compose_subagent</code> is for, and a <code>generalist</code>
-declared next to it would claim the same slot more cheaply and win. That keeps the always-on agent's
-tool context small, and its <code>resident</code> list keeps it smaller: only the toolsets it uses on most turns
-are in its tools from the start, and the rest it loads when a turn needs them (see <a href="#the-shipped-entry-agents-inventory">the
-inventory</a>). The prompt tells it so: <code>assemble_system_message</code> adds
-the "you are a lean supervisor, you MUST delegate" clause only when every toolset the agent declared,
-resident or deferred, is <code>cross_cutting</code>. But that is a property of the config, not a law of the
-code. Give <code>[agents.assistant]</code> a
-<code>available = [..., "compute"]</code> and it gets <code>execute_python</code>, loses the lean clause, and Kokua neither objects
-nor cares. The one structural
+<p>What the <em>shipped</em> config declares is a single agent: <code>kokua config init</code> gives <code>[agents.assistant]</code>
+the cross-cutting toolsets (memory, documents, skills, config, <code>mcp</code>, scheduling, conversations,
+<code>planning</code>, the clock) plus <code>web</code>, <code>fs</code>, <code>fs_write</code>, and <code>compute</code>, so it does its own research and
+coding, and declares no <code>delegates_to</code>. It keeps <code>capabilities</code> and <code>messaging</code>, both deferred, so it can
+compose a sub-agent when a task calls for one, and <code>capabilities</code>' <code>deferred_guidance</code> puts the rule for
+when in its prompt before it loads. Earlier releases shipped a lean supervisor delegating to <code>researcher</code>,
+<code>coder</code>, and <code>introspector</code>; <a href="https://github.com/saxman/aimu/blob/main/notebooks/30-agent-architectures.qmd">AIMU's notebook 30</a>
+measured that shape at about five times the tokens and four times the wall time of one agent on a
+sequential task, with no measurable gain in quality, and <a href="../../how-to/add-a-sub-agent/">Add a sub-agent</a>
+carries the evidence and the tables. Its <code>resident</code> list keeps the tool context small: only the toolsets
+it uses on most turns are in its tools from the start, and the rest it loads when a turn needs them (see
+<a href="#the-shipped-entry-agents-inventory">the inventory</a>). <code>assemble_system_message</code> adds the "you are a lean
+supervisor, you MUST delegate" clause only to an agent that delegates and whose every toolset, resident
+or deferred, is <code>cross_cutting</code>; that is a property of the config, not a law of the code, and the
+shipped assistant is not one. The one structural
 restriction is <code>entry_point_only</code>: <code>skills</code> works solely on the entry agent, because a spawned worker is a
 plain AIMU <code>Agent</code> rather than a <code>SkillAgent</code>, so skill injection would have nothing to hook.</p>
 <h3 id="how-an-agents-tools-resolve">How an agent's tools resolve<a class="headerlink" href="#how-an-agents-tools-resolve" title="Permanent link">&para;</a></h3>
@@ -2922,7 +2951,7 @@ and step 6 its <em>approval</em> axis:</p>
    entry rescanned from disk and every other entry kept as startup registered it, then rebuilds every live
    agent's <code>spawn_subagent</code>. That is why a skill reaches an <code>"all"</code> worker on its next spawn while a server
    <code>add_mcp_server</code> connected waits for a reload or restart. A <code>Toolset</code> is a frozen dataclass:
-   <code>name</code>, <code>description</code>, <code>build</code>, <code>guidance</code>, <code>cross_cutting</code>, <code>entry_point_only</code>, <code>workflow</code>,
+   <code>name</code>, <code>description</code>, <code>build</code>, <code>guidance</code>, <code>deferred_guidance</code>, <code>cross_cutting</code>, <code>entry_point_only</code>, <code>workflow</code>,
    <code>settings</code>, and three fields for a toolset granted in narrower <em>parts</em>: <code>parts</code> (the config to the
    names it can be granted as), <code>build_parts</code> (the tools for a set of them), and <code>writable_part_remedy</code>
    (what to change when an agent names a <code>&lt;part&gt;_write</code> that does not exist). <code>registry.with_parts</code> runs
@@ -3029,9 +3058,15 @@ agent, a <code>--system</code> flag wins outright over its declared opener; a wo
 touched by the flag. Absent an override, it is the agent's own <code>system_message</code> (falling back to
 <code>[assistant].system_message</code>, then the built-in default), then each <em>resident</em> toolset's <code>guidance</code> in
 availability order, then one line naming the deferred toolsets (<code>Also available, load before use: ...</code>) if
-there are any, then <code>DELEGATION_GUIDANCE</code> if <code>delegates_to</code> is non-empty, then <code>LEAN_DELEGATION_GUIDANCE</code>
-if every selected toolset, resident or deferred, is <code>cross_cutting</code>. A deferred toolset's guidance is
-not in the prompt: it rides its group and reaches the model as the result of loading it. Guidance travelling with the capability is the point: installing a toolset brings the
+there are any, followed by each deferred toolset's <code>deferred_guidance</code> note if it carries one, then
+<code>DELEGATION_GUIDANCE</code> if <code>delegates_to</code> is non-empty, then <code>LEAN_DELEGATION_GUIDANCE</code> if every selected
+toolset, resident or deferred, is <code>cross_cutting</code>. A deferred toolset's guidance is not in the prompt: it
+rides its group and reaches the model as the result of loading it. That leaves the model deciding
+whether to load a toolset from its name alone, which is what <code>deferred_guidance</code> is for: one sentence on
+when to load it (and when not to), written only while the toolset is deferred. <code>capabilities</code> carries
+one, the rule for when to compose a sub-agent. A live load does not rewrite the prompt, so the note stays
+beside the guidance the load returned for the rest of that conversation; a rebuild counts the loaded
+toolset as resident and writes its guidance instead. Guidance travelling with the capability is the point: installing a toolset brings the
 instructions that make the model use it, and removing one takes them away, with no prompt constant to
 keep in step by hand.</p>
 <p>Two of those sentences exist for one failure, a model answering a question it should have looked up, and
@@ -3040,7 +3075,8 @@ tells a delegating agent that a request counts as specialized whenever its answe
 training or the user could check it against a source, and to delegate it "even when you think you know";
 the <code>web</code> toolset's own guidance tells whoever holds the tools to look it up rather than recall it. An
 agent that delegates but holds no web tools gets only the first, a worker holding <code>web</code> gets only the
-second, and the shipped <code>[agents.assistant]</code> and <code>[agents.researcher]</code> are exactly that pair. Both state
+second, and an assistant delegating to a declared <code>researcher</code> is exactly that pair (the shipped
+assistant holds <code>web</code> itself and declares no delegates, so it gets the second). Both state
 the trigger as a property of the <em>question</em> (could it have changed, could the user check it) rather than
 as the model's own confidence, which is the signal a model is worst at reporting: <code>LEAN_DELEGATION_GUIDANCE</code>
 already named the <em>activity</em> ("web research"), and naming an activity only helps once the model has
@@ -3088,9 +3124,9 @@ forgets raises nothing anywhere: the script simply runs with the settings missin
 unconfigured, which is what <code>email-report</code> did on the entry agent until the second route was wired.
 <code>tests/core/test_build.py</code> pins it, because nothing else would notice.</p>
 <h4 id="the-shipped-entry-agents-inventory">The shipped entry agent's inventory<a class="headerlink" href="#the-shipped-entry-agents-inventory" title="Permanent link">&para;</a></h4>
-<p>All 39 tools the shipped <code>[agents.assistant]</code> table resolves to, and where each comes from. This is what
+<p>All 53 tools the shipped <code>[agents.assistant]</code> table resolves to, and where each comes from. This is what
 <code>config.example.toml</code> declares, not a fixed list: a different <code>available</code> list produces a different set.
-Fourteen of the 39 come from AIMU, more than a third, and so are not greppable in this repository (more
+Twenty-eight of the 53 come from AIMU, more than half, and so are not greppable in this repository (more
 once skills are installed, since AIMU injects a tool per skill script on top of this set), which is why
 this table exists rather than a naming convention alone. The table declares a <code>resident</code> list too, so
 only part of the inventory is in the agent's tools from its first turn; the rest arrives when the model
@@ -3124,28 +3160,46 @@ loads it:</p>
 <td>resident</td>
 </tr>
 <tr>
-<td><code>list_capabilities</code>, <code>compose_subagent</code></td>
-<td><code>toolsets/capabilities.py</code></td>
-<td><code>capabilities</code></td>
-<td>resident</td>
-</tr>
-<tr>
 <td><code>get_current_date_and_time</code>, <code>convert_time</code></td>
 <td>AIMU <code>builtin.time</code></td>
 <td><code>time</code></td>
 <td>resident</td>
 </tr>
 <tr>
-<td><code>send_message</code>, <code>list_agents</code></td>
-<td><code>toolsets/messaging.py</code></td>
-<td><code>messaging</code></td>
+<td><code>web_search</code>, <code>get_web_content</code>, <code>get_webpage_html</code>, <code>wikipedia</code>, <code>get_weather</code>, <code>fetch_page</code>, <code>read_page</code>, <code>find_in_page</code></td>
+<td>AIMU <code>builtin.web</code> and <code>make_page_tools</code></td>
+<td><code>web</code></td>
 <td>resident</td>
 </tr>
 <tr>
-<td><code>spawn_subagent</code></td>
-<td>AIMU <code>make_async_subagent_tool</code></td>
-<td>implied by a non-empty <code>delegates_to</code></td>
-<td>always held</td>
+<td><code>list_capabilities</code>, <code>compose_subagent</code></td>
+<td><code>toolsets/capabilities.py</code></td>
+<td><code>capabilities</code></td>
+<td>deferred, with a pre-load note</td>
+</tr>
+<tr>
+<td><code>send_message</code>, <code>list_agents</code></td>
+<td><code>toolsets/messaging.py</code></td>
+<td><code>messaging</code></td>
+<td>deferred</td>
+</tr>
+<tr>
+<td><code>list_directory</code>, <code>read_file</code></td>
+<td>AIMU <code>builtin.fs</code>, its read half</td>
+<td><code>fs</code></td>
+<td>deferred</td>
+</tr>
+<tr>
+<td><code>write_file</code>, <code>edit_file</code></td>
+<td>AIMU <code>builtin.fs</code>, its <code>unscoped</code> half</td>
+<td><code>fs_write</code></td>
+<td>deferred</td>
+</tr>
+<tr>
+<td><code>calculate</code>, <code>execute_python</code>, <code>run_command</code></td>
+<td>AIMU <code>builtin.compute</code></td>
+<td><code>compute</code></td>
+<td>deferred</td>
 </tr>
 <tr>
 <td><code>save_document</code>, <code>read_document</code>, <code>edit_document</code>, <code>list_documents</code>, <code>search_documents</code></td>
@@ -3187,10 +3241,11 @@ loads it:</p>
 </table>
 <p><code>planning</code> is resident too and contributes no tools, only its <code>/plan</code> workflow and its guidance. Holding
 anything deferred adds AIMU's <code>available_tools</code> and <code>load_tools</code>, which no toolset provides (a gate names
-them <code>core.available_tools</code> and <code>core.load_tools</code>). So the agent starts each conversation with seventeen
-of the 39 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
-16,244 bytes, against 30,560 bytes for every tool resident (37 when measured, before <code>lifecycle</code> added its two): 46.8% smaller, on every round of every turn
-that loads nothing.</p>
+them <code>core.available_tools</code> and <code>core.load_tools</code>). So the agent starts each conversation with twenty
+of the 53 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
+17,741 bytes, against 48,233 bytes once every deferred toolset is loaded: 63.2% smaller, on every round of
+every turn that loads nothing. It declares no <code>delegates_to</code>, so it holds no <code>spawn_subagent</code>; an agent
+that does gets one, built by AIMU's <code>make_async_subagent_tool</code> and gated as <code>core.spawn_subagent</code>.</p>
 <p>Two conventions keep this honest. Every Kokua-side agent tool lives under <code>toolsets/</code> and nowhere else,
 so <code>grep -rl '@tool' src/kokua/</code> finds only files in that one directory. And
 <code>test_entry_agent_toolset_is_exactly_the_documented_inventory</code> in
@@ -3221,11 +3276,12 @@ another conversation</a>. Two decisions in it are worth knowing before
 changing them.</p>
 <p>The rule is about conversation <em>identity</em>, not about workers, and the difference took a second worker
 to become visible. Reading "the user's other conversations" means nothing to an agent with no
-relationship to any of them, and granting it would widen a spawn's blast radius for no gain, so
-<code>researcher</code> and <code>coder</code> hold none of it and the entry agent reads first and puts the text into the
+relationship to any of them, and granting it would widen a spawn's blast radius for no gain, so a
+research or coding worker holds none of it and the entry agent reads first and puts the text into the
 spawn's task. But an agent spawned to <em>evaluate</em> a conversation has a conversation as its subject, and
-for it history is the whole job: the shipped <code>introspector</code> declares <code>conversations</code> for that reason,
-and <code>test_only_the_introspector_reads_history_among_the_shipped_workers</code> pins both halves, since the
+for it history is the whole job: the <code>introspector</code> in <a href="../../how-to/add-a-sub-agent/">Add a sub-agent</a>
+declares <code>conversations</code> for that reason, and
+<code>test_only_the_introspector_reads_history_among_the_declared_workers</code> pins both halves, since the
 failure worth catching is the toolset spreading to a worker with no such subject.</p>
 <p>Granting it to a second kind of reader is what exposed a sentence that had been quietly relying on
 there being one. <code>read_conversation</code> and <code>export_conversation</code> append a note when the conversation
@@ -3276,8 +3332,9 @@ paid for out of the context it is turning them in. A tool that returned the Mark
 run's entire tool output into the context of the conversation asking about it, which is the one context
 that cannot afford it, and paging it there is the same bill in instalments. Handing back a path lets the answer go to a
 sub-agent instead, so the transcript is spent against a fresh context and only the findings come back.
-<code>config.example.toml</code> ships <code>[agents.introspector]</code> as that worker, and
-<code>test_the_shipped_introspector_can_both_export_a_conversation_and_read_the_export</code> pins the pairing,
+<a href="../../how-to/add-a-sub-agent/#example-an-introspector">Add a sub-agent</a> declares <code>[agents.introspector]</code>
+as that worker (the shipped assistant can also compose one per task), and
+<code>test_the_documented_introspector_can_both_export_a_conversation_and_read_the_export</code> pins the pairing,
 since either half alone leaves the delegation a dead end: the export is the only route to the reasoning
 and the tool calls, and <code>read_file</code> is the only thing that turns a path into something to evaluate.</p>
 <p>Because that worker holds <code>conversations</code> itself, the whole job is one delegation rather than two. The

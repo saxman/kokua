@@ -854,6 +854,8 @@
       
         
       
+        
+      
     
     
     
@@ -1007,6 +1009,34 @@
     
   
     Add an MCP service
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/add-a-sub-agent/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Add a sub-agent
   
 
     
@@ -1627,7 +1657,10 @@ verify the answer more cheaply than it could have produced it, delegation has no
 only moved it somewhere unaudited and added a relay that sounds confident.</p>
 <h2 id="watch-it">Watch it<a class="headerlink" href="#watch-it" title="Permanent link">&para;</a></h2>
 <p>One prompt, one delegation, quoted exactly as the terminal printed it (<a href="../get-it-running/"><code>qwen3.5:9b</code> on
-Ollama</a>, Kokua commit <code>34831a1</code>):</p>
+Ollama</a>, Kokua commit <code>34831a1</code>). This run used the earlier default config, whose
+assistant delegated to declared specialists; to reproduce it now, declare the specialists from <a href="../../how-to/add-a-sub-agent/">Add a
+sub-agent</a> (the shipped assistant composes a sub-agent instead, which draws
+the same kind of card under its own label):</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>[notice] This assistant can author and run Python/shell scripts with full access to this machine (no sandbox), and can connect to remote MCP servers and run whatever tools they expose. Only use it with a model, inputs, and MCP servers you trust.
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>&gt; Delegate this to a sub-agent: summarise what a tool call is in three sentences.
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>&gt; 
@@ -1666,9 +1699,8 @@ rather than a mystery.
 designed and is also why this page cannot show you one from a CLI capture.</p>
 <p><strong>The choice was made from one line of prose per role.</strong> The model's reasoning lists what it can
 delegate to, and those two lines are verbatim the <code>description</code> fields of <code>[agents.coder]</code> and
-<code>[agents.researcher]</code> in the config file. (This run was captured before the shipped config grew a third
-delegate, <code>introspector</code>; your own run of the same prompt lists three roles rather than two, and the point
-below holds for all of them.) Watch it reason honestly and still get stuck: <code>This seems
+<code>[agents.researcher]</code> in the config file it ran on. (A roster with a third role lists three lines rather
+than two, and the point below holds for all of them.) Watch it reason honestly and still get stuck: <code>This seems
 like it could be handled by either sub-agent</code>. Neither role fits a request to summarize a concept, and
 there is no "none of these" option, so it picked one and justified it afterwards. A role menu always
 returns a role.</p>
@@ -1690,10 +1722,11 @@ trip costs more than the answer, and both of that trip's ends are visible above.
 <p>There are two routes, and the difference between them is the whole design.</p>
 <p><strong><code>delegates_to</code> names declared agents.</strong> A non-empty list earns the agent
 <code>spawn_subagent(agent_type, task)</code> over exactly the agents it names, and each of those is a full
-<code>[agents.&lt;name&gt;]</code> table with its own tools, model, reasoning effort, and system message:</p>
+<code>[agents.&lt;name&gt;]</code> table with its own tools, model, reasoning effort, and system message. The shipped
+config declares none; this is the example it carries commented out:</p>
 <div class="language-toml highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">[agents.assistant]</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="p">...</span>
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">delegates_to</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"researcher"</span><span class="p">,</span><span class="w"> </span><span class="s2">"coder"</span><span class="p">,</span><span class="w"> </span><span class="s2">"introspector"</span><span class="p">]</span>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">delegates_to</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"researcher"</span><span class="p">]</span>
 </span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>
 </span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="k">[agents.researcher]</span>
 </span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="n">description</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Research specialist: gather and verify information from the web."</span>
@@ -1736,7 +1769,9 @@ tool injected into its spec, and AIMU is called with <code>max_depth=1</code> at
 <p><strong><code>capabilities</code> composes a worker instead of naming one.</strong> An agent declaring that toolset holds
 <code>list_capabilities</code> and <code>compose_subagent(name, task, tools, instructions)</code>
 (<a href="https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/capabilities.py"><code>toolsets/capabilities.py</code></a>),
-which resolves a worker's tools from names the model picked out of the registry. This is the documented
+which resolves a worker's tools from names the model picked out of the registry. It is the route the
+shipped assistant has: <code>capabilities</code> is deferred on it, so the toolset costs nothing until loaded, and
+its <code>deferred_guidance</code> puts the rule for when to delegate in the prompt meanwhile. This is the documented
 exception to <a href="../../explanation/design-principles/#corollary-a-capability-is-declared-never-defaulted">a capability is declared, never
 defaulted</a>, and
 it is bounded on four sides. Only an agent whose own table names <code>capabilities</code> holds the tool, so the
@@ -1773,6 +1808,15 @@ One <code>spawn_subagent</code> line can cost more than every round of the calle
 records it (<code>events=record_event</code> above, feeding <a href="../../explanation/architecture/#what-a-turn-cost">what a turn
 cost</a>), which is worth knowing precisely because the
 terminal gives you one line to look at.</p>
+<p><strong>Measured, the multiplier is large, and quality does not always follow it.</strong> On a sequential research,
+design, and coding task with one local model, an orchestrator delegating to specialists spent about five
+times the tokens and four times the wall time of a single agent doing the same work, with no
+answer-quality difference three runs could detect. Anthropic reports multi-agent systems using about
+fifteen times the tokens of a chat, buying their gains on broad, parallel research and naming shared
+context and dependent steps as poor fits. Delegation pays when the material would flood the caller's
+context or the work splits into independent pieces, and costs without paying otherwise. That is why Kokua
+ships one agent that delegates only by its own decision, under a rule in its prompt; <a href="../../how-to/add-a-sub-agent/#what-it-costs">Add a
+sub-agent</a> has the numbers, their sources, and their limits.</p>
 <p><strong>Concurrency is opt-in, and serial otherwise.</strong> <code>[assistant].concurrent_tools = true</code> in the shipped
 config is what lets several independent <code>spawn_subagent</code> calls overlap. Without it, three delegations
 are three waits end to end.</p>

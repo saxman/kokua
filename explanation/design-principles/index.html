@@ -747,6 +747,8 @@
       
         
       
+        
+      
     
     
     
@@ -900,6 +902,34 @@
     
   
     Add an MCP service
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/add-a-sub-agent/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Add a sub-agent
   
 
     
@@ -2032,10 +2062,11 @@ until a dependency makes it concrete, which AIMU 0.31.0 did: it added <code>writ
 the <code>fs</code> tool group Kokua had been handing out whole, so an upgrade alone would have given every agent
 declaring <code>fs</code> a write that no <code>available</code> list ever asked for. The answer was not a flag: <code>fs</code> reads and
 <code>fs_write</code> writes, as two names, because with one name there is no way to <em>write down</em> "read a file and
-do not write one". The shipped <code>introspector</code> declares <code>fs</code> to read a transcript it was asked to
-evaluate, and its inability to rewrite that transcript is now a property of the config rather than a
-hope about the group's contents. The writers are gated in <code>review</code> beside <code>run_command</code> for a
-related reason: <code>coder</code> holds a shell that can write a file, so an ungated <code>write_file</code> next to it would
+do not write one". An <code>introspector</code> (as <a href="../../how-to/add-a-sub-agent/">Add a sub-agent</a> declares one)
+holds <code>fs</code> to read a transcript it was asked to evaluate, and its inability to rewrite that transcript is
+a property of the config rather than a hope about the group's contents. The writers are gated in
+<code>review</code> beside <code>run_command</code> for a related reason: the shipped assistant holds a shell that can write a
+file, so an ungated <code>write_file</code> next to it would
 be the same outcome by a shorter route, with the gate approving the long way round and waving the short
 one through.</p>
 <p><strong>A control may sit above the gate as well as beside it, and it says which it is.</strong>
