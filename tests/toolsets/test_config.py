@@ -72,6 +72,18 @@ async def test_update_config_writes_scalar_and_reports_restart(tmp_path):
     assert "restart" in result.lower()
 
 
+async def test_update_config_answers_a_read_only_file_with_a_sentence(tmp_path):
+    path, _, update_config = _tools(tmp_path)
+    await update_config("logging", "level", "INFO")
+    path.chmod(0o444)
+    try:
+        result = await update_config("logging", "level", "DEBUG")
+    finally:
+        path.chmod(0o644)
+    assert "read-only" in result
+    assert _read(path)["logging"]["level"] == "INFO"
+
+
 async def test_update_config_hot_key_applies_live(tmp_path):
     applied = []
 

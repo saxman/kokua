@@ -1097,3 +1097,41 @@ def test_declares_assistant_tools_reads_the_file_not_the_effective_config(tmp_pa
     assert config_store.declares_assistant_tools(path) is True
     path.write_text("not = [valid", encoding="utf-8")
     assert config_store.declares_assistant_tools(path) is False
+
+
+def test_write_atomically_opens_the_temp_file_in_binary_mode_where_the_os_has_one(tmp_path, monkeypatch):
+    seen = []
+    real_open = os.open
+    monkeypatch.setattr(os, "O_BINARY", 0x8000, raising=False)
+    monkeypatch.setattr(
+        os, "open", lambda path, flags, mode=0o777: seen.append(flags) or real_open(path, flags & ~0x8000, mode)
+    )
+
+    config_store.write_atomically(tmp_path / "f", "one\n")
+
+    assert seen and seen[0] & 0x8000
+
+
+def test_write_atomically_refuses_a_read_only_file_and_leaves_no_temp(tmp_path):
+    path = tmp_path / "f"
+    path.write_text("one", encoding="utf-8")
+    path.chmod(0o444)
+    try:
+        with pytest.raises(PermissionError, match="read-only"):
+            config_store.write_atomically(path, "two")
+    finally:
+        path.chmod(0o644)
+
+    assert path.read_text(encoding="utf-8") == "one"
+    assert list(tmp_path.glob(".f.*")) == []
+
+
+def test_a_read_only_config_is_a_config_error_too_so_update_config_can_answer_it(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text("[assistant]\n", encoding="utf-8")
+    path.chmod(0o444)
+    try:
+        with pytest.raises(settings.ConfigError):
+            config_store.write_atomically(path, "x")
+    finally:
+        path.chmod(0o644)

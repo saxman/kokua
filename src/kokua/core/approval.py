@@ -30,8 +30,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from kokua.config import ConfigError
-from kokua.config.store import declares_assistant_tools
 from kokua.config.schema import DEFAULT_POLICY_SOURCE
+from kokua.config.store import declares_assistant_tools
 from kokua.core.agents import (
     available_for,
     built_toolsets,

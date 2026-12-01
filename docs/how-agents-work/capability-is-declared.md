@@ -239,8 +239,9 @@ mechanism in full.
 *The entry agent gets its skills regardless.* The agent you talk to is an AIMU `SkillAgent`, so AIMU
 hands it the skill catalogue, `activate_skill`, and a tool per skill script whether or not the table
 names `skills`; declaring `skills` only adds `author_skill` and `add_skill_script`. A spawned worker is
-a plain `aio.Agent` and gets none of it, which is also why `skills` is the one `entry_point_only`
-toolset, pinned as such by that same test file.
+a plain `aio.Agent` and gets none of it, which is also why `skills` is `entry_point_only`. `lifecycle` and `profile`
+carry the same flag, the first for want of a conversation to wait on and the second as a policy (a worker's
+write would never reach the entry agent's system message); that same test file pins all three.
 
 ## What it costs
 

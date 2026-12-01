@@ -320,8 +320,9 @@ list. It is every registered toolset, in **trust order**, most trusted first:
 Within each kind, toolsets keep the order they registered in. Three things are never in it:
 
 - **An `entry_point_only` toolset, on any agent but the entry agent.** That is `skills` (the authoring
-  tools), which a spawned worker cannot host, and `lifecycle`, which a worker has no conversation to ask
-  for. `"all"` leaves them out on a worker rather than listing them and then refusing the config for a
+  tools), which a spawned worker cannot host, `lifecycle`, which a worker has no conversation to ask
+  for, and `profile`, kept to the entry agent as a matter of policy (a worker's write would never reach the
+  entry agent's system message, and the flag can carry a policy as well as a constraint). `"all"` leaves them out on a worker rather than listing them and then refusing the config for a
   name nobody wrote. Individual skills stay in, since a worker holds a skill through the registry rather
   than through `SkillAgent`. An entry agent declaring `"all"` does get `lifecycle`, from the first start
   after an upgrade that ships it, ungated unless its `confirm` names it ([Reload and

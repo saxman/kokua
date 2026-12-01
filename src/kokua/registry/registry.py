@@ -75,9 +75,13 @@ class Toolset:
     a tool-heavy one. It defaults to False so that a third-party toolset counts as domain work, which is
     the right assumption for one.
 
-    ``entry_point_only`` marks a toolset that only functions on the agent Kokua constructs directly.
-    Its one member is ``skills``: spawned workers are plain AIMU ``Agent`` instances, not
-    ``SkillAgent``, so skill injection has nothing to hook.
+    ``entry_point_only`` marks a toolset that is refused on any agent but the one Kokua constructs directly.
+    It can carry a constraint or a policy. ``skills`` is a constraint: spawned workers are plain AIMU
+    ``Agent`` instances, not ``SkillAgent``, so skill injection has nothing to hook. ``lifecycle`` is nearer a
+    constraint (a worker has no conversation to wait on). ``profile`` is a policy: a worker could build it,
+    but its write would never reach the entry agent's system message. A toolset whose reason is not the
+    default one sets ``entry_point_only_reason`` to say why, in a clause that ends the sentence "declares
+    toolset X, ...".
 
     ``workflow`` is a custom turn strategy this capability offers (see :mod:`kokua.workflows`). An
     agent declaring the toolset gets the workflow's command; nothing else grants one, so a turn
@@ -116,6 +120,7 @@ class Toolset:
     deferred_guidance: str = ""
     cross_cutting: bool = False
     entry_point_only: bool = False
+    entry_point_only_reason: str = ""
     workflow: Optional["Workflow"] = None
     settings: tuple[Setting, ...] = ()
     parts: Optional[Callable[["AssistantConfig"], Mapping[str, Hashable]]] = None
@@ -267,12 +272,15 @@ def canonical_names(names: Sequence[str], registry: ToolsetRegistry) -> list[str
     return canonical
 
 
-def entry_point_only_reason(entry_point: str) -> str:
+def entry_point_only_reason(entry_point: str, toolset: Optional[Toolset] = None) -> str:
     """Why an ``entry_point_only`` toolset is refused on any other agent, as the end of a sentence.
 
     Shared so a list declaration naming one and an ``available = "all"`` agent's ``resident`` naming one
-    are refused in the same words.
+    are refused in the same words. A toolset that declares its own reason gets it, since the default claim
+    (a worker cannot host it) is false for one that is kept to the entry agent as a matter of policy.
     """
+    if toolset is not None and toolset.entry_point_only_reason:
+        return f"which is only for the entry point agent ({entry_point!r}). {toolset.entry_point_only_reason}"
     return f"which only works on the entry point agent ({entry_point!r}). Spawned agents cannot host it."
 
 
@@ -304,7 +312,9 @@ def select(
         if toolset is None:
             raise ToolsetError(_unknown_name(name, registry, parts, agent))
         if toolset.entry_point_only and agent != entry_point:
-            raise ToolsetError(f"agent {agent!r} declares toolset {name!r}, {entry_point_only_reason(entry_point)}")
+            raise ToolsetError(
+                f"agent {agent!r} declares toolset {name!r}, {entry_point_only_reason(entry_point, toolset)}"
+            )
         if toolset_name not in granted:
             order.append(toolset_name)
             granted[toolset_name] = set()

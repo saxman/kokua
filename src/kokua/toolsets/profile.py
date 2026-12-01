@@ -16,6 +16,7 @@ agent last read or wrote it: the profile's analogue of ``save_document``'s read-
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -63,9 +64,8 @@ def profile_guidance(config: AssistantConfig) -> str:
         text = text[:PROFILE_CAP]
     # The delimiter is a convention the model reads, so a literal closing tag in the text is defused
     # (a space breaks it) rather than allowed to end the block early and promote what follows to instructions.
-    # Only the exact lowercase form is defused: the delimiter is a convention, not a parser, and a variant
-    # spelling (`</PROFILE>`) is not the string Kokua wrote, so the model has no reason to read it as the end.
-    text = text.replace("</profile>", "</ profile>")
+    # Any case and spacing is defused (`</Profile >`): a model reads those as the end of the block too.
+    text = re.sub(r"<\s*/\s*profile\s*>", "</ profile>", text, flags=re.IGNORECASE)
     # Delimited, and ended with a newline, because the next toolset's guidance is joined on directly and
     # would otherwise continue the user's last line, leaving no mark of where their words stop.
     return f" {_HEADER}:\n<profile>\n{text}\n</profile>\n{note}"
@@ -130,13 +130,16 @@ def make_profile_tools(path: Path, on_write: Callable[[], bool]) -> list:
             return f"Not saved: the profile is {len(text)} characters and the limit is {PROFILE_CAP}. Shorten it."
         if _stamp(path) != last_seen:
             return "Not saved: the profile changed since you last read it. Call `read_profile`, then update it."
-        write_atomically(path, text)
+        try:
+            write_atomically(path, text)
+        except OSError as error:
+            return f"Not saved: {path} could not be written ({error})."
         last_seen = _stamp(path)
         if on_write():
             return "Profile saved. It applies from the next turn of this conversation."
         return (
-            "Profile saved. It is not in this conversation's system message, so it reaches the model once "
-            "the profile toolset is loaded or the conversation's agent is rebuilt."
+            "Profile saved. This conversation keeps the profile text it loaded until its agent is rebuilt "
+            "(for example by /reload); other conversations see the new text when their agent is next built."
         )
 
     return [read_profile, update_profile]
@@ -158,7 +161,7 @@ def _build(ctx: ToolsetContext) -> list:
         while the writing turn, holding the conversation's gate slot, awaits the tool; a turn queued behind
         it waits on that slot and then runs on the same object, so it sees the new text. A ``/stop``
         releases the slot while this worker thread still runs, so that guarantee holds for a turn that
-        finishes, not for one cancelled mid-write; the swap is a few GIL-atomic assignments, so the worst a
+        finishes, not for one cancelled mid-write; the swap is a few short assignments, so the worst a
         late one does is land beside the next turn's start. Setting ``system_message`` rewrites the stored
         system entry too, and AIMU's skill catalogue (a suffix) is kept because only the profile's part is
         swapped.
@@ -170,7 +173,7 @@ def _build(ctx: ToolsetContext) -> list:
         client = agent.model_client
         message = client.system_message or ""
         if applied not in message:
-            logger.warning("The profile's text is not in this agent's system message; it keeps the old profile")
+            logger.info("The profile's text is not in this agent's system message (a deferred profile); not swapped")
             return False
         applied_new = profile_guidance(config)
         client.system_message = message.replace(applied, applied_new, 1)
@@ -186,7 +189,11 @@ TOOLSET = Toolset(
     build=_build,
     compute_guidance=profile_guidance,
     cross_cutting=True,
-    # A worker's write would update the file but never the entry agent's system message, and rewriting the
-    # user's profile is not a task's business.
+    # A policy, not a constraint: a worker could build these tools, but its write would never reach the entry
+    # agent's system message, and rewriting the user's profile is not a task's business.
     entry_point_only=True,
+    entry_point_only_reason=(
+        "A worker's write would never reach the entry agent's system message, and a worker rewriting the "
+        "user's profile is out of reach by design."
+    ),
 )

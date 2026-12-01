@@ -25,12 +25,12 @@
   truncated config. The tool also refuses the home folder's ancestors, resolves hand-written `~user` entries
   when checking for duplicates, answers a NUL byte, an unreadable file, or an OS error with a sentence, and
   takes `data_dir` as required. An unknown user in a collection `path` is now a `ConfigError` naming the
-  entry rather than a startup traceback.
-
+  entry rather than a startup traceback. An atomic write keeps Windows line endings single and refuses a
+  read-only target with a sentence, where a rename would have silently replaced it.
 - **`profile` hardened**: the toolset is entry point only (a worker declaring it fails startup), a write is
-  atomic, a literal `</profile>` in the text is defused, a build reads at most the cap plus a margin, and
-  the reply to `update_profile` says so when the write did not reach a live system message (a deferred
-  `profile`).
+  atomic, a literal `</profile>` in the text is defused in any case or spacing, a build reads at most the
+  cap plus a margin, and the reply to `update_profile` says what is true when the write did not reach a live
+  system message (a deferred `profile`: this conversation keeps the loaded text until its agent is rebuilt).
 
 - **A first run that teaches**: the welcome, the three setup skills, `start_conversation`, the `profile`
   toolset, and `add_document_collection` (entries below) are one experience: a new user asks for setup in

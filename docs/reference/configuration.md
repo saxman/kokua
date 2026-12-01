@@ -1570,8 +1570,9 @@ It is a notice, not an error: an ungated profile is a choice a policy may make.
 
 `profile` is entry point only, like `lifecycle`: a worker that declares it fails startup, and
 `available = "all"` leaves it out on a worker. A worker's write would update the file but never the entry
-agent's system message. If `profile` is deferred (not `resident`), its text reaches the model only once
-`load_tools` has loaded it, so a write before then is saved and the reply says it has not yet reached the model.
+agent's system message. If `profile` is deferred (not `resident`), a write is saved but this conversation keeps
+the text it loaded until its agent is rebuilt (for example by `/reload`), and the reply says so; other
+conversations see the new text when their agent is next built.
 The tag marking the end of the `<profile>` block is a convention the model reads, not a boundary: a literal
 `</profile>` in the text is rewritten as `</ profile>` when it is embedded. Other tools can write the file too
 (`fs_write.write_file`, `compute.execute_python`, `compute.run_command`), and none of them goes through

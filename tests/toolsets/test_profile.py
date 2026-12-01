@@ -146,7 +146,37 @@ def test_the_reply_says_the_write_applies_only_when_a_live_message_was_updated(t
     path.unlink()
     unapplied = _tools(path, lambda: False)["update_profile"]("Name: Ada")
     assert "next turn" not in unapplied
-    assert "loaded" in unapplied
+    assert "rebuilt" in unapplied
+    assert "load_tools" not in unapplied and "toolset is loaded" not in unapplied
+
+
+def test_a_closing_tag_in_any_case_or_spacing_is_defused(tmp_path):
+    config = _config(tmp_path)
+    config.profile_path.write_text("a </Profile > b < / PROFILE> c", encoding="utf-8")
+    guidance = profile_guidance(config)
+    assert guidance.count("</profile>") == 1
+    assert "</Profile >" not in guidance and "< / PROFILE>" not in guidance
+
+
+def test_update_profile_answers_a_read_only_file_with_a_sentence(tmp_path):
+    path = _config(tmp_path).profile_path
+    path.write_text("one", encoding="utf-8")
+    tools = _tools(path)
+    tools["read_profile"]()
+    path.chmod(0o444)
+    try:
+        reply = tools["update_profile"]("two")
+    finally:
+        path.chmod(0o644)
+    assert reply.startswith("Not saved") and str(path) in reply
+    assert path.read_text(encoding="utf-8") == "one"
+
+
+def test_profile_names_its_own_reason_for_being_entry_point_only():
+    from kokua.registry.registry import entry_point_only_reason
+
+    reason = entry_point_only_reason("assistant", TOOLSET)
+    assert "system message" in reason and "cannot host" not in reason
 
 
 def test_profile_is_entry_point_only():

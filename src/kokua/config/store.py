@@ -98,6 +98,15 @@ def _load(path: Path) -> TOMLDocument:
         raise settings.ConfigError(f"{path} is not valid TOML: {error}") from error
 
 
+class TargetReadOnly(settings.ConfigError, PermissionError):
+    """The file to be replaced is not writable by this process.
+
+    Both kinds of error on purpose: a tool that answers a refused write catches ``ConfigError`` (as
+    ``update_config`` does) or ``OSError`` (as ``add_document_collection`` does), and either turns this into a
+    sentence rather than a traceback.
+    """
+
+
 def write_atomically(path: Path, text: str) -> None:
     """Replace the file whole or not at all, so a crash mid-write cannot leave a truncated file.
 
@@ -110,13 +119,19 @@ def write_atomically(path: Path, text: str) -> None:
     write would have made, with no process-wide umask flip that a concurrent thread could trip over. An
     existing file's mode is copied onto the temp file before anything is written to it, so the content is never
     readable under a looser mode than the file had.
+
+    A file the process cannot write is refused, as a plain write would have refused it: a rename needs only the
+    directory's permission, so without the check a read-only ``config.toml`` would be silently replaced.
     """
     path = Path(os.path.realpath(path))
+    if path.exists() and not os.access(path, os.W_OK):
+        raise TargetReadOnly(f"{path} is read-only, so it was not changed.")
     path.parent.mkdir(parents=True, exist_ok=True)
     while True:
         temporary = path.parent / f".{path.name}.{secrets.token_hex(8)}.tmp"
         try:
-            descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+            descriptor = os.open(temporary, flags, 0o666)
             break
         except FileExistsError:
             continue

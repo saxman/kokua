@@ -484,7 +484,7 @@ def _check_resident_within_all(config: AssistantConfig, registry: ToolsetRegistr
         section = f"[agents.{name}.tools].resident"
         if toolset in registry:
             raise ConfigError(
-                f"{section} names {entry!r}, {entry_point_only_reason(config.entry_agent)} "
+                f"{section} names {entry!r}, {entry_point_only_reason(config.entry_agent, registry[toolset])} "
                 'available = "all" leaves it out here, so drop it from resident.'
             )
         installed = ", ".join(sorted(registry)) or "(none)"

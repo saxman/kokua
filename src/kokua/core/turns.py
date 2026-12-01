@@ -33,7 +33,7 @@ Every rule here was learned from a bug. Read them before changing anything in th
    conversation has its own client, so nothing else starts a call on this client while the tool runs.
    That holds for a turn that finishes. A ``/stop`` cancels the awaiting task and releases the slot while
    the ``to_thread`` worker keeps running to its end, so a turn queued behind the stop can start while the
-   rewrite is still in flight. It is harmless in practice because the rewrite is a few GIL-atomic
+   rewrite is still in flight. It is harmless in practice because the rewrite is a few short
    assignments, but it is the exception to "nothing else touches the client".
    Dropping the agent for a rebuild instead would repeat ``truncate``'s hazard with no running-turn
    refusal to keep it out of reach.

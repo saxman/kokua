@@ -544,8 +544,11 @@ it uses on most turns are in its tools from the start, and the rest it loads whe
 supervisor, you MUST delegate" clause only to an agent that delegates and whose every toolset, resident
 or deferred, is `cross_cutting`; that is a property of the config, not a law of the code, and the
 shipped assistant is not one. The one structural
-restriction is `entry_point_only`: `skills` works solely on the entry agent, because a spawned worker is a
-plain AIMU `Agent` rather than a `SkillAgent`, so skill injection would have nothing to hook.
+restriction is `entry_point_only`, which can carry a constraint or a policy. `skills` works solely on the entry
+agent, because a spawned worker is a plain AIMU `Agent` rather than a `SkillAgent`, so skill injection would have
+nothing to hook. `lifecycle` is the entry agent's alone because a worker has no conversation to wait on. `profile`
+is a policy: a worker's write would never reach the entry agent's system message, so the toolset names that
+reason itself.
 
 ### How an agent's tools resolve
 
