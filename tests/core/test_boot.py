@@ -214,3 +214,75 @@ def test_booting_the_shipped_config_imports_neither_torch_nor_sentence_transform
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip().splitlines()[-1] == "HEAVY:"
+
+
+def test_building_an_hf_embedding_client_imports_neither_torch_nor_sentence_transformers():
+    """A resident `documents` toolset builds its embedding client while the entry agent is wired, on the event
+    loop, and building one for an `hf:` model imports torch: seconds during which the server answers nothing.
+    So the client builds on first use, inside a search. A subprocess, for the reason the test above gives."""
+    import subprocess
+    import sys
+
+    script = (
+        "import sys\n"
+        "from kokua.registry.context import embedding_client_for\n"
+        "embedding_client_for('hf:BAAI/bge-base-en-v1.5')\n"
+        "print('HEAVY:' + ','.join(sorted(m for m in ('torch', 'sentence_transformers') if m in sys.modules)))\n"
+    )
+    result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=120)
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip().splitlines()[-1] == "HEAVY:"
+
+
+async def test_start_reports_connecting_with_server_names_then_building(tmp_path, monkeypatch):
+    """What a front end shows while startup waits: first the remote handshakes, then the tool build."""
+    from kokua.core.assistant import StartupStep
+    from kokua.mcp import servers
+
+    async def fake_connect(url, **kw):
+        return _FakeClient(["remote_tool"]), "none"
+
+    monkeypatch.setattr(servers, "connect_mcp", fake_connect)
+    cfg = _config(
+        tmp_path,
+        mcp_servers=[
+            MCPServerConfig(url="https://one/mcp", name="github"),
+            MCPServerConfig(url="https://two/mcp", name="stocks"),
+        ],
+    )
+    steps = []
+
+    async def progress(step):
+        steps.append(step)
+
+    assistant = await Assistant.create(cfg, FakeChannel(), client=MockAsyncModelClient([]))
+    await assistant.start(progress=progress)
+
+    assert steps == [StartupStep("connecting", ("github", "stocks")), StartupStep("building")]
+
+
+async def test_start_with_no_mcp_servers_reports_only_building(tmp_path):
+    from kokua.core.assistant import StartupStep
+
+    steps = []
+
+    async def progress(step):
+        steps.append(step)
+
+    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient([]))
+    await assistant.start(progress=progress)
+
+    assert steps == [StartupStep("building")]
+
+
+async def test_a_progress_callback_that_raises_does_not_stop_start(tmp_path):
+    """A notice is never worth a failed start, the same rule the shadowed-tool notices follow."""
+
+    async def progress(step):
+        raise RuntimeError("the page went away")
+
+    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient([]))
+    await assistant.start(progress=progress)
+
+    assert assistant._registry.live_agents() != []

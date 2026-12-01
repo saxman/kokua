@@ -655,6 +655,8 @@ def test_the_sidebar_is_marked_starting_until_the_ready_frame(page, slow_boot_se
     expect(page.locator("body")).to_have_class(re.compile(r"\bbooting\b"))
     expect(page.locator("#booting-notice")).to_have_count(1)
     expect(page.locator("#booting-notice")).to_be_visible()
+    # And it says which step startup is on: here, the slow server's handshake.
+    expect(page.locator("#booting-notice")).to_have_text("Starting up: connecting to MCP servers: slow...")
     expect(page.locator("#conv-list")).to_have_css("pointer-events", "none")
 
     # The `ready` frame lands once the slow connection above finishes: starting state clears.
@@ -2189,6 +2191,19 @@ def test_the_page_reconnects_after_the_server_restarts(page, restartable_server)
     page.click("#send")
     expect(page.locator(".bubble.user", has_text="after the restart")).to_be_visible()
     expect(page.locator(".bubble.assistant", has_text=REPLY)).to_have_count(2, timeout=10_000)
+
+
+def test_a_reconnect_resets_the_startup_notice(page, restartable_server):
+    """The notice keeps the last step it was told after `ready` hides it, so a reconnect has to put it back
+    to plain "Starting up...", or the next connection's notice opens on the previous one's step."""
+    start, stop = restartable_server
+    _open(page, start())
+    notice_text = "() => document.getElementById('booting-notice').textContent"
+    assert page.evaluate(notice_text) == "Starting up: building the assistant's tools..."
+
+    stop()
+    # The retry calls connect() whether or not a server answers, and connect() is where the reset happens.
+    page.wait_for_function(f"({notice_text})() === 'Starting up...'", timeout=10_000)
 
 
 def _mark_this_page_load(page) -> None:

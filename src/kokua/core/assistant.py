@@ -18,7 +18,7 @@ import functools
 import logging
 import threading
 import time
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Awaitable, Callable, Literal, Optional
 
 from aimu import aio
@@ -86,8 +86,26 @@ __all__ = [
     "ModelClientError",
     "ModelConnectionError",
     "ModelRefusalError",
+    "StartupProgress",
+    "StartupStep",
     "WorkflowUnavailable",
 ]
+
+
+@dataclass(frozen=True)
+class StartupStep:
+    """A step :meth:`Assistant.start` has begun, reported so a front end can say what startup is waiting on.
+
+    A record rather than a sentence, because the terminal and the page each word it for themselves.
+    ``connecting`` is the remote MCP handshakes, ``servers`` naming them; ``building`` is wiring the entry
+    agent, which builds every resident toolset synchronously, on the event loop.
+    """
+
+    kind: Literal["connecting", "building"]
+    servers: tuple[str, ...] = ()
+
+
+StartupProgress = Callable[[StartupStep], Awaitable[None]]
 
 
 class WorkflowUnavailable(Exception):
@@ -409,7 +427,7 @@ class Assistant:
 
         return assistant
 
-    async def start(self) -> None:
+    async def start(self, progress: Optional[StartupProgress] = None) -> None:
         """Connect the remote servers and build the entry agent. Idempotent.
 
         Split from :meth:`create` because the two halves cost wildly different amounts. Everything in
@@ -425,6 +443,9 @@ class Assistant:
         end still calls it explicitly when it wants the failure reported somewhere of its choosing:
         both of Kokua's do, because a bad model string and an `[agents.*]` table naming a since
         renamed toolset are user mistakes whose message has to reach the person, not a traceback.
+
+        ``progress`` hears each :class:`StartupStep` as it begins, which is how both front ends say what a
+        slow startup is waiting on. One that raises is logged and startup carries on.
         """
         if self._started:
             return
@@ -435,6 +456,8 @@ class Assistant:
         from kokua.core.approval import DOCUMENT_WRITE_ENTRIES, resolve_approval_policies, ungated_document_writes
 
         config, state = self._config, self._state
+        if config.mcp_servers:
+            await self._report_startup(progress, StartupStep("connecting", tuple(s.name for s in config.mcp_servers)))
         # Reconnect MCP servers BEFORE building the first agent, so `connections` is populated when that
         # agent is built: the entry agent's spawn_subagent snapshots `connections` at build time to give
         # MCP-backed workers their tools. The fan-out is a no-op here (no agents are live yet); it just
@@ -459,6 +482,7 @@ class Assistant:
             )
 
         # Build the active conversation's agent.
+        await self._report_startup(progress, StartupStep("building"))
         entry_agent = self._registry.get(self._active_id)
         # Last of the startup checks, because it is the first point where every tool this config builds
         # exists: the entry agent's own, and each worker's, built when the delegation tool above was.
@@ -632,6 +656,16 @@ class Assistant:
         screen) needs exactly this and nothing else.
         """
         return self._book.resolve(conversation_id)
+
+    @staticmethod
+    async def _report_startup(progress: Optional[StartupProgress], step: StartupStep) -> None:
+        # Guarded for the shadowed-tool notices' reason in `start`: a notice is never worth a failed start.
+        if progress is None:
+            return
+        try:
+            await progress(step)
+        except Exception:
+            logger.warning("Reporting the startup step %s raised.", step, exc_info=True)
 
     async def _cancel_current_turn(self) -> None:
         """Cancel the viewed conversation's in-flight turn (if any) and let it settle, so its partial

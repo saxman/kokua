@@ -155,6 +155,14 @@ changed files itself for about two seconds, then hands the rest to one backgroun
 which also does all the embedding (`PassageIndex.refresh` in `aimu/memory/_index.py`). On a fresh install
 that first embedding is also when the default model downloads, about 440 MB.
 
+The first search is also when the embedding model's libraries load. Kokua builds no embedding client at
+startup: for an `hf:` model, building one imports torch and sentence-transformers, which takes seconds,
+and a resident `documents` toolset is built while the agent is wired, so a client built then held the
+whole server for that long on every start. `embedding_client_for` in `registry/context.py` returns a
+client that builds itself the first time the index asks it for anything, which is inside a search, on a
+tool worker thread, so the page stays responsive while it happens. Only the setting's shape is checked
+at startup: a value naming no provider still fails then.
+
 Meanwhile a search answers from what is indexed so far, which raises the design question this page cares
 most about: a half-built index that silently returns a short list reads to the model exactly like a
 search that found little. So the tool says so, in the result the model reads:
@@ -164,7 +172,9 @@ Note: indexing in progress (412 of 1870 files embedded); results may be incomple
 ```
 
 The same honesty covers failures. An embedding model that fails to load leaves keyword search working and
-says `semantic search is unavailable (...); these are keyword matches only`; a file the index could not
+says `semantic search is unavailable (...); these are keyword matches only`. One that cannot even be built
+(an unknown provider, a missing `[hf]` extra) does the same, raises one alert so the user hears it as well
+as the model, and is not retried on every search; a file the index could not
 process is named. A file that changed and has not been re-indexed yet is left out rather than returned
 with text it no longer contains. And `list_documents` names the files it could not read and why, a
 scanned PDF with no extractable text among them, so the model can tell you instead of reporting the file

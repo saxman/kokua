@@ -609,7 +609,8 @@ model's context on every configuration question. A new or changed key goes in bo
 
 ```
 src/kokua/
-  cli.py  plugins.py  images.py  payloads.py  logging_setup.py  transcript_export.py  config.example.toml  web_static/
+  cli.py  plugins.py  images.py  payloads.py  logging_setup.py  transcript_export.py  startup_notice.py
+  config.example.toml  web_static/
   core/         assistant (composition root + serve loop), conversations, turns, interaction,
                 approval (one resolved policy per agent), auto_approval (the optional model reviewer over the approval
                 gate, and `decide`), artifacts (files a tool publishes for the user, per turn),
