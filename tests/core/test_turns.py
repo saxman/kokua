@@ -3569,6 +3569,14 @@ async def test_an_artifact_published_during_a_turn_is_recorded_under_its_user_in
     assert [item["url"] for item in metadata["artifacts"]["0"]] == ["/images/a.png"]
 
 
+async def test_a_turn_that_published_nothing_records_an_empty_artifact_list(tmp_path):
+    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient(["hi."]))
+
+    await assistant._handle(ChannelMessage(text="hello", channel="fake"), conversation_id=assistant._active_id)
+
+    assert assistant._store.get(assistant._active_id).metadata["artifacts"] == {"0": []}
+
+
 async def test_two_conversations_concurrent_artifacts_stay_isolated(tmp_path):
     clients = []
 

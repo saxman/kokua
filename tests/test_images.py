@@ -140,11 +140,12 @@ def test_replay_items_emits_user_image_item():
 
 
 def test_replay_items_emits_generated_image_from_tool_result():
+    reference = "/images/" + "c" * 64 + ".png"
     messages = [
-        {"role": "tool", "name": "generate_image", "content": "Generated image (/images/gen.png).", "tool_call_id": "1"}
+        {"role": "tool", "name": "generate_image", "content": f"Generated image ({reference}).", "tool_call_id": "1"}
     ]
     items = replay_items(messages)
-    assert items == [{"type": "image", "url": "/images/gen.png", "from": "assistant"}]
+    assert items == [{"type": "image", "url": reference, "from": "assistant"}]
 
 
 # --- web transport: input frame -> ChannelMessage.images --------------------------------------
