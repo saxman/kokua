@@ -17,8 +17,8 @@ from __future__ import annotations
 
 import logging
 import os
+import secrets
 import stat
-import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -85,24 +85,29 @@ def _read(path: Path, limit: int | None = None) -> str:
 
 
 def _write_atomically(path: Path, text: str) -> None:
-    """Replace the file whole or not at all, so a crash mid-write cannot leave a truncated profile."""
+    """Replace the file whole or not at all, so a crash mid-write cannot leave a truncated profile.
+
+    The temp file is created with ``os.open`` and mode 0666 rather than ``mkstemp`` (which makes 0600 and
+    would carry that over the file's own mode): the kernel applies the umask, so a new file gets what a plain
+    write would have made, with no process-wide umask flip that a concurrent thread could trip over. An
+    existing file's mode is copied on instead.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
-    descriptor, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    while True:
+        temporary = path.parent / f".{path.name}.{secrets.token_hex(8)}.tmp"
+        try:
+            descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
+            break
+        except FileExistsError:
+            continue
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8") as file:
             file.write(text)
-        # mkstemp makes the file 0600 and os.replace carries that over, so give it the mode a plain write
-        # would have kept (an existing file's) or made (a new file's, per the umask).
         if path.exists():
-            mode = stat.S_IMODE(path.stat().st_mode)
-        else:
-            umask = os.umask(0)
-            os.umask(umask)
-            mode = 0o666 & ~umask
-        os.chmod(temporary, mode)
+            os.chmod(temporary, stat.S_IMODE(path.stat().st_mode))
         os.replace(temporary, path)
     except BaseException:
-        Path(temporary).unlink(missing_ok=True)
+        temporary.unlink(missing_ok=True)
         raise
 
 
