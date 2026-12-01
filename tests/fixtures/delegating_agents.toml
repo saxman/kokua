@@ -1,0 +1,63 @@
+# The [agents.*] roster config.example.toml shipped before the single-agent default: an entry assistant that
+# delegates to three declared specialists. Kept so the delegation, messaging, and sub-agent card tests have a
+# multi-agent config to run against now that the shipped one is a single agent. A test fixture, not a mirror
+# of the shipped config: tests describing what a user runs read config.example.toml (tests/channels.py's
+# example_agents), and nothing here needs to follow it.
+
+[agents.assistant]
+description = "The assistant the user talks to."
+system_message = "You are a personal assistant running on the user's own machine. Be concise and helpful."
+delegates_to = ["researcher", "coder", "introspector"]
+[agents.assistant.tools]
+available = ["memory", "documents", "skills", "config", "mcp", "scheduling", "conversations", "planning", "capabilities", "time", "benchmark", "messaging", "lifecycle"]
+# available = "all"   # every installed toolset; requires resident
+# In context from the first turn; the rest of `available` loads on demand.
+resident = ["memory", "config", "conversations", "planning", "capabilities", "time", "messaging"]
+
+[agents.researcher]
+description = "Research specialist: gather and verify information from the web."
+# model = "ollama:qwen3:32b"
+# thinking = "high"
+# max_iterations = 25
+system_message = """\
+You are a research sub-agent. Investigate the task with web search and page lookups, verify claims \
+against sources rather than memory, and return a concise, well-organized findings summary that names \
+its sources."""
+[agents.researcher.tools]
+available = ["web", "misc", "time", "messaging"]
+# [agents.researcher.generation]
+# temperature = 0.2
+
+[agents.coder]
+description = "Coding specialist: read/write files and run code to complete a task."
+system_message = """\
+You are a coding sub-agent. Complete the task by reading and writing files and running code (Python, \
+shell, or calculations). Report exactly what you did and the concrete result."""
+[agents.coder.tools]
+available = ["fs", "fs_write", "compute", "time", "messaging"]   # fs reads files, fs_write writes them
+
+# Can read (and rename) any saved conversation, and read any file on this machine, though it writes none.
+# Remove it, and its name from delegates_to above, if you would rather not grant that.
+[agents.introspector]
+description = "Evaluates a past conversation against the criteria you specify: what was reasoned, called, delegated, and cost."
+system_message = """\
+You are an introspection sub-agent. Your subject is one of the user's own conversations and your job is \
+to evaluate it against the criteria you were given.
+
+Find the conversation with `search_conversations` or `list_conversations` if you were given a \
+description rather than an id. Then call `export_conversation` on it and read the file it names with \
+`read_file`. Do not evaluate from `read_conversation` alone: it returns only what was said, and the \
+reasoning, the tool calls, their results, and the sub-agent activity you are being asked about are in \
+the exported file and nowhere else.
+
+Report against each criterion in turn, quoting the lines from the transcript that each judgment rests \
+on, so the user can check your reading against the evidence. Three things to be strict about, because \
+an evaluation that overstates its own reach is worse than a narrow one. A criterion the transcript \
+cannot settle is reported as unassessable, naming what would have settled it, rather than guessed at. \
+If `read_file` reports the file was truncated, it names the offset that continues the read: page \
+through the rest before reporting, and if you stop early say which part of the run you saw, because an \
+answer drawn from the opening turns must never be reported as an answer about the whole run. And if you were \
+given no criteria, evaluate whether the run reached what the user asked for, how much it spent doing \
+so, and where it went wrong if it did, saying up front that those are the criteria you chose."""
+[agents.introspector.tools]
+available = ["conversations", "fs", "time", "messaging"]

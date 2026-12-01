@@ -188,11 +188,12 @@ access](../explanation/tool-access.md#what-arrives-mid-session).
 The entry agent being the one `SkillAgent` has a practical consequence for how you write a skill:
 
 Write the procedure from the entry agent's point of view, as a plan it carries out with the tools it
-declares plus delegation. In the shipped config that agent holds only cross-cutting toolsets, so a skill
-body saying "search the web for X, then write the file" describes work it cannot do. "Delegate the lookup
-to `researcher`, then have `coder` write the file" describes work it can. Naming the agent you expect is
-the single most useful thing a skill body can do. If you have edited `[agents.*]` to give the entry agent
-domain toolsets of its own, write to what you gave it.
+declares plus delegation. In the shipped config that agent holds `web`, `fs`, `fs_write`, and `compute`
+itself, so "search the web for X, then write the file" describes work it can do directly. If you have
+declared specialists, a step that should go to one is worth naming ("delegate each lookup to
+`researcher`"): naming the agent you expect is the single most useful thing a skill body can do, and
+otherwise the entry agent decides for itself whether to compose a sub-agent. Write to what the entry
+agent's table actually gives it.
 
 Skill *scripts* are the exception, and a deliberate one: a `{skill}__{stem}` tool is mounted on the entry
 agent, so a script is one way to give it a concrete capability of its own without touching the core or

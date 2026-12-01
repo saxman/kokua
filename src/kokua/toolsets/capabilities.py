@@ -343,18 +343,35 @@ def make_capability_tools(ctx: "ToolsetContext") -> list:
 # default because its instructions were written for its job, where a composed sub-agent's are written
 # in the moment.
 CAPABILITIES_GUIDANCE = (
-    " You can see every capability installed on this machine, not only the ones you hold. Compose a sub-agent "
-    "for either of two reasons: the task needs a capability you do not hold, or its tool output would flood "
-    "your context (many pages, long files, verbose command output). First check whether one of your "
-    "`spawn_subagent` roles already covers it. If none does, call `list_capabilities` to find the capability "
-    "names, then `compose_subagent` to build a sub-agent holding exactly those and give it the task."
+    " You can see every capability installed on this machine, not only the ones you hold. Answer directly with "
+    "your own tools by default: a sub-agent costs extra model calls and tokens, and it starts knowing nothing "
+    "you know. Compose one only when its tool output would flood your context (many pages, long files, "
+    "verbose command output), when the task splits into independent subtasks that do not need each other's "
+    "results, or when it needs a capability you do not hold; never for a single lookup or a short task. First "
+    "check whether one of your `spawn_subagent` roles already covers it. If none does, call "
+    "`list_capabilities` to find the capability names, then `compose_subagent` to build a sub-agent holding "
+    "exactly those and give it a self-contained task."
+)
+
+# The one sentence an agent deferring this toolset reads before deciding whether to load it, since a deferred
+# toolset is otherwise only a name in the prompt. Context isolation leads and speed is not mentioned: on one
+# local model server, workers usually run one after another, so the case for delegating is the caller's
+# context, not wall time.
+CAPABILITIES_DEFERRED_GUIDANCE = (
+    " Answer directly by default. Load `capabilities` to compose a sub-agent only when a task's material is too "
+    "large to bring into your own context, splits into independent subtasks, or needs a capability you do not "
+    "hold; never for a single lookup or a short task, since each sub-agent costs extra model calls and tokens."
 )
 
 TOOLSET = Toolset(
     name=TOOLSET_NAME,
-    description="Discover every installed capability and compose a sub-agent from the ones a task needs.",
+    description=(
+        "Compose a sub-agent from any installed capability, for material too large for your own context, for "
+        "independent subtasks, or for a capability you do not hold; not for a lookup or a short task."
+    ),
     build=make_capability_tools,
     guidance=CAPABILITIES_GUIDANCE,
+    deferred_guidance=CAPABILITIES_DEFERRED_GUIDANCE,
     settings=CAPABILITIES_SETTINGS,
     # Discovering and composing is how an agent manages its own work rather than a domain capability,
     # so a lean supervisor declaring only it still reads as lean to the delegation guidance.

@@ -14,7 +14,7 @@ from kokua.config.schema import AgentConfig, AssistantConfig, ReviewerConfig
 from kokua.core.agents import build_registry
 from kokua.core.assistant import Assistant
 from kokua.core.interaction import UNATTENDED_DENIAL
-from tests.channels import AlertCapturingChannel, FakeChannel, _config
+from tests.channels import delegating_agents, AlertCapturingChannel, FakeChannel, _config
 from tests.fakes import _RequestsToolOnce
 from tests.helpers import MockAsyncModelClient
 
@@ -173,7 +173,7 @@ async def test_concurrent_gated_calls_each_get_their_own_answer(tmp_path):
     """
     from kokua.channels.web import streaming_conversation
 
-    cfg = _config(tmp_path, default_confirm=["compute.execute_python"])
+    cfg = _config(tmp_path, agents=delegating_agents(), default_confirm=["compute.execute_python"])
     assistant = await Assistant.create(cfg, FakeChannel(), client=MockAsyncModelClient([]))
     await assistant.start()
 
@@ -208,7 +208,7 @@ async def test_concurrent_gated_calls_each_get_their_own_answer(tmp_path):
 async def test_background_turn_auto_denies_gated_tool(tmp_path):
     from kokua.channels.web import streaming_conversation
 
-    cfg = _config(tmp_path, default_confirm=["compute.execute_python"])
+    cfg = _config(tmp_path, agents=delegating_agents(), default_confirm=["compute.execute_python"])
     assistant = await Assistant.create(cfg, FakeChannel(), client_factory=lambda cid: MockAsyncModelClient([]))
     await assistant.start()
     viewed = assistant._active_id
@@ -226,7 +226,7 @@ async def test_background_turn_auto_denies_gated_tool(tmp_path):
 async def test_foreground_turn_prompts_for_approval(tmp_path):
     from kokua.channels.web import streaming_conversation
 
-    cfg = _config(tmp_path, default_confirm=["compute.execute_python"])
+    cfg = _config(tmp_path, agents=delegating_agents(), default_confirm=["compute.execute_python"])
     channel = FakeChannel()
     assistant = await Assistant.create(cfg, channel, client_factory=lambda cid: MockAsyncModelClient([]))
     await assistant.start()
@@ -276,8 +276,8 @@ async def test_the_shipped_gates_all_name_tools_that_exist(tmp_path):
     assert config.default_confirm == AssistantConfig().default_confirm
     assistant = await Assistant.create(config, FakeChannel(), client=MockAsyncModelClient([]))
     await assistant.start()
-    # Two of the entries name toolsets the shipped entry agent defers, so they resolve as it loads them.
-    for toolset in ("skills", "mcp"):
+    # Four of the entries name toolsets the shipped entry agent defers, so they resolve as it loads them.
+    for toolset in ("skills", "mcp", "compute", "fs_write"):
         await assistant._agent.load_tool_group(toolset)
     assert assistant._human.policies.default.gated == {
         "add_skill_script",
@@ -302,9 +302,12 @@ async def test_an_empty_gate_list_is_still_valid(tmp_path):
 
 
 async def _gated(tmp_path, entries) -> frozenset:
-    """The tool names ``entries`` resolves to on an otherwise default config."""
+    """The tool names ``entries`` resolves to on the delegating roster, whose workers build `compute`, `fs`,
+    and `web` at startup, so an entry naming them resolves without a load."""
     assistant = await Assistant.create(
-        _config(tmp_path, default_confirm=entries), FakeChannel(), client=MockAsyncModelClient([])
+        _config(tmp_path, agents=delegating_agents(), default_confirm=entries),
+        FakeChannel(),
+        client=MockAsyncModelClient([]),
     )
     await assistant.start()
     return assistant._human.policies.default.gated
@@ -437,7 +440,7 @@ async def test_the_delegation_tool_is_gateable(tmp_path):
 
 
 async def test_the_reserved_namespace_also_gates_the_loaders_when_something_is_deferred(tmp_path):
-    config = _config(tmp_path, default_confirm=["core"])
+    config = _config(tmp_path, agents=delegating_agents(), default_confirm=["core"])
     _write_skill(config)
     assistant = await Assistant.create(config, FakeChannel(), client=MockAsyncModelClient([]))
     await assistant.start()
@@ -520,7 +523,7 @@ async def test_background_auto_deny_raises_an_alert(tmp_path):
     there is still something to do about it."""
     from kokua.channels.web import streaming_conversation
 
-    cfg = _config(tmp_path, default_confirm=["compute.execute_python"])
+    cfg = _config(tmp_path, agents=delegating_agents(), default_confirm=["compute.execute_python"])
     channel = AlertCapturingChannel()
     assistant = await Assistant.create(cfg, channel, client_factory=lambda cid: MockAsyncModelClient([]))
     await assistant.start()
@@ -547,7 +550,7 @@ async def test_proactive_auto_deny_stays_silent(tmp_path):
     that calls a gated tool every firing would otherwise raise one every firing."""
     from kokua.channels.web import proactive_turn
 
-    cfg = _config(tmp_path, default_confirm=["compute.execute_python"])
+    cfg = _config(tmp_path, agents=delegating_agents(), default_confirm=["compute.execute_python"])
     channel = AlertCapturingChannel()
     assistant = await Assistant.create(cfg, channel, client_factory=lambda cid: MockAsyncModelClient([]))
     await assistant.start()
@@ -572,6 +575,7 @@ async def test_assistant_wires_the_auto_approval_gate(tmp_path):
     """
     cfg = _config(
         tmp_path,
+        agents=delegating_agents(),
         auto_approval_enabled=True,
         auto_approval_reviewers=["approval"],
         default_confirm=["compute.execute_python"],
@@ -604,7 +608,9 @@ from kokua.core.approval import DEFAULT_POLICY, resolve_approval_policies  # noq
 
 
 async def _wired(tmp_path, **overrides):
-    """A real wired assistant, so ``tools_by_toolset`` holds the tool names the shipped toolsets build."""
+    """A real wired assistant on the delegating roster, so ``tools_by_toolset`` holds the tool names its
+    workers' toolsets build at startup."""
+    overrides.setdefault("agents", delegating_agents())
     config = _config(tmp_path, default_confirm=["fs_write"], default_review=[], **overrides)
     assistant = await Assistant.create(config, FakeChannel(), client=MockAsyncModelClient([]))
     return config, assistant._state, assistant._agent
@@ -750,11 +756,12 @@ async def test_the_shipped_example_resolves_to_todays_gate(tmp_path):
     assistant = await Assistant.create(config, FakeChannel(), client=MockAsyncModelClient([]))
     await assistant.start()
 
-    # `skills`, `mcp`, `documents`, and `lifecycle` are deferred by the shipped entry agent, so the entries naming
-    # their tools wait for the build instead of resolving at startup.
+    # `skills`, `mcp`, `documents`, `lifecycle`, `compute`, and `fs_write` are deferred by the shipped entry
+    # agent, and no other agent builds them, so the entries naming their tools wait for the build instead of
+    # resolving at startup.
     at_startup = assistant._human.policies.default
     assert at_startup.confirm == {"update_config"}
-    assert at_startup.review == {"execute_python", "run_command", "write_file", "edit_file"}
+    assert at_startup.review == frozenset()
     assert at_startup.pending_confirm == {
         "skills.add_skill_script",
         "mcp.add_mcp_server",
@@ -762,10 +769,10 @@ async def test_the_shipped_example_resolves_to_todays_gate(tmp_path):
         "documents.edit_document",
         "lifecycle",
     }
-    assert at_startup.pending_review == frozenset()
-    assert len(at_startup.gated) == 5
+    assert at_startup.pending_review == {"compute.run_command", "compute.execute_python", "fs_write"}
+    assert at_startup.gated == {"update_config"}
 
-    for toolset in ("skills", "mcp", "documents", "lifecycle"):
+    for toolset in ("skills", "mcp", "documents", "lifecycle", "compute", "fs_write"):
         await assistant._agent.load_tool_group(toolset)
 
     # The old six-entry gate plus the two document writes, which reach folders the user keeps outside
@@ -875,7 +882,7 @@ def _worker_defers_skill(config: AssistantConfig) -> AssistantConfig:
 
 @pytest.mark.parametrize("entry_names_skill", [False, True], ids=["entry-does-not-name", "entry-names"])
 async def test_a_worker_deferring_a_skill_the_entry_agent_holds_does_not_park_its_gate(tmp_path, entry_names_skill):
-    config = _worker_defers_skill(_config(tmp_path, default_confirm=["weekly-digest"]))
+    config = _worker_defers_skill(_config(tmp_path, agents=delegating_agents(), default_confirm=["weekly-digest"]))
     if entry_names_skill:
         entry = config.agents["assistant"]
         config.agents["assistant"] = dataclasses.replace(entry, available=[*entry.available, "weekly-digest"])
@@ -959,7 +966,9 @@ async def test_a_workers_own_pair_on_a_skill_it_defers_waits_for_its_build(tmp_p
 async def test_a_worker_spec_carries_its_own_gate(tmp_path):
     from kokua.core.agents import build_agent_specs
 
-    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient([]))
+    assistant = await Assistant.create(
+        _config(tmp_path, agents=delegating_agents()), FakeChannel(), client=MockAsyncModelClient([])
+    )
     specs = build_agent_specs(assistant._config, assistant._state, "assistant")
     gate = specs["coder"]["tool_approval"]
     assert gate.func == assistant._human.approve and gate.args == ("coder",)
@@ -971,7 +980,7 @@ async def test_a_workers_declared_policy_decides_its_calls(tmp_path):
     """coder declares run_command as its only confirm entry, while the default tier gates fs_write only."""
     from kokua.channels.web import streaming_conversation
 
-    config = _declaring(_config(tmp_path), coder=(["compute.run_command"], []))
+    config = _declaring(_config(tmp_path, agents=delegating_agents()), coder=(["compute.run_command"], []))
     config = dataclasses.replace(config, default_confirm=["fs_write"], default_review=[])
     channel = FakeChannel()
     assistant = await Assistant.create(config, channel, client_factory=lambda cid: MockAsyncModelClient([]))
@@ -998,7 +1007,7 @@ async def test_a_workers_declared_policy_decides_its_calls(tmp_path):
 async def test_an_unattended_turn_denies_a_workers_gated_call(tmp_path):
     from kokua.channels.web import proactive_turn
 
-    config = _declaring(_config(tmp_path), coder=(["compute.run_command"], []))
+    config = _declaring(_config(tmp_path, agents=delegating_agents()), coder=(["compute.run_command"], []))
     channel = AlertCapturingChannel()
     assistant = await Assistant.create(config, channel, client_factory=lambda cid: MockAsyncModelClient([]))
     await assistant.start()
@@ -1030,7 +1039,7 @@ async def test_review_entries_prompt_when_auto_approval_is_off(tmp_path):
     """A review entry is a gate even with no reviewer to ask: the prompt the user would have got stays."""
     from kokua.channels.web import streaming_conversation
 
-    config = _config(tmp_path, default_confirm=[], default_review=["compute.run_command"])
+    config = _config(tmp_path, agents=delegating_agents(), default_confirm=[], default_review=["compute.run_command"])
     channel = FakeChannel()
     assistant = await Assistant.create(config, channel, client_factory=lambda cid: MockAsyncModelClient([]))
     await assistant.start()
@@ -1067,7 +1076,7 @@ async def test_an_unattended_turn_runs_a_tool_the_workers_own_pair_does_not_gate
     run_command, so coder's write goes through even when nobody is watching."""
     from kokua.channels.web import proactive_turn
 
-    config = _declaring(_config(tmp_path), coder=(["compute.run_command"], []))
+    config = _declaring(_config(tmp_path, agents=delegating_agents()), coder=(["compute.run_command"], []))
     config = dataclasses.replace(config, default_confirm=["fs_write"], default_review=[])
     channel = AlertCapturingChannel()
     assistant = await Assistant.create(config, channel, client_factory=lambda cid: MockAsyncModelClient([]))

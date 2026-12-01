@@ -43,7 +43,9 @@ do with them. That is [Tool calling](tool-calling.md).
 ## Watch it
 
 One question, asked at the terminal, that took three visible rounds of the loop to answer. Quoted
-exactly as it was printed ([`qwen3.5:9b` on Ollama](get-it-running.md), Kokua commit `34831a1`):
+exactly as it was printed ([`qwen3.5:9b` on Ollama](get-it-running.md), Kokua commit `34831a1`). This
+run used the earlier default config, whose assistant delegated to declared specialists; [Add a
+sub-agent](../how-to/add-a-sub-agent.md) has those tables if you want to reproduce it:
 
 ```text
 [notice] This assistant can author and run Python/shell scripts with full access to this machine (no sandbox), and can connect to remote MCP servers and run whatever tools they expose. Only use it with a model, inputs, and MCP servers you trust.
@@ -216,9 +218,13 @@ empty string, so the failure reaches you as a failure.
 it, so ten is what the transcript above was running under (it used three). You can change that:
 `[assistant].max_iterations` sets what every agent runs under, and `[agents.<name>].max_iterations`
 overrides it for one agent, which is usually what you want (see
-[configuration](../reference/configuration.md#max_iterations)). A cap is resolved per agent and never
-inherited down the delegation graph, so raising the assistant's buys it more rounds of *delegating*, not
-more rounds inside each worker. The one cap that is not a config key is the plan workflow's independent
+[configuration](../reference/configuration.md#max_iterations)). The shipped `[agents.assistant]` sets its
+own `max_iterations = 25`: it does its own research and coding, so one turn's rounds go to searching,
+reading, running code, and loading its deferred toolsets (a round each), work that used to be split
+between a delegator's ten rounds and a worker's ten. A cap is resolved per agent and never inherited down
+the delegation graph, so a delegating agent's cap buys it more rounds of its own work and of
+*delegating*, not more rounds inside each worker; a composed sub-agent runs on `[assistant].max_iterations`.
+The one cap that is not a config key is the plan workflow's independent
 reviewer, fixed at
 [`workflows/critics.py`](https://github.com/saxman/kokua/blob/main/src/kokua/workflows/critics.py)'s
 `max_iterations=6` to bound what verification can spend.

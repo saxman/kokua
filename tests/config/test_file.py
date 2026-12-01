@@ -431,6 +431,42 @@ def test_coerce_config_string_rejects_structured_sections():
         settings.coerce_config_string("mcp", "server", "x", table=core_table())
 
 
+SPECIALIST_EXAMPLE_START = "# --- example: a declared specialist ---"
+SPECIALIST_EXAMPLE_END = "# --- end example ---"
+
+
+SPECIALIST_DELEGATES_LINE = '# delegates_to = ["researcher"]'
+
+
+def _uncomment(line: str) -> str:
+    return line.removeprefix("#").removeprefix(" ")
+
+
+def test_the_commented_specialist_example_starts_when_uncommented_in_place():
+    """Exactly what a user does: strip the `#` from the `delegates_to` line where it sits and from every line
+    between the markers, leaving everything else where the file put it. The result must load and validate,
+    which pins where the lines sit as well as what they say: a `delegates_to` placed below a tools-table
+    header would land in that table and fail startup."""
+    from kokua.core.agents import build_registry, validate_agents
+
+    text = settings.example_text()
+    assert text.count(SPECIALIST_DELEGATES_LINE) == 1
+    before, rest = text.split(SPECIALIST_EXAMPLE_START, 1)
+    block, after = rest.split(SPECIALIST_EXAMPLE_END, 1)
+    lines = block.strip("\n").splitlines()
+    assert lines and all(line.startswith("#") for line in lines), "every example line is commented out"
+    uncommented_block = "\n".join(_uncomment(line) for line in lines)
+    before = "\n".join(
+        _uncomment(line) if line.startswith(SPECIALIST_DELEGATES_LINE) else line for line in before.splitlines()
+    )
+    _write_config(f"{before}\n{uncommented_block}\n{after}")
+
+    config = _resolve()
+    validate_agents(config, build_registry(config))
+    assert config.agents["assistant"].delegates_to == ["researcher"]
+    assert config.agents["researcher"].available == ["web", "misc", "time", "messaging"]
+
+
 def test_shipped_example_loads_cleanly(caplog):
     """The example's active keys must parse without unknown-key or type warnings/errors."""
     _init()

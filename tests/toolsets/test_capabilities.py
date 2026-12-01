@@ -695,14 +695,59 @@ async def test_compose_subagent_sees_a_skill_written_mid_session(tmp_path, monke
     assistant._state.close()
 
 
-def test_the_guidance_gives_both_reasons_to_compose():
-    assert TOOLSET.guidance == (
-        " You can see every capability installed on this machine, not only the ones you hold. Compose a sub-agent "
-        "for either of two reasons: the task needs a capability you do not hold, or its tool output would flood "
-        "your context (many pages, long files, verbose command output). First check whether one of your "
-        "`spawn_subagent` roles already covers it. If none does, call `list_capabilities` to find the capability "
-        "names, then `compose_subagent` to build a sub-agent holding exactly those and give it the task."
-    )
+def test_the_guidance_opens_with_the_default_and_gives_every_reason_to_compose():
+    """The loaded guidance restates the pre-load rule, then the reasons: material too large for the caller's
+    context, independent subtasks, and a capability the caller does not hold."""
+    guidance = TOOLSET.guidance
+    assert "directly" in guidance.split(".")[0] + guidance.split(".")[1]
+    assert "flood your context" in guidance
+    assert "independent" in guidance
+    assert "a capability you do not hold" in guidance
+    assert "`spawn_subagent` roles" in guidance
+    assert "`list_capabilities`" in guidance and "`compose_subagent`" in guidance
+
+
+def test_the_deferred_note_carries_the_delegation_rule():
+    note = TOOLSET.deferred_guidance.lower()
+    assert "directly" in note  # answer directly by default
+    assert "context" in note  # material too large for your own context
+    assert "independent" in note  # several subtasks that do not depend on each other
+    assert "capabilities" in note  # what to load
+    assert note.startswith(" ")  # joins the prompt like every other guidance string
+
+
+def test_the_deferred_note_does_not_rule_out_a_reason_the_loaded_guidance_gives():
+    """A deferring agent decides whether to load from the note alone, so a reason to compose that only the
+    loaded guidance names is unreachable: an MCP server installed but not declared on the agent can be
+    used only through a composed worker, and a note saying "only" for the other two cases forbids it."""
+    assert "a capability you do not hold" in TOOLSET.guidance
+    assert "a capability you do not hold" in TOOLSET.deferred_guidance
+    assert "a capability you do not hold" in TOOLSET.description
+
+
+def test_a_rewritten_system_message_still_reaches_the_rule():
+    """The rule rides the toolset, not the shipped opener, so a user who replaced the opener keeps it while
+    `capabilities` is deferred, and gets the full guidance instead once it is resident."""
+    from kokua.core.agents import build_registry, split_by_residency
+    from kokua.core.build import resolve_system_message
+    from kokua.registry.registry import select
+    from kokua.toolsets.capabilities import CAPABILITIES_DEFERRED_GUIDANCE, CAPABILITIES_GUIDANCE
+
+    def message(resident: list[str]) -> str:
+        agent = AgentConfig(system_message="You are terse.", available=["time", "capabilities"], resident=resident)
+        config = AssistantConfig(agents={"assistant": agent}, entry_agent="assistant")
+        registry = build_registry(config)
+        toolsets = select(agent.available, registry, agent="assistant", entry_point="assistant")
+        return resolve_system_message(config, "assistant", *split_by_residency(config, registry, "assistant", toolsets))
+
+    deferred = message(["time"])
+    assert deferred.startswith("You are terse.")
+    assert CAPABILITIES_DEFERRED_GUIDANCE in deferred
+    assert CAPABILITIES_GUIDANCE not in deferred
+
+    resident = message(["time", "capabilities"])
+    assert CAPABILITIES_GUIDANCE in resident
+    assert CAPABILITIES_DEFERRED_GUIDANCE not in resident
 
 
 def _parted_registry():

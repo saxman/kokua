@@ -303,7 +303,10 @@ persisted state on next access, so the cap bounds memory, not correctness.
 
 The tool-loop cap every agent runs under unless its own `[agents.<name>].max_iterations` overrides it:
 the most model calls one turn may make before AIMU stops the loop. Default `10`, which is also AIMU's
-own default, so leaving this unset changes nothing.
+own default, so leaving this unset changes nothing. The shipped `[agents.assistant]` sets its own `25`,
+because it does its own research and coding: one agent now spends its rounds searching, reading, running
+code, and loading its deferred toolsets (a round each), where a delegated turn used to get ten rounds on
+the delegator plus ten on the worker. A composed sub-agent runs on this key, not the assistant's `25`.
 
 ```toml
 [assistant]
@@ -490,7 +493,7 @@ alone. The reviewer can only approve; there is no deny verdict (see
 The default entries are the tools that act with this process's privileges: `fs_write`'s tools name the
 path, and `compute.execute_python` and `compute.run_command` name their own target. The writers are
 gated for a reason worth stating, because leaving them out would have been the quiet mistake:
-`[agents.coder]` holds `run_command`, which is gated because a shell can write a file. An ungated
+the shipped assistant holds `run_command`, which is gated because a shell can write a file. An ungated
 `write_file` beside it is the same outcome by a shorter route, so the gate would have been approving the
 long way round and waving the short one through.
 
@@ -892,7 +895,7 @@ resident = ["web", "misc", "time", "messaging"]
 
 `kokua agents` prints the expansion with its count (`available: all (22): aimu_agents, audio, ...`), and
 the startup summary reads `researcher: all (22) available, 4 resident, ...`. The shipped config keeps
-every agent on a list and carries `# available = "all"` as a commented line in `[agents.assistant.tools]`.
+its agent on a list and carries `# available = "all"` as a commented line in `[agents.assistant.tools]`.
 
 ### `resident`
 
@@ -1363,7 +1366,7 @@ conversation transcripts, as a single git commit.
 ## `[compute]`
 
 Declared by the `compute` toolset: an agent's `available` must list `compute` to get `calculate`,
-`execute_python`, and `run_command`. The shipped `[agents.coder]` is the only agent that declares it.
+`execute_python`, and `run_command`. The shipped `[agents.assistant]` declares it, deferred.
 
 | Key | Type | Default | Hot | Meaning |
 | --- | --- | --- | --- | --- |

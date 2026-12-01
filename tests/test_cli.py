@@ -310,15 +310,9 @@ def test_main_web_reports_a_broken_agents_table_as_an_instruction(monkeypatch, t
     from kokua.config import file as settings
 
     monkeypatch.setenv("KOKUA_HOME", str(tmp_path))
-    # Substituted into the shipped example rather than written out, so this exercises the real file. The
-    # asserted-on string is `[agents.coder]`'s tools line, which is why it fails loudly if that line is
-    # edited without editing this: a no-op replace leaves a *valid* config and the test stops testing.
-    broken = settings.example_text().replace(
-        'available = ["fs", "fs_write", "compute", "time", "messaging"]', 'available = ["fs", "nope", "time"]'
-    )
-    assert "nope" in broken, "the [agents.coder] tools line moved; this replace no longer breaks anything"
-    text = broken
-    (tmp_path / "config.toml").write_text(text, encoding="utf-8")
+    # Added to the shipped example rather than written out, so this exercises the real file.
+    broken = _with_coder('available = ["fs", "nope", "time"]')(settings.example_text())
+    (tmp_path / "config.toml").write_text(broken, encoding="utf-8")
     monkeypatch.setattr("sys.argv", ["kokua-web"])
 
     from kokua.cli import main_web
@@ -562,6 +556,23 @@ def _write_example_config(monkeypatch, tmp_path, transform=lambda text: text):
     (tmp_path / "config.toml").write_text(transform(settings.example_text()), encoding="utf-8")
 
 
+def _with_coder(tools: str):
+    """A transform declaring a `coder` the shipped assistant delegates to, with ``tools`` as its tools table.
+
+    The shipped example is a single agent, so a test about a worker's table adds one rather than editing a
+    line the example no longer has. Anchored on the `[agents.assistant]` header, the one line of that
+    table no edit to its keys can move.
+    """
+
+    def transform(text: str) -> str:
+        anchor = "[agents.assistant]\n"
+        assert anchor in text, "the shipped example lost its [agents.assistant] header"
+        text = text.replace(anchor, anchor + 'delegates_to = ["coder"]\n', 1)
+        return text + f'\n[agents.coder]\ndescription = "Writes code."\n[agents.coder.tools]\n{tools}\n'
+
+    return transform
+
+
 def test_summary_line_per_agent():
     from kokua.cli import access_summary_lines
     from kokua.registry.registry import register
@@ -590,8 +601,7 @@ def test_agents_command_prints_each_agents_three_axes(monkeypatch, tmp_path, cap
 
     out = capsys.readouterr().out
     assert "assistant\n  available: " in out
-    assert "  resident:  memory, config, conversations, planning, capabilities, time, messaging" in out
-    assert "  resident:  every available toolset" in out
+    assert "  resident:  memory, config, conversations, planning, time, web" in out
     confirm = (
         "skills.add_skill_script, mcp.add_mcp_server, config.update_config, "
         "documents.save_document, documents.edit_document, lifecycle"
@@ -604,12 +614,7 @@ def test_agents_command_prints_each_agents_three_axes(monkeypatch, tmp_path, cap
 
 
 def test_agents_command_shows_a_declared_pair_source(monkeypatch, tmp_path, capsys):
-    anchor = 'available = ["fs", "fs_write", "compute", "time", "messaging"]'
-
-    def declare_pair(text):
-        assert anchor in text
-        return text.replace(anchor, anchor + '\nconfirm = ["compute.run_command"]\nreview = []')
-
+    declare_pair = _with_coder('available = ["fs", "compute", "time"]\nconfirm = ["compute.run_command"]\nreview = []')
     _write_example_config(monkeypatch, tmp_path, declare_pair)
 
     _run_main(monkeypatch, ["agents"])
@@ -617,12 +622,7 @@ def test_agents_command_shows_a_declared_pair_source(monkeypatch, tmp_path, caps
     assert "  confirm:   compute.run_command  (from [agents.coder.tools])" in capsys.readouterr().out
 
 
-_CODER_AVAILABLE = 'available = ["fs", "fs_write", "compute", "time", "messaging"]'
-
-
-def _declare_coder_all(text):
-    assert _CODER_AVAILABLE in text
-    return text.replace(_CODER_AVAILABLE, 'available = "all"\nresident = ["time"]')
+_declare_coder_all = _with_coder('available = "all"\nresident = ["time"]')
 
 
 def _coder_config_and_registry():
@@ -677,14 +677,7 @@ def test_summary_is_skipped_when_the_registry_cannot_assemble(monkeypatch, tmp_p
 
 
 def test_agents_command_reports_a_bad_config_and_exits_2(monkeypatch, tmp_path, capsys):
-    def break_coder(text):
-        broken = text.replace(
-            'available = ["fs", "fs_write", "compute", "time", "messaging"]', 'available = ["fs", "nope", "time"]'
-        )
-        assert "nope" in broken, "the [agents.coder] tools line moved; this replace no longer breaks anything"
-        return broken
-
-    _write_example_config(monkeypatch, tmp_path, break_coder)
+    _write_example_config(monkeypatch, tmp_path, _with_coder('available = ["fs", "nope", "time"]'))
 
     _run_main(monkeypatch, ["agents"], expect_exit=2)
 

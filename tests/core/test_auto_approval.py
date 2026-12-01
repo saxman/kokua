@@ -23,7 +23,7 @@ from kokua.core.auto_approval import (
     resolve_auto_approval,
     review_call,
 )
-from tests.channels import FakeChannel, _config, example_agents
+from tests.channels import delegating_agents, FakeChannel, _config, example_agents
 from tests.helpers import MockAsyncModelClient
 
 
@@ -211,6 +211,7 @@ async def _resolve(tmp_path, **overrides):
     state has to be closed on that path too: a released portal cannot be stopped during interpreter
     finalization (see `registry/context.py`), so a leaked one is a process that never exits.
     """
+    overrides.setdefault("agents", delegating_agents())  # its workers build `compute` and `fs` at startup
     config = _config(tmp_path, **_auto(**overrides))
     assistant = await Assistant.create(config, FakeChannel(), client=MockAsyncModelClient([]))
     try:
@@ -289,7 +290,7 @@ async def test_auto_approval_requires_a_review_entry_somewhere(tmp_path):
 
 async def test_a_review_entry_on_one_agent_is_enough(tmp_path):
     """The default tier names nothing, but coder reviews run_command, so there is something to act on."""
-    agents = example_agents()
+    agents = delegating_agents()
     agents["coder"] = dataclasses.replace(agents["coder"], confirm=[], review=["compute.run_command"])
     auto = await _resolve(tmp_path, agents=agents, default_confirm=_CONFIRM_WITHOUT_RUN_COMMAND, default_review=[])
     assert auto.toolset_of["run_command"] == "compute"
@@ -319,7 +320,7 @@ async def test_a_floored_tool_cannot_be_reviewed(tmp_path):
 
 async def test_auto_approval_refuses_a_floored_tool_in_any_review(tmp_path):
     """The floor is checked against every agent's own review list, and the message names the table to edit."""
-    agents = example_agents()
+    agents = delegating_agents()
     coder = agents["coder"]
     agents["coder"] = dataclasses.replace(
         coder, available=[*coder.available, "config"], confirm=[], review=["config.update_config"]
@@ -924,7 +925,7 @@ async def test_a_floor_entry_on_a_skill_a_worker_defers_is_checked_at_startup_wh
     later does not make its floor entry wait: a review reaching it is refused at startup."""
     from tests.core.test_approval import _write_skill
 
-    agents = example_agents()
+    agents = delegating_agents()
     worker = agents["researcher"]
     agents["researcher"] = dataclasses.replace(
         worker, available=[*worker.available, "weekly-digest"], resident=list(worker.available)

@@ -289,10 +289,11 @@ until a dependency makes it concrete, which AIMU 0.31.0 did: it added `write_fil
 the `fs` tool group Kokua had been handing out whole, so an upgrade alone would have given every agent
 declaring `fs` a write that no `available` list ever asked for. The answer was not a flag: `fs` reads and
 `fs_write` writes, as two names, because with one name there is no way to *write down* "read a file and
-do not write one". The shipped `introspector` declares `fs` to read a transcript it was asked to
-evaluate, and its inability to rewrite that transcript is now a property of the config rather than a
-hope about the group's contents. The writers are gated in `review` beside `run_command` for a
-related reason: `coder` holds a shell that can write a file, so an ungated `write_file` next to it would
+do not write one". An `introspector` (as [Add a sub-agent](../how-to/add-a-sub-agent.md) declares one)
+holds `fs` to read a transcript it was asked to evaluate, and its inability to rewrite that transcript is
+a property of the config rather than a hope about the group's contents. The writers are gated in
+`review` beside `run_command` for a related reason: the shipped assistant holds a shell that can write a
+file, so an ungated `write_file` next to it would
 be the same outcome by a shorter route, with the gate approving the long way round and waving the short
 one through.
 

@@ -250,3 +250,34 @@ def test_a_delegator_holding_compute_is_not_told_to_delegate_arithmetic():
     message = _assemble(agents)
     assert "rather than in prose" in message
     assert "That includes arithmetic" not in message
+
+
+# A deferred toolset contributes only its name to the prompt, so whatever the model needs to decide *whether*
+# to load it has to travel separately from the guidance that arrives on load.
+_NOTED = Toolset(name="noted", description="d", build=lambda ctx: [], guidance=" FULL.", deferred_guidance=" NOTE.")
+_PLAIN = Toolset(name="plain", description="d", build=lambda ctx: [])
+
+
+def _bare_config() -> AssistantConfig:
+    return AssistantConfig(
+        agents={"assistant": AgentConfig(system_message="Opener.", available=[])}, entry_agent="assistant"
+    )
+
+
+def test_a_deferred_toolset_writes_its_note_after_the_loadable_line():
+    message = assemble_system_message(_bare_config(), "assistant", [], [_NOTED])
+    assert "Also available, load before use: noted. NOTE." in message
+    assert "FULL." not in message
+
+
+def test_a_resident_toolset_writes_its_guidance_and_never_its_note():
+    """Also what a conversation restored after loading the toolset gets: a rebuild counts a loaded toolset as
+    resident, so the note gives way to the full guidance."""
+    message = assemble_system_message(_bare_config(), "assistant", [_NOTED], [])
+    assert "FULL." in message
+    assert "NOTE." not in message
+
+
+def test_a_deferred_toolset_without_a_note_adds_nothing_but_its_name():
+    message = assemble_system_message(_bare_config(), "assistant", [], [_PLAIN])
+    assert message.endswith("Also available, load before use: plain.")

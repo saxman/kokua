@@ -77,7 +77,7 @@ Logs rotate under `~/.kokua/data/logs/`, and `kill -USR1 <pid>` dumps every thre
 
 None of these is a mode. Each is the same declared machinery pointed at a different job.
 
-- **A market watch.** *"Every weekday at 4:30, check my positions, flag anything that moved more than 3%, and email me the digest."* A scheduled task fans out to `researcher` sub-agents, one per ticker, delivers through the [`email-report`](https://github.com/saxman/kokua/tree/main/skills/email-report/) skill, and can have an independent reviewer check its numbers first. A scheduled run denies every gated tool, so it reaches only what you granted.
+- **A market watch.** *"Every weekday at 4:30, check my positions, flag anything that moved more than 3%, and email me the digest."* A scheduled task fans out to sub-agents, one per ticker (independent lookups, the case delegation is for; declare a [`researcher`](https://saxman.info/kokua/how-to/add-a-sub-agent/) to give them a fixed role), delivers through the [`email-report`](https://github.com/saxman/kokua/tree/main/skills/email-report/) skill, and can have an independent reviewer check its numbers first. A scheduled run denies every gated tool, so it reaches only what you granted.
 - **A job hunt.** *"Here is the posting. Tailor my resume and draft the cover letter."* [jobme](https://github.com/saxman/jobme) is a separate package that registers a Kokua toolset through the same entry point Kokua's own 24 use. [Install a third-party toolset](https://saxman.info/kokua/how-to/install-a-third-party-toolset/) uses it as the worked example.
 - **A machine that looks after itself.** *"Check disk every morning, and back yourself up nightly."* Running commands and writing files ask first, while [`github_backup`](https://saxman.info/kokua/how-to/back-up-to-github/) takes no arguments at all, which is what lets it run ungated on a schedule.
 - **A reading desk that remembers.** *"Read these six papers and tell me where they disagree."* Search your own folders by passage, keep facts in semantic memory, and pull in past conversations. The [`synthesize-documents`](https://github.com/saxman/kokua/tree/main/skills/synthesize-documents/) skill reads past the first page of each paper.
@@ -104,7 +104,7 @@ None of these is a mode. Each is the same declared machinery pointed at a differ
 
 ### Agents and delegation
 
-- **[Every agent is declared](https://saxman.info/kokua/how-to/set-up-toolsets/).** One `[agents.<name>]` table each: a description, a system message, and optionally its own model, reasoning effort, iteration cap, generation parameters, tools, and `delegates_to`. Nothing is inherited down the delegation graph. `kokua config init` writes four agents: `assistant`, `researcher`, `coder`, and `introspector`.
+- **[Every agent is declared](https://saxman.info/kokua/how-to/set-up-toolsets/).** One `[agents.<name>]` table each: a description, a system message, and optionally its own model, reasoning effort, iteration cap, generation parameters, tools, and `delegates_to`. Nothing is inherited down the delegation graph. `kokua config init` writes one agent, `assistant`, which does its own research and coding and composes a sub-agent when a task calls for one; the config carries a commented specialist to start from.
 - **[Sub-agents](https://saxman.info/aimu/how-to/spawn-subagents/).** A non-empty `delegates_to` gives an agent `spawn_subagent` over exactly those agents. Delegation nests (a cycle fails at startup), spawns run concurrently, and each gets its own card in the web UI.
 - **Composed on the spot.** When no declared role fits, `compose_subagent` builds a worker with exactly the capabilities a task needs, then discards it.
 - **Effort per message.** The composer's **Think** picker or `/think` sets the reasoning effort for the messages you send, without touching `config.toml`.
@@ -113,12 +113,12 @@ None of these is a mode. Each is the same declared machinery pointed at a differ
 
 - **Persistent memory.** AIMU's semantic store for facts and document store for text, shared across conversations and agents, and kept as plain files under `~/.kokua/data/`.
 - **Your folders, searched by passage.** Declare a folder (an Obsidian vault, say) as a `[[documents.collection]]` and `search_documents` ranks passages across it with hybrid keyword and embedding search, citing file and heading. [Retrieval](https://saxman.info/kokua/explanation/retrieval/) explains the machinery.
-- **Context is a budget.** Every tool schema is resent on every model call, so the shipped agent you talk to is a lean supervisor that hands specialized work to workers with fresh contexts.
+- **Context is a budget.** Every tool schema is resent on every model call, so the shipped agent you talk to holds only what it uses on most turns and loads the rest on demand, and it hands work to a sub-agent with a fresh context only when the material would flood its own, since delegating costs several times the tokens ([why](https://saxman.info/kokua/how-to/add-a-sub-agent/#what-it-costs)).
 - **It looks things up.** Anything that could have changed since training (prices, releases, who holds a role) goes to the web or a worker, "even when you think you know".
 
 ### Knowing and changing itself
 
-- **It reads and analyzes its own history.** `search_conversations` answers "what did we decide last week?", and `export_conversation` hands the `introspector` sub-agent a whole run to evaluate.
+- **It reads and analyzes its own history.** `search_conversations` answers "what did we decide last week?", and `export_conversation` hands a sub-agent (the [`introspector`](https://saxman.info/kokua/how-to/add-a-sub-agent/#example-an-introspector), once declared) a whole run to evaluate.
 - **It names its own gaps.** `list_capabilities` lists what is installed but not held, which is what `compose_subagent` fills.
 - **It changes its own settings, below a ceiling.** `update_config` edits `config.toml` and keeps your comments, but cannot touch locked keys such as `[agents.*]`, so it never widens its own reach.
 - **It times its own model.** `benchmark_model` reports time to first token and decoding speed separately.
@@ -157,13 +157,15 @@ agent = "assistant"          # which table below is the agent you talk to
 
 [agents.assistant]
 description = "The assistant the user talks to."
-system_message = "You are a personal assistant running on the user's own machine. Be concise and helpful."
-delegates_to = ["researcher", "coder", "introspector"]
+system_message = "You are a personal assistant running on the user's own machine. ..."
+max_iterations = 25
 
 [agents.assistant.tools]
-available = ["memory", "documents", "skills", "config", "mcp", "scheduling", "conversations", "planning", "capabilities", "time", "benchmark", "messaging", "lifecycle"]
-resident = ["memory", "config", "conversations", "planning", "capabilities", "time", "messaging"]   # the rest load on demand
+available = ["memory", "documents", "skills", "config", "mcp", "scheduling", "conversations", "planning", "capabilities", "time", "benchmark", "messaging", "lifecycle", "web", "fs", "fs_write", "compute"]
+resident = ["memory", "config", "conversations", "planning", "time", "web"]   # the rest load on demand
 ```
+
+One agent does the work and composes a sub-agent when a task calls for one. To declare a specialist of your own, see [Add a sub-agent](https://saxman.info/kokua/how-to/add-a-sub-agent/).
 
 The app writes this file too (`update_config`, `add_mcp_server`), keeping your comments. `[security] locked_config_keys` lists what the assistant may not change, and `[agents.*]` is on it by default. The [configuration reference](https://saxman.info/kokua/reference/configuration/) covers every key.
 

@@ -164,7 +164,7 @@ def make_conversation_tools(
 
     ``is_entry_agent`` decides which sentence the active conversation is described with, and it is the
     only thing in here that differs between two agents holding the same capability. The entry agent is
-    in that conversation; a worker holding this toolset (the shipped ``introspector``) was spawned *by*
+    in that conversation; a worker holding this toolset (such as the how-to's ``introspector``) was spawned *by*
     it and holds none of its transcript, so the two need statements that are each true of one of them.
     A flag rather than two toolsets because everything else these tools do is identical, and a flag
     rather than a docstring per agent because a tool schema is a literal a reader can find.

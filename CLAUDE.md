@@ -263,7 +263,7 @@ Consequences for working in this repo:
   AIMU group by *reach* with no tool named in this repository, and a read tool AIMU adds later lands in
   the read half on its own. Two names rather than one because Kokua's config has exactly one lever for a
   capability, an agent's `available` list, and with a single `fs` there is no way to write down "read a file
-  and do not write one" -- which is what the shipped `introspector` needs, holding `fs` to read a
+  and do not write one" -- which is what an `introspector` needs (one shipped then), holding `fs` to read a
   transcript it was asked to evaluate. `write_file` and `edit_file` join the shipped
   `[assistant.tools]`'s `review` (it was `[security].confirm_tools` then) for the reason `run_command` is there: an ungated write beside a gated one
   is the same outcome by a shorter route. Second, `make_document_tools` gained `edit_document` and a
@@ -696,9 +696,9 @@ and does so inside the function that needs it rather than at module scope, becau
 imports `settings_sources` at module level to build its cold-key schema -- hoisting the upward import
 would close that loop and break `import kokua.toolsets.core` on a partially-initialized module.
 
-Note the convention is only part of the answer: fourteen of the 39 tools the shipped entry agent can
+Note the convention is only part of the answer: twenty-eight of the 53 tools the shipped entry agent can
 reach come from AIMU and are not in this repo at all, and so do the `available_tools` / `load_tools` pair
-it holds because its `resident` list defers six of its toolsets. That is why
+it holds because its `resident` list defers eleven of its toolsets. That is why
 [docs/explanation/architecture.md](docs/explanation/architecture.md#how-an-agents-tools-resolve) carries
 the full inventory, marked resident or deferred, and `tests/core/test_build.py` pins it as exact sets:
 the resident half plus the loaders at wiring, and the whole once every deferred toolset is loaded. That inventory is what

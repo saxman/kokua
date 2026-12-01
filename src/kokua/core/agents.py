@@ -874,8 +874,9 @@ def assemble_system_message(
     ``toolsets`` are the ones the agent holds from its first turn, and only their guidance is written
     in: a deferred toolset's guidance arrives with the tools themselves, when the model loads them, so
     the prompt pays for nothing the agent is not yet using. The deferred ones are named in one line, so
-    the model knows there is something to load, and they still count toward whether the agent is a lean
-    supervisor: an agent that can load a domain toolset is not short on tools.
+    the model knows there is something to load, followed by any ``deferred_guidance`` note a deferred
+    toolset carries (what the model needs to decide whether to load it), and they still count toward
+    whether the agent is a lean supervisor: an agent that can load a domain toolset is not short on tools.
 
     Guidance travels with the capability that needs it, so installing a toolset brings the instructions
     that make the model use it and removing one takes them away. Nothing here is conditional on a
@@ -897,6 +898,7 @@ def assemble_system_message(
     parts.extend(toolset.guidance for toolset in toolsets if toolset.guidance)
     if deferred:
         parts.append(f" Also available, load before use: {', '.join(toolset.name for toolset in deferred)}.")
+        parts.extend(toolset.deferred_guidance for toolset in deferred if toolset.deferred_guidance)
     if agent.delegates_to:
         parts.append(DELEGATION_GUIDANCE)
         if all(toolset.cross_cutting for toolset in [*toolsets, *deferred]):

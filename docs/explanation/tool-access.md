@@ -63,8 +63,8 @@ the point is that it is chosen per agent, in the agent's own table, and never th
 AIMU 0.31.0, when the `fs` group gained `write_file` and `edit_file`. Had availability been "whatever
 `fs` holds", an upgrade alone would have given every agent declaring `fs` a capability nothing
 declared. Kokua instead split the group by reach into two toolsets, `fs` (reads) and `fs_write`
-(writes), so "read a file and do not write one" is something an agent's list can say. The shipped
-`introspector` holds `fs` for exactly that reason.
+(writes), so "read a file and do not write one" is something an agent's list can say. The
+`introspector` in [Add a sub-agent](../how-to/add-a-sub-agent.md) holds `fs` for exactly that reason.
 
 ### Parts: one toolset, granted narrower
 
@@ -112,8 +112,8 @@ when it is wanted. Agent Skills' progressive disclosure is the same idea applied
 Kokua's version is one key and AIMU's tool groups. **`resident` names the toolsets an agent holds from
 its first turn,** and it is a subset of `available`. Whatever `available` names and `resident` does not
 is *deferred*: the agent can reach it, but none of its tool schemas are in the request until the model
-asks for them. Leave `resident` out and every available toolset is resident, which is how the shipped
-workers are declared. A `resident` entry that `available` does not hold is a startup error, because a
+asks for them. Leave `resident` out and every available toolset is resident, which is how the example
+workers in [Add a sub-agent](../how-to/add-a-sub-agent.md) are declared. A `resident` entry that `available` does not hold is a startup error, because a
 resident toolset is one the agent already holds. The order you write `resident` in changes nothing:
 tools are presented in `available` order either way (for `available = "all"`, in trust order). `kokua agents` prints each agent's resident list,
 or "every available toolset" when it declares none.
@@ -133,10 +133,15 @@ never acquiring one. That is the same line Anthropic's `defer_loading` draws, fo
 An agent with at least one deferred toolset carries two more tools, which come from AIMU rather than
 from any toolset: `available_tools`, which lists every toolset the agent holds or can load, and
 `load_tools(name)`, which loads one. Its system prompt gains a single line naming what it can load, and
-only the names:
+only the names, followed by any `deferred_guidance` a deferred toolset carries: one sentence saying when
+to load it, for the toolset whose name alone cannot say when not to. The shipped entry agent's reads:
 
 ```text
-Also available, load before use: documents, skills, mcp, scheduling, benchmark, lifecycle.
+Also available, load before use: documents, skills, mcp, scheduling, capabilities, benchmark, messaging,
+lifecycle, fs, fs_write, compute. Answer directly by default. Load `capabilities` to compose a sub-agent
+only when a task's material is too large to bring into your own context, splits into independent
+subtasks, or needs a capability you do not hold; never for a single lookup or a short task, since each
+sub-agent costs extra model calls and tokens.
 ```
 
 This is what `available_tools` returns for the shipped entry agent, abridged:
@@ -246,15 +251,43 @@ and the same names line, and its loads are its own: a worker is built per spawn,
 with it. A composed worker has no table and so no residency; everything it is composed from is built
 when it is.
 
-The shipped entry agent keeps `memory`, `config`, `conversations`, `planning`, `capabilities`, `time`,
-and `messaging` resident, the toolsets it reaches for on most turns, and loads `documents`, `skills`,
-`mcp`, `scheduling`, `benchmark`, and `lifecycle` on demand. Measured as the JSON of every tool spec the
-model is sent, its tool block went from 30,560 bytes for every tool (37 when measured, before `lifecycle`
-added its two) to 16,244 bytes for nineteen (seventeen resident, plus the two loaders): 46.8% smaller, on
-every round of every turn that loads nothing. The approval gate covers the same tools whether they are
+The shipped entry agent keeps `memory`, `config`, `conversations`, `planning`, `time`, and `web`
+resident, the toolsets it reaches for on most turns, and loads `documents`, `skills`, `mcp`,
+`scheduling`, `capabilities`, `benchmark`, `messaging`, `lifecycle`, `fs`, `fs_write`, and `compute` on
+demand. Measured as the JSON of every tool spec the model is sent, its tool block is 17,741 bytes for
+twenty-two tools (twenty resident, plus the two loaders), against 48,233 bytes with everything loaded:
+63.2% smaller, on every round of every turn that loads nothing. The approval gate covers the same tools whether they are
 resident or deferred. What it costs is a round: a turn that needs a deferred toolset spends one model
 call on `load_tools` before it can use it. Each model call in the web UI still shows its `N tools`
 count, which is residency as the model experienced it.
+
+### One agent, one context
+
+Shipping one agent that holds `web`, `fs`, `fs_write`, and `compute` puts everything those toolsets read
+into one context, beside everything they can do. Three consequences are worth stating rather than
+leaving to be discovered:
+
+- **A fetched page sits beside the tools.** Injected text in a page shares a context with `compute`,
+  `fs_write`, `memory`, and `config`. The shipped approval policy keeps `run_command`, `execute_python`,
+  and the `fs_write` tools in `review`, so they still ask first; `memory` writes do not. The earlier
+  split, a researcher fetching for the entry agent, protected less than it looked: the worker's summary
+  of a page entered the entry agent's context as a tool result anyway.
+- **A file could leave in a URL.** Ungated `read_file` and ungated web fetches in one context mean a
+  file's contents could be sent out as part of a request. A delegation's task string allowed the same
+  before, for whatever the entry agent held; holding `fs` widens that to every file this process can read.
+  Gating every fetch would prompt on nearly every turn, so the shipped config does not.
+- **Composing reaches past the list.** `compose_subagent` can build a worker from any installed toolset
+  except entry-point-only ones, not only those the entry agent declares, which principle 2 accepts
+  because only an agent declaring `capabilities` holds it. With the shipped config the extra reach is
+  MCP servers, skills, and plugin toolsets the assistant does not name, and every composed worker runs
+  under the default approval policy as `composed:<label>`.
+
+The remedy for the first two is to move a capability, not to copy it: declare `web` on a worker and remove
+it from the entry agent. That alone does not hold while the entry agent keeps `capabilities`, since the
+third point means it can still compose a worker holding `web` beside `fs` and `compute`; remove
+`capabilities` as well (or set `[capabilities] max_depth = 0`), and fetched content reaches only the
+worker holding nothing else. [Add a sub-agent](../how-to/add-a-sub-agent.md#isolating-a-risky-capability)
+walks through it.
 
 ## `available = "all"`: every installed toolset, still declared
 
@@ -268,9 +301,8 @@ resident = ["web", "misc", "time", "messaging"]   # the rest load on demand
 ```
 
 The shipped config does not use it. The entry agent keeps its list, with a commented
-`# available = "all"` line beside it, because an entry agent holding everything would undo the lean
-supervisor it is designed as, and would pull untrusted web content into the context of the agent you
-talk to.
+`# available = "all"` line beside it, because `"all"` would also hand it every MCP server and plugin
+toolset installed later, and a list makes each of those a choice you wrote down.
 
 ### What it expands to, and in what order
 
