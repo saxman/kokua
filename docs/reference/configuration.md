@@ -474,7 +474,9 @@ starts unprompted) **auto-deny** a gated call regardless, since there is no one 
 The default entries each reach past the model: `config.update_config` rewrites this file (except the
 locked keys it can never change, and this table is one of them by default), `skills.add_skill_script`
 and `mcp.add_mcp_server` each install something that will run later, and `documents.save_document` and
-`documents.edit_document` change a file in a folder that may be your own vault. `lifecycle`
+`documents.edit_document` change a file in a folder that may be your own vault, and
+`profile.update_profile` writes text into the system message of every later turn, so a poisoned page the
+assistant read could otherwise plant instructions that outlive the conversation. `lifecycle`
 applies whatever `config.toml` says when the request runs, and the prompt does not show the file. Being in
 `confirm` is also what keeps a scheduled task from reloading or restarting. The gate decides by tool
 name, so it cannot tell a write to Kokua's own `kokua` collection from one to a vault you marked
@@ -1139,6 +1141,7 @@ $KOKUA_HOME/
   config.toml
   data/                  <- data_dir
     sessions.json        conversations
+    profile.md           your profile, embedded in every turn (see `profile` below)
     memory/              the memory store
     documents/           the built-in `kokua` document collection
     index/<collection>/  each document collection's search index, a cache rebuilt from the folder
@@ -1523,6 +1526,19 @@ named after a toolset is how *any* toolset ships its settings, including a third
   section no installed toolset owns at all is the ordinary unknown-key error.
 
 Writing one is covered in [set up a toolset](../how-to/set-up-toolsets.md).
+
+## The profile
+
+The `profile` toolset keeps `$KOKUA_HOME/data/profile.md`, a short file of what the user wants the
+assistant to always know (name, timezone, how they like answers). It has no section and no keys: the file
+is the setting, and you may edit it by hand. Its contents are embedded in the system message of every
+turn of an agent that declares `profile`, after the other guidance, under the heading "What the user has
+told you about themselves". It is capped at 2,000 characters, which `update_profile` enforces and which
+the system message enforces too by cutting a longer hand edit and saying so. A write rebuilds the
+conversation's agent so the next turn sees it; `update_profile` refuses if you edited the file since the
+agent last read it, and asks for `read_profile` first. Name it in an agent's `available` (the shipped
+`[agents.assistant]` also keeps it `resident`) and it is gated by `profile.update_profile` in
+`[assistant.tools].confirm`.
 
 ## Environment variables
 

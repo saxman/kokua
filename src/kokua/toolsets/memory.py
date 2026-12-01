@@ -20,6 +20,8 @@ GUIDANCE = (
     " You have a persistent memory across conversations. When the user shares a durable fact about "
     "themselves or a preference worth remembering, call `store_memory` to save it, and call "
     "`search_memories` to recall such facts when they would help. Do not store transient chit-chat."
+    " Essentials the user wants you to always know (name, timezone, how they like answers) belong in "
+    "their profile if you hold `update_profile`; everything else belongs in memory."
 )
 
 TOOLSET = Toolset(

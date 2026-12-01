@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### The profile
+
+- **`profile` toolset**: a short file, `$KOKUA_HOME/data/profile.md` (at most 2,000 characters), embedded in
+  every turn's system message, for what the user wants the assistant to always know. Memory is retrieved
+  when the model thinks to search it; the profile is always in context, at the price of being paid for on
+  every turn. `read_profile` and `update_profile` are shipped resident on the entry agent, and
+  `profile.update_profile` is in the shipped `[assistant.tools].confirm` because its text lands in every
+  later system message. `update_profile` refuses over the cap and after a hand edit it has not read.
+  An existing `config.toml` is untouched: add `profile` to `available` (and `resident`) to opt in.
+
 ### A single agent by default
 
 - **`kokua config init` writes one agent.** The shipped `[agents.assistant]` now holds `web` (resident)

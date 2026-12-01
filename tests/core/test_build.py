@@ -323,6 +323,7 @@ ENTRY_AGENT_TOOLS = {
         "read_page",
         "find_in_page",
     },
+    "kokua toolsets/profile.py": {"read_profile", "update_profile"},
     "aimu builtin.fs (read half)": {"list_directory", "read_file"},
     "aimu builtin.fs (unscoped)": {"write_file", "edit_file"},
     "aimu builtin.compute": {"calculate", "execute_python", "run_command"},
@@ -400,6 +401,7 @@ def test_shipped_entry_agent_resident_set(tmp_path):
     config = _config(tmp_path)
     assert resident_for(config, build_registry(config), "assistant") == [
         "memory",
+        "profile",
         "config",
         "conversations",
         "planning",
@@ -424,7 +426,7 @@ def test_shipped_entry_agent_resident_set(tmp_path):
 async def test_entry_agent_toolset_is_exactly_the_documented_inventory(tmp_path):
     """The entry agent's tool context is the point of the design: what the shipped [agents.assistant]
     table makes resident, and nothing else. It holds from its first turn what it uses on most turns
-    (memory, config, its other conversations, the clock, the web), and meets the rest (documents, skills,
+    (memory, its profile, config, its other conversations, the clock, the web), and meets the rest (documents, skills,
     MCP, scheduling, composing and messaging sub-agents, `benchmark`, `lifecycle`, files, and code) through
     `available_tools` / `load_tools`. It declares no delegates, so it holds no `spawn_subagent`.
 
@@ -1178,6 +1180,15 @@ async def test_a_deferred_toolset_is_not_in_the_entry_agents_tools_until_loaded(
     assert "get_web_content" not in names and "load_tools" in names
     assert (await agent.load_tool_group("web")).startswith("Loaded 'web':")
     assert "get_web_content" in _tool_names(agent)
+
+
+async def test_a_deferred_toolsets_group_guidance_is_computed_from_config(tmp_path):
+    """The group a deferred toolset rides carries `compute_guidance`'s answer, not the static field, so a
+    profile written before the load reaches the model when it loads the toolset."""
+    config = _residency_config(tmp_path, available=("memory", "profile"), resident=("memory",))
+    config.profile_path.write_text("Name: Ada", encoding="utf-8")
+    agent, _ = _wired(config)
+    assert "Name: Ada" in await agent.load_tool_group("profile")
 
 
 async def test_the_prompt_names_deferred_toolsets_and_omits_their_guidance(tmp_path):

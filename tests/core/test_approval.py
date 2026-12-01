@@ -760,7 +760,7 @@ async def test_the_shipped_example_resolves_to_todays_gate(tmp_path):
     # agent, and no other agent builds them, so the entries naming their tools wait for the build instead of
     # resolving at startup.
     at_startup = assistant._human.policies.default
-    assert at_startup.confirm == {"update_config"}
+    assert at_startup.confirm == {"update_config", "update_profile"}
     assert at_startup.review == frozenset()
     assert at_startup.pending_confirm == {
         "skills.add_skill_script",
@@ -770,7 +770,7 @@ async def test_the_shipped_example_resolves_to_todays_gate(tmp_path):
         "lifecycle",
     }
     assert at_startup.pending_review == {"compute.run_command", "compute.execute_python", "fs_write"}
-    assert at_startup.gated == {"update_config"}
+    assert at_startup.gated == {"update_config", "update_profile"}
 
     for toolset in ("skills", "mcp", "documents", "lifecycle", "compute", "fs_write"):
         await assistant._agent.load_tool_group(toolset)
@@ -784,6 +784,7 @@ async def test_the_shipped_example_resolves_to_todays_gate(tmp_path):
         "add_skill_script",
         "add_mcp_server",
         "update_config",
+        "update_profile",
         "save_document",
         "edit_document",
         "reload",
@@ -798,6 +799,7 @@ async def test_the_shipped_example_resolves_to_todays_gate(tmp_path):
         "write_file",
         "edit_file",
         "update_config",
+        "update_profile",
         "save_document",
         "edit_document",
         "reload",

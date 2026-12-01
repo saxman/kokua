@@ -154,6 +154,7 @@ def test_the_cross_cutting_toolsets_are_exactly_these():
         "memory",
         "messaging",
         "planning",
+        "profile",
         "scheduling",
         "skills",
         "time",

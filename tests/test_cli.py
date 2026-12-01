@@ -601,9 +601,9 @@ def test_agents_command_prints_each_agents_three_axes(monkeypatch, tmp_path, cap
 
     out = capsys.readouterr().out
     assert "assistant\n  available: " in out
-    assert "  resident:  memory, config, conversations, planning, time, web" in out
+    assert "  resident:  memory, profile, config, conversations, planning, time, web" in out
     confirm = (
-        "skills.add_skill_script, mcp.add_mcp_server, config.update_config, "
+        "skills.add_skill_script, mcp.add_mcp_server, config.update_config, profile.update_profile, "
         "documents.save_document, documents.edit_document, lifecycle"
     )
     review = "compute.run_command, compute.execute_python, fs_write"

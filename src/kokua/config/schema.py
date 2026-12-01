@@ -520,6 +520,10 @@ class AssistantConfig:
         return self.data_dir / "skills"
 
     @property
+    def profile_path(self) -> Path:
+        return self.data_dir / "profile.md"
+
+    @property
     def sessions_path(self) -> Path:
         return self.data_dir / "sessions.json"
 

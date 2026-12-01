@@ -1,0 +1,96 @@
+"""A small profile of the user, written into every turn's system message.
+
+Memory is retrieved: the model has to think to search it, and a fact it does not think to look for is a
+fact it does not have. Some facts are needed on every turn whether or not the model would have asked (the
+user's name, their timezone, how they like answers), so the profile is embedded in the system message
+instead, where it cannot be missed. The price is that it is paid for on every turn, which is why it is
+capped at ``PROFILE_CAP`` characters, and why a write rebuilds the agent (the system message is fixed when
+an agent is built, so a changed profile reaches the model only through a rebuild).
+
+The file is the user's as much as the assistant's, so they may edit it by hand. ``update_profile`` replaces
+the whole file, which would silently discard such an edit, so it refuses when the file changed since this
+agent last read or wrote it: the profile's analogue of ``save_document``'s read-before-replace.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Callable, Optional
+
+from aimu.tools import tool
+
+from kokua.config.schema import AssistantConfig
+from kokua.registry import Toolset
+
+
+PROFILE_CAP = 2000
+
+_HEADER = "What the user has told you about themselves"
+
+
+def profile_guidance(config: AssistantConfig) -> str:
+    """The system-message text for the profile: its contents, or how to start one.
+
+    An oversize file (a hand edit can exceed the cap the tool enforces) is cut at the cap with a note, so
+    the per-turn cost stays bounded whatever the file holds.
+    """
+    path = config.profile_path
+    text = path.read_text(encoding="utf-8").strip() if path.is_file() else ""
+    if not text:
+        return " The user has no profile yet. When they share an essential about themselves, record it with `update_profile`."
+    note = ""
+    if len(text) > PROFILE_CAP:
+        note = f"\n(The profile is {len(text) - PROFILE_CAP} characters over its {PROFILE_CAP} limit and was cut.)"
+        text = text[:PROFILE_CAP]
+    return f" {_HEADER} (their profile):\n{text}{note}"
+
+
+def _stamp(path: Path) -> Optional[int]:
+    return path.stat().st_mtime_ns if path.is_file() else None
+
+
+def make_profile_tools(path: Path, on_write: Callable[[], None]) -> list:
+    """``read_profile`` and ``update_profile`` over one file; ``on_write`` runs after each successful write."""
+    last_seen = _stamp(path)
+
+    @tool
+    def read_profile() -> str:
+        """Read the user's profile in full. Read it before updating it, so the update keeps what is there."""
+        nonlocal last_seen
+        last_seen = _stamp(path)
+        return path.read_text(encoding="utf-8") if path.is_file() else "(no profile yet)"
+
+    @tool
+    def update_profile(text: str) -> str:
+        """Replace the user's profile with ``text``.
+
+        The profile is shown to you on every turn, so keep it to short essentials (name, timezone, how they
+        like answers), at most 2,000 characters. This replaces the whole file: call `read_profile` first and
+        include what should stay.
+        """
+        nonlocal last_seen
+        if len(text) > PROFILE_CAP:
+            return f"Not saved: the profile is {len(text)} characters and the limit is {PROFILE_CAP}. Shorten it."
+        if _stamp(path) != last_seen:
+            return "Not saved: the profile changed since you last read it. Call `read_profile`, then update it."
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        last_seen = _stamp(path)
+        on_write()
+        return "Profile saved. It applies from the next turn."
+
+    return [read_profile, update_profile]
+
+
+def _build(ctx) -> list:
+    on_write = getattr(ctx.state, "schedule_agent_rebuild", None) or (lambda: None)
+    return make_profile_tools(ctx.config.profile_path, on_write)
+
+
+TOOLSET = Toolset(
+    name="profile",
+    description="A short profile of the user, always in context.",
+    build=_build,
+    compute_guidance=profile_guidance,
+    cross_cutting=True,
+)
