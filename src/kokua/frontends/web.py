@@ -112,6 +112,11 @@ _CONTROL_TYPES = (
 APPROVAL_REPLY = "approval_reply"
 
 
+def _pending_refusal(error: LifecyclePending, outcome: str) -> str:
+    """The reply to a control refused while a reload or restart waits; ``outcome`` says what did not happen."""
+    return f"A {error.action} is pending, so {outcome}. Try again once the {error.action} is done."
+
+
 def _parse_control(raw: str) -> Optional[dict]:
     """Return a control object ({"type": "new"/"select"/"delete"/"branch"/"truncate"/"retry"/"duplicate"/
     "rename"/"retitle"/"settings"/"task"/"export"/...}), else None.
@@ -507,6 +512,9 @@ def build_app(config: AssistantConfig, *, client=None, client_factory=None) -> S
                     if control["type"] == "settings":
                         try:
                             await assistant.apply_settings(control.get("values", {}))
+                        except LifecyclePending as error:
+                            # Falls through to the settings frame, which puts the page's controls back.
+                            await channel.send(_pending_refusal(error, "those settings were not applied"))
                         except Exception:
                             logger.warning("Could not apply settings", exc_info=True)
                             await channel.send("Sorry, those settings could not be applied.")
@@ -549,6 +557,11 @@ def build_app(config: AssistantConfig, *, client=None, client_factory=None) -> S
                                 str(control.get("title", "")),
                                 replacing=str(control.get("replacing", "")),
                             )
+                        except LifecyclePending as error:
+                            await channel.send(_pending_refusal(error, "that conversation was not renamed"))
+                            # The row shows the typed title until a sidebar frame says otherwise.
+                            await channel.send_conversations(assistant.list_conversations())
+                            continue
                         except Exception:
                             logger.warning("Could not rename conversation", exc_info=True)
                             await channel.send("Sorry, that conversation could not be renamed.")
@@ -571,7 +584,12 @@ def build_app(config: AssistantConfig, *, client=None, client_factory=None) -> S
                     # model does not hold up every control queued behind this one. The new title
                     # reaches the page as its own sidebar push whenever it arrives.
                     if control["type"] == "retitle":
-                        assistant.regenerate_title(str(control.get("id", "")))
+                        try:
+                            assistant.regenerate_title(str(control.get("id", "")))
+                        except LifecyclePending as error:
+                            await channel.send(_pending_refusal(error, "no new title was written"))
+                            # The page holds the button disabled until a conversation list arrives.
+                            await channel.send_conversations(assistant.list_conversations())
                         continue
                     # Task controls mostly touch only the scheduled-task registry, so like the settings
                     # controls they answer with a fresh task list and skip the history refresh.
@@ -591,6 +609,8 @@ def build_app(config: AssistantConfig, *, client=None, client_factory=None) -> S
                             # task_action allowlists the action, so an unrecognized one raises here
                             # rather than reaching the registry.
                             assistant.task_action(action, str(control.get("name", "")))
+                        except LifecyclePending as error:
+                            await channel.send(_pending_refusal(error, "that task was not run"))
                         except Exception:
                             logger.warning("Could not apply task action", exc_info=True)
                             await channel.send("Sorry, that task action could not be applied.")
@@ -622,6 +642,9 @@ def build_app(config: AssistantConfig, *, client=None, client_factory=None) -> S
                     elif control["type"] == "delete":
                         try:
                             await assistant.delete_conversation(control["id"])
+                        except LifecyclePending as error:
+                            await channel.send(_pending_refusal(error, "that conversation was not deleted"))
+                            continue
                         except ModelClientError:
                             logger.warning("Could not build agent after conversation delete", exc_info=True)
                             await channel.send("Sorry, that conversation could not be deleted.")
@@ -651,6 +674,9 @@ def build_app(config: AssistantConfig, *, client=None, client_factory=None) -> S
                             continue
                         try:
                             await assistant.truncate_conversation(str(control.get("id", "")), index)
+                        except LifecyclePending as error:
+                            await channel.send(_pending_refusal(error, "nothing was deleted"))
+                            continue
                         except TurnInFlight:
                             # Actionable, so it says what to do, without naming an affordance: the Stop
                             # button and /stop are the same act, and only one of them is on this page.
@@ -689,10 +715,7 @@ def build_app(config: AssistantConfig, *, client=None, client_factory=None) -> S
                             )
                             continue
                         except LifecyclePending as error:
-                            await channel.send(
-                                f"A {error.action} is pending, so nothing was retried. "
-                                f"Try again once the {error.action} is done."
-                            )
+                            await channel.send(_pending_refusal(error, "nothing was retried"))
                             continue
                         except ConversationNotFound:
                             await channel.send("That conversation is gone, so there was nothing to retry.")

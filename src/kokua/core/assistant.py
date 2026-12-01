@@ -224,7 +224,7 @@ class Assistant:
             tracker=self._tracker,
             decide=self._human.decide,
             push_conversations=self._maybe_push_conversations,
-            delete_conversation=self.delete_conversation,
+            delete_conversation=self._delete_conversation,
             spawn_title=self._spawn_title,
             reporter=self._subagent_reporter,
             toolset_of=self._toolset_of,
@@ -687,7 +687,11 @@ class Assistant:
         Unlike the conversation operations around it, this abandons no pending approval and switches no
         conversation. A pending question belongs to a turn in flight, which this refuses outright, and
         the conversation being edited is the one already in view.
+
+        Raises ``LifecyclePending`` while a reload or restart waits, for the reason
+        :meth:`_refuse_while_pending` gives.
         """
+        self._refuse_while_pending()
         if self.turn_running(conversation_id):
             raise TurnInFlight(f"Conversation {conversation_id} has a turn in flight.")
         return await self._book.truncate(conversation_id, message_index, turn_running=self.turn_running)
@@ -732,8 +736,7 @@ class Assistant:
         from outside the serve loop, so it needs the same refusal the serve loop gives a typed message
         while a reload or restart waits (invariant 11 in ``core/turns.py``).
         """
-        if self._pending is not None:
-            raise LifecyclePending(self._pending.action)
+        self._refuse_while_pending()
         if self.turn_running(conversation_id):
             raise TurnInFlight(f"Conversation {conversation_id} has a turn in flight.")
         message, metadata = self._book.opening_message(conversation_id, message_index)
@@ -781,7 +784,17 @@ class Assistant:
                 logger.warning("Could not raise the dropped-images notice for a retry.", exc_info=True)
 
     async def delete_conversation(self, conversation_id: str) -> None:
-        """Delete a conversation, switching away from it if it was the one being viewed."""
+        """Delete a conversation, switching away from it if it was the one being viewed.
+
+        Raises ``LifecyclePending`` while a reload or restart waits, for the reason
+        :meth:`_refuse_while_pending` gives.
+        """
+        self._refuse_while_pending()
+        await self._delete_conversation(conversation_id)
+
+    async def _delete_conversation(self, conversation_id: str) -> None:
+        """Delete without the pending refusal, for a caller that is not a front end: a scheduled task
+        pruning its old runs, which runs on its own job task and so has no socket to block."""
         if conversation_id == self._active_id:
             self._human.abandon_all()
         await self._book.delete(conversation_id, cancel_turn=self._cancel_turn)
@@ -798,7 +811,16 @@ class Assistant:
         An empty title writes nothing rather than clearing the one there. A cleared input is a
         cancelled rename in every editor a user has met, and a conversation with no title at all is
         already reachable by other means (``truncate`` drops one when no user turn survives).
+
+        Raises ``LifecyclePending`` while a reload or restart waits, for the reason
+        :meth:`_refuse_while_pending` gives.
         """
+        self._refuse_while_pending()
+        return await self._rename_conversation(conversation_id, title, replacing=replacing)
+
+    async def _rename_conversation(self, conversation_id: str, title: str, *, replacing: Optional[str]) -> bool:
+        """Rename without the pending refusal, for the rename a tool queued (see :meth:`schedule_rename`),
+        which is written from a background task rather than a front end's."""
         title = " ".join(title.split())[:TITLE_MAX]
         if not title:
             return False
@@ -819,7 +841,12 @@ class Assistant:
         Unlike ``_spawn_title`` this does not consult ``[assistant] generate_titles``. That setting
         governs the title nobody asked for; this one was asked for, and a user who turned the
         automatic titles off has not thereby declined the button they just pressed.
+
+        Raises ``LifecyclePending`` while a reload or restart waits: the write takes the gate, so it would
+        queue behind the drain and then be cancelled with the assistant, a title the user asked for and
+        never got.
         """
+        self._refuse_while_pending()
         self._track_title(self._rewrite_title(conversation_id))
 
     def schedule_rename(self, conversation_id: str, title: str) -> None:
@@ -847,7 +874,7 @@ class Assistant:
     async def _deferred_rename(self, conversation_id: str, title: str) -> None:
         """Write a queued rename. Catches everything, for the reason ``_write_title`` documents."""
         try:
-            await self.rename_conversation(conversation_id, title, replacing=None)
+            await self._rename_conversation(conversation_id, title, replacing=None)
         except Exception:
             logger.warning("Could not rename a conversation; keeping its current title", exc_info=True)
 
@@ -895,7 +922,12 @@ class Assistant:
         return model_record(self._config)
 
     async def apply_settings(self, incoming: dict) -> None:
-        """Apply an incoming settings payload at runtime and persist it to config.toml."""
+        """Apply an incoming settings payload at runtime and persist it to config.toml.
+
+        Raises ``LifecyclePending`` while a reload or restart waits, for the reason
+        :meth:`_refuse_while_pending` gives: the apply takes the exclusive hold, which the drain owns.
+        """
+        self._refuse_while_pending()
         await self._settings.apply_and_persist(incoming)
 
     def list_tasks(self) -> list[dict]:
@@ -909,7 +941,13 @@ class Assistant:
         dispatched on the string. Raises ``ValueError`` for anything not in it, and ``TaskError`` for a
         name that does not resolve. Nothing is returned: a front end shows the refreshed task list,
         not a sentence, and the sentences the tools return are written for a model.
+
+        ``run`` raises ``LifecyclePending`` while a reload or restart waits: the firing it starts would
+        queue behind the drain and be cancelled with the assistant, a run the user asked for and never
+        got. The other actions touch no turn and stay available.
         """
+        if action == "run":
+            self._refuse_while_pending()
         actions: dict[str, Callable[[], object]] = {
             "enable": lambda: self._tasks.set_enabled(name, True),
             "disable": lambda: self._tasks.set_enabled(name, False),
@@ -1055,6 +1093,18 @@ class Assistant:
         self._pending = None
         self._lifecycle.withdraw()
         return True
+
+    def _refuse_while_pending(self) -> None:
+        """Raise ``LifecyclePending`` while a reload or restart waits; the front-end operations' shared guard.
+
+        Each operation calling this takes the turn gate, a conversation's reader or the exclusive hold,
+        and writer preference queues either behind the drain. The web front end awaits these on the one
+        task reading its socket, so a queued one would leave every frame behind it unread, an approval
+        reply included, and a drain waiting on a turn that waits on that approval would never finish.
+        Refusing at once keeps the socket read (invariant 11).
+        """
+        if self._pending is not None:
+            raise LifecyclePending(self._pending.action)
 
     def _prepare(self) -> Prepared:
         """Check config.toml as it is now against the toolsets this process started with."""

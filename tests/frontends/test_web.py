@@ -2112,6 +2112,44 @@ def test_ws_retry_reports_the_other_refusals(tmp_path, monkeypatch, error, reply
     assert refusal["text"] == reply
 
 
+@pytest.mark.parametrize(
+    ("control", "outcome"),
+    [
+        ({"type": "settings", "values": {}}, "those settings were not applied"),
+        ({"type": "rename", "title": "New", "replacing": ""}, "that conversation was not renamed"),
+        ({"type": "retitle"}, "no new title was written"),
+        ({"type": "task", "action": "run", "name": "anything"}, "that task was not run"),
+        ({"type": "delete"}, "that conversation was not deleted"),
+        ({"type": "truncate", "message_index": 0}, "nothing was deleted"),
+        ({"type": "retry", "message_index": 0}, "nothing was retried"),
+    ],
+)
+def test_ws_controls_refused_while_a_lifecycle_request_is_pending_say_so(tmp_path, monkeypatch, control, outcome):
+    """Each control that would queue behind a reload's drain is answered at once instead, so the socket
+    keeps being read: the next control still gets its reply."""
+    import json
+
+    from starlette.testclient import TestClient
+
+    from kokua.core.assistant import Assistant
+    from kokua.core.lifecycle import Action, LifecyclePending
+
+    def refuse(self):
+        raise LifecyclePending(Action.RELOAD)
+
+    monkeypatch.setattr(Assistant, "_refuse_while_pending", refuse)
+    app = build_app(_config(tmp_path), client_factory=lambda cid: MockAsyncModelClient([]))
+    with TestClient(app).websocket_connect("/ws") as ws:
+        convs = _drain_until_limit(ws, "conversations")
+        active_id = next(i["id"] for i in convs["items"] if i["active"])
+        ws.send_text(json.dumps({"id": active_id, **control}))
+        refusal = _drain_until_limit(ws, "message")
+        ws.send_text(json.dumps({"type": "get_settings"}))
+        _drain_until_limit(ws, "settings")
+
+    assert refusal["text"] == f"A reload is pending, so {outcome}. Try again once the reload is done."
+
+
 def test_ws_sends_settings_on_connect(tmp_path):
     from starlette.testclient import TestClient
 

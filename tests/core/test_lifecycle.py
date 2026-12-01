@@ -26,6 +26,7 @@ from kokua.core.lifecycle import (
     prepare,
 )
 from tests.channels import FakeChannel, _config
+from tests.fakes import _RequestsToolOnce
 from tests.helpers import BlockingModelClient, MockAsyncModelClient
 
 STARTUP = "[assistant]\ngenerate_titles = true\n"
@@ -240,8 +241,10 @@ def resolving(config, *, fail_after=None):
     return resolve
 
 
-async def lifecycle_assistant(tmp_path, channel, *, host=None, client=None, client_factory=None, fail_after=None):
-    config = _config(tmp_path)
+async def lifecycle_assistant(
+    tmp_path, channel, *, host=None, client=None, client_factory=None, fail_after=None, **overrides
+):
+    config = _config(tmp_path, **overrides)
     resolve = resolving(config, fail_after=fail_after)
     assistant = await Assistant.create(
         config,
@@ -381,6 +384,109 @@ async def test_new_message_refused_while_pending(tmp_path):
 
     client.release.set()
     await asyncio.wait_for(run, timeout=5)
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [
+        pytest.param(lambda assistant, cid: assistant.delete_conversation(cid), id="delete"),
+        pytest.param(lambda assistant, cid: assistant.truncate_conversation(cid, 0), id="truncate"),
+        pytest.param(lambda assistant, cid: assistant.rename_conversation(cid, "New", replacing=None), id="rename"),
+        pytest.param(lambda assistant, cid: assistant.apply_settings({}), id="settings"),
+        pytest.param(lambda assistant, cid: assistant.retry_turn(cid, 0), id="retry"),
+    ],
+)
+async def test_gate_taking_operations_refuse_while_pending(tmp_path, operation):
+    """Each would queue behind the drain on the gate, and a front end awaits it on the task reading its
+    socket; refusing at once is what keeps that task reading. Bounded by a timeout so a regression fails
+    here rather than hanging the suite."""
+    host = FakeHost()
+    channel = QueueChannel()
+    client = BlockingModelClient()
+    assistant, _ = await lifecycle_assistant(tmp_path, channel, host=host, client=client)
+    run = asyncio.create_task(assistant.run())
+    await start_blocked_turn(channel, client)
+    other = await assistant.new_conversation()
+    await assistant.request_lifecycle(Action.RELOAD, source="command", conversation_id=None)
+
+    with pytest.raises(LifecyclePending) as refused:
+        await asyncio.wait_for(operation(assistant, other), timeout=5)
+    assert refused.value.action == Action.RELOAD
+    assert assistant._book.exists(other)
+
+    client.release.set()
+    await asyncio.wait_for(run, timeout=5)
+
+
+async def test_synchronous_gate_taking_operations_refuse_while_pending(tmp_path):
+    """The two that start background work: a regenerated title and a task run now would each queue behind
+    the drain and be cancelled with the assistant, so they refuse up front too."""
+    host = FakeHost()
+    channel = QueueChannel()
+    client = BlockingModelClient()
+    assistant, _ = await lifecycle_assistant(tmp_path, channel, host=host, client=client)
+    run = asyncio.create_task(assistant.run())
+    await start_blocked_turn(channel, client)
+    await assistant.request_lifecycle(Action.RESTART, source="command", conversation_id=None)
+
+    with pytest.raises(LifecyclePending):
+        assistant.regenerate_title(assistant.active_id)
+    assert not assistant._title_tasks
+    with pytest.raises(LifecyclePending):
+        assistant.task_action("run", "anything")
+    # Actions that touch no turn stay available: this one fails on the unknown name, not on the request.
+    with pytest.raises(Exception) as other:
+        assistant.task_action("disable", "anything")
+    assert not isinstance(other.value, LifecyclePending)
+
+    client.release.set()
+    await asyncio.wait_for(run, timeout=5)
+
+
+class _StreamsToolRequestOnce(_RequestsToolOnce):
+    """`_RequestsToolOnce` on the streamed path a reactive turn takes, so AIMU's own dispatch reaches the
+    approval gate."""
+
+    async def _chat(self, user_message=None, generate_kwargs=None, use_tools=True, stream=False, **kwargs):
+        await super()._chat(user_message, generate_kwargs, use_tools, stream, **kwargs)
+
+        async def nothing():
+            return
+            yield
+
+        return nothing()
+
+
+async def test_an_approval_reply_still_reaches_a_waited_turn(tmp_path):
+    """The drain waits on a turn that waits on an approval, so the reply has to get through while the
+    request is pending, or neither would ever finish."""
+    host = FakeHost()
+    channel = QueueChannel()
+    client = _StreamsToolRequestOnce("update_config", {"section": "planning", "key": "plan_review", "value": "true"})
+    assistant, _ = await lifecycle_assistant(
+        tmp_path, channel, host=host, client=client, default_confirm=["config.update_config"]
+    )
+    asked = asyncio.Event()
+
+    async def prompt_and_wait(name, arguments, *, agent=None, conversation_id=None, prompt_id=None):
+        asked.set()
+
+    assistant._ui.ask_approval = prompt_and_wait
+    conversation_id = assistant.active_id
+    run = asyncio.create_task(assistant.run())
+
+    channel.inbox.put_nowait("turn planning review on")
+    await asked.wait()
+    assert isinstance(
+        await assistant.request_lifecycle(Action.RELOAD, source="command", conversation_id=conversation_id), Scheduled
+    )
+    channel.inbox.put_nowait("y")
+    await asyncio.wait_for(run, timeout=5)
+
+    stored = stored_session(assistant._config, conversation_id).messages
+    answer = next(m for m in stored if m.get("role") == "tool" and m.get("tool_call_id") == "x")
+    assert "denied" not in answer["content"].lower() and "stopped" not in answer["content"].lower()
+    assert host.held is not None
 
 
 async def test_stop_while_pending_cancels_every_waited_turn(tmp_path):
