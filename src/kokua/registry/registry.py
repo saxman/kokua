@@ -58,6 +58,14 @@ class Toolset:
     ships the instructions that make the model actually use it instead of relying on a prompt constant
     that has to be kept in step by hand.
 
+    ``deferred_guidance`` is what the model reads about this toolset *before* loading it. An agent that
+    defers a toolset (declares it in ``available`` but not ``resident``) carries only its name in the
+    prompt, and its ``guidance`` arrives with the tools once loaded, so anything the model needs in order
+    to decide *whether* to load it, such as when not to, goes here. It is written only while the toolset
+    is deferred: a resident toolset contributes its ``guidance`` instead, never both, and so does a loaded
+    one once the agent is rebuilt, since a rebuild counts what was loaded as resident. Keep it to a
+    sentence, because a deferring agent pays for it on every turn.
+
     ``cross_cutting`` marks a toolset an agent holds to manage itself (memory, config, the clock)
     rather than to do domain work. It exists only so the delegation guidance can tell a lean agent from
     a tool-heavy one. It defaults to False so that a third-party toolset counts as domain work, which is
@@ -100,6 +108,7 @@ class Toolset:
     description: str
     build: Callable[["ToolsetContext"], list]
     guidance: str = ""
+    deferred_guidance: str = ""
     cross_cutting: bool = False
     entry_point_only: bool = False
     workflow: Optional["Workflow"] = None

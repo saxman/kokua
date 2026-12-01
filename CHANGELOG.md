@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### A single agent by default
+
+- **`Toolset.deferred_guidance`**: a sentence a toolset puts in an agent's prompt while that agent defers
+  it. A deferred toolset used to contribute only its name, so nothing it said reached the model before
+  the model decided whether to load it. Written only while deferred; a resident toolset contributes its
+  `guidance` instead.
+
 ### Reload and restart
 
 - **`/reload` and `/restart`** apply a `config.toml` edit from the chat, with no shell. A reload rebuilds

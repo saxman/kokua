@@ -569,7 +569,7 @@ and step 6 its *approval* axis:
    entry rescanned from disk and every other entry kept as startup registered it, then rebuilds every live
    agent's `spawn_subagent`. That is why a skill reaches an `"all"` worker on its next spawn while a server
    `add_mcp_server` connected waits for a reload or restart. A `Toolset` is a frozen dataclass:
-   `name`, `description`, `build`, `guidance`, `cross_cutting`, `entry_point_only`, `workflow`,
+   `name`, `description`, `build`, `guidance`, `deferred_guidance`, `cross_cutting`, `entry_point_only`, `workflow`,
    `settings`, and three fields for a toolset granted in narrower *parts*: `parts` (the config to the
    names it can be granted as), `build_parts` (the tools for a set of them), and `writable_part_remedy`
    (what to change when an agent names a `<part>_write` that does not exist). `registry.with_parts` runs
@@ -676,9 +676,15 @@ agent, a `--system` flag wins outright over its declared opener; a worker's decl
 touched by the flag. Absent an override, it is the agent's own `system_message` (falling back to
 `[assistant].system_message`, then the built-in default), then each *resident* toolset's `guidance` in
 availability order, then one line naming the deferred toolsets (`Also available, load before use: ...`) if
-there are any, then `DELEGATION_GUIDANCE` if `delegates_to` is non-empty, then `LEAN_DELEGATION_GUIDANCE`
-if every selected toolset, resident or deferred, is `cross_cutting`. A deferred toolset's guidance is
-not in the prompt: it rides its group and reaches the model as the result of loading it. Guidance travelling with the capability is the point: installing a toolset brings the
+there are any, followed by each deferred toolset's `deferred_guidance` note if it carries one, then
+`DELEGATION_GUIDANCE` if `delegates_to` is non-empty, then `LEAN_DELEGATION_GUIDANCE` if every selected
+toolset, resident or deferred, is `cross_cutting`. A deferred toolset's guidance is not in the prompt: it
+rides its group and reaches the model as the result of loading it. That leaves the model deciding
+whether to load a toolset from its name alone, which is what `deferred_guidance` is for: one sentence on
+when to load it (and when not to), written only while the toolset is deferred. `capabilities` carries
+one, the rule for when to compose a sub-agent. A live load does not rewrite the prompt, so the note stays
+beside the guidance the load returned for the rest of that conversation; a rebuild counts the loaded
+toolset as resident and writes its guidance instead. Guidance travelling with the capability is the point: installing a toolset brings the
 instructions that make the model use it, and removing one takes them away, with no prompt constant to
 keep in step by hand.
 
