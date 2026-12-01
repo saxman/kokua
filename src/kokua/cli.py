@@ -18,7 +18,7 @@ import logging
 import os
 import sys
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 # Module scope, not deferred into `_export`: the busy-store test patches this exact name
 # (`kokua.cli.TinyDBSessionStore`), which only works on a module-level attribute. `export` does reach
@@ -501,12 +501,14 @@ def access_summary_lines(config: AssistantConfig, registry: ToolsetRegistry) -> 
     return lines
 
 
-def print_access_summary(config: AssistantConfig) -> None:
-    """Log the summary, and also write it to stderr when the run logs at DEBUG.
+def print_access_summary(config: AssistantConfig, say: Optional[Callable[[str], None]] = None) -> None:
+    """Log the summary, and also pass each line to ``say`` when the run logs at DEBUG.
 
     Always logged, so the record of what each agent could reach at startup survives in kokua.log. On the
-    console it is debug output: `kokua agents` shows the same thing, in full, whenever it is wanted. Stderr
-    rather than stdout, so a front end's stdout (and a piped ``kokua``) stays clean.
+    console it is debug output: `kokua agents` shows the same thing, in full, whenever it is wanted.
+    ``say`` defaults to a bare line on stderr rather than stdout, so a front end's stdout (and a piped
+    ``kokua``) stays clean. Each front end calls this itself, because only the front end knows how its
+    console reads: the web front end passes its console logger so the lines match uvicorn's.
 
     Does nothing when the registry will not assemble (two toolsets claiming one name): startup reports
     that error itself a moment later, where the front end catches it.
@@ -521,7 +523,10 @@ def print_access_summary(config: AssistantConfig) -> None:
     for line in access_summary_lines(config, registry):
         logger.info(line)
         if on_console:
-            print(line, file=sys.stderr)
+            if say is None:
+                print(line, file=sys.stderr)
+            else:
+                say(line)
 
 
 def _print_agents(config: AssistantConfig) -> None:
@@ -751,7 +756,6 @@ def main() -> None:
 
     configure_logging(config)  # rotating file log + faulthandler, before the assistant starts
     frontend = plugins.get_frontend(config.frontend)
-    print_access_summary(config)
     try:
         asyncio.run(frontend.run(config, args))
     except KeyboardInterrupt:

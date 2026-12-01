@@ -15,7 +15,7 @@ import sys
 from typing import Optional
 
 from kokua.channels.cli import CLIChannel
-from kokua.cli import flag_keys, resolve_config
+from kokua.cli import flag_keys, print_access_summary, resolve_config
 from kokua.config import AssistantConfig, ConfigError
 from kokua.config.store import read_text
 from kokua.core import lifecycle_commands
@@ -34,6 +34,7 @@ _STARTUP_NOTICE = (
 
 
 async def run(config: AssistantConfig, args: argparse.Namespace) -> None:
+    print_access_summary(config)
     print(_STARTUP_NOTICE, file=sys.stderr)
     # One channel for every assistant this loop builds, which `CLIChannel` is written to survive.
     channel = CLIChannel()
