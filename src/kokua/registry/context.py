@@ -358,16 +358,20 @@ class LiveState:
     def close(self) -> None:
         """Release what this state owns that outlives garbage collection. Idempotent.
 
-        Two things need it. Each skills MCP client owns a blocking portal on a background thread, and a
+        Three things need it. Each skills MCP client owns a blocking portal on a background thread, and a
         portal released during interpreter finalization cannot be stopped, so the process never exits.
         Each document store's index runs a background worker, which is stopped and its database released
-        (a store closed this way stays usable, and its next search reopens the index). Everything else
-        here is either a plain object or holds no OS resource of its own.
+        (a store closed this way stays usable, and its next search reopens the index). The memory store
+        holds a share of a Chroma system, about seventeen native threads that stop only when the last
+        client on that path is closed; the web front end builds a state per connection, so an unclosed
+        store kept the system alive for the life of the process. Everything else here is either a plain
+        object or holds no OS resource of its own.
 
-        Blocks until both are done. On an event loop, call :meth:`aclose` instead.
+        Blocks until all three are done. On an event loop, call :meth:`aclose` instead.
         """
         self._close_skills_clients()
         self._close_document_stores()
+        self._close_memory_store()
 
     async def aclose(self) -> None:
         """:meth:`close`, with the document stores closed off the event loop.
@@ -376,10 +380,23 @@ class LiveState:
         AIMU's ten-second limit, and a first build of a large vault keeps one busy. The web front end
         holds a ``LiveState`` per connection on the server's one loop, so closing stores there on a
         reload would stall every other connection for that long. The skills clients close here, on the
-        loop, as they always have: stopping one is quick.
+        loop, as they always have: stopping one is quick. The memory store closes off the loop too, since
+        releasing the last client on a path stops a Chroma system and joins its threads.
         """
         self._close_skills_clients()
         await asyncio.to_thread(self._close_document_stores)
+        await asyncio.to_thread(self._close_memory_store)
+
+    def _close_memory_store(self) -> None:
+        """Close the memory store if one was built, and forget it so a later read opens a fresh one.
+
+        Read from the instance ``__dict__`` rather than through :attr:`memory_store`, which would build a
+        store only to close it. AIMU's ``SemanticMemoryStore`` raises ``RuntimeError`` once closed rather
+        than reopening, so dropping the cached one is what keeps a read after close working.
+        """
+        store = self.__dict__.pop("memory_store", None)
+        if store is not None:
+            store.close()
 
     def _close_skills_clients(self) -> None:
         with self._skill_tools_lock:

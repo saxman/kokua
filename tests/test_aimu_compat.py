@@ -179,23 +179,60 @@ def test_the_probe_catches_a_sibling_whose_base_class_alone_was_updated(monkeypa
     require_aimu()
 
 
-def test_the_probe_targets_the_collection_tools_the_documents_toolset_builds():
-    """The surface today is ``aimu.tools.builtin.make_collection_tools``, published in 0.41.0, the floor.
+def test_the_probe_targets_the_memory_store_close_live_state_calls():
+    """The surface today is ``aimu.memory.SemanticMemoryStore.close``, published in 0.42.0, the floor.
 
-    A name lookup on a new export: ``toolsets/documents.py`` imports it at module scope, so without the
-    probe an older AIMU fails while the toolsets load, naming a symbol rather than the fix.
+    A name lookup resolved on the class: neither ``SemanticMemoryStore`` nor its ``MemoryStore`` base had
+    a ``close`` before 0.42.0, and without the probe an older store raises ``AttributeError`` from
+    ``LiveState.close()`` during teardown rather than at startup.
     """
     import importlib
 
     module = importlib.import_module(aimu_compat._PROBE_MODULE)
-    assert callable(getattr(module, aimu_compat._PROBE_SYMBOL))
-    assert aimu_compat._PROBE_MODULE == "aimu.tools.builtin"
-    assert aimu_compat._PROBE_CLASS is None
-    assert aimu_compat._PROBE_SYMBOL == "make_collection_tools"
+    holder = getattr(module, aimu_compat._PROBE_CLASS)
+    assert callable(getattr(holder, aimu_compat._PROBE_SYMBOL))
+    assert aimu_compat._PROBE_MODULE == "aimu.memory"
+    assert aimu_compat._PROBE_CLASS == "SemanticMemoryStore"
+    assert aimu_compat._PROBE_SYMBOL == "close"
     assert aimu_compat._PROBE_PARAMETER is None
     assert aimu_compat._PROBE_MEMBER is None
-    # 0.41.0 is published, so no probe is running ahead of a release.
+    # 0.42.0 is published, so no probe is running ahead of a release.
     assert aimu_compat._PROBE_UNRELEASED is None
+
+
+def test_the_floor_covers_the_collection_tools_the_documents_toolset_builds():
+    """0.41.0's probe surface is the floor's job now that ``SemanticMemoryStore.close`` holds the probe.
+
+    ``toolsets/documents.py`` imports ``make_collection_tools`` at module scope and passes it each
+    collection's ``descriptions``, so both the export and that parameter are pinned here.
+    """
+    import inspect
+
+    from aimu.tools.builtin import make_collection_tools
+
+    assert "descriptions" in inspect.signature(make_collection_tools).parameters
+
+
+def test_the_floor_covers_a_memory_store_close_that_releases_and_then_refuses(tmp_path):
+    """What the probe's name cannot see: closing releases the store's Chroma client, a second close does
+    nothing, and a closed store refuses use rather than quietly reopening. ``LiveState._close_memory_store``
+    drops its cached store because of that last one."""
+    from aimu.memory import SemanticMemoryStore
+    from chromadb.api.shared_system_client import SharedSystemClient
+
+    path = str(tmp_path / "memory")
+    store = SemanticMemoryStore(persist_path=path)
+    store.store("the user prefers tea")
+    assert path in SharedSystemClient._identifier_to_system
+
+    store.close()
+    store.close()
+
+    # The last client on the path closed, so Chroma stopped and forgot that path's system.
+    assert path not in SharedSystemClient._identifier_to_system
+    with pytest.raises(RuntimeError):
+        store.search("tea")
+    assert SemanticMemoryStore(persist_path=path).search("tea", n_results=1) == ["the user prefers tea"]
 
 
 def _aimu_without_the_probed_module(monkeypatch):
@@ -213,7 +250,7 @@ def test_a_checkout_claiming_the_floor_without_the_module_is_sent_to_pypi(monkey
     with pytest.raises(AimuVersionError) as excinfo:
         require_aimu()
     message = str(excinfo.value)
-    assert "aimu.tools.builtin" in message
+    assert aimu_compat._PROBE_MODULE in message
     assert "--no-sources" in message
     assert "no AIMU release" not in message
 
@@ -692,10 +729,10 @@ def test_the_floor_covers_the_skill_agent_parameter_the_probe_no_longer_grips():
     assert "steering" not in inspect.signature(SkillAgent.run).parameters
 
 
-def test_the_floor_is_0_41_0():
+def test_the_floor_is_0_42_0():
     from kokua.aimu_compat import MINIMUM_AIMU
 
-    assert MINIMUM_AIMU == (0, 41, 0)
+    assert MINIMUM_AIMU == (0, 42, 0)
 
 
 def test_the_floor_covers_a_trim_that_keeps_the_workers_task():

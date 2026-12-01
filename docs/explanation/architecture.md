@@ -1437,12 +1437,21 @@ now: the method has a default implementation on the ABC (read everything, keep t
 messages), correct anywhere and slow where a full read is expensive, so a name lookup cannot tell
 `TinyDBSessionStore`'s override from a plain inheritance of the default.
 
-The floor is now **`aimu>=0.41.0`**, and the probe is a name lookup on
+The floor is now **`aimu>=0.42.0`**, and the probe is a name lookup on
+`aimu.memory.SemanticMemoryStore.close`, resolved on the class. `LiveState.close()` calls it, so the memory
+store gives back its share of a Chroma system (about seventeen native threads, stopped only when the last
+client on a path closes) rather than holding it for the life of the process; the web front end builds a
+`LiveState` per connection and per reload. Neither the class nor its `MemoryStore` base had a `close` before
+0.42.0, so the name dates a checkout. Without the probe an older store would raise `AttributeError` during
+teardown, cutting short releasing everything after it. What the name cannot see is pinned in
+`tests/test_aimu_compat.py`: that close releases the client, that a second call does nothing, and that a
+closed store refuses use rather than reopening.
+
+Before it, the floor was `aimu>=0.41.0`, and the probe was a name lookup on
 `aimu.tools.builtin.make_collection_tools`, the factory the `documents` toolset binds to every collection
-an agent holds. The name dates a checkout; what it cannot see stays with the floor and is pinned in
-`tests/test_aimu_compat.py`: that `DocumentStore` reads a PDF's text rather than listing the file
-unreadable, that its index ranks passages and reports its `problems`, and that the factory takes the
-`descriptions` each collection declares.
+an agent holds. What that name could not see is still pinned in `tests/test_aimu_compat.py`: that
+`DocumentStore` reads a PDF's text rather than listing the file unreadable, that its index ranks passages
+and reports its `problems`, and that the factory takes the `descriptions` each collection declares.
 
 Before it, the floor was `aimu>=0.40.0`, and the probe was a name lookup on `aimu.context.compaction.chain`, from
 the module that bundles AIMU's compaction strategies, which a spawned worker compacts with. That release

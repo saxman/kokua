@@ -1,6 +1,6 @@
 """Startup preflight: confirm the installed AIMU is new enough to run Kokua.
 
-The ``aimu>=0.41.0`` requirement in ``pyproject.toml`` covers a normal install and nothing else. uv
+The ``aimu>=0.42.0`` requirement in ``pyproject.toml`` covers a normal install and nothing else. uv
 installs a ``[tool.uv.sources]`` path source *without* checking it against the version specifier -- a
 declared ``aimu>=0.99.0`` will happily install and lock a 0.13.1 sibling -- so in a development checkout
 the pin is not a constraint on the AIMU actually running. This module is what enforces the floor there.
@@ -354,14 +354,34 @@ import inspect
 from importlib.metadata import PackageNotFoundError, version
 from typing import Optional
 
-MINIMUM_AIMU = (0, 41, 0)
+MINIMUM_AIMU = (0, 42, 0)
 
-# The floor is 0.41.0, for document collections: `DocumentStore` gained a passage index
+# The floor is 0.42.0, for `SemanticMemoryStore.close()`, which releases the store's share of its Chroma
+# system. Chroma keeps one system per path, about seventeen native threads, and stops it only when the last
+# client on it is closed. Before this release a store had no way to give its client back, so every
+# `LiveState` that built the `memory` toolset left a reference that nothing released. The web front end
+# builds one per connection and per reload, and `LiveState.close()` now closes the memory store alongside
+# the document stores.
+#
+# The surface is `SemanticMemoryStore.close`, a plain name lookup, the eleventh time, resolved on the class
+# through `_PROBE_CLASS` as `SessionStore.list_summaries` was. Neither the class nor its `MemoryStore` base
+# had a `close` before 0.42.0, so the name alone dates a checkout. Left unprobed it is loud, but in the worst
+# place: an older store raises `AttributeError` from `LiveState.close()` during teardown, after a turn or a
+# connection has ended, where it would cut short releasing everything after it. Guarding the call with
+# `getattr` instead would turn that back into the silent leak this release exists to end, so the probe
+# moves the failure to startup, where it names the fix. What it leaves to the floor is the behavior
+# behind the name: that close releases the client (so the system stops when it was the last one), that a
+# second call does nothing, and that a closed store raises `RuntimeError` rather than reopening.
+# `tests/test_aimu_compat.py` pins those. The same release makes in-memory stores private to each
+# instance, which Kokua never uses, since its memory store is persistent. `make_collection_tools` is the
+# floor's job now.
+#
+# Previously, from 0.41.0: the floor was 0.41.0, for document collections: `DocumentStore` gained a passage index
 # (`index_path`, `embedding_client`, `search_passages`, `index_status`) and reads PDFs, and
 # `aimu.tools.builtin.make_collection_tools` binds an agent's tools to several stores at once, which is
 # what `toolsets/documents.py` hands out in place of `make_document_tools`.
 #
-# The surface is `make_collection_tools`, a plain name lookup, the tenth time: the factory is a new export,
+# The surface was `make_collection_tools`, a plain name lookup, the tenth time: the factory is a new export,
 # so its presence alone dates a checkout. Left unprobed it is loud, `toolsets/documents.py` importing it at
 # module scope while the toolsets load, after this preflight, but naming a symbol rather than the fix. What
 # it leaves to the floor is the behavior behind the name: that a store reads a PDF's text rather than
@@ -518,9 +538,9 @@ MINIMUM_AIMU = (0, 41, 0)
 #
 # `aio.SkillAgent.run`'s `steering` parameter (a signature check) is the floor's job now, in its turn, and
 # the parameter this probe grips today is spelled `inbox`.
-_PROBE_MODULE = "aimu.tools.builtin"
-_PROBE_CLASS: Optional[str] = None
-_PROBE_SYMBOL = "make_collection_tools"
+_PROBE_MODULE = "aimu.memory"
+_PROBE_CLASS: Optional[str] = "SemanticMemoryStore"
+_PROBE_SYMBOL = "close"
 _PROBE_PARAMETER: Optional[str] = None
 _PROBE_MEMBER: Optional[str] = None
 #: The first AIMU release that will carry the probed surface, when no published release does yet; None

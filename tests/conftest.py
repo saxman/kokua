@@ -119,8 +119,9 @@ def stop_chroma_systems():
     Chroma keeps one system per path in a process-wide cache, and stops one only when the last client
     on it is closed. A system runs about seventeen native threads, and every test building an assistant
     opens one under its own ``KOKUA_HOME`` (the memory store), while most such tests never close the
-    assistant, and AIMU's ``SemanticMemoryStore`` has no close of its own to call. So each system lived
-    until the process ended, and the suite accumulated them until macOS's per-process thread limit
+    assistant, so ``LiveState.close()`` never reaches ``SemanticMemoryStore.close()`` (AIMU 0.42.0) for
+    them. So each system lived until the process ended, and the suite accumulated them until macOS's
+    per-process thread limit
     (``kern.num_taskthreads``, 9216) was reached, at which point the next system hung in native code
     starting its runtime rather than raising.
 

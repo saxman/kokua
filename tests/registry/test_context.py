@@ -1,6 +1,8 @@
 """LiveState's laziness is the mechanism that replaced the `memory = true` config flag, so it is worth
 pinning directly: shared across agents when declared, never constructed when not."""
 
+import pytest
+
 from kokua.config.schema import AssistantConfig
 from kokua.registry.context import LiveState, ToolsetContext
 from kokua.mcp.auth import OAuthSettings
@@ -139,6 +141,42 @@ def test_close_closes_every_document_store_together(tmp_path):
     state.close()
     assert all(store.closed for store in stores)
     assert time.monotonic() - started < 0.6
+
+
+def test_close_releases_a_built_memory_store_and_a_later_read_opens_a_fresh_one(tmp_path):
+    """The web front end builds a state per connection, and an unclosed memory store kept its Chroma
+    system alive for the life of the process. A closed AIMU store refuses use, so close also drops the
+    cached one: a read after close opens a new store on the same facts."""
+    from chromadb.api.shared_system_client import SharedSystemClient
+
+    state = _state(tmp_path)
+    first = state.memory_store
+    first.store("the user prefers tea")
+    path = str(state.config.memory_path)
+    assert path in SharedSystemClient._identifier_to_system
+
+    state.close()
+    state.close()
+
+    assert path not in SharedSystemClient._identifier_to_system
+    second = state.memory_store
+    assert second is not first
+    assert second.search("tea", n_results=1) == ["the user prefers tea"]
+
+
+def test_close_does_not_build_a_memory_store_nobody_used(tmp_path):
+    state = _state(tmp_path)
+    state.close()
+    assert "memory_store" not in state.__dict__
+
+
+async def test_aclose_releases_the_memory_store_too(tmp_path):
+    state = _state(tmp_path)
+    store = state.memory_store
+    await state.aclose()
+    assert "memory_store" not in state.__dict__
+    with pytest.raises(RuntimeError):
+        store.search("anything")
 
 
 def test_tasks_reads_lifecycle_pending_when_a_run_is_asked_for(tmp_path):
