@@ -1629,5 +1629,27 @@ class Assistant:
         # drain then cancels at teardown (invariant 11 in `core/turns.py`).
         if self._pending is not None:
             logger.info("Skipped a scheduled firing: a %s is pending.", self._pending.action)
+            await self._report_skipped_firing(self._pending.action, task_name, task_id)
             return
-        await self._turns.proactive(prompt, task_name=task_name, task_id=task_id, max_conversations=max_conversations)
+        try:
+            await self._turns.proactive(
+                prompt, task_name=task_name, task_id=task_id, max_conversations=max_conversations
+            )
+        except asyncio.CancelledError:
+            # A firing already queued on the gate when the request arrived, cancelled at teardown with the
+            # scheduler. A firing that was running when the request arrived was waited on, not cancelled.
+            if self._pending is not None:
+                await self._report_skipped_firing(self._pending.action, task_name, task_id)
+            raise
+
+    async def _report_skipped_firing(self, action: Action, task_name: Optional[str], task_id: Optional[str]) -> None:
+        """Say that a scheduled task came due during a reload or restart and did not run.
+
+        The scheduler's bookkeeping runs afterward as for any firing, so a one-shot is retired as spent
+        although it never ran; this alert is the only sign of that. Grouped by task as every task's alert is.
+        Nobody awaits a firing, so a channel that cannot take the alert must not fail the scheduler's job.
+        """
+        try:
+            await self._ui.alert(lifecycle_commands.skipped_firing(action, task_name), group=task_id)
+        except Exception:
+            logger.warning("Could not raise the skipped-firing notice for %s.", task_name, exc_info=True)

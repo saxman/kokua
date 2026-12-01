@@ -131,6 +131,15 @@ def pending_reply(action: Action) -> str:
     return f"A {action} is pending, so that message was not run. Send it again once the {action} is done."
 
 
+def skipped_firing(action: Action, task_name: str | None) -> str:
+    """The alert for a scheduled task that came due while a request was pending, and so never ran."""
+    named = f"The scheduled task {task_name!r}" if task_name else "A scheduled task"
+    return (
+        f"{named} came due while a {action} was pending, so it did not run. A recurring task runs again at its "
+        "next time; a one-time task will not come due again, so schedule it again if it still matters."
+    )
+
+
 def reloaded(report: ChangeReport) -> str:
     """The note the assistant a reload built delivers, with what the reload found changed."""
     return "Reloaded: the assistant is now running config.toml as it is on disk.\n" + describe_report(report)

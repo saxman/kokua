@@ -624,6 +624,8 @@ async def test_a_firing_queued_during_the_wait_never_runs(tmp_path):
 
     assert client._call_count == 1
     assert "fired" not in channel.sent
+    # The scheduler retires a one-shot as spent all the same, so the cancellation has to be said aloud.
+    assert any("came due while a restart was pending" in text for text in channel.sent)
 
 
 async def test_a_channel_closing_during_the_wait_leaves_the_request_with_the_host(tmp_path):
@@ -815,6 +817,35 @@ async def test_a_firing_arriving_while_pending_mints_no_conversation(tmp_path):
     await asyncio.wait_for(assistant._proactive("scheduled work", task_name="t", task_id="t"), timeout=5)
 
     assert len(assistant._book.summaries()) == before
+    client.release.set()
+    await asyncio.wait_for(run, timeout=5)
+
+
+async def test_a_firing_refused_while_pending_raises_an_alert_naming_the_task(tmp_path):
+    """A one-shot refused here is still retired by the scheduler's own bookkeeping, so without an alert it
+    would vanish without a word."""
+    from kokua.core import lifecycle_commands
+
+    class AlertingChannel(QueueChannel):
+        def __init__(self):
+            super().__init__()
+            self.alerts = []
+
+        async def send_notification(self, text, *, conversation_id=None, url=None, group=None):
+            self.alerts.append((text, group))
+
+    host = FakeHost()
+    channel = AlertingChannel()
+    client = BlockingModelClient()
+    assistant, _ = await lifecycle_assistant(tmp_path, channel, host=host, client=client)
+    run = asyncio.create_task(assistant.run())
+    await start_blocked_turn(channel, client)
+    await assistant.request_lifecycle(Action.RELOAD, source="command", conversation_id=assistant.active_id)
+
+    await asyncio.wait_for(assistant._proactive("scheduled work", task_name="brief", task_id="brief"), timeout=5)
+
+    assert channel.alerts == [(lifecycle_commands.skipped_firing(Action.RELOAD, "brief"), "brief")]
+    assert "'brief'" in channel.alerts[0][0]
     client.release.set()
     await asyncio.wait_for(run, timeout=5)
 

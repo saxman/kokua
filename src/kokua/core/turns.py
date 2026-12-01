@@ -321,7 +321,8 @@ Every rule here was learned from a bug. Read them before changing anything in th
     target, so it neither mints an empty "Scheduled task" conversation nor queues to be cancelled at
     teardown; the model's ``run_scheduled_task`` is refused by ``TaskService.run_now`` and told so, since
     its firing is enqueued and would otherwise be reported as started. A firing already queued on the
-    gate when the request arrived is the one case left to teardown. The guarded routes are therefore a
+    gate when the request arrived is the one case left to teardown. Both raise an alert naming the task,
+    since the scheduler retires a one-shot as spent whether or not it ran. The guarded routes are therefore a
     typed message, a workflow command, retry, every gate-taking front-end operation, and a firing.
     One route is uncovered and known: a message the bus accepted before the request and no run read is
     re-submitted by ``_resubmit_messages`` from inside the finishing turn's own task, after its hold has
@@ -331,7 +332,8 @@ Every rule here was learned from a bug. Read them before changing anything in th
     ``test_a_firing_queued_during_the_wait_never_runs``, ``test_new_message_refused_while_pending``,
     ``test_stop_while_pending_cancels_every_waited_turn``,
     ``test_an_approval_reply_still_reaches_a_waited_turn``, ``test_gate_taking_operations_refuse_while_pending``,
-    ``test_a_firing_arriving_while_pending_mints_no_conversation``.)
+    ``test_a_firing_arriving_while_pending_mints_no_conversation``,
+    ``test_a_firing_refused_while_pending_raises_an_alert_naming_the_task``.)
 
 Request and ending frames (``TurnRequests``' ``notify``) are scheduled from AIMU's synchronous sink
 onto the event loop as tasks that copy the turn's context. Markers are emitted when a call completes, so

@@ -198,9 +198,11 @@ There are two cases, told apart by whether the firing arrives after the request 
   hold is kept, on success, until `Assistant.run`'s teardown cancels it, precisely so a queued firing is
   not let through onto an assistant about to close its store.
 
-Either way the scheduler's own bookkeeping then runs as it does after any firing: a recurring task waits
-for its next occurrence (nothing re-runs the one it missed), and a one-shot is consumed and retired in
-place, as a stopped run's is. If a one-shot mattered, schedule it again once the reload or restart is done.
+Either way an alert names the task that did not run, and the scheduler's own bookkeeping then runs as it
+does after any firing: a recurring task waits for its next occurrence (nothing re-runs the one it missed),
+and a one-shot is consumed and retired in place, as a stopped run's is, although it never ran. The alert is
+the only sign of that, which is why it is raised. Re-running a skipped one-shot after the rebuild is not
+done yet; if one mattered, schedule it again once the reload or restart is done.
 
 One gap is known and written down in invariant 11: a message typed into a running turn, accepted by the
 message bus before the request and never read by any run, is re-submitted by `_resubmit_messages` from
