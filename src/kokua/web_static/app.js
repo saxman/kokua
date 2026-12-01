@@ -10,6 +10,9 @@ const attachBtn = document.getElementById("attach-btn");
 const imageInput = document.getElementById("image-input");
 const attachPreviews = document.getElementById("attach-previews");
 const convList = document.getElementById("conv-list");
+const bootingNotice = document.getElementById("booting-notice");
+// What the notice says before the connection's first `starting` frame names a step.
+const BOOTING_TEXT = bootingNotice.textContent;
 const conversationsToggle = document.getElementById("conversations-toggle");
 const conversationsCount = document.getElementById("conversations-count");
 const newConvBtn = document.getElementById("new-conv");
@@ -2557,6 +2560,10 @@ function handleFrame(event) {
       else if (item.type === "undelivered") addBubble("notice", `Undelivered: ${item.sender} -> ${item.to}: ${item.text}`, item.ts);
     }
     autoscroll();
+  } else if (frame.type === "starting") {
+    // What startup is waiting on right now (a remote server's handshake, the tool build), so a slow start
+    // reads as progress rather than as a page that has stopped responding. Hidden with the class on `ready`.
+    bootingNotice.textContent = `Starting up: ${frame.step}...`;
   } else if (frame.type === "ready") {
     // The connect sequence is complete: the assistant has connected its remote servers and built its
     // agent, so the sidebar's rows can act. Also the marker that this connection got that far, which
@@ -2845,7 +2852,9 @@ function connect() {
   synced = false;
   frameReceived = false;
   // Every connection starts here, including a reconnect: the new server has its own assistant to
-  // start, so the page is un-ready again until that connection's `ready` frame lands.
+  // start, so the page is un-ready again until that connection's `ready` frame lands. The notice starts
+  // over too, since the last connection's step says nothing about this one.
+  bootingNotice.textContent = BOOTING_TEXT;
   document.body.classList.add("booting");
   ws = new WebSocket(`${proto}://${location.host}/ws`);
   ws.onmessage = handleFrame;

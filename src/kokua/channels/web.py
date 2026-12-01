@@ -669,6 +669,15 @@ class WebChannel(BaseWebChannel):
         """
         await self.send_frame({"type": "ready"})
 
+    async def send_starting(self, step: str) -> None:
+        """Say which step this connection's assistant is starting on, which the page shows until ``ready``.
+
+        A front-end concern for ``send_ready``'s reason: the web front end sends it from the ``progress``
+        it hands ``Assistant.start``, and the core never does. ``step`` is already worded
+        (``startup_notice.describe``), so the page and the terminal say the same thing.
+        """
+        await self.send_frame({"type": "starting", "step": step})
+
     async def send_download(self, name: str, url: str) -> None:
         """Point the page at a file to download.
 
