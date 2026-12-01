@@ -56,6 +56,8 @@ def parse(word: str, argument: str) -> tuple[Action, Mode] | None:
 
 def describe_report(report: ChangeReport) -> str:
     """How config.toml differs from what this process started with, one line per kind of difference."""
+    if not report.computed:
+        return "config.toml was not compared with what this assistant started with."
     if report.empty:
         return "config.toml has not changed since this assistant started."
     lines = []

@@ -1074,7 +1074,7 @@ class Assistant:
             return Unsupported(action)
         if self._pending is not None:
             return AlreadyPending(self._pending.action)
-        report = ChangeReport()
+        report = ChangeReport(computed=False)
         if not force:
             prepared = self._prepare()
             if prepared.errors:

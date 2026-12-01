@@ -53,6 +53,9 @@ class ChangeReport:
     flag_overridden: tuple[str, ...] = ()
     plugins_added: tuple[str, ...] = ()
     plugins_removed: tuple[str, ...] = ()
+    #: False when no comparison was made (a forced request skips the check), so an empty report means
+    #: "unknown" rather than "unchanged" and no renderer may say the file has not changed.
+    computed: bool = True
 
     @property
     def empty(self) -> bool:

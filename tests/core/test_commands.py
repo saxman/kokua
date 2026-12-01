@@ -349,6 +349,7 @@ async def test_restart_force_skips_check_and_warns(tmp_path):
     reply = await channel.outbox.get()
 
     assert "a failed start leaves nothing running" in reply
+    assert "has not changed" not in reply and "was not compared" in reply
     assert host.held.force is True and resolve.calls == []
     await _finish(client, run, channel)
 

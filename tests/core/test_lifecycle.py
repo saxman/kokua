@@ -647,7 +647,7 @@ async def test_force_skips_prepare(tmp_path):
     await assistant.start()
 
     answer = await assistant.request_lifecycle(Action.RESTART, source="command", conversation_id=None, force=True)
-    assert answer == Scheduled(ChangeReport(), waiting=())
+    assert answer == Scheduled(ChangeReport(computed=False), waiting=())
     await asyncio.wait_for(run, timeout=5)
     assert resolve.calls == []
     assert host.held.force is True
