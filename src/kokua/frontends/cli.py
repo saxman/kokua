@@ -1,14 +1,29 @@
-"""The terminal front end: Kokua's `CLIChannel` driving the assistant in the shell."""
+"""The terminal front end: Kokua's `CLIChannel` driving the assistant in the shell.
+
+It is also the terminal's half of `/reload` and `/restart` (see `core/lifecycle.py`). The assistant
+schedules a request, waits for its turns to finish, and returns from `run`; what happens next is this
+module's job, because only the front end knows what rebuilding means here. A reload builds the next
+assistant from the new config on the same channel, and a restart returns so `kokua.cli` can exec.
+"""
 
 from __future__ import annotations
 
 import argparse
+import functools
+import logging
 import sys
+from typing import Optional
 
-from kokua.core.assistant import Assistant, ModelClientError
 from kokua.channels.cli import CLIChannel
-from kokua.config import AssistantConfig
-from kokua.plugins import FrontEnd
+from kokua.cli import flag_keys, resolve_config
+from kokua.config import AssistantConfig, ConfigError
+from kokua.config.store import read_text
+from kokua.core import lifecycle_commands
+from kokua.core.assistant import Assistant, ModelClientError
+from kokua.core.lifecycle import Action, Note, Request, keep_process_level, prepare, request_restart, write_note
+from kokua.plugins import FrontEnd, discover_toolsets
+
+logger = logging.getLogger(__name__)
 
 _STARTUP_NOTICE = (
     "[notice] This assistant can author and run Python/shell scripts with full access to this "
@@ -17,18 +32,99 @@ _STARTUP_NOTICE = (
 )
 
 
+class _TerminalHost:
+    """The terminal's lifecycle seam: it holds a request until the assistant's `run` has returned."""
+
+    supports = frozenset(Action)
+
+    def __init__(self) -> None:
+        self.held: Optional[Request] = None
+
+    def hold(self, request: Request) -> None:
+        self.held = request
+
+    def withdraw(self) -> None:
+        self.held = None
+
+
 async def run(config: AssistantConfig, args: argparse.Namespace) -> None:
     print(_STARTUP_NOTICE, file=sys.stderr)
+    # One channel for every assistant this loop builds, which `CLIChannel` is written to survive.
     channel = CLIChannel()
-    try:
-        assistant = await Assistant.create(config, channel)
-        # Inside the same `try` as `create`: resolving the model moved here, so this is now where a
-        # bad `[assistant].model` surfaces, and it has to print as a message rather than a traceback.
+    host = _TerminalHost()
+    resolve = functools.partial(resolve_config, args)
+    keys = flag_keys(args)
+    # The config being served, and what the next reload diffs against: the file it was read from.
+    running, running_text = config, read_text(config.config_path) or ""
+
+    async def build(config: AssistantConfig, startup_text: str) -> Assistant:
+        assistant = await Assistant.create(
+            config, channel, lifecycle=host, resolve=resolve, startup_text=startup_text, flag_keys=keys
+        )
         await assistant.start()
-    except ModelClientError as e:
-        print(f"[error] {e}", file=sys.stderr)
-        raise SystemExit(1)
-    await assistant.run()
+        return assistant
+
+    async def build_or_exit(config: AssistantConfig, startup_text: str) -> Assistant:
+        # `start` is inside the `try` with `create` because resolving the model happens there, so it is where
+        # a bad `[assistant].model` surfaces, and that has to print as a message rather than a traceback. A
+        # `ConfigError` is left to `kokua.cli.main`, which prints it the same way.
+        try:
+            return await build(config, startup_text)
+        except ModelClientError as e:
+            print(f"[error] {e}", file=sys.stderr)
+            raise SystemExit(1)
+
+    def leave_note(request: Request, text: str) -> None:
+        # Written before the next assistant is built, since it is that assistant's `start` that delivers it.
+        write_note(running.lifecycle_note_path, Note(request.conversation_id, text))
+
+    assistant = await build_or_exit(running, running_text)
+    while True:
+        await assistant.run()
+        request = host.held
+        host.withdraw()
+        if request is None:
+            return  # input ended with nothing pending: the user is done
+        if channel.at_eof:
+            # Input ended during the drain. There is no terminal left to serve a rebuilt assistant on, and a
+            # restarted process would read the same end of input and exit, so the session ends here.
+            logger.info("Input ended while a %s was pending, so it was not carried out.", request.action)
+            return
+
+        # The assistant checked config.toml after the drain, but only if the drain completed (see
+        # `LifecycleHost`), so it is checked again here. A forced restart is the one request that skips it.
+        prepared = None
+        if not (request.force and request.action is Action.RESTART):
+            prepared = prepare(
+                running,
+                resolve,
+                startup_text=running_text,
+                flag_keys=keys,
+                pinned_toolsets=frozenset(discover_toolsets()),
+            )
+            if prepared.errors:
+                leave_note(request, lifecycle_commands.failure_text(prepared.errors))
+                assistant = await build_or_exit(running, running_text)
+                continue
+
+        if request.action is Action.RESTART:
+            leave_note(request, lifecycle_commands.restarted(prepared.report if prepared else request.report))
+            request_restart()
+            return
+
+        new_config = keep_process_level(prepared.config, running)
+        leave_note(request, lifecycle_commands.reloaded(prepared.report))
+        try:
+            assistant = await build(new_config, prepared.text)
+        except (ConfigError, ModelClientError) as e:
+            # The check opens nothing, so a model that does not resolve or a gate entry naming an MCP
+            # toolset only fails here. The previous config is rebuilt; if even that fails now (its model
+            # endpoint has gone away, say), there is nothing left to run, and `build_or_exit` exits the way
+            # startup does.
+            leave_note(request, lifecycle_commands.reload_failed(str(e)))
+            assistant = await build_or_exit(running, running_text)
+            continue
+        running, running_text = new_config, prepared.text
 
 
 FRONTEND = FrontEnd(name="cli", description="Chat in the terminal (stdin/stdout).", run=run)

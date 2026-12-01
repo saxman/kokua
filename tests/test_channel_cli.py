@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import os
 
 from aimu.models import StreamChunk, StreamingContentType
 
@@ -139,3 +140,29 @@ async def test_the_terminal_prints_the_turn_line_and_every_ending(capsys):
         "[assistant] ended: answered at round 1 of 10",
         "[assistant] ended: tool-use limit of 10 rounds reached; answered on a forced wrap-up call",
     ]
+
+
+async def test_a_receive_loop_cancelled_mid_read_loses_no_line(monkeypatch):
+    """A reload tears one assistant down while its serve loop waits on stdin, then serves the next on the
+    same channel. A blocked read cannot be cancelled, so a read per loop would leave the first loop's read
+    holding the next line typed, and the second loop would never see it."""
+    read_end, write_end = os.pipe()
+    monkeypatch.setattr("sys.stdin", os.fdopen(read_end, "r"))
+    channel = CLIChannel()
+    try:
+        first = channel.receive()
+        os.write(write_end, b"one\n")
+        assert (await anext(first)).text == "one"
+        waiting = asyncio.ensure_future(anext(first))
+        await asyncio.sleep(0)  # let it reach the read, which is where a reload's teardown cancels it
+        waiting.cancel()
+        await asyncio.gather(waiting, return_exceptions=True)
+
+        os.write(write_end, b"two\n")
+        # Bounded, since the failure this guards against is a read that never returns.
+        assert (await asyncio.wait_for(anext(channel.receive()), timeout=5)).text == "two"
+        assert not channel.at_eof
+    finally:
+        os.close(write_end)
+    assert [message async for message in channel.receive()] == []
+    assert channel.at_eof

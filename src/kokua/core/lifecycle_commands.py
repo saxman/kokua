@@ -125,6 +125,21 @@ def pending_reply(action: Action) -> str:
     return f"A {action} is pending, so that message was not run. Send it again once the {action} is done."
 
 
+def reloaded(report: ChangeReport) -> str:
+    """The note the assistant a reload built delivers, with what the reload found changed."""
+    return "Reloaded: the assistant is now running config.toml as it is on disk.\n" + describe_report(report)
+
+
+def reload_failed(error: str) -> str:
+    """The note delivered when the assistant built from the new config failed to start."""
+    return f"The reload failed, so the previous config is still running:\n{error}"
+
+
+def restarted(report: ChangeReport) -> str:
+    """The note the new process delivers once it has started on the config it read."""
+    return "Restarted, and config.toml loaded.\n" + describe_report(report)
+
+
 def failure_text(errors: tuple[str, ...]) -> str:
     """What a user is told when the check made after the drain failed and the assistant kept running."""
     return "The config check failed after the turns finished, so the assistant kept running as it was:\n" + "\n".join(

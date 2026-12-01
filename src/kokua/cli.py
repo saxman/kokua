@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import os
 import sys
 from pathlib import Path
 from typing import Optional
@@ -43,6 +44,10 @@ from kokua.registry.registry import ToolsetError, ToolsetRegistry, canonical_nam
 from .logging_setup import configure_logging
 
 logger = logging.getLogger(__name__)
+
+#: What a restart replaces this process with. A module attribute so a test can patch it, since a test
+#: calling the real one would replace the test runner.
+execv = os.execv
 
 
 def build_arg_parser(prog: str = "kokua") -> argparse.ArgumentParser:
@@ -209,6 +214,24 @@ def _cli_overrides(args: argparse.Namespace) -> dict:
     take("host", args.host)
     take("port", args.port)
     return overrides
+
+
+def flag_keys(args: argparse.Namespace) -> frozenset[str]:
+    """The config-file keys a flag on this command line overrides, as ``section.key``.
+
+    A reload's report names them, because a value edited in the file does not apply while a flag wins.
+    Each flag's field is mapped back through the schema to the key that field is loaded from. Two flags
+    need more than the schema says. ``--mcp`` replaces the whole ``[[mcp.server]]`` array, which is parsed
+    outside the schema's one-key-per-field map, so it is named by hand. ``--system`` names nothing: its
+    field is no file key, and what it beats (the entry agent's opener, from that agent's own
+    ``system_message`` or from ``[assistant].system_message``) depends on the agents table.
+    """
+    fields = _cli_overrides(args).keys()
+    schema = settings.build_schema(settings_sources.build_settings_table())
+    keys = {f"{section}.{key}" for (section, key), (field, *_) in schema.items() if field in fields}
+    if "mcp_servers" in fields:
+        keys.add("mcp.server")
+    return frozenset(keys)
 
 
 def resolve_config(args: argparse.Namespace) -> AssistantConfig:
@@ -636,6 +659,29 @@ def preflight() -> None:
         raise SystemExit(2) from None
 
 
+def _exec_restart() -> None:
+    """Replace this process with a fresh run of the same command line.
+
+    Called once the event loop has returned, so every assistant has been torn down. An exec keeps the
+    PID, the environment (secrets a launch wrapper exported), and the command line, and under ``uv run``
+    the parent keeps waiting on the same PID. Nothing after an exec runs, ``atexit`` included, so the two
+    console streams are flushed here. The file log needs nothing: its handler flushes after every record,
+    and Python opens files non-inheritable, so the exec closes the descriptor.
+    """
+    sys.stdout.flush()
+    sys.stderr.flush()
+    execv(sys.executable, sys.orig_argv)
+
+
+def _exec_if_restart_requested() -> None:
+    # Deferred, not module-level: `kokua.core` imports the assistant, which reaches the AIMU surface
+    # `preflight` checks, and `config` and `skills` dispatch from this module before the preflight runs.
+    from kokua.core.lifecycle import restart_requested
+
+    if restart_requested():
+        _exec_restart()
+
+
 def main() -> None:
     parser = build_arg_parser()
     args = parser.parse_args()
@@ -701,6 +747,9 @@ def main() -> None:
     except ConfigError as e:  # raised at boot, e.g. a config defining no agents or an unknown toolset
         print(e, file=sys.stderr)
         raise SystemExit(2) from None
+    else:
+        # Only on a normal return: an interrupt means the user wants out, whatever was pending.
+        _exec_if_restart_requested()
 
 
 def main_web() -> None:
@@ -721,6 +770,7 @@ def main_web() -> None:
     except ConfigError as e:
         print(e, file=sys.stderr)
         raise SystemExit(2) from None
+    _exec_if_restart_requested()
 
 
 if __name__ == "__main__":

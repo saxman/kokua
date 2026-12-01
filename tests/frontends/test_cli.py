@@ -1,15 +1,21 @@
-"""The terminal front end. Only its error path was covered before."""
+"""The terminal front end: building and serving the assistant, and its half of /reload and /restart."""
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 
 import pytest
+from aimu.aio.channels.base import ChannelMessage
 
+from kokua.cli import build_arg_parser, resolve_config
 from kokua.config import AssistantConfig
+from kokua.config.paths import config_path
+from kokua.core import lifecycle, lifecycle_commands
 from kokua.frontends import cli as cli_frontend
 from kokua.frontends.cli import FRONTEND
-from tests.channels import example_agents
+from kokua.plugins import discover_toolsets
+from tests.channels import FakeChannel, example_agents
 from tests.helpers import MockAsyncModelClient
 
 
@@ -50,7 +56,7 @@ async def test_run_builds_the_assistant_and_serves_until_the_channel_closes(tmp_
 
     monkeypatch.setattr(cli_frontend.Assistant, "create", create)
 
-    await cli_frontend.run(_config(tmp_path), args=None)
+    await cli_frontend.run(_config(tmp_path), args=build_arg_parser().parse_args([]))
 
     assert served, "the front end never built an assistant"
     assert "[notice]" in capsys.readouterr().err  # the no-sandbox warning reaches the user
@@ -86,7 +92,7 @@ async def test_run_constructs_the_channel_with_no_arguments(tmp_path, monkeypatc
         agents=example_agents(),
         entry_agent="assistant",
     )
-    await cli_frontend.run(config, args=None)
+    await cli_frontend.run(config, args=build_arg_parser().parse_args([]))
 
     # Nothing to thread: what reaches the terminal is AIMU's channel default, not a Kokua setting. This
     # fails the moment a flag is threaded back in without a config key and a doc to go with it.
@@ -100,7 +106,185 @@ async def test_run_reports_an_unbuildable_model_and_exits_nonzero(tmp_path, monk
     monkeypatch.setattr(cli_frontend.Assistant, "create", explode)
 
     with pytest.raises(SystemExit) as exit_info:
-        await cli_frontend.run(_config(tmp_path), args=None)
+        await cli_frontend.run(_config(tmp_path), args=build_arg_parser().parse_args([]))
 
     assert exit_info.value.code == 1
     assert "no model configured" in capsys.readouterr().err
+
+
+# --- /reload and /restart: the terminal's loop and its host ---------------------------------------------
+
+
+class _Terminal(FakeChannel):
+    """One terminal shared by every assistant the loop builds, the way the real ``CLIChannel`` is.
+
+    ``inbox`` feeds each assistant's serve loop in turn, and None is end of input, which stays ended for
+    every reader after it, as stdin does.
+    """
+
+    name = "cli"
+
+    def __init__(self):
+        super().__init__()
+        self.inbox: asyncio.Queue = asyncio.Queue()
+        self.at_eof = False
+
+    async def receive(self):
+        while not self.at_eof:
+            text = await self.inbox.get()
+            if text is None:
+                self.at_eof = True
+                return
+            yield ChannelMessage(text=text, sender="cli", channel="cli")
+
+
+def _terminal_session(monkeypatch, *, fail_builds=()):
+    """Put a ``_Terminal`` behind the front end, and record every assistant it builds.
+
+    The ``n``th build raises ``ModelClientError`` when ``n`` is in ``fail_builds``.
+    """
+    terminal = _Terminal()
+    builds: list[tuple[AssistantConfig, object, dict]] = []
+    real_create = cli_frontend.Assistant.create
+
+    async def create(config, channel, **kwargs):
+        builds.append((config, channel, kwargs))
+        if len(builds) in fail_builds:
+            raise cli_frontend.ModelClientError("the new model does not resolve")
+        return await real_create(config, channel, client=MockAsyncModelClient([]), **kwargs)
+
+    monkeypatch.setattr(cli_frontend, "CLIChannel", lambda: terminal)
+    monkeypatch.setattr(cli_frontend.Assistant, "create", create)
+    monkeypatch.setattr(lifecycle, "_restart_requested", False)
+    return terminal, builds
+
+
+def _edit_config(old: str, new: str) -> None:
+    path = config_path()
+    text = path.read_text(encoding="utf-8")
+    assert old in text, f"the shipped config no longer has {old!r}; this edit would change nothing"
+    path.write_text(text.replace(old, new), encoding="utf-8")
+
+
+async def _run_terminal(monkeypatch, command: str, *, builds_expected=None, fail_builds=()):
+    """Run the front end on the shipped config, typing ``command`` once the first assistant is built.
+
+    Input ends as build ``builds_expected`` is made, so the loop returns once that assistant has started
+    and delivered its note, rather than whenever a test guesses it is done. None never ends input, for a
+    command after which the loop returns on its own: ending input while a request drains would race it.
+    """
+    terminal, builds = _terminal_session(monkeypatch, fail_builds=fail_builds)
+    args = build_arg_parser().parse_args([])
+    config = resolve_config(args)
+    real_create = cli_frontend.Assistant.create
+
+    async def create(config_, channel, **kwargs):
+        assistant = await real_create(config_, channel, **kwargs)
+        if len(builds) == 1:
+            # Edited after the front end read the file it started with, as a user would edit it.
+            _edit_config("agent_cache_cap = 8", "agent_cache_cap = 3")
+            _edit_config("port = 8000", "port = 9001")
+            terminal.inbox.put_nowait(command)
+        if len(builds) == builds_expected:
+            terminal.inbox.put_nowait(None)
+        return assistant
+
+    monkeypatch.setattr(cli_frontend.Assistant, "create", create)
+    await asyncio.wait_for(cli_frontend.run(config, args), timeout=30)
+    return config, terminal, builds
+
+
+def _note_report(running: AssistantConfig, kwargs: dict) -> lifecycle.ChangeReport:
+    """The report the front end's own check makes, which is the one its note carries."""
+    return lifecycle.prepare(
+        running,
+        kwargs["resolve"],
+        startup_text=kwargs["startup_text"],
+        flag_keys=kwargs["flag_keys"],
+        pinned_toolsets=frozenset(discover_toolsets()),
+    ).report
+
+
+async def test_cli_reload_rebuilds_on_same_channel_with_new_config(monkeypatch):
+    config, terminal, builds = await _run_terminal(monkeypatch, "/reload", builds_expected=2)
+
+    assert len(builds) == 2
+    (first, first_channel, first_kwargs), (second, second_channel, second_kwargs) = builds
+    assert second_channel is first_channel is terminal
+    assert first.agent_cache_cap == 8 and second.agent_cache_cap == 3
+    # A process-level key is left as it was, which is what the report says a reload does.
+    assert second.port == config.port == 8000
+    # The next reload compares against what is now running, not against what the process started with.
+    assert "agent_cache_cap = 3" in second_kwargs["startup_text"]
+    assert "agent_cache_cap = 8" in first_kwargs["startup_text"]
+    assert second_kwargs["lifecycle"] is first_kwargs["lifecycle"]
+    note = terminal.sent[-1]
+    assert note == lifecycle_commands.reloaded(_note_report(first, first_kwargs))
+    assert "assistant.agent_cache_cap" in note and "web.port" in note
+    assert not lifecycle.restart_requested()
+
+
+async def test_cli_reload_falls_back_when_build_fails(monkeypatch):
+    config, terminal, builds = await _run_terminal(monkeypatch, "/reload", builds_expected=3, fail_builds={2})
+
+    assert len(builds) == 3
+    assert builds[1][0].agent_cache_cap == 3
+    # Rebuilt on the config that was running, diffing against the text that config was read from.
+    assert builds[2][0] is config
+    assert builds[2][2]["startup_text"] == builds[0][2]["startup_text"]
+    assert terminal.sent[-1] == lifecycle_commands.reload_failed("the new model does not resolve")
+    assert "previous config is still running" in terminal.sent[-1]
+
+
+async def test_cli_restart_writes_note_and_returns(monkeypatch):
+    config, terminal, builds = await _run_terminal(monkeypatch, "/restart")
+
+    # Returned without building another assistant: the next one is the new process's.
+    assert len(builds) == 1
+    assert lifecycle.restart_requested()
+    note = lifecycle.consume_note(config.lifecycle_note_path)
+    assert note is not None
+    assert note.text == lifecycle_commands.restarted(_note_report(config, builds[0][2]))
+
+
+async def test_cli_does_not_carry_out_a_request_once_input_has_ended(monkeypatch):
+    """End of input during the drain ends the session: there is no terminal left to rebuild on."""
+    terminal, builds = _terminal_session(monkeypatch)
+    args = build_arg_parser().parse_args([])
+    config = resolve_config(args)
+    real_create = cli_frontend.Assistant.create
+
+    async def create(config_, channel, **kwargs):
+        assistant = await real_create(config_, channel, **kwargs)
+        kwargs["lifecycle"].hold(
+            lifecycle.Request(lifecycle.Action.RESTART, "command", None, force=False, report=lifecycle.ChangeReport())
+        )
+        terminal.inbox.put_nowait(None)
+        return assistant
+
+    monkeypatch.setattr(cli_frontend.Assistant, "create", create)
+    await asyncio.wait_for(cli_frontend.run(config, args), timeout=30)
+
+    assert len(builds) == 1
+    assert not lifecycle.restart_requested()
+    assert lifecycle.consume_note(config.lifecycle_note_path) is None
+
+
+async def test_cli_rechecks_the_config_before_carrying_out_a_request(monkeypatch):
+    """A file that stops loading after the assistant's own check is caught by the front end's, and the
+    config that was running is rebuilt and says why."""
+    calls = []
+
+    def resolve(args):
+        calls.append(None)
+        # The first two are the assistant's: when the request is made, and after the drain.
+        if len(calls) > 2:
+            raise cli_frontend.ConfigError("config.toml broke after the drain")
+        return resolve_config(args)
+
+    monkeypatch.setattr(cli_frontend, "resolve_config", resolve)
+    config, terminal, builds = await _run_terminal(monkeypatch, "/reload", builds_expected=2)
+
+    assert len(calls) == 3
+    assert builds[1][0] is config
+    assert terminal.sent[-1] == lifecycle_commands.failure_text(("config.toml broke after the drain",))

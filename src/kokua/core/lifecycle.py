@@ -17,13 +17,12 @@ import json
 import logging
 import os
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, Callable, Literal, Mapping, Optional, Protocol
 
 from kokua.config.file import ConfigError
-from kokua.config.paths import config_path
 from kokua.config.schema import AssistantConfig
 from kokua.config.store import locked_by, read_text
 from kokua.plugins import installed_toolset_names
@@ -32,8 +31,16 @@ from kokua.registry.registry import ToolsetError
 logger = logging.getLogger(__name__)
 
 #: Keys read once at process start (the listening socket, the front end, the log handler, the state
-#: directory), so a change to one needs a restart no matter what a reload does.
-PROCESS_LEVEL_KEYS = frozenset({"web.host", "web.port", "frontend.name", "logging.level", "paths.data_dir"})
+#: directory), so a change to one needs a restart no matter what a reload does. Each maps to the
+#: ``AssistantConfig`` field it loads into, which is what :func:`keep_process_level` holds still.
+_PROCESS_LEVEL_FIELDS = {
+    "web.host": "host",
+    "web.port": "port",
+    "frontend.name": "frontend",
+    "logging.level": "log_level",
+    "paths.data_dir": "data_dir",
+}
+PROCESS_LEVEL_KEYS = frozenset(_PROCESS_LEVEL_FIELDS)
 
 _CORE = "core"
 
@@ -133,7 +140,15 @@ class LifecyclePending(Exception):
 
 
 class LifecycleHost(Protocol):
-    """What a front end offers so a reload or restart can wait for a safe moment and be called off."""
+    """What a front end offers so a reload or restart can wait for a safe moment and be called off.
+
+    The assistant calls ``hold`` when it schedules a request and ``withdraw`` when the request is called
+    off or its own check after the drain fails. A request still ``held`` once ``Assistant.run`` has returned
+    is the host's to carry out, and **the host runs :func:`prepare` again before acting on it**, unless the
+    request is ``force``. ``run`` returns after a completed drain, but also when the channel closes during
+    the drain (a page disconnecting), and in that case the assistant's own check never ran. The host cannot
+    tell the two endings apart, so it checks in both; the check opens nothing, so the repeat is cheap.
+    """
 
     supports: frozenset[Action]
     held: Optional[Request]
@@ -141,6 +156,32 @@ class LifecycleHost(Protocol):
     def hold(self, request: Request) -> None: ...
 
     def withdraw(self) -> None: ...
+
+
+def keep_process_level(config: AssistantConfig, running: AssistantConfig) -> AssistantConfig:
+    """``config`` with every process-level key left at ``running``'s value, which is what a reload applies.
+
+    Each is read once at process start, so taking the file's new value would at best do nothing and at
+    worst, for ``data_dir``, move the session store out from under a live front end. The change report
+    names each one changed as needing a restart.
+    """
+    return replace(config, **{field: getattr(running, field) for field in _PROCESS_LEVEL_FIELDS.values()})
+
+
+# Set by a front end carrying out a restart and read by ``kokua.cli`` once the event loop has returned, so
+# the exec happens with every assistant torn down. A process flag rather than a return value, because a
+# `FrontEnd`'s `run` returns None and third-party front ends already implement it that way.
+_restart_requested = False
+
+
+def request_restart() -> None:
+    """Ask for this process to be replaced by a fresh run of the same command once the front end returns."""
+    global _restart_requested
+    _restart_requested = True
+
+
+def restart_requested() -> bool:
+    return _restart_requested
 
 
 def flatten_toml(text: str) -> dict[str, Any]:
@@ -224,7 +265,7 @@ def prepare(
     from kokua.core.agents import build_command_map, validated_registry
 
     # Read before resolving, so a file edited in between reads as changed on the next check.
-    now_text = read_text(config_path()) or ""
+    now_text = read_text(running.config_path) or ""
     try:
         diff = _diff(running, startup_text, now_text, flag_keys)
     except tomllib.TOMLDecodeError as error:

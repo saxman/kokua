@@ -68,6 +68,38 @@ def test_prepare_lists_process_level_keys():
     assert "web.port" in prepared.report.changed
 
 
+def test_prepare_reads_the_file_the_running_config_was_loaded_from(tmp_path):
+    """`--config` and `$KOKUA_CONFIG` name a file other than `$KOKUA_HOME/config.toml`, and that file is the
+    one the startup text was read from and the one a reload re-reads."""
+    elsewhere = tmp_path / "elsewhere.toml"
+    elsewhere.write_text("[assistant]\ngenerate_titles = false\n", encoding="utf-8")
+    config = valid_config(config_path=elsewhere)
+    prepared = prepare(
+        config,
+        lambda: config,
+        startup_text=STARTUP,
+        flag_keys=frozenset(),
+        pinned_toolsets=lifecycle.installed_toolset_names(),
+    )
+    assert prepared.report.changed == ("assistant.generate_titles",)
+
+
+def test_keep_process_level_leaves_each_process_level_key_as_it_was(tmp_path):
+    running = valid_config()
+    edited = valid_config(
+        host="0.0.0.0", port=9001, frontend="web", log_level="DEBUG", data_dir=tmp_path / "moved", agent_cache_cap=3
+    )
+    kept = lifecycle.keep_process_level(edited, running)
+    assert (kept.host, kept.port, kept.frontend, kept.log_level, kept.data_dir) == (
+        running.host,
+        running.port,
+        running.frontend,
+        running.log_level,
+        running.data_dir,
+    )
+    assert kept.agent_cache_cap == 3  # everything else is the new config's
+
+
 def test_prepare_lists_flag_overridden_keys():
     prepared = check('[assistant]\nmodel = "x:y"\n', flag_keys=frozenset({"assistant.model"}))
     assert "assistant.model" in prepared.report.flag_overridden
