@@ -956,7 +956,19 @@ def test_add_collection_resolves_dot_dot_segments(tmp_path, monkeypatch):
     assert duplicate_raised.value.reason == "duplicate"
 
 
-def test_add_collection_sees_a_hand_written_user_home_entry_as_a_duplicate(tmp_path, monkeypatch):
+def test_add_collection_sees_a_resolvable_user_home_entry_as_a_duplicate(tmp_path, monkeypatch):
+    path = _collection_file(tmp_path, monkeypatch)
+    real = os.path.expanduser
+    monkeypatch.setattr(os.path, "expanduser", lambda raw: str(tmp_path / "fresh") if raw == "~ada" else real(raw))
+    path.write_text(path.read_text() + '\n[[documents.collection]]\nname = "other"\npath = "~ada"\n', encoding="utf-8")
+
+    with pytest.raises(config_store.CollectionFolderRefused) as raised:
+        config_store.add_document_collection(path, "a", "~/fresh", "d", taken=set(), data_dir=tmp_path / "data")
+
+    assert raised.value.reason == "duplicate"
+
+
+def test_add_collection_ignores_unresolvable_existing_entries(tmp_path, monkeypatch):
     path = _collection_file(tmp_path, monkeypatch)
     path.write_text(
         path.read_text() + '\n[[documents.collection]]\nname = "other"\npath = "~root/x"\n'
@@ -969,13 +981,14 @@ def test_add_collection_sees_a_hand_written_user_home_entry_as_a_duplicate(tmp_p
     assert _read(path)["documents"]["collection"][-1]["name"] == "a"
 
 
-def test_add_collection_raises_value_error_for_a_nul_byte(tmp_path, monkeypatch):
+def test_add_collection_refuses_a_nul_byte_as_unresolvable(tmp_path, monkeypatch):
     path = _collection_file(tmp_path, monkeypatch)
     before = path.read_bytes()
 
-    with pytest.raises(ValueError):
+    with pytest.raises(config_store.CollectionFolderRefused) as raised:
         config_store.add_document_collection(path, "a", "~/x\0y", "d", taken=set(), data_dir=tmp_path / "data")
 
+    assert raised.value.reason == "unresolvable"
     assert path.read_bytes() == before
 
 
@@ -992,12 +1005,47 @@ def test_collection_claims_are_names_and_write_twins(tmp_path, monkeypatch):
 def test_write_atomically_keeps_an_existing_files_mode(tmp_path):
     path = tmp_path / "f"
     path.write_text("one", encoding="utf-8")
-    path.chmod(0o644)
-
-    config_store.write_atomically(path, "two")
+    path.chmod(0o640)
+    previous = os.umask(0o022)
+    try:
+        config_store.write_atomically(path, "two")
+    finally:
+        os.umask(previous)
 
     assert path.read_text(encoding="utf-8") == "two"
-    assert path.stat().st_mode & 0o777 == 0o644
+    assert path.stat().st_mode & 0o777 == 0o640
+
+
+def test_write_atomically_writes_through_a_symlink(tmp_path):
+    target = tmp_path / "dotfiles" / "config.toml"
+    target.parent.mkdir()
+    target.write_text("one", encoding="utf-8")
+    link = tmp_path / "config.toml"
+    link.symlink_to(target)
+
+    config_store.write_atomically(link, "two")
+
+    assert link.is_symlink()
+    assert target.read_text(encoding="utf-8") == "two"
+
+
+def test_write_atomically_closes_the_descriptor_when_fchmod_fails(tmp_path, monkeypatch):
+    path = tmp_path / "f"
+    path.write_text("one", encoding="utf-8")
+    opened = []
+    real_open = os.open
+    monkeypatch.setattr(os, "open", lambda *args: opened.append(real_open(*args)) or opened[-1])
+
+    def fail(descriptor, mode):
+        raise PermissionError("no")
+
+    monkeypatch.setattr(os, "fchmod", fail)
+    with pytest.raises(PermissionError):
+        config_store.write_atomically(path, "two")
+
+    with pytest.raises(OSError):
+        os.fstat(opened[0])
+    assert list(tmp_path.glob(".f.*")) == []
 
 
 def test_write_atomically_gives_a_new_file_the_umask_default(tmp_path):

@@ -548,7 +548,7 @@ def test_add_collection_tool_answers_a_nul_byte_and_a_broken_config_with_a_sente
     (tmp_path / "config.toml").write_text("[[documents.collection\n", encoding="utf-8")
     broken = tool("papers", str(folder), "d")
 
-    assert nul.startswith("Not added:")
+    assert nul.startswith("Not added:") and "resolve" in nul
     assert broken.startswith("Not added:")
     state.close()
 
@@ -562,7 +562,8 @@ def test_add_collection_tool_answers_an_os_error_with_a_sentence(tmp_path, monke
 
     monkeypatch.setattr("kokua.config.store.write_atomically", fail)
 
-    assert "read-only filesystem" in tool("papers", str(folder), "d")
+    result = tool("papers", str(folder), "d")
+    assert "read-only filesystem" in result and "config.toml could not be written" in result
     state.close()
 
 

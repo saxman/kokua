@@ -101,12 +101,17 @@ def _load(path: Path) -> TOMLDocument:
 def write_atomically(path: Path, text: str) -> None:
     """Replace the file whole or not at all, so a crash mid-write cannot leave a truncated file.
 
+    A symlink is followed rather than replaced: a ``config.toml`` linked into a dotfiles repository keeps
+    being a link, and the target receives the write. The data is flushed to disk before the rename, so a
+    power loss cannot leave the new name pointing at unwritten blocks.
+
     The temp file is created with ``os.open`` and mode 0666 rather than ``mkstemp`` (which makes 0600 and
     would carry that over the file's own mode): the kernel applies the umask, so a new file gets what a plain
     write would have made, with no process-wide umask flip that a concurrent thread could trip over. An
     existing file's mode is copied onto the temp file before anything is written to it, so the content is never
     readable under a looser mode than the file had.
     """
+    path = Path(os.path.realpath(path))
     path.parent.mkdir(parents=True, exist_ok=True)
     while True:
         temporary = path.parent / f".{path.name}.{secrets.token_hex(8)}.tmp"
@@ -116,14 +121,14 @@ def write_atomically(path: Path, text: str) -> None:
         except FileExistsError:
             continue
     try:
-        try:
-            mode = stat.S_IMODE(path.stat().st_mode)
-        except FileNotFoundError:
-            mode = None
-        if mode is not None:
-            os.fchmod(descriptor, mode)
         with os.fdopen(descriptor, "w", encoding="utf-8") as file:
+            try:
+                os.fchmod(file.fileno(), stat.S_IMODE(path.stat().st_mode))
+            except FileNotFoundError:
+                pass
             file.write(text)
+            file.flush()
+            os.fsync(file.fileno())
         os.replace(temporary, path)
     except BaseException:
         temporary.unlink(missing_ok=True)
@@ -248,7 +253,8 @@ class CollectionFolderRefused(Exception):
     """The folder cannot be a collection. ``reason`` is one of:
 
     ``missing``, ``not_a_directory``, ``not_absolute`` (neither absolute nor ``~``-relative, which the startup
-    parse refuses), ``too_broad`` (the filesystem root, the home directory, or any folder holding it), and the three overlaps startup
+    parse refuses), ``too_broad`` (the filesystem root, the home directory, or any folder holding it),
+    ``unresolvable`` (the path holds a NUL byte or the OS cannot resolve it), and the three overlaps startup
     validation refuses: ``overlaps_data`` (Kokua's own state), ``duplicate`` (a folder another collection
     already holds), and ``inside_writable`` (a read-only folder inside a hand-declared writable one, where
     read-only would protect nothing).
@@ -320,12 +326,15 @@ def add_document_collection(
     parse or validate would leave Kokua unable to boot, with the tool call long over. ``taken`` is the
     caller's registry names (toolsets, parts, reserved words), which this layer cannot see; ``data_dir`` is
     Kokua's own state folder, which a collection may not overlap and which is required so no caller can skip
-    that check. A path holding a NUL byte raises ``ValueError``. The ``path`` key is written as given, so a
+    that check. The ``path`` key is written as given, so a
     ``~`` stays portable.
     """
     if not settings.valid_collection_name(name):
         raise CollectionNameInvalid(name)
-    resolved = _resolve_folder(folder)
+    try:
+        resolved = _resolve_folder(folder)
+    except (ValueError, OSError) as error:
+        raise CollectionFolderRefused(folder, "unresolvable") from error
     if resolved is None:
         raise CollectionFolderRefused(folder, "not_absolute")
     home = Path.home().resolve()
