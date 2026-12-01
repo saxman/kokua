@@ -119,8 +119,10 @@ def _build(ctx) -> list:
         In place, not by dropping the agent for a rebuild: a turn queued on this conversation has already
         fetched this agent object and will run on it, and an agent dropped from under it would persist
         that turn's output to a different, freshly built agent (the hazard ``truncate`` has, in invariant 1
-        of ``core/turns.py``). The edit is synchronous, so it cannot interleave with a turn's own run, and
-        it reaches a queued turn on the same object. Setting ``system_message`` rewrites the stored system
+        of ``core/turns.py``). It runs in AIMU's worker thread for a sync tool, not on the event loop, and
+        what keeps it from interleaving with a model call is that nothing else touches this client while
+        the writing turn, holding the conversation's gate slot, awaits the tool; a turn queued behind it
+        waits on that slot and then runs on the same object, so it sees the new text. Setting ``system_message`` rewrites the stored system
         entry too, and AIMU's skill catalogue (a suffix) is kept because only the profile's part is swapped.
         """
         nonlocal applied

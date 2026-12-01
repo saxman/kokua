@@ -295,6 +295,9 @@ class Assistant:
         # The conversations being opened on a finished turn's request (see `_handle`), held for the same
         # two reasons as the title writers, and cancelled at shutdown before the turns are (see `run`).
         self._opening_tasks: set[asyncio.Task] = set()
+        # Set by `run`'s teardown before it cancels the openings, and never cleared. A turn still running
+        # then can finish while that cancellation settles, and its `_handle` reads this to open nothing.
+        self._closing = False
         # The event loop `start()` ran on, and the frames scheduled onto it from synchronous code (see
         # `_frame_soon`). Held so an unreferenced task is not collected before it runs, and so shutdown
         # can cancel them (see `_cancel_frames`).
@@ -1454,8 +1457,10 @@ class Assistant:
             # conversation holds no entry, and one left running here is cancelled by the event loop
             # after the `close()` below, part way through the record it makes on its way down.
             # Openings first: one still to run would submit a turn after the list below was read, which
-            # would then outlive the store (invariant 7 in `core/turns.py`). None can start after this,
-            # since a turn cancelled below ends stopped, and a stopped turn opens nothing.
+            # would then outlive the store (invariant 7 in `core/turns.py`). `_closing` is set before they
+            # are cancelled, because a turn still running can finish while that cancellation settles, and
+            # it would otherwise start an opening nothing here cancels; `_handle` drops it instead.
+            self._closing = True
             for task in list(self._opening_tasks):
                 task.cancel()
             if self._opening_tasks:
@@ -1884,6 +1889,9 @@ class Assistant:
             return
         if not succeeded:
             logger.info("Discarded the opening of %r: the turn that asked for it did not finish.", slot.opening.title)
+            return
+        if self._closing:
+            logger.info("Discarded the opening of %r: the assistant is shutting down.", slot.opening.title)
             return
         self._track_opening(self._open_pending(conversation_id, slot.opening))
 

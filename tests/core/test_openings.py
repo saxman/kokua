@@ -423,6 +423,39 @@ async def test_a_start_on_a_conversation_owing_its_opening_runs_it_once(tmp_path
     assert [m["content"] for m in openings] == [OPENING_TEXT]
 
 
+async def test_a_turn_finishing_during_shutdown_starts_no_opening(tmp_path, monkeypatch):
+    """Teardown cancels the openings before the turns, so a turn is still running while that cancellation
+    settles. One finishing then, having asked for an opening, would start a task the cancel loop never
+    saw, and it would outlive the store. Here an opening already in flight lets the turn finish from
+    inside its own cancellation, which is the window."""
+    client = _BlockingAskingClient()
+    assistant = await _build(tmp_path, client)
+    calling = assistant._active_id
+    client.ask = lambda: assistant.schedule_opening(calling, "About you", "about-you")
+    await assistant.start()
+    assistant._submit_turn(ChannelMessage(text="set me up", channel="fake"), calling)
+    turn = assistant._tracker.get(calling).handle.task
+    await asyncio.wait_for(client.started.wait(), timeout=5)
+
+    async def opening_in_flight():
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            client.release.set()
+            await turn
+            raise
+
+    assistant._track_opening(opening_in_flight())
+    opened = []
+    monkeypatch.setattr(assistant, "_open_pending", lambda calling_id, opening: opened.append(opening.title))
+
+    await asyncio.wait_for(assistant.run(), timeout=5)
+
+    assert turn.done() and not turn.cancelled()
+    assert opened == []
+    assert not assistant._opening_tasks
+
+
 async def test_an_opened_conversations_title_is_one_line_and_capped(tmp_path):
     from kokua.core.messages import TITLE_MAX
 
