@@ -4,10 +4,9 @@ Memory is retrieved: the model has to think to search it, and a fact it does not
 fact it does not have. Some facts are needed on every turn whether or not the model would have asked (the
 user's name, their timezone, how they like answers), so the profile is embedded in the system message
 instead, where it cannot be missed. The price is that it is paid for on every turn, which is why it is
-capped at ``PROFILE_CAP`` characters, and why a write rebuilds the agent (the system message is fixed when
-an agent is built, so a changed profile reaches the model only through a rebuild). Only the writing
-conversation's agent is rebuilt, after its turn ends; another conversation's agent picks the file up when it
-is next built.
+capped at ``PROFILE_CAP`` characters, and why a write rewrites the owning agent's system message (it is fixed when
+an agent is built, so a changed profile would otherwise never reach the model). Only the writing
+conversation's agent is updated; another conversation's agent picks the file up when it is next built.
 
 The file is the user's as much as the assistant's, so they may edit it by hand. ``update_profile`` replaces
 the whole file, which would silently discard such an edit, so it refuses when the file changed since this
@@ -16,15 +15,17 @@ agent last read or wrote it: the profile's analogue of ``save_document``'s read-
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Callable, Optional
 
 from aimu.tools import tool
 
-from kokua.channels.web import streaming_conversation
 from kokua.config.schema import AssistantConfig
 from kokua.registry import Toolset
 
+
+logger = logging.getLogger(__name__)
 
 PROFILE_CAP = 2000
 
@@ -108,16 +109,34 @@ def make_profile_tools(path: Path, on_write: Callable[[], None]) -> list:
 
 
 def _build(ctx) -> list:
-    schedule = ctx.state.schedule_agent_rebuild
+    config = ctx.config
+    # The text this agent's system message was assembled with, so a write can swap it for the new text.
+    applied = profile_guidance(config)
 
     def on_write() -> None:
-        # The conversation is the one whose turn is calling the tool; outside any turn there is none to
-        # rebuild, and a LiveState built bare has nothing to schedule with. The write stands either way.
-        conversation_id = streaming_conversation.get()
-        if schedule is not None and conversation_id is not None:
-            schedule(conversation_id)
+        """Rewrite the profile's part of the owning agent's system message, in place.
 
-    return make_profile_tools(ctx.config.profile_path, on_write)
+        In place, not by dropping the agent for a rebuild: a turn queued on this conversation has already
+        fetched this agent object and will run on it, and an agent dropped from under it would persist
+        that turn's output to a different, freshly built agent (the hazard ``truncate`` has, in invariant 1
+        of ``core/turns.py``). The edit is synchronous, so it cannot interleave with a turn's own run, and
+        it reaches a queued turn on the same object. Setting ``system_message`` rewrites the stored system
+        entry too, and AIMU's skill catalogue (a suffix) is kept because only the profile's part is swapped.
+        """
+        nonlocal applied
+        agent = ctx.agent
+        if agent is None:
+            return
+        client = agent.model_client
+        message = client.system_message or ""
+        if applied not in message:
+            logger.warning("The profile's text is not in this agent's system message; it keeps the old profile")
+            return
+        applied_new = profile_guidance(config)
+        client.system_message = message.replace(applied, applied_new, 1)
+        applied = applied_new
+
+    return make_profile_tools(config.profile_path, on_write)
 
 
 TOOLSET = Toolset(

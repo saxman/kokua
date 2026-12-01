@@ -657,17 +657,6 @@ class ConversationBook:
             self._registry.drop_agent(conversation_id)
             return removed
 
-    async def refresh_agent(self, conversation_id: str) -> None:
-        """Drop a conversation's cached agent once no turn holds its slot, so the next access rebuilds it.
-
-        Held under the turn slot, like :meth:`truncate`, so the agent is never dropped from under a turn
-        running on it, and bound by invariant 1 in ``core/turns.py``: a caller already holding a turn
-        must not reach here. The agent rebuilds from the store, which is what picks up whatever changed
-        outside the transcript (the profile file) since it was built.
-        """
-        async with self._gate.turn(conversation_id):
-            self._registry.drop_agent(conversation_id)
-
     async def delete(self, conversation_id: str, *, cancel_turn: Callable[[str], None]) -> bool:
         """Delete a conversation, switching away from it if it was the active one.
 

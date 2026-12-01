@@ -23,6 +23,11 @@ Every rule here was learned from a bug. Read them before changing anything in th
    so a turn queued behind a truncation finishes on an agent the registry has replaced and has its output
    discarded by ``persist``. That is what the running-turn refusal in ``Assistant.truncate_conversation``
    keeps out of reach, and GitHub issue #1 carries the deeper fix.
+   The ``profile`` toolset's ``update_profile`` is deliberately *not* a fourth holder: it takes no slot
+   and drops no agent. It rewrites the profile's part of the calling agent's system message in place and
+   synchronously, so a turn queued behind the writer, which already fetched that same agent object, runs on
+   it and sees the new profile, and persists to it. Dropping the agent for a rebuild instead would repeat
+   ``truncate``'s hazard with no running-turn refusal to keep it out of reach.
    (Regressions: ``test_proactive_new_session_holds_at_most_one_gate_turn``,
    ``test_delete_does_not_wait_for_a_turn_on_another_conversation``.)
 

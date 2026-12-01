@@ -108,9 +108,6 @@ class LiveState:
     # takes that conversation's turn slot, which invariant 1 in ``core/turns.py`` forbids taking twice
     # on one task; the composition root owns the background-task bookkeeping that gets around it.
     schedule_rename: Optional[Callable[[str, str], None]] = None
-    # Queues a rebuild of one conversation's agent once its turn releases the slot, for the same reason as
-    # ``schedule_rename``. None in a LiveState built bare (unit tests), where a write schedules nothing.
-    schedule_agent_rebuild: Optional[Callable[[str], None]] = None
     # Cancels a scheduled task's in-flight firings, returning (how many, whether one was the run the call
     # came from). Assigned by the composition root, which owns the turn bookkeeping this reads.
     stop_task_runs: Optional[Callable[[str], tuple[int, bool]]] = None

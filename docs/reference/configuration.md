@@ -1535,10 +1535,10 @@ is the setting, and you may edit it by hand. Its contents are embedded in the sy
 turn of an agent that declares `profile`, in the position `profile` holds in its `available` list (guidance
 follows that order), under the heading "What the user has told you about themselves" and between
 `<profile>` markers. A file that is not readable is replaced in the prompt by a note saying so. It is capped at 2,000 characters, which `update_profile` enforces and which
-the system message enforces too by cutting a longer hand edit and saying so. A write rebuilds the
-writing conversation's agent once its turn ends, so that conversation's next turn sees it; every other
-conversation picks the change up only when its agent is next built (it is evicted, or Kokua restarts or
-reloads), and a turn already running keeps the profile it started with. `update_profile` refuses if you edited the file since the
+the system message enforces too by cutting a longer hand edit and saying so. A write rewrites the profile's part of the
+writing conversation's agent in place, so that conversation's next turn (including one already queued) sees
+it; every other conversation picks the change up only when its agent is next built (it is evicted, or Kokua
+restarts or reloads). `update_profile` refuses if you edited the file since the
 agent last read it, and asks for `read_profile` first. Name it in an agent's `available` (the shipped
 `[agents.assistant]` also keeps it `resident`) and it is gated by `profile.update_profile` in
 `[assistant.tools].confirm`. The code default does not carry that entry (a default naming a toolset no
