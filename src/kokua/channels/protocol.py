@@ -187,13 +187,20 @@ class RichChannel(Protocol):
         """Stream an agentic loop live without terminating it, returning the generated text."""
 
     def begin_catch_up(
-        self, conversation_id: str, text: str, image_paths: Optional[list[str]] = None, *, token: Optional[str] = None
+        self,
+        conversation_id: str,
+        text: str,
+        image_paths: Optional[list[str]] = None,
+        *,
+        token: Optional[str] = None,
+        opening: bool = False,
     ) -> None:
         """Start recording a turn's output, so switching into its conversation mid-turn shows the turn.
 
         Synchronous, and paired with ``end_catch_up``: both are bookkeeping calls from the core rather
         than frames. Only a channel that can replay a conversation has any use for them. ``token`` is the
-        front end's id for the turn's opening bubble, passed only when the turn has one."""
+        front end's id for the turn's opening bubble, passed only when the turn has one. ``opening`` is
+        passed only for a turn whose first message Kokua wrote."""
 
     def end_catch_up(self, conversation_id: str) -> None:
         """Stop recording: the turn's output is in the store, or the turn ended without getting there."""

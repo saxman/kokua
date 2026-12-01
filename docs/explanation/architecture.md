@@ -751,7 +751,7 @@ unconfigured, which is what `email-report` did on the entry agent until the seco
 
 All 57 tools the shipped `[agents.assistant]` table resolves to, and where each comes from. This is what
 `config.example.toml` declares, not a fixed list: a different `available` list produces a different set.
-Twenty-eight of the 57 come from AIMU, more than half, and so are not greppable in this repository (more
+Twenty-eight of the 57 come from AIMU, nearly half, and so are not greppable in this repository (more
 once skills are installed, since AIMU injects a tool per skill script on top of this set), which is why
 this table exists rather than a naming convention alone. The table declares a `resident` list too, so
 only part of the inventory is in the agent's tools from its first turn; the rest arrives when the model
@@ -1163,7 +1163,11 @@ The message is tagged `PROVENANCE_OPENING` and deliberately left out of `INJECTE
 and its retry and branch controls, while a reader can still say who wrote it. Every reader does: the
 replay item carries `"from": "kokua"` and the web page labels the bubble "Sent by Kokua", the Markdown
 export heads it "Kokua (opening)" rather than "User", and `retry_turn` carries the `opening` flag forward so
-a retried opening turn is tagged again instead of being signed as the user's.
+a retried opening turn is tagged again instead of being signed as the user's. While the turn is still
+running, the page's only bubble for it is the catch-up record, so `begin_catch_up` takes an `opening` flag
+(passed on only when set) that `record_user` turns into the same `"from": "kokua"`. The tool is held by the
+agent built with a live agent object, not by the agent called `entry_agent`: a composed worker's name is a
+label the model chose, so a name test would let it pick the entry agent's.
 
 ### Duplicating a conversation
 

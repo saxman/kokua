@@ -465,7 +465,10 @@ TOOLSET = Toolset(
         lambda: set(ctx.state.skill_manager.skills),
         ctx.config.downloads_path,
         ctx.config.payloads_path,
-        ctx.agent_name == ctx.config.entry_agent,
+        # Not `ctx.agent_name == entry_agent`: a composed sub-agent's name is a label the model chose, and
+        # nothing stops it choosing the entry agent's. The live agent object is passed only where Kokua
+        # builds the conversation's own agent; a spawned or composed worker always builds with None.
+        ctx.agent is not None,
     ),
     guidance=CONVERSATIONS_GUIDANCE,
     cross_cutting=True,

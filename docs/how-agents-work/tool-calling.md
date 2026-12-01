@@ -198,7 +198,7 @@ model filled in, lives in `aimu.tools.builtin`:
 ```
 
 That is the general case, not an exception. Twenty-eight of the 57 tools the shipped assistant can reach
-are AIMU's rather than Kokua's, more than half, and more once skills are installed, since AIMU injects a
+are AIMU's rather than Kokua's, nearly half, and more once skills are installed, since AIMU injects a
 tool per skill script on top of that set. [How an agent's tools
 resolve](../explanation/architecture.md#how-an-agents-tools-resolve) carries the full inventory, and a
 test pins it as an exact set, so adding a tool to a declared toolset fails the suite until that table is

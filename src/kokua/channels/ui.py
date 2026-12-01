@@ -511,7 +511,13 @@ class ChannelUI:
             self._channel.active_conversation_id = conversation_id
 
     def begin_catch_up(
-        self, conversation_id: str, text: str, image_paths: Optional[list[str]] = None, *, token: Optional[str] = None
+        self,
+        conversation_id: str,
+        text: str,
+        image_paths: Optional[list[str]] = None,
+        *,
+        token: Optional[str] = None,
+        opening: bool = False,
     ) -> None:
         """Tell a channel that can replay a conversation that a turn is starting on this one, so it can
         record the turn's output for a user who switches in mid-turn.
@@ -522,14 +528,16 @@ class ChannelUI:
 
         ``token`` (the front end's id for the turn's opening bubble) is passed only when there is one, so
         a channel whose ``begin_catch_up`` predates the keyword still works for every turn no page is
-        waiting on.
+        waiting on. ``opening`` is passed on the same terms, only for a turn whose first message Kokua wrote.
         """
         if self._begin_catch_up is None:
             return
-        if token is None:
-            self._begin_catch_up(conversation_id, text, image_paths)
-        else:
-            self._begin_catch_up(conversation_id, text, image_paths, token=token)
+        extra = {}
+        if token is not None:
+            extra["token"] = token
+        if opening:
+            extra["opening"] = True
+        self._begin_catch_up(conversation_id, text, image_paths, **extra)
 
     def end_catch_up(self, conversation_id: str) -> None:
         """Tell the channel the turn's output no longer needs standing in for: it is in the store (or the

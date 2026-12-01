@@ -364,3 +364,35 @@ async def test_reactive_reports_whether_the_turn_succeeded(tmp_path):
 
     assert await assistant._turns.reactive(ChannelMessage(text="one"), conversation_id=calling) is True
     assert await assistant._turns.reactive(ChannelMessage(text="two"), conversation_id=calling) is False
+
+
+class _CatchUpRecordingChannel(FakeChannel):
+    """Records each catch-up record the core opens, as the web channel would for a page switching in."""
+
+    def __init__(self):
+        super().__init__()
+        self.catch_ups: list[tuple[str, bool]] = []
+
+    def begin_catch_up(self, conversation_id, text, image_paths=None, *, token=None, opening=False):
+        self.catch_ups.append((text, opening))
+
+    def end_catch_up(self, conversation_id):
+        pass
+
+
+async def test_the_opening_turns_catch_up_record_is_marked_as_kokuas(tmp_path):
+    """While the opening turn runs, the catch-up record is the only bubble the page has for it. The turn
+    opens its own record when it starts, replacing the one `_start_opening` made, so the mark has to be
+    on that one."""
+    channel = _CatchUpRecordingChannel()
+    client = _AskingClient(["Opening it now."])
+    assistant = await _build(tmp_path, client, channel)
+    calling = assistant._active_id
+    client.ask = lambda: assistant.schedule_opening(calling, "About you", "about-you")
+
+    assistant._submit_turn(ChannelMessage(text="set me up", channel="fake"), calling)
+    await _settle(assistant)
+
+    assert channel.catch_ups[0] == ("set me up", False)
+    assert channel.catch_ups[-1] == (OPENING_TEXT, True)
+    assert all(not opening for text, opening in channel.catch_ups if text != OPENING_TEXT)

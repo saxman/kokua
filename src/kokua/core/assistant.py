@@ -865,7 +865,7 @@ class Assistant:
         msg = ChannelMessage(text=text, images=image_paths or None, metadata=request)
         await self.truncate_conversation(conversation_id, message_index)
         self._book.agent_for(conversation_id)
-        self._ui.begin_catch_up(conversation_id, text, image_paths, token=token)
+        self._ui.begin_catch_up(conversation_id, text, image_paths, token=token, opening=bool(request.get("opening")))
         self._submit_turn(msg, conversation_id, workflow)
         dropped = attached - len(image_paths)
         if dropped:
@@ -1070,7 +1070,7 @@ class Assistant:
         del session.metadata[OPENING_SKILL]
         self._book.save(session)
         text = f"Use the `{skill}` skill to begin."
-        self._ui.begin_catch_up(conversation_id, text)
+        self._ui.begin_catch_up(conversation_id, text, opening=True)
         self._submit_turn(ChannelMessage(text=text, metadata={"opening": True}), conversation_id)
 
     async def _deferred_rename(self, conversation_id: str, title: str) -> None:
