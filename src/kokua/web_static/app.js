@@ -1263,7 +1263,9 @@ function renderWelcome(item) {
     });
     chips.appendChild(chip);
   }
-  bubble.appendChild(chips);
+  // In the body, not the row: the assistant bubble is a flex row, so a sibling of the body would become a
+  // track beside the text instead of sitting below it.
+  bubbleBody(bubble).appendChild(chips);
   autoscroll();
 }
 

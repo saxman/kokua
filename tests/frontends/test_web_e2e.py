@@ -308,6 +308,9 @@ def test_welcome_chip_sends_suggestion(page, live_server, first_run):
 
     chips = page.locator(".welcome-chip")
     expect(chips).to_have_count(3)
+    text_bottom = page.locator(".bubble.assistant .bubble-body.md > :not(.welcome-chips)").last.bounding_box()
+    chip_box = chips.first.bounding_box()
+    assert chip_box["y"] >= text_bottom["y"] + text_bottom["height"]
     chips.first.click()
 
     expect(page.locator(".bubble.user", has_text="Start a conversation to learn about me")).to_be_visible()
