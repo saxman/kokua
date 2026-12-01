@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Startup with document collections
+
+- **A resident `documents` toolset no longer stalls startup** (#48). Building `[documents].embedding_model`'s
+  client imports torch and sentence-transformers for an `hf:` model, which took 12 to 44 seconds, and it
+  happened while the entry agent was wired, on the event loop, so the page rendered and then answered
+  nothing until it finished. The client now builds itself on the first search, on a tool worker thread.
+  Only the setting's shape (`provider:model_id`) is checked at startup. A model that cannot be built is
+  reported on first use instead: search runs keyword-only and says why, one alert tells the user, and
+  later searches do not retry the build.
+
 ### A single agent by default
 
 - **`kokua config init` writes one agent.** The shipped `[agents.assistant]` now holds `web` (resident)

@@ -214,3 +214,22 @@ def test_booting_the_shipped_config_imports_neither_torch_nor_sentence_transform
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip().splitlines()[-1] == "HEAVY:"
+
+
+def test_building_an_hf_embedding_client_imports_neither_torch_nor_sentence_transformers():
+    """A resident `documents` toolset builds its embedding client while the entry agent is wired, on the event
+    loop, and building one for an `hf:` model imports torch: seconds during which the server answers nothing.
+    So the client builds on first use, inside a search. A subprocess, for the reason the test above gives."""
+    import subprocess
+    import sys
+
+    script = (
+        "import sys\n"
+        "from kokua.registry.context import embedding_client_for\n"
+        "embedding_client_for('hf:BAAI/bge-base-en-v1.5')\n"
+        "print('HEAVY:' + ','.join(sorted(m for m in ('torch', 'sentence_transformers') if m in sys.modules)))\n"
+    )
+    result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=120)
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip().splitlines()[-1] == "HEAVY:"

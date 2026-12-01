@@ -631,7 +631,8 @@ and step 6 its *approval* axis:
    stores are opened only because some agent declared them (and, for a deferred toolset, loaded it). The
    document stores are built together on the first documents build, whatever parts that agent was
    granted, so an agent holding one collection and another holding all of them share one index per
-   folder. The
+   folder. Building them builds no embedding client, which would import torch on the event loop; it
+   builds itself on the first search (see [Retrieval](retrieval.md#the-first-build-and-saying-when-results-are-partial)). The
    `SkillManager` and the `TaskService` are the exceptions to that
    last half, and not by accident: every agent is a `SkillAgent` and so takes the manager regardless, and
    `tasks.arm_all()` has to fire a persisted scheduled task whether or not any agent can talk about

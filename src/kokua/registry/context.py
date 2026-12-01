@@ -13,6 +13,7 @@ that can disagree with the declaration.
 from __future__ import annotations
 
 import asyncio
+import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -32,6 +33,8 @@ from kokua.registry.registry import ToolsetError, ToolsetRegistry
 # The toolset that grants author_skill / add_skill_script. Declaring it opts an agent out of catalogue
 # scoping, since an author has to see the skill it just wrote (see `skill_manager`).
 _AUTHORING_TOOLSET = "skills"
+
+logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     # Not imported for real here, deliberately: aimu.aio.tools.builtin is the AIMU surface
@@ -54,25 +57,78 @@ if TYPE_CHECKING:
 DOCUMENT_EXTENSIONS = (".md", ".markdown", ".txt", ".pdf")
 
 
-def embedding_client_for(model: str) -> Optional[EmbeddingClient]:
+def _unbuildable(model: str, reason: object) -> str:
+    return (
+        f"[documents].embedding_model {model!r} is not an embedding model AIMU can build ({reason}). "
+        'Name one such as "hf:BAAI/bge-base-en-v1.5", or set it to "" to search by keyword alone.'
+    )
+
+
+def embedding_client_for(
+    model: str, *, on_failure: Optional[Callable[[str], None]] = None
+) -> Optional[LazyEmbeddingClient]:
     """The client ``[documents].embedding_model`` names, or None for an empty one: keyword search alone.
 
     The one place that setting becomes a model, which is why the test suite stubs it (see
-    ``tests/conftest.py``): no test may download one. Building the client loads no model weights, but it does import AIMU's
-    provider for the model, and for ``hf:`` that is sentence_transformers and torch: seconds on every
-    startup. That is why the client is built at the first documents build, never at startup. A Hugging Face
-    model downloads on its first embed, which happens in an index's background thread after the first
-    search, and a model that fails to load then leaves keyword search working and says so in the results.
+    ``tests/conftest.py``): no test may download one. Only the setting's shape is checked here. Building
+    AIMU's client loads no weights, but it imports the model's provider, and for ``hf:`` that is torch and
+    sentence_transformers: about twelve seconds. A resident ``documents`` toolset builds while the entry
+    agent is wired, on the event loop, so building the client here held the whole server for that long at
+    every startup. The client returned is built on first use instead (see ``LazyEmbeddingClient``).
     """
     if not model:
         return None
-    try:
-        return EmbeddingClient(model)
-    except (ValueError, ImportError) as error:
-        raise ToolsetError(
-            f"[documents].embedding_model {model!r} is not an embedding model AIMU can build ({error}). "
-            'Name one such as "hf:BAAI/bge-base-en-v1.5", or set it to "" to search by keyword alone.'
-        ) from error
+    if ":" not in model:
+        raise ToolsetError(_unbuildable(model, "it names no provider; write it as 'provider:model_id'"))
+    return LazyEmbeddingClient(model, on_failure=on_failure)
+
+
+class LazyEmbeddingClient:
+    """AIMU's ``EmbeddingClient`` for one model, built the first time the index asks it for anything.
+
+    The index's first question comes from the first search, which AIMU runs on a tool worker thread, so the
+    import that building costs lands there rather than on the event loop. The surface is exactly what
+    ``PassageIndex`` reads: ``spec``, ``dimensions``, and ``embed``.
+
+    A build that fails is remembered and raised again on every later use without another attempt, and
+    ``on_failure`` hears about it once, so the user is told once rather than per search. It is raised as a
+    ``ToolsetError`` (a ``RuntimeError``) even when AIMU raised ``ImportError``, which is the usual case,
+    a missing ``[hf]`` extra: ``PassageIndex`` re-raises an ``ImportError`` from opening its vectors, which
+    fails the search, and runs keyword-only on anything else, saying why in the search's result.
+    """
+
+    def __init__(self, model: str, *, on_failure: Optional[Callable[[str], None]] = None):
+        self._model = model
+        self._on_failure = on_failure
+        self._client: Optional[EmbeddingClient] = None
+        self._failure: Optional[str] = None
+        # Two collections' indexes can ask at once, from two searches' threads; one build serves both.
+        self._lock = threading.Lock()
+
+    def _built(self) -> EmbeddingClient:
+        with self._lock:
+            if self._client is None and self._failure is None:
+                try:
+                    self._client = EmbeddingClient(self._model)
+                except Exception as error:
+                    logger.warning("Building the embedding client for %r failed.", self._model, exc_info=True)
+                    self._failure = _unbuildable(self._model, error)
+                    if self._on_failure is not None:
+                        self._on_failure(self._failure)
+            if self._failure is not None:
+                raise ToolsetError(self._failure)
+            return self._client
+
+    @property
+    def spec(self) -> Any:
+        return self._built().spec
+
+    @property
+    def dimensions(self) -> Optional[int]:
+        return self._built().dimensions
+
+    def embed(self, texts: Any, **kwargs: Any) -> Any:
+        return self._built().embed(texts, **kwargs)
 
 
 @dataclass
@@ -190,7 +246,8 @@ class LiveState:
 
         Built together on the first call, which is the first build of a documents toolset, and shared by
         every agent after it, whatever part of them each was granted: one store per folder, so one index
-        per folder. Building a store opens no index and embeds nothing; both wait for the first search.
+        per folder. Building a store opens no index, embeds nothing, and builds no embedding client; all three
+        wait for the first search.
 
         The order is the order ``list_documents`` lists collections in, and breaks ties in search.
         """
@@ -202,7 +259,9 @@ class LiveState:
                 # section for every declared toolset, as `tasks` does for its own.
                 settings = self.config.toolset_settings.get(TOOLSET_NAME, {})
                 # One client shared by every collection's index, so one model is loaded however many there are.
-                embedding_client = embedding_client_for(settings.get("embedding_model", DEFAULT_EMBEDDING_MODEL))
+                embedding_client = embedding_client_for(
+                    settings.get("embedding_model", DEFAULT_EMBEDDING_MODEL), on_failure=self._alert_embedding_failure
+                )
                 folders = [(BUILTIN_COLLECTION, self.config.documents_path)]
                 folders += [(collection.name, collection.path) for collection in self.config.document_collections]
                 self._document_stores = {
@@ -215,6 +274,16 @@ class LiveState:
                     for name, path in folders
                 }
             return self._document_stores
+
+    def _alert_embedding_failure(self, text: str) -> None:
+        """Tell the user the embedding model could not be built, from the search thread that found out.
+
+        ``alert_soon`` is read here, at failure time, because the composition root assigns it after this
+        state is built. Search still answers, keyword-only, and says why in its result; this is for the
+        user, who would otherwise learn it only by reading a tool result.
+        """
+        if self.alert_soon is not None:
+            self.alert_soon(f"Semantic document search is off, so search matches keywords only: {text}")
 
     @property
     def built_document_stores(self) -> Optional[Mapping[str, DocumentStore]]:
