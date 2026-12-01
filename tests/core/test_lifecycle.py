@@ -1,12 +1,32 @@
-"""The side-effect-free config check and the report of what changed."""
+"""The side-effect-free config check, the report of what changed, and the assistant scheduling, draining,
+and ending itself for a reload or restart."""
+
+import asyncio
 
 import pytest
+from aimu.aio.channels.base import ChannelMessage
+from aimu.sessions import TinyDBSessionStore
 
+from kokua.channels.web import streaming_conversation
 from kokua.config.file import ConfigError
 from kokua.config.paths import config_path
 from kokua.config.schema import AgentConfig, AssistantConfig
 from kokua.core import lifecycle
-from kokua.core.lifecycle import ChangeReport, flatten_toml, prepare
+from kokua.core.assistant import Assistant
+from kokua.core.lifecycle import (
+    Action,
+    AlreadyPending,
+    ChangeReport,
+    LifecyclePending,
+    Refused,
+    Request,
+    Scheduled,
+    Unsupported,
+    flatten_toml,
+    prepare,
+)
+from tests.channels import FakeChannel, _config
+from tests.helpers import BlockingModelClient, MockAsyncModelClient
 
 STARTUP = "[assistant]\ngenerate_titles = true\n"
 
@@ -143,3 +163,412 @@ def test_consume_note_drops_a_file_with_the_wrong_shape(tmp_path):
 
     assert lifecycle.consume_note(path) is None
     assert not path.exists()
+
+
+# --- The assistant schedules, drains, and ends itself -------------------------------------------------
+
+
+class FakeHost:
+    """A front end's lifecycle seam that records what it was handed and does nothing else."""
+
+    def __init__(self, supports=frozenset(Action)):
+        self.supports = frozenset(supports)
+        self.held = None
+        self.holds = []
+        self.withdrawals = 0
+
+    def hold(self, request):
+        self.held = request
+        self.holds.append(request)
+
+    def withdraw(self):
+        self.held = None
+        self.withdrawals += 1
+
+
+class QueueChannel(FakeChannel):
+    """A channel that stays open until a test closes it, delivering whatever the test puts in ``inbox``.
+
+    Every plain send is also put on ``outbox``, so a test can wait for the serve loop's answer to a
+    message instead of guessing how long the loop takes to read it. Putting None closes the channel.
+    """
+
+    def __init__(self):
+        super().__init__()
+        self.inbox: asyncio.Queue = asyncio.Queue()
+        self.outbox: asyncio.Queue = asyncio.Queue()
+
+    async def receive(self):
+        while (text := await self.inbox.get()) is not None:
+            yield ChannelMessage(text=text, sender="fake", channel="fake")
+
+    async def send(self, content, *, reply_to=None) -> None:
+        await super().send(content, reply_to=reply_to)
+        self.outbox.put_nowait(self.sent[-1])
+
+
+class _RequestsLifecycleClient(BlockingModelClient):
+    """A turn that asks for a reload from inside itself, the way the lifecycle tool will, and then waits for
+    ``release`` before replying, so the test can watch what the request did meanwhile."""
+
+    def __init__(self):
+        super().__init__("done")
+        self.assistant = None
+        self.answer = None
+        self.requested = asyncio.Event()
+
+    async def _chat_streamed(self, user_message, generate_kwargs=None, use_tools=True, images=None):
+        self.answer = await self.assistant.request_lifecycle(
+            Action.RELOAD, source="tool", conversation_id=streaming_conversation.get()
+        )
+        self.requested.set()
+        async for chunk in super()._chat_streamed(user_message, generate_kwargs, use_tools, images=images):
+            yield chunk
+
+
+def resolving(config, *, fail_after=None):
+    """A ``resolve`` answering ``config``, raising ``ConfigError`` once it has answered ``fail_after`` times."""
+    calls = []
+
+    def resolve():
+        calls.append(None)
+        if fail_after is not None and len(calls) > fail_after:
+            raise ConfigError("config.toml has a bad key")
+        return config
+
+    resolve.calls = calls
+    return resolve
+
+
+async def lifecycle_assistant(tmp_path, channel, *, host=None, client=None, client_factory=None, fail_after=None):
+    config = _config(tmp_path)
+    resolve = resolving(config, fail_after=fail_after)
+    assistant = await Assistant.create(
+        config,
+        channel,
+        client=client,
+        client_factory=client_factory,
+        lifecycle=host,
+        resolve=resolve if host is not None else None,
+        startup_text=config_path().read_text(encoding="utf-8"),
+    )
+    return assistant, resolve
+
+
+async def start_blocked_turn(channel, client):
+    """Send a message whose turn holds the gate until ``client.release`` is set."""
+    channel.inbox.put_nowait("work")
+    await client.started.wait()
+
+
+def stored_session(config, conversation_id):
+    """A conversation as saved, read through a fresh store since ``run`` closes its own."""
+    store = TinyDBSessionStore(str(config.sessions_path))
+    try:
+        return store.get(conversation_id)
+    finally:
+        store.close()
+
+
+async def test_request_without_host_is_unsupported(tmp_path):
+    assistant, _ = await lifecycle_assistant(tmp_path, FakeChannel(), client=MockAsyncModelClient([]))
+    answer = await assistant.request_lifecycle(Action.RELOAD, source="command", conversation_id=None)
+    assert answer == Unsupported(Action.RELOAD)
+
+    host = FakeHost(supports={Action.RELOAD})
+    assistant, _ = await lifecycle_assistant(tmp_path, FakeChannel(), host=host, client=MockAsyncModelClient([]))
+    answer = await assistant.request_lifecycle(Action.RESTART, source="command", conversation_id=None)
+    assert answer == Unsupported(Action.RESTART)
+    assert host.holds == []
+
+
+async def test_a_host_without_a_resolve_is_refused_at_create(tmp_path):
+    with pytest.raises(ValueError):
+        await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient([]), lifecycle=FakeHost())
+
+
+async def test_the_toolsets_reach_request_lifecycle_through_live_state(tmp_path):
+    assistant, _ = await lifecycle_assistant(tmp_path, FakeChannel(), client=MockAsyncModelClient([]))
+    assert assistant._state.request_lifecycle == assistant.request_lifecycle
+
+
+async def test_request_refused_when_prepare_has_errors(tmp_path):
+    host = FakeHost()
+    assistant, _ = await lifecycle_assistant(
+        tmp_path, FakeChannel(), host=host, client=MockAsyncModelClient([]), fail_after=0
+    )
+    answer = await assistant.request_lifecycle(Action.RELOAD, source="command", conversation_id=None)
+    assert answer == Refused(("config.toml has a bad key",))
+    assert host.holds == []
+
+
+async def test_tool_request_waits_for_its_own_turn(tmp_path):
+    host = FakeHost()
+    channel = QueueChannel()
+    client = _RequestsLifecycleClient()
+    assistant, _ = await lifecycle_assistant(tmp_path, channel, host=host, client=client)
+    client.assistant = assistant
+    conversation_id = assistant.active_id
+    run = asyncio.create_task(assistant.run())
+
+    channel.inbox.put_nowait("reload yourself")
+    await client.requested.wait()
+    assert isinstance(client.answer, Scheduled)
+    assert client.answer.waiting == ()
+    assert host.holds == [Request(Action.RELOAD, "tool", conversation_id, force=False, report=client.answer.report)]
+    assert not run.done()
+
+    client.release.set()
+    # Returns normally: the serve loop is cancelled, and run() must not hand that cancellation on.
+    await asyncio.wait_for(run, timeout=5)
+    # The turn ran to its end before the serve loop did: a turn still running at teardown is cancelled,
+    # and it would have saved "(stopped)" and a partial reply instead.
+    assert "(stopped)" not in channel.sent
+    assert stored_session(assistant._config, conversation_id).messages[-1]["content"] == "done"
+    assert host.held is not None
+
+
+async def test_waits_for_other_conversations_turns(tmp_path):
+    host = FakeHost()
+    channel = QueueChannel()
+    blocking = BlockingModelClient()
+    clients = {}
+
+    def factory(conversation_id):
+        return clients.setdefault(conversation_id, MockAsyncModelClient([]) if not clients else blocking)
+
+    assistant, _ = await lifecycle_assistant(tmp_path, channel, host=host, client_factory=factory)
+    run = asyncio.create_task(assistant.run())
+    await assistant.start()
+    first = assistant.active_id
+    busy = await assistant.new_conversation()
+    await start_blocked_turn(channel, blocking)
+    await assistant.select_conversation(first)
+
+    answer = await assistant.request_lifecycle(Action.RESTART, source="command", conversation_id=first)
+    assert answer == Scheduled(answer.report, waiting=(busy,))
+
+    # Still serving while it waits: a message gets the pending reply, not a turn.
+    channel.inbox.put_nowait("anything")
+    assert "restart" in await channel.outbox.get()
+    assert not run.done()
+
+    blocking.release.set()
+    await asyncio.wait_for(run, timeout=5)
+    assert stored_session(assistant._config, busy).messages[-1]["content"] == "done"
+
+
+async def test_new_message_refused_while_pending(tmp_path):
+    host = FakeHost()
+    channel = QueueChannel()
+    client = BlockingModelClient()
+    assistant, _ = await lifecycle_assistant(tmp_path, channel, host=host, client=client)
+    run = asyncio.create_task(assistant.run())
+    await start_blocked_turn(channel, client)
+    await assistant.request_lifecycle(Action.RELOAD, source="command", conversation_id=assistant.active_id)
+
+    for text in ("a plain message", "/plan a workflow command"):
+        channel.inbox.put_nowait(text)
+        reply = await channel.outbox.get()
+        assert "reload" in reply and "pending" in reply
+    # One turn, the one being waited on: neither message started a turn or joined the running one.
+    assert assistant._turn_seq == 1
+    bus = assistant._tracker.get(assistant.active_id).bus
+    assert bus is not None and bus.peek_undelivered() == []
+
+    with pytest.raises(LifecyclePending):
+        await assistant.retry_turn(assistant.active_id, 0)
+
+    client.release.set()
+    await asyncio.wait_for(run, timeout=5)
+
+
+async def test_stop_while_pending_cancels_every_waited_turn(tmp_path):
+    host = FakeHost()
+    channel = QueueChannel()
+    background, viewed = BlockingModelClient(), BlockingModelClient()
+    order = [background, viewed]
+    clients = {}
+
+    def factory(conversation_id):
+        return clients.setdefault(conversation_id, order[len(clients)])
+
+    assistant, _ = await lifecycle_assistant(tmp_path, channel, host=host, client_factory=factory)
+    run = asyncio.create_task(assistant.run())
+    await assistant.start()
+    await start_blocked_turn(channel, background)
+    await assistant.new_conversation()
+    await start_blocked_turn(channel, viewed)
+    await assistant.request_lifecycle(Action.RELOAD, source="command", conversation_id=assistant.active_id)
+
+    channel.inbox.put_nowait("/stop")
+    # Neither turn is ever released: only a stop reaching both lets the drain finish.
+    await asyncio.wait_for(run, timeout=5)
+    assert not background.release.is_set() and not viewed.release.is_set()
+    assert host.held is not None
+
+
+async def test_a_firing_queued_during_the_wait_never_runs(tmp_path):
+    """The hold is kept until teardown, so a firing queued behind it dies with the scheduler rather than
+    running on an assistant whose store is about to close."""
+    host = FakeHost()
+    channel = QueueChannel()
+    client = BlockingModelClient()
+    client._responses.append("fired")
+    assistant, _ = await lifecycle_assistant(tmp_path, channel, host=host, client=client)
+    run = asyncio.create_task(assistant.run())
+    await start_blocked_turn(channel, client)
+    await assistant.request_lifecycle(Action.RESTART, source="command", conversation_id=assistant.active_id)
+
+    queued = asyncio.Event()
+
+    async def fire():
+        queued.set()
+        await assistant._proactive("scheduled work")
+
+    assistant._scheduler.at(0, fire)
+    await queued.wait()
+    client.release.set()
+    await asyncio.wait_for(run, timeout=5)
+
+    assert client._call_count == 1
+    assert "fired" not in channel.sent
+
+
+async def test_a_channel_closing_during_the_wait_leaves_the_request_with_the_host(tmp_path):
+    """A page disconnecting mid-drain ends the assistant as any close does; the front end still holds the
+    request and carries it out, so this assistant neither re-checks nor withdraws it on the way down."""
+    host = FakeHost()
+    channel = QueueChannel()
+    client = BlockingModelClient()
+    assistant, resolve = await lifecycle_assistant(tmp_path, channel, host=host, client=client)
+    run = asyncio.create_task(assistant.run())
+    await start_blocked_turn(channel, client)
+    await assistant.request_lifecycle(Action.RELOAD, source="command", conversation_id=assistant.active_id)
+
+    channel.inbox.put_nowait(None)
+    await asyncio.wait_for(run, timeout=5)
+
+    assert host.held is not None and host.withdrawals == 0
+    assert len(resolve.calls) == 1
+    assert "lifecycle" not in stored_session(assistant._config, assistant.active_id).metadata
+
+
+async def test_withdraw_reopens_messages_and_calls_host_withdraw(tmp_path):
+    host = FakeHost()
+    channel = QueueChannel()
+    client = BlockingModelClient()
+    client._responses.append("again")
+    assistant, _ = await lifecycle_assistant(tmp_path, channel, host=host, client=client)
+    run = asyncio.create_task(assistant.run())
+    await start_blocked_turn(channel, client)
+    await assistant.request_lifecycle(Action.RELOAD, source="command", conversation_id=assistant.active_id)
+
+    assert assistant.withdraw_lifecycle() is True
+    assert host.withdrawals == 1 and host.held is None
+    assert assistant.withdraw_lifecycle() is False
+
+    turn = assistant._tracker.get(assistant.active_id).handle
+    client.release.set()
+    await turn.task
+    assert await channel.outbox.get() == "done"
+    # The drain that would have ended the serve loop is gone, so the next message runs as a turn.
+    channel.inbox.put_nowait("next")
+    assert await channel.outbox.get() == "again"
+    assert not run.done()
+
+    channel.inbox.put_nowait(None)
+    await asyncio.wait_for(run, timeout=5)
+
+
+async def test_second_request_is_already_pending(tmp_path):
+    host = FakeHost()
+    channel = QueueChannel()
+    client = BlockingModelClient()
+    assistant, _ = await lifecycle_assistant(tmp_path, channel, host=host, client=client)
+    run = asyncio.create_task(assistant.run())
+    await start_blocked_turn(channel, client)
+
+    first = await assistant.request_lifecycle(Action.RELOAD, source="command", conversation_id=None)
+    second = await assistant.request_lifecycle(Action.RESTART, source="tool", conversation_id=None)
+    assert isinstance(first, Scheduled)
+    assert second == AlreadyPending(Action.RELOAD)
+    assert [request.action for request in host.holds] == [Action.RELOAD]
+
+    client.release.set()
+    await asyncio.wait_for(run, timeout=5)
+
+
+async def test_carry_out_rechecks_and_keeps_running_on_failure(tmp_path):
+    host = FakeHost()
+    channel = QueueChannel()
+    client = BlockingModelClient()
+    client._responses.append("still here")
+    # Passes the check at schedule time, then fails the one made once the turns have drained.
+    assistant, resolve = await lifecycle_assistant(tmp_path, channel, host=host, client=client, fail_after=1)
+    run = asyncio.create_task(assistant.run())
+    await start_blocked_turn(channel, client)
+    conversation_id = assistant.active_id
+
+    answer = await assistant.request_lifecycle(Action.RELOAD, source="command", conversation_id=conversation_id)
+    assert isinstance(answer, Scheduled)
+    client.release.set()
+    await assistant._carry_out_task
+
+    assert len(resolve.calls) == 2
+    assert host.withdrawals == 1 and host.held is None
+    records = assistant._book.get(conversation_id).metadata["lifecycle"]
+    assert "config.toml has a bad key" in records[-1]["text"]
+    assert await channel.outbox.get() == "done"
+    # The asker was told it was scheduled, so the failure is raised live too (a bare channel prints it).
+    assert "config.toml has a bad key" in await channel.outbox.get()
+    # Still serving, and taking turns again.
+    channel.inbox.put_nowait("next")
+    assert await channel.outbox.get() == "still here"
+    assert not run.done()
+
+    channel.inbox.put_nowait(None)
+    await asyncio.wait_for(run, timeout=5)
+
+
+async def test_force_skips_prepare(tmp_path):
+    host = FakeHost()
+    channel = QueueChannel()
+    assistant, resolve = await lifecycle_assistant(
+        tmp_path, channel, host=host, client=MockAsyncModelClient([]), fail_after=0
+    )
+    run = asyncio.create_task(assistant.run())
+    await assistant.start()
+
+    answer = await assistant.request_lifecycle(Action.RESTART, source="command", conversation_id=None, force=True)
+    assert answer == Scheduled(ChangeReport(), waiting=())
+    await asyncio.wait_for(run, timeout=5)
+    assert resolve.calls == []
+    assert host.held.force is True
+
+
+async def test_start_consumes_note_into_conversation(tmp_path):
+    channel = FakeChannel()
+    assistant, _ = await lifecycle_assistant(tmp_path, channel, client=MockAsyncModelClient([]))
+    path = assistant._config.lifecycle_note_path
+    lifecycle.write_note(path, lifecycle.Note(conversation_id=assistant.active_id, text="Restarted."))
+
+    await assistant.start()
+
+    assert not path.exists()
+    assert assistant._book.get(assistant.active_id).metadata["lifecycle"][-1]["text"] == "Restarted."
+    assert channel.sent == ["Restarted."]
+
+
+async def test_start_still_sends_a_note_whose_conversation_is_gone(tmp_path, caplog):
+    channel = FakeChannel()
+    assistant, _ = await lifecycle_assistant(tmp_path, channel, client=MockAsyncModelClient([]))
+    note = lifecycle.Note(conversation_id="gone", text="Reloaded.")
+    lifecycle.write_note(assistant._config.lifecycle_note_path, note)
+
+    with caplog.at_level("INFO", logger="kokua.core.assistant"):
+        await assistant.start()
+
+    assert channel.sent == ["Reloaded."]
+    assert not assistant._book.exists("gone")
+    assert any("gone" in record.getMessage() for record in caplog.records)

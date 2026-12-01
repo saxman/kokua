@@ -290,6 +290,33 @@ Every rule here was learned from a bug. Read them before changing anything in th
     ``test_a_stopped_firing_still_records_an_undelivered_agent_message``,
     ``test_a_delete_racing_the_undelivered_record_does_not_resurrect_the_conversation``.)
 
+11. **A reload or restart drains on a task outside every turn, holds the drain until teardown, and no turn
+    starts while it is pending.** The drain is ``TurnGate.exclusive()``, which waits for the reader count
+    to reach zero. A reload asked for by the lifecycle tool is asked from inside a turn, and that turn's
+    reader is in the count, so a tool taking the hold itself waits on its own turn forever, and since the
+    gate is writer-preferring it freezes every other conversation behind it too: invariant 1's deadlock,
+    and the one ``SettingsApplier.apply_one`` documents. So ``Assistant.request_lifecycle`` only records
+    the request and starts ``Assistant._carry_out``, a task of its own, which takes the hold once the
+    asking turn has saved its reply (``_persist`` runs inside the turn's hold) and every other turn,
+    sub-agents and firings included, has finished.
+    Two consequences are deliberate. The hold is kept, on success, until ``Assistant.run``'s teardown
+    cancels the task: a scheduled firing that arrived during the wait is queued on the gate, and releasing
+    the hold as the serve loop ends would let it through onto an assistant about to close its store,
+    where the scheduler's own stop is what is meant to end it. And while the request is pending, every
+    route that starts a turn or joins one refuses instead of queuing, because a queued message is lost
+    to a restart and a new turn extends a wait that has no timeout: the serve loop answers a typed
+    message or a workflow command with a reply (above the mid-turn delivery to ``_offer_message`` and the
+    submit), and ``Assistant.retry_turn``, which submits from a front end's control task, raises
+    ``LifecyclePending``. Approval and decision replies still pass, since a turn being waited on may be
+    waiting on one, and ``/stop`` then reaches every live turn rather than the viewed one.
+    One route is uncovered and known: a message the bus accepted before the request and no run read is
+    re-submitted by ``_resubmit_messages`` from inside the finishing turn's own task, after its hold has
+    released. That follow-up queues behind the drain and is cancelled with the turn at teardown, so it
+    is lost, which is the fate the refusal exists to avoid for every other message.
+    (Regressions: ``test_tool_request_waits_for_its_own_turn``,
+    ``test_a_firing_queued_during_the_wait_never_runs``, ``test_new_message_refused_while_pending``,
+    ``test_stop_while_pending_cancels_every_waited_turn``.)
+
 Request and ending frames (``TurnRequests``' ``notify``) are scheduled from AIMU's synchronous sink
 onto the event loop as tasks that copy the turn's context. Markers are emitted when a call completes, so
 each follows the output it explains; delivery relative to other frames is not guaranteed.

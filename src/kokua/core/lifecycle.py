@@ -78,6 +78,55 @@ class Request:
     report: ChangeReport
 
 
+@dataclass(frozen=True)
+class Scheduled:
+    """The request is held, and runs once every turn in flight has finished.
+
+    ``waiting`` names the *other* conversations with a turn in flight when it was scheduled. The asking
+    conversation is left out: its own turn is the one making the request, so naming it says nothing.
+    """
+
+    report: ChangeReport
+    waiting: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Refused:
+    """config.toml as it is now would not load, so nothing was scheduled."""
+
+    errors: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Unsupported:
+    """The front end cannot carry out ``action``, so nothing was scheduled."""
+
+    action: Action
+
+
+@dataclass(frozen=True)
+class AlreadyPending:
+    """A request is already waiting, and ``action`` is *that* request's, which is what the asker needs to hear."""
+
+    action: Action
+
+
+Answer = Scheduled | Refused | Unsupported | AlreadyPending
+
+
+class LifecyclePending(Exception):
+    """A turn was refused because a reload or restart is waiting for the turns in flight to finish.
+
+    Raised by a route that starts a turn from outside the serve loop (a front end's retry), which has no
+    reply of its own to send. A turn started now would either be cut off by a restart or extend a wait
+    that has no timeout, so it is turned away rather than queued.
+    """
+
+    def __init__(self, action: Action):
+        super().__init__(f"A {action} is pending.")
+        self.action = action
+
+
 class LifecycleHost(Protocol):
     """What a front end offers so a reload or restart can wait for a safe moment and be called off."""
 

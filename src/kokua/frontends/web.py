@@ -26,7 +26,13 @@ from starlette.routing import Route, WebSocketRoute
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 
 from kokua import images, payloads
-from kokua.core.assistant import Assistant, ImagesUnavailable, ModelClientError, WorkflowUnavailable
+from kokua.core.assistant import (
+    Assistant,
+    ImagesUnavailable,
+    LifecyclePending,
+    ModelClientError,
+    WorkflowUnavailable,
+)
 from kokua.core.conversations import ID_PREFIX_MIN, ConversationNotFound, TurnInFlight, TurnNotFound
 from kokua.core.messages import derive_title
 from kokua.channels.web import WebChannel
@@ -680,6 +686,12 @@ def build_app(config: AssistantConfig, *, client=None, client_factory=None) -> S
                             await channel.send(
                                 "A turn is still running in that conversation, so nothing was retried. "
                                 "Stop the turn first, then try again."
+                            )
+                            continue
+                        except LifecyclePending as error:
+                            await channel.send(
+                                f"A {error.action} is pending, so nothing was retried. "
+                                f"Try again once the {error.action} is done."
                             )
                             continue
                         except ConversationNotFound:
