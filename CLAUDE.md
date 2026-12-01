@@ -51,7 +51,7 @@ Line length is 120 (configured in `pyproject.toml`). Run lint + tests before com
 
 ## AIMU dependency (important)
 
-Kokua is built on the [AIMU](https://github.com/saxman/aimu) library and requires `aimu>=0.42.0`. That
+Kokua is built on the [AIMU](https://github.com/saxman/aimu) library and requires `aimu>=0.42.1`. That
 floor is the requirement that ships in the wheel. Separately, `[tool.uv.sources]` points AIMU at
 `{ path = "../aimu", editable = true }`, so `uv sync` here installs the sibling checkout live: the two
 projects are developed together and architectural changes move code across the boundary.
@@ -60,7 +60,7 @@ Consequences for working in this repo:
 
 - **The version floor does not constrain your sibling checkout.** uv installs a path source without
   checking it against the specifier (a declared `aimu>=0.99.0` installs a 0.13.1 sibling and locks it
-  without complaint), so `>=0.42.0` governs an installed Kokua and nothing about your working copy.
+  without complaint), so `>=0.42.1` governs an installed Kokua and nothing about your working copy.
   Do not read the pin as a guarantee about the AIMU you are running.
 - **So a sibling on an older branch is the failure mode to expect, and the startup preflight is what
   catches it.** `kokua.aimu_compat` checks the version floor plus one capability probe, and prints the
@@ -444,7 +444,7 @@ Consequences for working in this repo:
   lists the file unreadable and raises nothing), that its index ranks passages and reports `problems`, and
   that the factory takes `descriptions`. `aimu.tools.Denied`, which the unattended refusal returns, is older
   than this floor. `aimu.context.compaction.chain` became the floor's job then.
-  **AIMU 0.42.0 is the current floor, for `SemanticMemoryStore.close()`.** `LiveState.close()` calls it, so
+  **AIMU 0.42.0 was the floor until 0.42.1, for `SemanticMemoryStore.close()`.** `LiveState.close()` calls it, so
   the memory store gives back its share of a Chroma system (about seventeen native threads, stopped only when
   the last client on a path closes); before it a store had no way to, and the web front end, which builds a
   `LiveState` per connection and per reload, left a client behind each time. The probe is a plain name
@@ -458,6 +458,16 @@ Consequences for working in this repo:
   the cached store, so a later read opens a fresh one). The release also makes in-memory stores private to
   each instance, which Kokua never builds. `tests/conftest.py` still stops each test's Chroma systems by
   chromadb's private cache names, because most tests never close the assistant they build.
+  **AIMU 0.42.1 is the current floor, for a bug fix with no handle, and the probe stays on
+  `SemanticMemoryStore.close`.** Kokua's embedding client builds on first use
+  (`registry.context.LazyEmbeddingClient`, which keeps a resident `documents` toolset from importing torch
+  on the event loop at startup), so a model that cannot be built fails when the passage index first asks
+  the client what model it is. Before 0.42.1 that read sat inside the vectors open: the model's search note
+  said deleting the vectors would rebuild them (it would only throw embeddings away), and an `ImportError`
+  from the client failed the search outright. 0.42.1 reads the identity first and reports the model. The fix
+  is a private method and a private signature, the 0.20.0 trap if gripped, so this is the rule's
+  no-handle branch again, as 0.38.0 was: a checkout claiming 0.42.1 without the fix passes the preflight,
+  and `tests/test_aimu_compat.py` pins the behavior instead.
   `make_collection_tools` is the floor's job now.
 - **Without `../aimu`** (CI, a fresh clone, or just running Kokua), `uv sync --no-sources` resolves AIMU
   from PyPI. Nothing in `pyproject.toml` needs editing for that any more.

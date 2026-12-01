@@ -729,10 +729,39 @@ def test_the_floor_covers_the_skill_agent_parameter_the_probe_no_longer_grips():
     assert "steering" not in inspect.signature(SkillAgent.run).parameters
 
 
-def test_the_floor_is_0_42_0():
+def test_the_floor_is_0_42_1():
     from kokua.aimu_compat import MINIMUM_AIMU
 
-    assert MINIMUM_AIMU == (0, 42, 0)
+    assert MINIMUM_AIMU == (0, 42, 1)
+
+
+def test_the_floor_covers_an_embedder_that_cannot_load_being_the_models_problem(tmp_path):
+    """0.42.1's fix, which has no handle for the probe: a private method and a private signature. Kokua's
+    embedding client builds on first use, so its failure arrives when the index first asks what model it
+    is. Before 0.42.1 that read sat inside the vectors open, so the search note named the vector index and
+    told the model deleting it would help, and an ``ImportError`` there failed the search outright."""
+    from aimu.memory import DocumentStore
+    from aimu.models import EmbeddingSpec
+
+    class Unloadable:
+        @property
+        def spec(self) -> EmbeddingSpec:
+            raise ImportError("No module named 'sentence_transformers'")
+
+        def embed(self, texts, *, input_type=None):
+            raise AssertionError("an embedder that cannot say what it is is never asked to embed")
+
+    folder = tmp_path / "docs"
+    folder.mkdir()
+    (folder / "a.md").write_text("glacier melt")
+    store = DocumentStore(persist_path=str(folder), index_path=str(tmp_path / "index"), embedding_client=Unloadable())
+
+    assert [hit.path for hit in store.search_passages("glacier")] == ["/a.md"]
+    status = store.index_status()
+    assert [problem.kind for problem in status.problems] == ["embedding"]
+    assert "embedding model could not be loaded" in status.error
+    assert "delet" not in status.error
+    store.close()
 
 
 def test_the_floor_covers_a_trim_that_keeps_the_workers_task():

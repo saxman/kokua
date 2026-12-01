@@ -1439,8 +1439,13 @@ now: the method has a default implementation on the ABC (read everything, keep t
 messages), correct anywhere and slow where a full read is expensive, so a name lookup cannot tell
 `TinyDBSessionStore`'s override from a plain inheritance of the default.
 
-The floor is now **`aimu>=0.42.0`**, and the probe is a name lookup on
-`aimu.memory.SemanticMemoryStore.close`, resolved on the class. `LiveState.close()` calls it, so the memory
+The floor is now **`aimu>=0.42.1`**, for a fix with no public name: an embedding client that cannot load
+is reported as the model's problem rather than as an unopenable vector index whose note suggested deleting
+it (Kokua's client builds on first use, so its failure arrives exactly there). The probe stays where 0.42.0
+put it, and `tests/test_aimu_compat.py` pins the fix by behavior.
+
+Before it, the floor was `aimu>=0.42.0`, for the probe's own capability, a name lookup on
+`aimu.memory.SemanticMemoryStore.close` resolved on the class. `LiveState.close()` calls it, so the memory
 store gives back its share of a Chroma system (about seventeen native threads, stopped only when the last
 client on a path closes) rather than holding it for the life of the process; the web front end builds a
 `LiveState` per connection and per reload. Neither the class nor its `MemoryStore` base had a `close` before
