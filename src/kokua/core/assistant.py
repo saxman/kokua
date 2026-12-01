@@ -1096,6 +1096,16 @@ class Assistant:
         waiting = tuple(cid for cid in self._tracker.live_conversations() if source != "tool" or cid != conversation_id)
         return Scheduled(report=report, waiting=waiting)
 
+    @property
+    def ending(self) -> bool:
+        """Whether a reload or restart has drained the turns and this assistant is tearing down for it.
+
+        Set before the serve loop is cancelled and never cleared, so it covers the whole teardown, the
+        closing of the store included. A front end that hands this assistant work on a path of its own
+        (the web page's controls) reads it to stop doing so, since that work would meet what is closing.
+        """
+        return self._ending
+
     def withdraw_lifecycle(self) -> bool:
         """Call off the pending reload or restart and let turns start again. Returns whether one was called off.
 

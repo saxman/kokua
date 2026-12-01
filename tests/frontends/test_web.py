@@ -4301,6 +4301,144 @@ async def test_web_withdraw_clears_app_level_request(monkeypatch):
     assert not config.lifecycle_note_path.exists()
 
 
+def _held_teardown(monkeypatch, hold: asyncio.Event) -> asyncio.Event:
+    """Hold every assistant's teardown open after it has closed, until ``hold`` is set.
+
+    Returns the event set once an assistant's ``aclose`` has finished. Between the two, the assistant's
+    store is closed and its ``run`` has not returned, so the pump is still applying frames: the window a
+    control the page sends while waiting on a reload lands in.
+    """
+    from kokua.core.assistant import Assistant
+
+    closed = asyncio.Event()
+    real_aclose = Assistant.aclose
+
+    async def aclose(self):
+        await real_aclose(self)
+        closed.set()
+        await hold.wait()
+
+    monkeypatch.setattr(Assistant, "aclose", aclose)
+    return closed
+
+
+def _pump_ended(monkeypatch) -> asyncio.Event:
+    """Return an event set when a connection's pump has finished: the sentinel it feeds last is its end."""
+    ended = asyncio.Event()
+    real_feed = WebChannel.feed
+
+    async def feed(self, text):
+        await real_feed(self, text)
+        if text is None:
+            ended.set()
+
+    monkeypatch.setattr(WebChannel, "feed", feed)
+    return ended
+
+
+def _count_carry_outs(monkeypatch) -> list:
+    from kokua.frontends import web as web_frontend
+
+    calls = []
+    real_carry_out = web_frontend.carry_out
+
+    def carry_out(*args, **kwargs):
+        calls.append(args[0])
+        return real_carry_out(*args, **kwargs)
+
+    monkeypatch.setattr(web_frontend, "carry_out", carry_out)
+    return calls
+
+
+async def test_web_a_control_in_flight_as_the_assistant_ends_ends_the_connection_quietly(monkeypatch):
+    """A control already being applied when the drain finished, which then fails against the closed
+    assistant, used to end the connection with an exception group and a server traceback."""
+    import json
+
+    from kokua.core.assistant import Assistant
+    from kokua.core.lifecycle import Action
+
+    started = asyncio.Event()
+    # Held until the pump has seen the failure, which is the order the bug needs: released any sooner,
+    # `run` returns and cancels the pump before it wakes to the failed control, masking it.
+    closed = _held_teardown(monkeypatch, _pump_ended(monkeypatch))
+
+    async def select(self, conversation_id):
+        started.set()
+        await closed.wait()
+        raise ValueError("I/O operation on closed file.")
+
+    # `select` catches only a model client failure, so anything else it raises escapes the applier.
+    monkeypatch.setattr(Assistant, "select_conversation", select)
+    carried = _count_carry_outs(monkeypatch)
+    app, _, builds, assistants = _lifecycle_app(monkeypatch)
+    first = _WatchedSocket()
+    serving = await _serve(app, first)
+    _edit_shipped_config("agent_cache_cap = 8", "agent_cache_cap = 3")
+    first.type(json.dumps({"type": "select", "id": "anything"}))
+    await asyncio.wait_for(started.wait(), timeout=_RECEIVE_DEADLINE)
+    # Asked for directly: a typed /reload would queue behind the control the applier is still inside.
+    await assistants[0].request_lifecycle(Action.RELOAD, source="command", conversation_id=None)
+
+    await _ended(serving)
+    assert len(carried) == 1
+    await _connect_once(app, until=_says("Reloaded:"))
+    assert [build.agent_cache_cap for build in builds] == [8, 3]
+
+
+async def test_web_a_control_sent_as_the_assistant_ends_is_dropped(monkeypatch):
+    """A control the page sends once the drain has finished is not applied to the assistant tearing down."""
+    import json
+    import logging
+
+    from kokua.core.assistant import Assistant
+    from kokua.core.lifecycle import Action
+
+    started, settled = asyncio.Event(), asyncio.Event()
+    closed = _held_teardown(monkeypatch, settled)
+    applied = []
+
+    async def apply_settings(self, incoming):
+        started.set()
+        await closed.wait()
+
+    async def new_conversation(self):
+        applied.append(None)
+        settled.set()
+        raise ValueError("I/O operation on closed file.")
+
+    class _Dropped(logging.Handler):
+        def emit(self, record):
+            if record.getMessage().startswith("Dropped a frame"):
+                settled.set()
+
+    handler = _Dropped(level=logging.DEBUG)
+    web_logger = logging.getLogger("kokua.frontends.web")
+    # `setLevel` rather than assigning `level`: it clears the logger's cached answer to `isEnabledFor`.
+    level = web_logger.level
+    web_logger.setLevel(logging.DEBUG)
+    web_logger.addHandler(handler)
+    monkeypatch.setattr(Assistant, "apply_settings", apply_settings)
+    monkeypatch.setattr(Assistant, "new_conversation", new_conversation)
+    carried = _count_carry_outs(monkeypatch)
+    app, _, _, assistants = _lifecycle_app(monkeypatch)
+    first = _WatchedSocket()
+    serving = await _serve(app, first)
+    try:
+        first.type(json.dumps({"type": "settings", "values": {}}))
+        await asyncio.wait_for(started.wait(), timeout=_RECEIVE_DEADLINE)
+        # Queued behind the control the applier is inside, so it is taken up only once the store has closed.
+        first.type(json.dumps({"type": "new"}))
+        await assistants[0].request_lifecycle(Action.RELOAD, source="command", conversation_id=None)
+
+        await _ended(serving)
+    finally:
+        web_logger.removeHandler(handler)
+        web_logger.setLevel(level)
+    assert applied == []
+    assert len(carried) == 1
+
+
 def test_web_app_built_without_a_resolver_cannot_reload(tmp_path):
     from starlette.testclient import TestClient
 

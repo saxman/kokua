@@ -601,6 +601,13 @@ def build_app(
             async def apply_frames() -> None:
                 while True:
                     raw = await inbound.get()
+                    # Once the assistant has drained for a reload or restart it tears down, closing its
+                    # store before `run` returns and the pump is ended, so a frame applied to it then can
+                    # raise against what it already closed. The page is about to reconnect onto the
+                    # assistant that replaces this one, so the frame is dropped rather than applied.
+                    if assistant.ending:
+                        logger.debug("Dropped a frame sent while the assistant was ending: %.200s", raw)
+                        continue
                     parsed = _parse_input(raw)
                     if parsed is not None:
                         text, data_urls, thinking, token = parsed
@@ -892,6 +899,11 @@ def build_app(
             try:
                 done, _ = await asyncio.wait({applying, reading}, return_when=asyncio.FIRST_COMPLETED)
                 for task in done:
+                    if task is applying and assistant.ending and task.exception() is not None:
+                        # A frame already being applied when the drain finished met that same teardown.
+                        # The connection is ending anyway, so this ends it quietly rather than with a trace.
+                        logger.debug("A frame failed as the assistant was ending.", exc_info=task.exception())
+                        continue
                     task.result()
             finally:
                 # First, before anything here can wait: from this point the connection is only tearing
