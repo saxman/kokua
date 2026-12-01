@@ -26,7 +26,8 @@ written it. An existing install never sees the welcome.
 "Start a conversation to learn about me" is not a button wired to code. The model reads it, sees the
 `about-you` skill in the skill catalogue, and activates it. The three setup skills, `about-you`,
 `daily-tasks`, and `kokua-tour`, ship in `src/kokua/setup_skills/` and are copied into `data/skills` on a
-first run only. `kokua skills install` copies them later and never over a copy you edited. You can watch the
+first run only. `kokua skills install` copies them later and does not overwrite an installed copy unless you
+pass `--force`. You can watch the
 match happen: the activation is a tool card. A skill is instructions the model loads when a request calls
 for them, which is how Kokua grows without growing its core.
 
@@ -34,8 +35,8 @@ for them, which is how Kokua grows without growing its core.
 
 The first two requests open a new, titled conversation, through the `start_conversation` tool. The call
 returns at once; the move happens when the calling turn ends, so the reply that asked for it is not cut off.
-Kokua moves you there only if you are still on the conversation that asked and no other turn is running on
-the new one. Otherwise it leaves the conversation ready and raises an alert, and the opening runs when you
+Kokua moves you there only if you are still on the conversation that asked and no turn is running on that
+conversation, since switching would background a reply you are still watching. Otherwise it leaves the conversation ready and raises an alert, and the opening runs when you
 first open it.
 
 The opening message is written by Kokua and labeled "Sent by Kokua", because you did not type it. It still
@@ -54,7 +55,9 @@ The `about-you` conversation sorts what it learns into two places, and the diffe
 - **Memory** holds everything else. It is retrieved: the model searches it when it thinks to, and gets back
   the best few matches. Nothing costs a token until it is fetched, and nothing is guaranteed to be fetched.
 
-`update_profile` asks first, because its text lands in every later prompt. A write updates the live agent's
+`update_profile` asks first in the shipped config, because its text lands in every later prompt. The
+built-in default policy does not name it, so a config without the entry gets the startup warning described
+below. A write updates the live agent's
 system message in place, so the next turn sees it; other conversations see it when their agent is next
 built.
 

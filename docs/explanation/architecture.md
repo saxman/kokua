@@ -2574,8 +2574,11 @@ card would need the same treatment per answer block to match.
 Tests are mock-only. `tests/helpers.py` provides `MockAsyncModelClient`; `tests/channels.py` and
 `tests/fakes.py` hold the shared channel and MCP/client doubles; `tests/conftest.py` redirects
 `KOKUA_HOME` to a temp dir so tests never touch real state. The mock **fakes tool-call rounds** rather
-than running AIMU's real dispatch, so features that hook dispatch (the tool-approval gate) are tested
-by calling `agent._prepare_run()` then `agent.model_client._handle_tool_calls([...])` directly.
+than running AIMU's real dispatch, so features that hook dispatch are tested one of two ways. The
+approval gate is asked directly with `assistant._gate_for("assistant")(tool_name, arguments)`. A tool that
+must run under AIMU's own dispatch is called through
+`aimu.aio._tool_loop._AsyncToolLoop(client, [tool], agent_name=...)._call_plain_tool(call, call_id)` from
+a client's `_chat` override. Both reach into private AIMU names.
 
 Client-side page JS is covered by an **opt-in** end-to-end suite
 (`tests/frontends/test_web_e2e.py`, marked `e2e`, deselected by default): it drives the real
