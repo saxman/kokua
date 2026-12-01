@@ -110,3 +110,27 @@ def reset_current_address():
     token = current_address.set(None)
     yield
     current_address.reset(token)
+
+
+@pytest.fixture(autouse=True)
+def stop_chroma_systems():
+    """Stop every Chroma system a test started, so its OS threads end with the test.
+
+    Chroma keeps one system per path in a process-wide cache, and stops one only when the last client
+    on it is closed. A system runs about seventeen native threads, and every test building an assistant
+    opens one under its own ``KOKUA_HOME`` (the memory store), while most such tests never close the
+    assistant, and AIMU's ``SemanticMemoryStore`` has no close of its own to call. So each system lived
+    until the process ended, and the suite accumulated them until macOS's per-process thread limit
+    (``kern.num_taskthreads``, 9216) was reached, at which point the next system hung in native code
+    starting its runtime rather than raising.
+
+    Only systems opened during the test are stopped, by the cache's private names, because the public
+    ``clear_system_cache`` forgets a system without stopping it, which leaves its threads running.
+    """
+    from chromadb.api.shared_system_client import SharedSystemClient
+
+    before = set(SharedSystemClient._identifier_to_system)
+    yield
+    for identifier in set(SharedSystemClient._identifier_to_system) - before:
+        SharedSystemClient._identifier_to_refcount.pop(identifier, None)
+        SharedSystemClient._identifier_to_system.pop(identifier).stop()
