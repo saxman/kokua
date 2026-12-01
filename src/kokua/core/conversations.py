@@ -15,7 +15,7 @@ from __future__ import annotations
 import copy
 import uuid
 from datetime import datetime
-from typing import Callable, Optional, Union
+from typing import TYPE_CHECKING, Callable, Optional, Union
 
 from aimu import aio
 from aimu.models import PROVENANCE_KEY
@@ -32,10 +32,15 @@ from kokua.core.messages import (
 )
 from kokua.core.turn_gate import TurnGate
 
+if TYPE_CHECKING:
+    from kokua.core.welcome import WelcomeNote
+
 
 # Shortest leading fragment of a conversation id that ``resolve`` will accept. Long enough that a
 # prefix hit is not a coincidence among 32-hex ids.
 ID_PREFIX_MIN = 6
+
+WELCOME_TITLE = "Welcome to Kokua"
 
 # What a conversation with no title yet is called wherever one is named to a user, so the sidebar and
 # the /switch reply cannot drift apart on it.
@@ -214,6 +219,18 @@ def _metadata_before(metadata: dict, key: str, cut: int) -> dict:
     return {index: value for index, value in metadata.get(key, {}).items() if index.isdigit() and int(index) < cut}
 
 
+def _holds_only_untouched_welcome(summaries: list[SessionSummary]) -> bool:
+    """Whether a store is empty, or holds one welcome conversation nobody has written in.
+
+    The test that lets ``ConversationBook.adopt_most_recent`` delete what is stored, so anything else (a
+    welcome with a message in it, a second conversation beside it, even an empty one) answers no.
+    """
+    if not summaries:
+        return True
+    only = summaries[0]
+    return len(summaries) == 1 and "welcome" in only.metadata and only.message_count == 0
+
+
 def _now() -> str:
     return datetime.now().isoformat()
 
@@ -273,14 +290,41 @@ class ConversationBook:
         """The active conversation's persisted session (fetched fresh each access)."""
         return self._store.get(self._active_id)
 
-    def adopt_most_recent(self) -> str:
+    def adopt_most_recent(self, welcome: Optional[Callable[[], WelcomeNote]] = None) -> str:
         """Point at the most-recently-updated conversation, minting one if the store is empty.
 
         Used at startup, before any agent exists to build; the caller builds it afterwards.
+
+        ``welcome`` builds the first-run note (``None`` for no note, which keeps today's behavior). It is a callable, not a note, because building one reads
+        config, the registry, and the filesystem, and a start with conversations on file must pay for
+        none of that. It is called only when the store is empty, or holds one welcome conversation nobody
+        has written in: a first start that failed (a bad model string, say) leaves that behind, and the
+        next start rebuilds it so the facts it states are current. Anything else, a single conversation
+        the user did write in included, is left alone.
         """
-        self._active_id = self.most_recent_or_new().key
+        # One read serves the predicate, the deletion, and the pick, since a web connection runs this on
+        # every connect and a summaries read is one pass over the store.
+        summaries = self.summaries()
+        note = welcome() if welcome is not None and _holds_only_untouched_welcome(summaries) else None
+        if note is not None:
+            for summary in summaries:
+                self._store.delete(summary.key)
+            self._active_id = self._mint_welcome(note).key
+        elif summaries:
+            self._active_id = summaries[0].key
+        else:
+            self._active_id = self.new_session().key
         self._on_active_change(self._active_id)
         return self._active_id
+
+    def _mint_welcome(self, note: WelcomeNote) -> Session:
+        """The welcome conversation, its note held in metadata rather than as a message.
+
+        Display-only for the reason :meth:`record_lifecycle` is: see ``core/welcome.py`` for why the
+        model must not be handed it as a turn.
+        """
+        record = {"text": note.text, "suggestions": list(note.suggestions), "ts": _now()}
+        return self.new_session(title=WELCOME_TITLE, extra={"welcome": record})
 
     def most_recent_or_new(self) -> Session:
         """The most-recently-updated session, creating a fresh empty one if the store is empty.
@@ -291,12 +335,17 @@ class ConversationBook:
         summaries = self.summaries()
         return self.get(summaries[0].key) if summaries else self.new_session()
 
-    def new_session(self, title: Optional[str] = None, task_id: Optional[str] = None) -> Session:
+    def new_session(
+        self, title: Optional[str] = None, task_id: Optional[str] = None, extra: Optional[dict] = None
+    ) -> Session:
         """Mint and persist an empty session, optionally pre-titled and attributed to a task.
 
         ``task_id`` marks a conversation a scheduled task minted, which is how the sidebar nests it
         under that task. It is the task's id rather than its name because a name is optional and
         ``update_scheduled_task`` can change it, so only the id survives an edit.
+
+        ``extra`` is merged into the metadata as given, for a key the caller owns (the skill an opened
+        conversation still owes its opening turn, for one), so it is written in the same save.
         """
         now = _now()
         metadata = {"created_at": now, "updated_at": now}
@@ -304,6 +353,8 @@ class ConversationBook:
             metadata["title"] = title
         if task_id:
             metadata["task_id"] = task_id
+        if extra:
+            metadata.update(extra)
         session = Session(key=uuid.uuid4().hex, metadata=metadata)
         self._store.save(session)
         return session

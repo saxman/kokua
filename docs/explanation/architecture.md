@@ -476,6 +476,14 @@ sys.orig_argv)` once the event loop has returned. The outcome reaches the next a
 (`AssistantConfig.lifecycle_note_path`), which it records in the asking conversation as a display-only
 item, replayed like any other and never part of the model's context.
 
+The first-run welcome note travels the same way: it is kept in `metadata["welcome"]`, never as a message,
+and `replay_items` emits it first as a `welcome` item whose `suggestions` are emptied once the conversation
+has a user message. The page renders its text as sanitized Markdown with a chip per suggestion, each chip
+filling the composer and submitting its form, so a click takes exactly the path of a typed message. The
+terminal offers no history frame, so `ChannelUI.offer_welcome` prints the text and the suggestions as
+"  > " lines when the serve loop starts on a conversation holding a note and no messages; on a channel
+with a history frame it does nothing, the replay having carried the note.
+
 ## Agents and delegation
 
 Every agent is declared whole in `config.toml`, as one `[agents.<name>]` table carrying a
@@ -569,7 +577,10 @@ and step 6 its *approval* axis:
    entry rescanned from disk and every other entry kept as startup registered it, then rebuilds every live
    agent's `spawn_subagent`. That is why a skill reaches an `"all"` worker on its next spawn while a server
    `add_mcp_server` connected waits for a reload or restart. A `Toolset` is a frozen dataclass:
-   `name`, `description`, `build`, `guidance`, `deferred_guidance`, `cross_cutting`, `entry_point_only`, `workflow`,
+   `name`, `description`, `build`, `guidance`, `compute_guidance` (guidance computed from the config at
+   assembly, used instead of `guidance` when set and read through `guidance_for`, for text that depends on
+   what is true now: `profile` embeds the file's contents), `deferred_guidance`, `cross_cutting`,
+   `entry_point_only`, `workflow`,
    `settings`, and three fields for a toolset granted in narrower *parts*: `parts` (the config to the
    names it can be granted as), `build_parts` (the tools for a set of them), and `writable_part_remedy`
    (what to change when an agent names a `<part>_write` that does not exist). `registry.with_parts` runs
@@ -685,7 +696,12 @@ whether to load a toolset from its name alone, which is what `deferred_guidance`
 when to load it (and when not to), written only while the toolset is deferred. `capabilities` carries
 one, the rule for when to compose a sub-agent. A live load does not rewrite the prompt, so the note stays
 beside the guidance the load returned for the rest of that conversation; a rebuild counts the loaded
-toolset as resident and writes its guidance instead. Guidance travelling with the capability is the point: installing a toolset brings the
+toolset as resident and writes its guidance instead. A built prompt is otherwise fixed, with one exception:
+`profile`'s `update_profile` rewrites the profile's part of the writing agent's system message in place
+(`toolsets/profile.py`), so that conversation's next turn sees the new profile, a turn already queued behind
+the write included, while another conversation's agent reads the file when it is next built. In place
+rather than by dropping the agent for a rebuild, which would repeat the hazard turn invariant 1 describes
+for `truncate`. Guidance travelling with the capability is the point: installing a toolset brings the
 instructions that make the model use it, and removing one takes them away, with no prompt constant to
 keep in step by hand.
 
@@ -751,9 +767,9 @@ unconfigured, which is what `email-report` did on the entry agent until the seco
 
 #### The shipped entry agent's inventory
 
-All 53 tools the shipped `[agents.assistant]` table resolves to, and where each comes from. This is what
+All 57 tools the shipped `[agents.assistant]` table resolves to, and where each comes from. This is what
 `config.example.toml` declares, not a fixed list: a different `available` list produces a different set.
-Twenty-eight of the 53 come from AIMU, more than half, and so are not greppable in this repository (more
+Twenty-eight of the 57 come from AIMU, nearly half, and so are not greppable in this repository (more
 once skills are installed, since AIMU injects a tool per skill script on top of this set), which is why
 this table exists rather than a naming convention alone. The table declares a `resident` list too, so
 only part of the inventory is in the agent's tools from its first turn; the rest arrives when the model
@@ -762,8 +778,9 @@ loads it:
 | Tools | Built by | Declared as | Shipped |
 |---|---|---|---|
 | `store_memory`, `search_memories`, `list_memories` | AIMU `make_memory_tools` | `memory` | resident |
+| `read_profile`, `update_profile` | `toolsets/profile.py` | `profile` | resident |
 | `read_config`, `update_config` | `toolsets/config.py` | `config` | resident |
-| `list_conversations`, `read_conversation`, `search_conversations`, `rename_conversation`, `export_conversation` | `toolsets/conversations.py` | `conversations` | resident |
+| `list_conversations`, `read_conversation`, `search_conversations`, `rename_conversation`, `export_conversation`, `start_conversation` | `toolsets/conversations.py` | `conversations` | resident |
 | `get_current_date_and_time`, `convert_time` | AIMU `builtin.time` | `time` | resident |
 | `web_search`, `get_web_content`, `get_webpage_html`, `wikipedia`, `get_weather`, `fetch_page`, `read_page`, `find_in_page` | AIMU `builtin.web` and `make_page_tools` | `web` | resident |
 | `list_capabilities`, `compose_subagent` | `toolsets/capabilities.py` | `capabilities` | deferred, with a pre-load note |
@@ -772,6 +789,7 @@ loads it:
 | `write_file`, `edit_file` | AIMU `builtin.fs`, its `unscoped` half | `fs_write` | deferred |
 | `calculate`, `execute_python`, `run_command` | AIMU `builtin.compute` | `compute` | deferred |
 | `save_document`, `read_document`, `edit_document`, `list_documents`, `search_documents` | AIMU `make_collection_tools`, over every collection's store (`LiveState.document_stores`) | `documents` | deferred |
+| `add_document_collection` | `toolsets/documents.py`, on a whole `documents` grant only | `documents` | deferred |
 | `author_skill`, `update_skill`, `add_skill_script` | AIMU `make_skill_authoring_tool` / `make_skill_update_tool` / `make_skill_script_tool`, wrapped by `toolsets/skills.py` to refresh the registry after each write and refuse a taken name | `skills` (entry agent only) | deferred |
 | `add_mcp_server`, `remove_mcp_server` | `toolsets/mcp.py` | `mcp` | deferred |
 | `schedule_task`, `list_scheduled_tasks`, `get_scheduled_task`, `update_scheduled_task`, `cancel_scheduled_task`, `enable_scheduled_task`, `disable_scheduled_task`, `run_scheduled_task`, `stop_scheduled_task` | `toolsets/scheduling.py` | `scheduling` | deferred |
@@ -780,9 +798,9 @@ loads it:
 
 `planning` is resident too and contributes no tools, only its `/plan` workflow and its guidance. Holding
 anything deferred adds AIMU's `available_tools` and `load_tools`, which no toolset provides (a gate names
-them `core.available_tools` and `core.load_tools`). So the agent starts each conversation with twenty
-of the 53 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
-17,741 bytes, against 48,233 bytes once every deferred toolset is loaded: 63.2% smaller, on every round of
+them `core.available_tools` and `core.load_tools`). So the agent starts each conversation with twenty-three
+of the 57 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
+19,516 bytes, against 51,154 bytes once every deferred toolset is loaded: 61.8% smaller, on every round of
 every turn that loads nothing. It declares no `delegates_to`, so it holds no `spawn_subagent`; an agent
 that does gets one, built by AIMU's `make_async_subagent_tool` and gated as `core.spawn_subagent`.
 
@@ -1123,6 +1141,55 @@ and its user item carries the turn's bubble token. The page registers a replayed
 token the way it registers one it sent, so the turn's `turn_saved` stamps its controls. The same token
 now rides the record of every tokened turn, so a bubble seen after switching into a running turn gains
 its controls on save too, where it used to stay bare until the next repaint.
+
+### Opening a conversation for the user
+
+A turn can ask Kokua to open a new, titled conversation, optionally tied to a skill, through
+`Assistant.schedule_opening(calling_id, title, skill)`, which the entry agent reaches as the
+`start_conversation` tool (`toolsets/conversations.py`). The call returns whether it replaced a request
+already pending in the turn, and raises `OpeningRefused` (`core/messages.py`) when no reactive turn on the
+caller is running; the tool turns the first into a note that the earlier request was replaced and the
+second into a sentence of its own, since core's reason names a raw conversation id. The title is kept to
+one line and cut at `TITLE_MAX`, as a rename's is. The tool also refuses an empty title, a skill that is not installed (naming the
+ones that are), and an unattended run (`proactive_turn`), and is ungated because it creates only Kokua's
+own state: a conversation, and at most one opening turn that runs under the same tools and gates as any
+other. A spawned worker does not hold it, since moving the user is the entry agent's act. Nothing happens while the turn runs: switching the
+view mid-turn would take the user away from the reply they are reading, and a turn started from inside a
+tool would overlap the one that asked. So the request waits in a slot belonging to that one turn, and
+`Assistant._handle` acts on it once `reactive` returns, which is after the turn's `_persist` and after any
+follow-up turn it ran. The slot is per `_handle` call, reached through a contextvar, rather than keyed by
+conversation, because two `_handle` calls on one conversation can overlap and the first to finish must not
+take the other's request.
+
+`reactive` returns whether the turn ended well, and a turn that failed, was stopped, or raised opens
+nothing. A follow-up turn's result is folded into that answer, since a stop of the follow-up is caught
+inside the calling turn's own call and would otherwise be invisible. A reload or restart pending when the
+opening runs discards it (turn invariant 11).
+
+The opening itself runs on a task of its own, started as the calling turn's task ends, so the sidebar and
+the switch headline see the calling conversation as idle. It mints the conversation with
+`metadata["opening_skill"]` naming the skill. A user still on the calling conversation is switched to the
+new one and its opening turn is submitted, a reactive turn whose first message Kokua wrote: "Use the
+`<skill>` skill to begin." The catch-up record is opened before the repaint, as `retry_turn` does, so the
+page has a bubble to draw. A user who moved elsewhere is not switched (the reason invariant 4 gives for a
+scheduled firing), and nor is one watching another turn on the calling conversation, such as an image
+message sent during the calling turn and run as its own turn once the caller releases the gate: switching
+would take them off its live reply and auto-deny its gated calls. Either way an alert says the conversation
+is ready, and `select_conversation` runs the opening turn the first time they open it. A start that
+lands on such a conversation runs it too, as `_serve_channel` begins, and repaints so the page has the
+bubble: the web front end builds an assistant per connection, so a page reload lands on the newest
+conversation with no select at all. `opening_skill` is removed as the turn is submitted, so it runs once.
+
+The message is tagged `PROVENANCE_OPENING` and deliberately left out of `INJECTED_USER_PROVENANCE`, on the
+`PROVENANCE_MIXED` precedent: `is_user_turn` stays true, so the opening turn keeps its turn-keyed records
+and its retry and branch controls, while a reader can still say who wrote it. Every reader does: the
+replay item carries `"from": "kokua"` and the web page labels the bubble "Sent by Kokua", the Markdown
+export heads it "Kokua (opening)" rather than "User", and `retry_turn` carries the `opening` flag forward so
+a retried opening turn is tagged again instead of being signed as the user's. While the turn is still
+running, the page's only bubble for it is the catch-up record, so `begin_catch_up` takes an `opening` flag
+(passed on only when set) that `record_user` turns into the same `"from": "kokua"`. The tool is held by the
+agent built with a live agent object, not by the agent called `entry_agent`: a composed worker's name is a
+label the model chose, so a name test would let it pick the entry agent's.
 
 ### Duplicating a conversation
 
@@ -2541,8 +2608,11 @@ card would need the same treatment per answer block to match.
 Tests are mock-only. `tests/helpers.py` provides `MockAsyncModelClient`; `tests/channels.py` and
 `tests/fakes.py` hold the shared channel and MCP/client doubles; `tests/conftest.py` redirects
 `KOKUA_HOME` to a temp dir so tests never touch real state. The mock **fakes tool-call rounds** rather
-than running AIMU's real dispatch, so features that hook dispatch (the tool-approval gate) are tested
-by calling `agent._prepare_run()` then `agent.model_client._handle_tool_calls([...])` directly.
+than running AIMU's real dispatch, so features that hook dispatch are tested one of two ways. The
+approval gate is asked directly with `assistant._gate_for("assistant")(tool_name, arguments)`. A tool that
+must run under AIMU's own dispatch is called through
+`aimu.aio._tool_loop._AsyncToolLoop(client, [tool], agent_name=...)._call_plain_tool(call, call_id)` from
+a client's `_chat` override. Both reach into private AIMU names.
 
 Client-side page JS is covered by an **opt-in** end-to-end suite
 (`tests/frontends/test_web_e2e.py`, marked `e2e`, deselected by default): it drives the real

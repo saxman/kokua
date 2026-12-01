@@ -149,6 +149,17 @@ def planning_settings(**overrides) -> dict[str, dict]:
     return {"planning": {**declared, **overrides}}
 
 
+def shipped_default_confirm(agents) -> list[str]:
+    """The shipped example gates profile writes, and the schema default cannot (an entry naming a toolset
+    no agent declares fails startup), so a test config holding `profile` adds the entry itself rather
+    than start with the ungated-profile notice in every alert list."""
+    declared = [a.available for a in agents.values() if isinstance(a.available, list)]
+    default = AssistantConfig().default_confirm
+    if any("profile" in available for available in declared):
+        return [*default, "profile.update_profile"]
+    return list(default)
+
+
 def _config(tmp_path: Path, **overrides) -> AssistantConfig:
     base = {
         # All leaf paths derive from data_dir; point it at the test's tmp dir.
@@ -166,6 +177,8 @@ def _config(tmp_path: Path, **overrides) -> AssistantConfig:
         "toolset_settings": planning_settings(),
     }
     base.update(overrides)
+    if "default_confirm" not in base:
+        base["default_confirm"] = shipped_default_confirm(base["agents"])
     return AssistantConfig(**base)
 
 

@@ -5,8 +5,8 @@ import re
 from aimu.models import PROVENANCE_KEY
 from aimu.sessions import Session
 
-from kokua.core.messages import PROVENANCE_AGENT, PROVENANCE_MIXED
-from kokua.transcript_export import _render_item, _render_subagent, render_markdown
+from kokua.core.messages import PROVENANCE_AGENT, PROVENANCE_MIXED, PROVENANCE_OPENING
+from kokua.transcript_export import _render_item, _render_subagent, render_markdown, render_turn_markdown
 
 
 def _session(messages, metadata=None):
@@ -1305,3 +1305,39 @@ def test_turn_markdown_fences_a_response_containing_backticks_and_tolerates_odd_
     out = render_turn_markdown(session, 2, payloads_path=tmp_path)
     assert "````\n```py\nx\n```\n````" in out
     assert "\n7\n" in out
+
+
+def test_export_heads_opening_as_kokua():
+    session = _session(
+        [
+            {"role": "user", "content": "Use the `about-you` skill to begin.", PROVENANCE_KEY: PROVENANCE_OPENING},
+            {"role": "assistant", "content": "Hello!"},
+        ]
+    )
+
+    out = render_markdown(session)
+
+    assert "**Kokua (opening):** Use the `about-you` skill to begin." in out
+    assert "**User:**" not in out
+
+
+def test_a_single_turn_export_heads_an_opening_as_kokua(tmp_path):
+    session = _session(
+        [
+            {"role": "user", "content": "Use the `about-you` skill to begin.", PROVENANCE_KEY: PROVENANCE_OPENING},
+            {"role": "assistant", "content": "Hello!"},
+        ]
+    )
+
+    out = render_turn_markdown(session, 1, payloads_path=tmp_path)
+
+    assert "**Kokua (opening):** Use the `about-you` skill to begin." in out
+
+
+def test_export_renders_a_welcome_note_as_kokuas_with_no_messages():
+    session = Session(key="w" * 32, metadata={"title": "Welcome to Kokua", "welcome": {"text": "Hello there."}})
+
+    text = render_markdown(session)
+
+    assert "**Kokua:**" in text and "Hello there." in text
+    assert "no messages" not in text

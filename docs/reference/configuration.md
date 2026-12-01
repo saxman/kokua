@@ -161,7 +161,8 @@ no write escalates the session doing the writing, and what it moves is cost rath
 `[[mcp.server]]` is not in the list and is not writable by `update_config` either way; it is appended by
 `add_mcp_server`, which connects the server as well as recording it. `[[documents.collection]]` is not in
 the list either, and `update_config` refuses it whatever the list says: a collection names a folder on disk
-the assistant may read, so declaring one is a hand-edit.
+the assistant may read, so declaring one is a hand-edit or a call to `add_document_collection`, which asks
+first and appends a read-only entry only (see [`[[documents.collection]]`](#documentscollection)).
 
 ## Which keys apply live
 
@@ -430,8 +431,10 @@ confirm = [
     "skills.add_skill_script",
     "mcp.add_mcp_server",
     "config.update_config",
+    "profile.update_profile",
     "documents.save_document",
     "documents.edit_document",
+    "documents.add_document_collection",
     "lifecycle",
 ]
 review = ["compute.run_command", "compute.execute_python", "fs_write"]
@@ -439,14 +442,18 @@ review = ["compute.run_command", "compute.execute_python", "fs_write"]
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `confirm` | list of strings | eight entries, see below | calls that ask you |
+| `confirm` | list of strings | nine entries, see below | calls that ask you |
 | `review` | list of strings | `[]` | calls that ask a reviewer first, then you |
 
 The block above is what `config.example.toml` ships. A config that sets neither key gets the code
-default instead: eight entries, all in `confirm` (the five `confirm` entries above other than `lifecycle`,
-plus `compute.execute_python`, `compute.run_command`, and `fs_write`), and an empty `review`. The code
-default does not name `lifecycle`, because it must fit a config whose agents do not declare that toolset,
-so an entry agent holding `lifecycle` under that default reloads and restarts without asking. An entry
+default instead: nine entries, all in `confirm` (the six `confirm` entries above other than
+`profile.update_profile` and `lifecycle`, plus `compute.execute_python`, `compute.run_command`, and
+`fs_write`), and an empty `review`. The code default names neither `profile` nor `lifecycle`, because it
+must fit a config whose agents do not declare those toolsets, so an entry agent holding one of them under
+that default calls it without asking (for `profile`, startup raises a notice saying so). Writing the table
+replaces the code default whole, never per entry, so to gate one of them, write all nine default entries
+into `confirm` along with it; a `confirm` naming only `"profile.update_profile"` would stop asking before
+`update_config`, `fs_write`, and the rest. An entry
 agent declaring `available = "all"` holds it, so add `"lifecycle"` to `confirm` yourself (see [Reload and
 restart](../explanation/lifecycle.md#an-available-all-entry-agent-gets-it-on-upgrade)). Enabling auto-approval on that default is
 a startup error until you move entries into `review`, since a reviewer with nothing to answer for would
@@ -471,10 +478,13 @@ UI. Set to `[]` to clear this list; calls in `review` still prompt, so turning a
 starts unprompted) **auto-deny** a gated call regardless, since there is no one at the keyboard to ask.
 `--confirm-tools` overrides this key for one run.
 
-The default entries each reach past the model: `config.update_config` rewrites this file (except the
+The shipped entries each reach past the model: `config.update_config` rewrites this file (except the
 locked keys it can never change, and this table is one of them by default), `skills.add_skill_script`
 and `mcp.add_mcp_server` each install something that will run later, and `documents.save_document` and
-`documents.edit_document` change a file in a folder that may be your own vault. `lifecycle`
+`documents.edit_document` change a file in a folder that may be your own vault,
+`documents.add_document_collection` makes a folder readable, and
+`profile.update_profile` writes text into the system message of every later turn, so a poisoned page the
+assistant read could otherwise plant instructions that outlive the conversation. `lifecycle`
 applies whatever `config.toml` says when the request runs, and the prompt does not show the file. Being in
 `confirm` is also what keeps a scheduled task from reloading or restarting. The gate decides by tool
 name, so it cannot tell a write to Kokua's own `kokua` collection from one to a vault you marked
@@ -592,7 +602,7 @@ may not write. The approval policies themselves live in [`[assistant.tools]`](#a
 
 Tools no reviewer may ever approve on your behalf, whatever
 [`[security.auto_approval]`](#securityauto_approval) names. Same vocabulary as [`[assistant.tools]`](#assistanttools).
-What `config.example.toml` ships (the code default is the first three, since it must fit a config whose
+What `config.example.toml` ships (the code default is the first four, since it must fit a config whose
 agents do not declare `lifecycle`):
 
 ```toml
@@ -600,14 +610,16 @@ never_auto_approve = [
     "config.update_config",
     "skills.add_skill_script",
     "mcp.add_mcp_server",
+    "documents.add_document_collection",
     "lifecycle",
 ]
 ```
 
-The first three are the tools that change what may act *later* rather than acting once, so the arguments a
+The first four are the tools that change what may act *later* rather than acting once, so the arguments a
 review was about stop constraining anything the moment the write lands. A waved `update_config` can
 widen this very list, a waved `add_skill_script` writes a script that becomes a tool the next turn can
-call, and a waved `add_mcp_server` adds a whole source of tools. Reviewing the arguments of a call like
+call, a waved `add_mcp_server` adds a whole source of tools, and a waved `add_document_collection` grants
+a folder. Reviewing the arguments of a call like
 that answers a question about one action, when what the call actually grants is a capability.
 `lifecycle` is here for a related reason: a waved `reload` applies whatever config.toml says at that
 moment, and the approval prompt does not show the file.
@@ -1139,6 +1151,7 @@ $KOKUA_HOME/
   config.toml
   data/                  <- data_dir
     sessions.json        conversations
+    profile.md           your profile, embedded in every turn (see `profile` below)
     memory/              the memory store
     documents/           the built-in `kokua` document collection
     index/<collection>/  each document collection's search index, a cache rebuilt from the folder
@@ -1470,6 +1483,15 @@ name = "work"
 path = "~/Obsidian/Work"
 ```
 
+**Adding one from a conversation.** An agent holding the whole `documents` toolset (not a part) also holds
+`add_document_collection(name, path, description)`, which appends an entry with `name`, `path` (as given), and
+`description`, and never `writable`. It refuses what startup would refuse (a bad or taken `name`, a
+missing, relative, root, or home `path`, a folder overlapping the data directory or another collection)
+before writing. The entry applies on `/reload`, and the first search afterwards builds the index, downloading
+the embedding model if `[documents].embedding_model` is set and not yet fetched. It is in the shipped
+`confirm` and `never_auto_approve` lists. Making a collection writable stays a hand edit, because the entry
+agent can reload, so a writable add would let it widen its own write reach within one session.
+
 Every install also has the built-in collection `kokua`, the folder at `data/documents` the assistant saves
 into, always writable. Files count as documents when they end in `.md`, `.markdown`, `.txt`, or `.pdf`;
 anything else in the folder is not listed or searched, and dot-files and dot-directories (`.obsidian/`,
@@ -1526,6 +1548,25 @@ named after a toolset is how *any* toolset ships its settings, including a third
   section no installed toolset owns at all is the ordinary unknown-key error.
 
 Writing one is covered in [set up a toolset](../how-to/set-up-toolsets.md).
+
+## The profile
+
+The `profile` toolset keeps `$KOKUA_HOME/data/profile.md`, a short file of what the user wants the
+assistant to always know (name, timezone, how they like answers). It has no section and no keys: the file
+is the setting, and you may edit it by hand. Its contents are embedded in the system message of every
+turn of an agent that declares `profile`, in the position `profile` holds in its `available` list (guidance
+follows that order), under the heading "What the user has told you about themselves" and between
+`<profile>` markers. A file that is not readable is replaced in the prompt by a note saying so. It is capped at 2,000 characters, which `update_profile` enforces and which
+the system message enforces too by cutting a longer hand edit and saying so. A write rewrites the profile's part of the
+writing conversation's agent in place, so that conversation's next turn (including one already queued) sees
+it; every other conversation picks the change up only when its agent is next built (it is evicted, or Kokua
+restarts or reloads). `update_profile` refuses if you edited the file since the
+agent last read it, and asks for `read_profile` first. Name it in an agent's `available` (the shipped
+`[agents.assistant]` also keeps it `resident`) and it is gated by `profile.update_profile` in
+`[assistant.tools].confirm`. The code default does not carry that entry (a default naming a toolset no
+agent declares fails startup), so when an agent holds `profile` and its policy names none of `profile`,
+`profile.*`, or `profile.update_profile`, startup raises a notice naming the table to add the entry to.
+It is a notice, not an error: an ungated profile is a choice a policy may make.
 
 ## Environment variables
 

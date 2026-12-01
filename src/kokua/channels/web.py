@@ -162,16 +162,24 @@ class _CatchUpRecord:
         # Announced tool calls whose result has not arrived, by tool-call id: the item each result completes.
         self._pending_tools: dict[str, dict] = {}
 
-    def record_user(self, text: str, image_references: list[str], ts: str, token: Optional[str] = None) -> None:
+    def record_user(
+        self, text: str, image_references: list[str], ts: str, token: Optional[str] = None, opening: bool = False
+    ) -> None:
         """Open the record with the turn's own user bubble, which the page renders locally on send and
         so is the one item no frame ever carries.
 
         ``token`` rides the first item, the bubble the page would have drawn first itself, so a page
         replaying this record can register that bubble the way it registers one it sent and let
         ``turn_saved`` stamp the turn's controls on it. A retried turn depends on that: the server
-        starts it, so this replayed bubble is the only one it has."""
+        starts it, so this replayed bubble is the only one it has.
+
+        ``opening`` marks words Kokua wrote (a conversation it opened), so the page labels the bubble the
+        way a stored replay does; this record is the only bubble such a turn has while it runs."""
         if text:
-            self._items.append({"type": "user", "text": text, "ts": ts})
+            item = {"type": "user", "text": text, "ts": ts}
+            if opening:
+                item["from"] = "kokua"
+            self._items.append(item)
         for reference in image_references:
             self._items.append({"type": "image", "url": reference, "from": "user", "ts": ts})
         if token is not None and self._items:
@@ -258,7 +266,13 @@ class WebChannel(BaseWebChannel):
         self._cards_awaiting_call: Counter[str] = Counter()
 
     def begin_catch_up(
-        self, conversation_id: str, text: str, image_paths: Optional[list[str]] = None, *, token: Optional[str] = None
+        self,
+        conversation_id: str,
+        text: str,
+        image_paths: Optional[list[str]] = None,
+        *,
+        token: Optional[str] = None,
+        opening: bool = False,
     ) -> None:
         """Start recording a turn's output, so switching into its conversation mid-turn shows the turn.
 
@@ -266,7 +280,7 @@ class WebChannel(BaseWebChannel):
         an older record can only be a leftover from a turn that failed before it persisted.
         """
         record = _CatchUpRecord()
-        record.record_user(text, [ROUTE_PREFIX + Path(path).name for path in image_paths or []], _now(), token)
+        record.record_user(text, [ROUTE_PREFIX + Path(path).name for path in image_paths or []], _now(), token, opening)
         self._catch_up[conversation_id] = record
 
     def end_catch_up(self, conversation_id: str) -> None:
@@ -603,6 +617,7 @@ class WebChannel(BaseWebChannel):
             toolsets=meta.get("toolsets"),
             artifacts=meta.get("artifacts"),
             lifecycle=meta.get("lifecycle"),
+            welcome=meta.get("welcome"),
         )
         record = self._catch_up.get(self.active_conversation_id)
         if record is not None:

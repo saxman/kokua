@@ -489,7 +489,7 @@ change. Full rationale, with the code that backs each claim, is in
    `isinstance(channel, WebChannel)` in `core/` or `workflows/`.
 2. **Grow by plugin, not by core change.** Capability arrives as a `FrontEnd` or a `Toolset`. A third
    party's arrives through the `kokua.frontends` / `kokua.toolsets` entry-point groups, and **every one of
-   the 24 toolsets Kokua ships arrives the same way**, listed in `pyproject.toml`'s
+   the 25 toolsets Kokua ships arrives the same way**, listed in `pyproject.toml`'s
    `[project.entry-points."kokua.toolsets"]` table beside where a third party's entry would go. There is no
    second route and no index in code: that table *is* the index, and
    `tests/toolsets/test_registration.py` pins it against `src/kokua/toolsets/` in both directions so a
@@ -597,7 +597,8 @@ change. Full rationale, with the code that backs each claim, is in
    `core/turns.py`). **What a review can be about is an action, never a capability:** a review reasons
    about one call's arguments, which holds for `run_command` and `write_file` and breaks for a tool
    whose landing makes those arguments stop constraining anything, so `[security].never_auto_approve`
-   floors `config.update_config`, `skills.add_skill_script`, and `mcp.add_mcp_server`, and naming one of
+   floors `config.update_config`, `skills.add_skill_script`, `mcp.add_mcp_server`, and
+   `documents.add_document_collection`, and naming one of
    them in a `review` list is a startup error once auto-approval is enabled. The whole argument, including what this design does not do (no
    sandbox, no shell parsing, an uncounted reviewer cost) and how other assistants build the same idea,
    is [docs/explanation/auto-approval.md](docs/explanation/auto-approval.md).
@@ -647,7 +648,7 @@ src/kokua/
                 -- wrappers over AIMU's groups and stores,
                 capabilities, config, conversations, lifecycle, mcp, messaging, scheduling -- one Kokua
                 subsystem each,
-                planning -- a Workflow and no tools, aimu_agents, benchmark, github_backup, image --
+                planning -- a Workflow and no tools, aimu_agents, benchmark, github_backup, image, profile --
                 Kokua's own, needing only the config. One file per toolset, named for the toolset, each
                 listed in pyproject.toml's kokua.toolsets table, and nothing else in the directory
 ```
@@ -673,9 +674,14 @@ Points worth knowing before changing the core:
 Tests are mock-only: no model, no network, no keys. `tests/helpers.py` provides
 `MockAsyncModelClient`; `tests/channels.py` and `tests/fakes.py` hold the shared channel and
 MCP/client doubles; `tests/conftest.py` redirects `KOKUA_HOME` to a temp dir. The mock **fakes
-tool-call rounds** rather than running AIMU's real dispatch, so features that hook dispatch (the
-tool-approval gate) are tested by calling `agent._prepare_run()` then
-`agent.model_client._handle_tool_calls([...])` directly.
+tool-call rounds** rather than running AIMU's real dispatch, so features that hook dispatch are tested one
+of two ways. The approval gate is asked directly: `assistant._gate_for("assistant")(tool_name, arguments)`
+(see `tests/core/test_approval.py`). A tool that must run under AIMU's own dispatch, in a worker thread
+inside a real turn, is called through `aimu.aio._tool_loop._AsyncToolLoop(client, [tool],
+agent_name=...)._call_plain_tool(call, call_id)` from inside a client's `_chat` override (see
+`test_start_conversation_through_real_dispatch_opens_the_conversation` in
+`tests/toolsets/test_conversations.py`). Both reach into private AIMU names, so a failure there after an
+AIMU bump is the first place to look.
 
 `tests/` mirrors `src/kokua/`; a test goes where its module does. Client-side page JS is covered by
 an **opt-in** end-to-end suite (`tests/frontends/test_web_e2e.py`, marked `e2e`, deselected by
@@ -722,7 +728,7 @@ and does so inside the function that needs it rather than at module scope, becau
 imports `settings_sources` at module level to build its cold-key schema -- hoisting the upward import
 would close that loop and break `import kokua.toolsets.core` on a partially-initialized module.
 
-Note the convention is only part of the answer: twenty-eight of the 53 tools the shipped entry agent can
+Note the convention is only part of the answer: twenty-eight of the 57 tools the shipped entry agent can
 reach come from AIMU and are not in this repo at all, and so do the `available_tools` / `load_tools` pair
 it holds because its `resident` list defers eleven of its toolsets. That is why
 [docs/explanation/architecture.md](docs/explanation/architecture.md#how-an-agents-tools-resolve) carries

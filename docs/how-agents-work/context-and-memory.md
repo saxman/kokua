@@ -222,13 +222,22 @@ friendlier sentence.
 
 ## What it costs
 
+**A profile is the other way to remember.** Memory above is retrieved: the model searches it when it
+thinks to, and a fact it does not think to look for is a fact it does not have. The `profile` toolset is
+the opposite trade, a short file (at most 2,000 characters) embedded in the system message of every turn,
+so the model cannot miss it. The price is paid on every round of every turn. A write through
+`update_profile` rewrites the profile's part of the writing conversation's system message in place, so its
+next turn sees the change; another conversation's agent picks the file up when it is next built. Either
+way the prefix changes, which discards any prompt cache the provider kept for the old one. Keep the file to
+essentials and leave everything else to memory.
+
 **The arithmetic is not abstract, and the numbers are in this repository.** A locally served model is
 commonly given a 32768-token window. Set `[assistant.generation] max_tokens = 4096` and roughly 28k
 remains for the system prompt, the tool block, and the entire conversation. The shipped entry agent can
-reach 53 tools, and the twenty-two it holds from the first turn (twenty from its resident toolsets, plus
+reach 57 tools, and the twenty-five it holds from the first turn (twenty-three from its resident toolsets, plus
 the `available_tools` / `load_tools` pair that loads the rest) each contribute a name, a description,
 and a described parameter list on *every* round of *every* turn ([Tool calling](tool-calling.md)),
-before a single word of conversation: 17,741 bytes of JSON, against 48,233 with every toolset loaded.
+before a single word of conversation: 19,516 bytes of JSON, against 51,154 with every toolset loaded.
 That block is a fixed subtraction from the budget
 (larger by whatever a turn loads), and a long working session on a real task is how you spend what is
 left.

@@ -2,6 +2,77 @@
 
 ## Unreleased
 
+### Getting started
+
+- **A first run that teaches**: the welcome, the three setup skills, `start_conversation`, the `profile`
+  toolset, and `add_document_collection` (entries below) are one experience: a new user asks for setup in
+  their own words and watches the model activate a skill, open a conversation, and record what matters, the
+  profile when it must always be known and memory when it can be fetched. The new page
+  [Getting started](https://saxman.info/kokua/explanation/getting-started/) maps each step to its mechanism. An existing
+  `config.toml` is untouched; startup warns when an agent holds `profile` or a whole `documents` grant with
+  no gate on `update_profile` or `add_document_collection`.
+
+### A welcome on first start
+
+- **"Welcome to Kokua"**: a start with no saved conversations opens on a conversation holding a written note
+  rather than a blank one. It says what Kokua is, what this install has (the model, toolset counts, document
+  collections, scheduled tasks, memory, and whether you have a profile), what to watch for on screen with links
+  to the pages that explain each, and three requests to try. It is made without a model call, so it appears even
+  when the model is misconfigured, and a first start that failed leaves it to be rebuilt on the next one. It is
+  display-only, kept beside the conversation and never sent to the model, and `kokua export` heads it
+  "Kokua". An existing install never sees it. The web page draws it as a Markdown bubble with one chip per
+  request; a chip puts its words in the composer and sends them like a message you typed, so the model
+  answers it as yours, and the chips are gone once you have written in. The terminal prints the text and the
+  requests as "  > " lines to type.
+
+### Setup skills
+
+- **`about-you`, `daily-tasks`, `kokua-tour`**: three short skills that guide the conversations a new user
+  starts with. They ship inside the package (an exception to `skills/` living outside it) and are copied into
+  your skills folder on a first run only, never over an existing copy. A copy that fails is logged and
+  skipped, so a full or read-only disk costs a skill rather than the first start. `about-you` and
+  `daily-tasks` send a request to start a conversation for them to `start_conversation`, and begin their
+  steps only inside the conversation that opens. An existing install gets them with
+  `kokua skills install`, which now works from a wheel for these three.
+
+### Opening a conversation for you
+
+- **`start_conversation`**: the entry agent can open a new, titled conversation for you, optionally
+  beginning with an installed skill, once its current reply finishes. You are moved into it if you are
+  still on the conversation that asked; otherwise it is left ready and an alert says so, and its opening
+  runs when you first open it, or when Kokua next starts on it (a web page reload counts). Its title is
+  kept to one line and cut to the sidebar's length, as a rename's is. It refuses an
+  empty title, an unknown skill (naming the installed ones), and an unattended run such as a scheduled
+  task, which never moves your view. It is ungated because it creates only Kokua's own state. A spawned
+  worker does not hold it.
+- **"Sent by Kokua"**: the opening turn's first message is Kokua's words, not yours. The web page labels it
+  "Sent by Kokua", and the Markdown export heads it "Kokua (opening)" instead of "User". Retrying that turn
+  keeps the mark.
+
+### Adding a document collection
+
+- **`add_document_collection`**: on a whole `documents` grant, the assistant can append a read-only
+  `[[documents.collection]]` for a folder you name; it applies on `/reload`. It refuses every name and folder
+  startup would refuse before writing, so it cannot leave a config that fails to boot. There is no
+  `writable` argument: the entry agent holds `/reload`, so a writable add would let it widen its own write
+  reach within one session. It is in the shipped `confirm` and `never_auto_approve` lists (the code
+  defaults gain it too). A config written before this change needs both entries added by hand to gate it, and
+  startup raises a notice, like the profile one, for any agent holding `documents` whole whose policy names
+  none of `documents`, `documents.*`, or `documents.add_document_collection`.
+
+### The profile
+
+- **`profile` toolset**: a short file, `$KOKUA_HOME/data/profile.md` (at most 2,000 characters), embedded in
+  every turn's system message, for what the user wants the assistant to always know. Memory is retrieved
+  when the model thinks to search it; the profile is always in context, at the price of being paid for on
+  every turn. `read_profile` and `update_profile` are shipped resident on the entry agent, and
+  `profile.update_profile` is in the shipped `[assistant.tools].confirm` because its text lands in every
+  later system message. `update_profile` refuses over the cap and after a hand edit it has not read.
+  An existing `config.toml` is untouched: to opt in, add `profile` to an agent's `available` (and
+  `resident`), and `"profile.update_profile"` to `[assistant.tools].confirm`. A config with no
+  `[assistant.tools]` table runs on the code default, and a table naming only that entry would replace the
+  default whole, so write the default's nine entries in with it; the startup notice lists them.
+
 ### Startup with document collections
 
 - **A resident `documents` toolset no longer stalls startup** (#48). Building `[documents].embedding_model`'s
@@ -75,6 +146,11 @@
 
 ### Fixes
 
+- **A restored conversation sends its system message again when no skill is installed.** AIMU's `restore`
+  drops the stored system entry and a client seeds one only into an empty history; the skill catalogue's
+  reinjection put it back, but does nothing with no skill installed. So a conversation reopened from the
+  store, after a restart or a switch back, ran on no system prompt at all, profile and toolset guidance
+  included. The agent builder now reinserts it after restoring.
 - **A task the model schedules mid-chat now appears in the web sidebar.** The page used to learn about
   tasks only on connect, from its own task controls, or from the Tasks section's refresh button. A first
   task never appeared at all, because that section, refresh button included, is hidden while the list is

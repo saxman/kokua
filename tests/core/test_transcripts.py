@@ -8,7 +8,7 @@ from aimu.models import PROVENANCE_CONTINUATION, PROVENANCE_KEY, PROVENANCE_PROA
 
 from aimu.sessions import Session
 
-from kokua.core.messages import PROVENANCE_AGENT, PROVENANCE_MIXED
+from kokua.core.messages import PROVENANCE_AGENT, PROVENANCE_MIXED, PROVENANCE_OPENING
 from kokua.core.transcripts import MAX_MESSAGE_CHARS, flatten_transcript, replay_items, search, truncate_lines
 
 
@@ -538,3 +538,33 @@ def test_replay_places_lifecycle_before_a_mid_turn_message_and_the_turns_trailin
     )
 
     assert [item["type"] for item in items] == ["user", "message", "lifecycle", "inbox", "notice"]
+
+
+def test_replay_marks_opening_from_kokua():
+    messages = [
+        {"role": "user", "content": "Use the `about-you` skill to begin.", PROVENANCE_KEY: PROVENANCE_OPENING},
+        {"role": "assistant", "content": "Hello! Tell me about yourself."},
+    ]
+
+    [user] = [item for item in replay_items(messages) if item["type"] == "user"]
+
+    assert user["from"] == "kokua"
+    assert user["message_index"] == 0
+    assert user["turn"] == 1
+
+
+def test_replay_leaves_a_users_own_message_unmarked():
+    [user] = [item for item in replay_items([{"role": "user", "content": "hi"}]) if item["type"] == "user"]
+
+    assert "from" not in user
+
+
+def test_replay_welcome_first_and_chips_drop_after_reply():
+    welcome = {"text": "Hello.", "suggestions": ["a", "b", "c"], "ts": "2026-12-01T09:00:00"}
+
+    before = replay_items([], welcome=welcome)
+    after = replay_items([{"role": "user", "content": "hi"}, {"role": "assistant", "content": "yo"}], welcome=welcome)
+
+    assert before == [{"type": "welcome", "text": "Hello.", "suggestions": ["a", "b", "c"]}]
+    assert after[0] == {"type": "welcome", "text": "Hello.", "suggestions": []}
+    assert [item["type"] for item in after[1:]] == ["user", "message"]

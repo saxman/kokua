@@ -71,8 +71,9 @@ def _claimed_by(name: str, state: "LiveState") -> Optional[str]:
     """What already holds ``name`` as a toolset or a toolset's part, or None when a skill may take it.
 
     Two sources, because the live registry is not everything the next start registers: a server
-    ``add_mcp_server`` connected this session is written to ``config.toml`` and never reaches the registry
-    until a restart, and a skill holding its name would stop that restart on the collision.
+    ``add_mcp_server`` connected, or a collection ``add_document_collection`` declared, this
+    session is written to ``config.toml`` and never reaches the registry until a restart, and a skill
+    holding its name would stop that restart on the collision.
 
     A name that is already a skill is left to AIMU, which refuses to clobber one with a message of its own.
     """
@@ -87,12 +88,15 @@ def _claimed_by(name: str, state: "LiveState") -> Optional[str]:
     if name in state.registry.parts:
         return f"a part of toolset {state.registry.parts[name][0]!r}"
     try:
-        persisted = config_store.mcp_server_names(state.config.config_path)
+        persisted = set(config_store.mcp_server_names(state.config.config_path))
+        collections = config_store.collection_claims(state.config.config_path)
     except (ConfigError, OSError, ValueError) as error:
         # The next start will refuse a file that cannot be read anyway, and refusing every skill name
         # until it is fixed would take authoring away for no protection, so the registry check stands alone.
-        logger.warning("Could not read MCP server names from %s: %s", state.config.config_path, error)
+        logger.warning("Could not read persisted names from %s: %s", state.config.config_path, error)
         return None
+    if name in collections:
+        return "a document collection"
     # The provider label build_registry gives an MCP server, which is the word a collision names.
     return "MCP server" if name in persisted else None
 

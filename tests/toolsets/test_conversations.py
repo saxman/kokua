@@ -54,11 +54,15 @@ def _tools(
     downloads_path=None,
     payloads_path=None,
     is_entry_agent=True,
+    schedule_opening=None,
+    skills=("about-you", "notes"),
 ) -> dict:
     tools = make_conversation_tools(
         book,
         lambda conversation_id: conversation_id in running,
         schedule_rename or (lambda cid, title: None),
+        schedule_opening,
+        lambda: set(skills),
         downloads_path or Path("/nonexistent-downloads"),
         payloads_path or Path("/nonexistent-payloads"),
         is_entry_agent,
@@ -710,3 +714,179 @@ async def test_the_export_answer_names_the_file_it_actually_wrote(tmp_path):
     answer = await _tools(book, downloads_path=tmp_path / "downloads")["export_conversation"]("aaaaaaaa1", full=True)
 
     assert str(tmp_path / "downloads" / "aaaaaaaa1.full.md") in answer
+
+
+# --- start_conversation ------------------------------------------------------------------------------
+
+
+def _spy():
+    calls = []
+
+    def schedule_opening(calling_id, title, skill):
+        calls.append((calling_id, title, skill))
+        return False
+
+    return calls, schedule_opening
+
+
+def _in_turn(conversation_id: str, *, proactive: bool = False):
+    """Set the contextvars a reactive (or unattended) turn sets, returning a function that undoes them."""
+    from kokua.channels.web import proactive_turn, streaming_conversation
+
+    tokens = (streaming_conversation.set(conversation_id), proactive_turn.set(proactive))
+
+    def leave():
+        streaming_conversation.reset(tokens[0])
+        proactive_turn.reset(tokens[1])
+
+    return leave
+
+
+def test_start_conversation_schedules(tmp_path):
+    calls, schedule_opening = _spy()
+    tools = _tools(_book(tmp_path), schedule_opening=schedule_opening)
+    leave = _in_turn("calling-id")
+    try:
+        answer = tools["start_conversation"]("About you", "about-you")
+    finally:
+        leave()
+
+    assert calls == [("calling-id", "About you", "about-you")]
+    assert "when this reply finishes" in answer
+
+
+def test_start_conversation_without_a_skill_opens_with_no_turn(tmp_path):
+    calls, schedule_opening = _spy()
+    tools = _tools(_book(tmp_path), schedule_opening=schedule_opening)
+    leave = _in_turn("calling-id")
+    try:
+        tools["start_conversation"]("Notes")
+    finally:
+        leave()
+
+    assert calls == [("calling-id", "Notes", "")]
+
+
+def test_start_conversation_refuses_unknown_skill(tmp_path):
+    calls, schedule_opening = _spy()
+    tools = _tools(_book(tmp_path), schedule_opening=schedule_opening)
+    leave = _in_turn("calling-id")
+    try:
+        answer = tools["start_conversation"]("About you", "nope")
+    finally:
+        leave()
+
+    assert calls == []
+    assert "about-you, notes" in answer
+
+
+def test_start_conversation_refuses_unattended(tmp_path):
+    calls, schedule_opening = _spy()
+    tools = _tools(_book(tmp_path), schedule_opening=schedule_opening)
+    leave = _in_turn("calling-id", proactive=True)
+    try:
+        answer = tools["start_conversation"]("About you", "about-you")
+    finally:
+        leave()
+
+    assert calls == []
+    assert "unattended run cannot open a conversation" in answer
+
+
+def test_start_conversation_refuses_empty_title(tmp_path):
+    calls, schedule_opening = _spy()
+    tools = _tools(_book(tmp_path), schedule_opening=schedule_opening)
+    leave = _in_turn("calling-id")
+    try:
+        answer = tools["start_conversation"]("   ", "about-you")
+    finally:
+        leave()
+
+    assert calls == []
+    assert "title" in answer
+
+
+def test_start_conversation_says_when_it_replaced_an_earlier_request(tmp_path):
+    tools = _tools(_book(tmp_path), schedule_opening=lambda cid, title, skill: True)
+    leave = _in_turn("calling-id")
+    try:
+        answer = tools["start_conversation"]("About you", "about-you")
+    finally:
+        leave()
+
+    assert "replaces" in answer
+
+
+def test_start_conversation_renders_a_refusal_in_its_own_words(tmp_path):
+    """Core's reason names a raw conversation id, which is for a log, not for the model."""
+    from kokua.core.messages import OpeningRefused
+    from kokua.toolsets.conversations import OPENING_OUTSIDE_TURN
+
+    def refuse(cid, title, skill):
+        raise OpeningRefused("No reactive turn on calling-id is running to open a conversation after.")
+
+    tools = _tools(_book(tmp_path), schedule_opening=refuse)
+    leave = _in_turn("calling-id")
+    try:
+        answer = tools["start_conversation"]("About you", "about-you")
+    finally:
+        leave()
+
+    assert answer == OPENING_OUTSIDE_TURN
+    assert "calling-id" not in answer
+
+
+def test_worker_lacks_start_conversation(tmp_path):
+    _, schedule_opening = _spy()
+    tools = _tools(_book(tmp_path), schedule_opening=schedule_opening, is_entry_agent=False)
+
+    assert "start_conversation" not in tools
+
+
+def test_no_opening_seam_means_no_start_conversation(tmp_path):
+    assert "start_conversation" not in _tools(_book(tmp_path))
+
+
+async def test_start_conversation_through_real_dispatch_opens_the_conversation(tmp_path):
+    """The tool runs in a worker thread under AIMU's own dispatch, inside a real turn, and the turn's
+    opening slot must still be visible there."""
+    from aimu.aio._tool_loop import _AsyncToolLoop
+
+    holder: dict = {}
+
+    class DispatchingClient(MockAsyncModelClient):
+        async def _chat(
+            self, user_message, generate_kwargs=None, use_tools=True, stream=False, images=None, audio=None
+        ):
+            if not stream and "answer" not in holder:
+                tool = next(t for t in holder["tools"]() if t.__name__ == "start_conversation")
+                loop = _AsyncToolLoop(self, [tool], agent_name="assistant")
+                call = {"name": "start_conversation", "arguments": {"title": "About you", "skill": "about-you"}}
+                result = await loop._call_plain_tool(call, "call-1")
+                holder["answer"] = result["content"]
+            return await super()._chat(
+                user_message, generate_kwargs, use_tools, stream=stream, images=images, audio=audio
+            )
+
+    config = _config(tmp_path)
+    # The skill has to exist for the tool to accept it.
+    skill_dir = config.skills_dir / "about-you"
+    skill_dir.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text("---\nname: about-you\ndescription: Get to know the user.\n---\nAsk.\n")
+    assistant = await Assistant.create(
+        config, FakeChannel(), client_factory=lambda cid: DispatchingClient(["Opening it now."])
+    )
+    calling = assistant._active_id
+    agent = assistant._book.agent_for(calling)
+    holder["tools"] = lambda: agent.tools
+
+    assistant._submit_turn(ChannelMessage(text="set me up", channel="fake"), calling)
+    for _ in range(10):
+        pending = [*[t for t in assistant._opening_tasks if not t.done()], *(h.task for h in assistant._tracker.live())]
+        if not pending:
+            break
+        await asyncio.wait_for(asyncio.gather(*pending, return_exceptions=True), timeout=5)
+
+    assert "when this reply finishes" in holder["answer"], holder["answer"]
+    assert assistant._active_id != calling
+    assert assistant._store.get(assistant._active_id).metadata["title"] == "About you"

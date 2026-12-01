@@ -276,10 +276,10 @@ is about: an entry is `<toolset>` for a whole capability or `<toolset>.<tool>` f
 a gate naming a toolset no agent declares is refused for the same reason a tool nothing provides is.
 The quiet failure is confined to exactly one case: installed, and never named.
 
-**The tax you keep paying.** The declared list is not free either. The shipped entry agent's seventeen
-toolsets reach fifty-three tools, and it declares no `delegates_to`, so it earns no `spawn_subagent`. Its
-`resident` list keeps six of those toolsets in context, so the descriptions re-sent on every round of
-every turn are twenty of them plus the two tools that load the rest; a turn that loads a deferred toolset
+**The tax you keep paying.** The declared list is not free either. The shipped entry agent's eighteen
+toolsets reach fifty-seven tools, and it declares no `delegates_to`, so it earns no `spawn_subagent`. Its
+`resident` list keeps seven of those toolsets in context, so the descriptions re-sent on every round of
+every turn are twenty-three of them plus the two tools that load the rest; a turn that loads a deferred toolset
 pays for its descriptions from then on. Declaring a capability resident that you rarely use costs context on each
 call, which is the argument [Context and memory](context-and-memory.md) picks up.
 
@@ -296,6 +296,6 @@ call, which is the argument [Context and memory](context-and-memory.md) picks up
   and [Architecture: agents and delegation](../explanation/architecture.md#agents-and-delegation) for
   how a declaration becomes a built agent.
 - [The shipped entry agent's
-  inventory](../explanation/architecture.md#the-shipped-entry-agents-inventory): all 53 tools and where
+  inventory](../explanation/architecture.md#the-shipped-entry-agents-inventory): all 57 tools and where
   each comes from.
 - [Configuration reference](../reference/configuration.md): every key in the tables above.

@@ -213,3 +213,18 @@ async def test_any_failed_refresh_reaches_the_model_after_the_write(tmp_path, ca
     assert "The write happened, but workers were not given the change" in result
     assert "matches nothing" in result
     assert any(record.exc_info for record in caplog.records)
+
+
+async def test_author_skill_refuses_the_name_of_a_collection_added_this_session(tmp_path):
+    """`add_document_collection` persists a collection the live registry never learns, and the next start
+    would refuse a skill of the same name, or one named like its `_write` twin."""
+    config = _skills_config(tmp_path)
+    folder = tmp_path / "papers"
+    folder.mkdir()
+    config.config_path.write_text(f'[[documents.collection]]\nname = "papers"\npath = "{folder}"\n', encoding="utf-8")
+    author_skill = _tools(config)["author_skill"]
+
+    for name in ("papers", "papers_write"):
+        result = await author_skill(name=name, description="d", body="b")
+        assert result.startswith(f"Nothing was written: '{name}' is already a toolset name (a document collection)")
+        assert not (config.skills_dir / name).exists()

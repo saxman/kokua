@@ -1743,6 +1743,33 @@ async def test_retry_turn_resends_only_the_opening_message(tmp_path, monkeypatch
     assert msg.text == "plan the trip"
 
 
+async def test_retry_turn_keeps_the_opening_tag(tmp_path, monkeypatch):
+    """Without the key the retried turn would tag Kokua's words as the user's."""
+    from aimu.models import PROVENANCE_KEY
+
+    from kokua.core.messages import PROVENANCE_OPENING
+
+    assistant, parent = await _assistant_with_branchable_parent(tmp_path)
+    parent.messages[1][PROVENANCE_KEY] = PROVENANCE_OPENING
+    assistant._store.save(parent)
+    submitted = _capture_submits(assistant, monkeypatch)
+
+    await assistant.retry_turn(parent.key, 1)
+
+    [(_, msg, _, _)] = submitted
+    assert msg.metadata["opening"] is True
+
+
+async def test_retry_turn_does_not_tag_a_users_own_message_as_an_opening(tmp_path, monkeypatch):
+    assistant, parent = await _assistant_with_branchable_parent(tmp_path)
+    submitted = _capture_submits(assistant, monkeypatch)
+
+    await assistant.retry_turn(parent.key, 1)
+
+    [(_, msg, _, _)] = submitted
+    assert "opening" not in msg.metadata
+
+
 async def _assistant_with_image_turn(tmp_path):
     from kokua import images
 
@@ -2249,3 +2276,114 @@ def test_turn_numbers_skip_a_mixed_delivery_which_replay_also_does_not_open_a_tu
         {"role": "user", "content": "second"},
     ]
     assert turn_numbers(messages, {}) == {0: 1, 2: 2}
+
+
+def _book(tmp_path, *sessions):
+    from aimu.sessions import TinyDBSessionStore
+
+    from kokua.core.conversations import ConversationBook
+    from kokua.core.turn_gate import TurnGate
+
+    config = _config(tmp_path)
+    store = TinyDBSessionStore(str(config.sessions_path))
+    for session in sessions:
+        store.save(session)
+    return ConversationBook(store, TurnGate(lambda cid: asyncio.Lock()), config, on_active_change=lambda _cid: None)
+
+
+def _welcome_note(text="Hello."):
+    from kokua.core.welcome import SUGGESTIONS, WelcomeNote
+
+    return lambda: WelcomeNote(text=text, suggestions=SUGGESTIONS)
+
+
+def test_adopt_mints_welcome_on_empty_store(tmp_path):
+    book = _book(tmp_path)
+
+    key = book.adopt_most_recent(welcome=_welcome_note())
+
+    session = book.get(key)
+    assert session.metadata["title"] == "Welcome to Kokua"
+    assert len(session.metadata["welcome"]["suggestions"]) == 3
+    assert session.metadata["welcome"]["text"] == "Hello."
+    assert session.messages == []
+
+
+def test_adopt_remints_untouched_welcome(tmp_path):
+    book = _book(tmp_path)
+    first = book.adopt_most_recent(welcome=_welcome_note("old"))
+    old_ts = book.get(first).metadata["welcome"]["ts"]
+
+    second = book.adopt_most_recent(welcome=_welcome_note("new"))
+
+    assert len(book.summaries()) == 1
+    assert book.get(second).metadata["welcome"]["text"] == "new"
+    assert book.get(second).metadata["welcome"]["ts"] >= old_ts
+
+
+def test_adopt_keeps_existing_conversations(tmp_path):
+    book = _book(tmp_path)
+    existing = book.new_session(title="Mine")
+    built = []
+
+    def welcome():
+        built.append(1)
+        return _welcome_note()()
+
+    key = book.adopt_most_recent(welcome=welcome)
+
+    assert key == existing.key
+    assert built == []
+    assert len(book.summaries()) == 1
+
+
+def _counting_welcome(built: list):
+    def welcome():
+        built.append(1)
+        return _welcome_note()()
+
+    return welcome
+
+
+def test_adopt_keeps_a_welcome_the_user_wrote_in(tmp_path):
+    """The re-mint deletes every stored conversation, and it runs on every web connection, so a welcome
+    holding a message must be kept rather than rebuilt."""
+    book = _book(tmp_path)
+    first = book.adopt_most_recent(welcome=_welcome_note())
+    session = book.get(first)
+    session.messages = [{"role": "user", "content": "hello"}, {"role": "assistant", "content": "hi"}]
+    book.save(session)
+    built = []
+
+    key = book.adopt_most_recent(welcome=_counting_welcome(built))
+
+    assert key == first
+    assert built == []
+    assert len(book.get(key).messages) == 2
+
+
+def test_adopt_keeps_a_welcome_beside_another_empty_conversation(tmp_path):
+    book = _book(tmp_path)
+    first = book.adopt_most_recent(welcome=_welcome_note())
+    other = book.new_session(title="Mine")
+    built = []
+
+    key = book.adopt_most_recent(welcome=_counting_welcome(built))
+
+    assert built == []
+    assert key == other.key
+    assert {summary.key for summary in book.summaries()} == {first, other.key}
+
+
+def test_adopt_reads_the_summaries_once(tmp_path, monkeypatch):
+    from kokua.core.conversations import ConversationBook
+
+    book = _book(tmp_path)
+    book.new_session(title="Mine")
+    reads = []
+    real = ConversationBook.summaries
+    monkeypatch.setattr(ConversationBook, "summaries", lambda self: reads.append(1) or real(self))
+
+    book.adopt_most_recent(welcome=_welcome_note())
+
+    assert reads == [1]

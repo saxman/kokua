@@ -304,7 +304,7 @@ review can only turn a prompt into an approval, never widen what the user could 
 themselves. The reason it belongs under this principle rather than beside it is that every part of it is
 a value in the file (which tools via each `review` list, which reviewers, which prompt, how long to wait, how many per turn),
 and a part that would do nothing is a startup error like any other control here. What a review can be
-about is one *action*, never a capability, so `[security].never_auto_approve` floors the three tools
+about is one *action*, never a capability, so `[security].never_auto_approve` floors the four tools
 whose landing makes the reviewed arguments stop constraining anything. See
 [Auto-approval](auto-approval.md) for the argument and its limits.
 

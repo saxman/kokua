@@ -45,8 +45,10 @@ confirm = [
     "skills.add_skill_script",
     "mcp.add_mcp_server",
     "config.update_config",
+    "profile.update_profile",
     "documents.save_document",
     "documents.edit_document",
+    "documents.add_document_collection",
     "lifecycle",
 ]
 # Ask a reviewer first (see [security.auto_approval]), then you. With auto-approval off, these ask you.
@@ -62,6 +64,7 @@ never_auto_approve = [
     "config.update_config",
     "skills.add_skill_script",
     "mcp.add_mcp_server",
+    "documents.add_document_collection",
     "lifecycle",
 ]
 # Keys update_config refuses: "section.key", "section.*", or "*". This key itself is always locked.
@@ -100,10 +103,10 @@ independent subtasks, or for a capability you do not hold, never for a single lo
 max_iterations = 25            # model calls one turn may make; it does its own research and coding
 # delegates_to = ["researcher"]   # uncomment with the example specialist below
 [agents.assistant.tools]
-available = ["memory", "documents", "skills", "config", "mcp", "scheduling", "conversations", "planning", "capabilities", "time", "benchmark", "messaging", "lifecycle", "web", "fs", "fs_write", "compute"]
+available = ["memory", "profile", "documents", "skills", "config", "mcp", "scheduling", "conversations", "planning", "capabilities", "time", "benchmark", "messaging", "lifecycle", "web", "fs", "fs_write", "compute"]
 # available = "all"   # every installed toolset; requires resident
 # In context from the first turn; the rest of `available` loads on demand.
-resident = ["memory", "config", "conversations", "planning", "time", "web"]
+resident = ["memory", "profile", "config", "conversations", "planning", "time", "web"]
 
 # The assistant composes a sub-agent when a task calls for one. Declare a specialist for a role that recurs
 # (its own prompt, model, round cap, or approval policy; a scheduled fan-out). Delegating costs tokens and,

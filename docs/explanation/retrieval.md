@@ -39,6 +39,14 @@ not a document, reported as unreadable on every search, would crowd out the ones
 dot-directories (`.obsidian/`, `.trash/`, `.git/`) are skipped, and so is a symlink leading out of the
 folder.
 
+You can also ask the assistant to add one: `add_document_collection`, which an agent holding the whole
+`documents` toolset has, appends the same entry to `config.toml` after you approve it, and it takes effect on
+`/reload`. It adds **read-only** collections only, by design. The entry agent can call `/reload`, so a tool
+that could declare a writable collection would let it widen its own write reach within one session; making
+a folder writable is a hand edit. A grant of one collection does not carry the tool, since declaring more
+collections is a wider reach than reading one. It is on the `never_auto_approve` floor
+([why](auto-approval.md)): a folder grant is a capability, which a reviewer cannot judge from one path.
+
 Collections may nest, with one exception: a read-only collection inside a writable one fails startup,
 naming both. Its files are the outer collection's files too, and the outer one can write them, so
 `writable = false` there would protect nothing while reading as though it did. A writable folder inside a

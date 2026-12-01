@@ -768,6 +768,26 @@ def test_the_catalogue_lists_a_toolsets_parts_beneath_it():
     ]
 
 
+def test_a_composed_worker_named_after_the_entry_agent_does_not_hold_start_conversation(tmp_path):
+    """A composed worker's name is a label the model picks, so it can pick the entry agent's. Holding the
+    tool that moves the user must follow from how the agent was built, not from what it is called."""
+    from kokua.toolsets.conversations import TOOLSET as CONVERSATIONS
+
+    config = AssistantConfig(data_dir=tmp_path, agents={"assistant": AgentConfig(available=["capabilities"])})
+    state = LiveState(
+        gate_for=allow_all_gates,
+        config=config,
+        registry=register([("Kokua", [CONVERSATIONS])]),
+        schedule_opening=lambda calling_id, title, skill: False,
+    )
+
+    spec = _compose_spec("assistant", ["conversations"], "Read history.", state, extra_tools=None, model="ollama:test")
+
+    names = {fn.__name__ for fn in spec["tools"]}
+    assert "list_conversations" in names
+    assert "start_conversation" not in names
+
+
 def test_the_catalogue_filter_matches_a_part_name():
     assert _catalogue(_parted_registry(), "a").splitlines() == [
         "shelf [plugin]: Shelves.",

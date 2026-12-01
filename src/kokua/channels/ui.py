@@ -172,6 +172,21 @@ class ChannelUI:
         if self._history is not None:
             await self._history(messages, metadata)
 
+    async def offer_welcome(self, note: dict) -> None:
+        """Say the first-run welcome in words, then list its suggestions as lines to type.
+
+        A channel that offers a history frame already carries the note in the replay it draws on
+        connect, with the suggestions as controls, so this is a no-op there. The terminal offers no
+        history frame (it prints as it goes and never replays), which is why that probe is the right
+        predicate: it is exactly the channel the replay never reaches. Each suggestion is a plain
+        "  > " line because a terminal has nothing to click; typing the words is the same act.
+        """
+        if self._history is not None:
+            return
+        await self.send(note["text"])
+        for suggestion in note.get("suggestions", []):
+            await self.send(f"  > {suggestion}")
+
     async def show_working(self, elapsed: Optional[float]) -> None:
         """Say whether the conversation now in view has a turn already running behind it, and for how
         long (None when none is).
@@ -511,7 +526,13 @@ class ChannelUI:
             self._channel.active_conversation_id = conversation_id
 
     def begin_catch_up(
-        self, conversation_id: str, text: str, image_paths: Optional[list[str]] = None, *, token: Optional[str] = None
+        self,
+        conversation_id: str,
+        text: str,
+        image_paths: Optional[list[str]] = None,
+        *,
+        token: Optional[str] = None,
+        opening: bool = False,
     ) -> None:
         """Tell a channel that can replay a conversation that a turn is starting on this one, so it can
         record the turn's output for a user who switches in mid-turn.
@@ -522,14 +543,16 @@ class ChannelUI:
 
         ``token`` (the front end's id for the turn's opening bubble) is passed only when there is one, so
         a channel whose ``begin_catch_up`` predates the keyword still works for every turn no page is
-        waiting on.
+        waiting on. ``opening`` is passed on the same terms, only for a turn whose first message Kokua wrote.
         """
         if self._begin_catch_up is None:
             return
-        if token is None:
-            self._begin_catch_up(conversation_id, text, image_paths)
-        else:
-            self._begin_catch_up(conversation_id, text, image_paths, token=token)
+        extra = {}
+        if token is not None:
+            extra["token"] = token
+        if opening:
+            extra["opening"] = True
+        self._begin_catch_up(conversation_id, text, image_paths, **extra)
 
     def end_catch_up(self, conversation_id: str) -> None:
         """Tell the channel the turn's output no longer needs standing in for: it is in the store (or the

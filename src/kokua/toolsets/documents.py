@@ -17,11 +17,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from aimu.tools import tool
 from aimu.tools.builtin import make_collection_tools
 
+from kokua.config import store as config_store
+from kokua.config.file import ConfigError
 from kokua.config.schema import BUILTIN_COLLECTION, AssistantConfig
 from kokua.registry import Toolset
-from kokua.registry.registry import Setting
+from kokua.registry.registry import Setting, claimed_names
 
 if TYPE_CHECKING:
     from kokua.registry.context import ToolsetContext
@@ -105,9 +108,89 @@ def _parts(config: AssistantConfig) -> dict[str, tuple[str, bool]]:
     return parts
 
 
+_FOLDER_REFUSALS = {
+    "missing": "{folder} does not exist.",
+    "not_a_directory": "{folder} is a file, not a folder.",
+    "not_absolute": "{folder} must be an absolute path, or ~ or start with ~/ (~user forms are not accepted).",
+    "too_broad": "{folder} is the filesystem root or the home folder, which is too broad to index. Pick a folder inside it.",
+    "overlaps_data": "{folder} overlaps Kokua's own data folder, which holds its sessions and index.",
+    "duplicate": "{folder} is already a collection.",
+    "inside_writable": "{folder} is inside a collection that is writable, so it could not be kept read-only.",
+}
+
+#: The size of the default embedding model, which downloads on the first search after a reload.
+_DOWNLOAD_NOTE = " The first search downloads the search model (roughly 440 MB), so it will be slow once."
+
+
+def _add_collection_tool(ctx: "ToolsetContext"):
+    """The ``add_document_collection`` tool over this context's config file and registry.
+
+    ``taken`` is read per call: a skill written mid-session joins the registry after this was built, and a
+    collection name colliding with one would fail the next start.
+    """
+
+    @tool
+    def add_document_collection(name: str, path: str, description: str) -> str:
+        """Add a folder of the user's documents as a read-only collection, searchable after a reload.
+
+        Use this when the user asks you to search or read a folder of notes or papers you do not yet hold,
+        such as an Obsidian vault. It asks the user first. The collection is always read-only: you cannot
+        make one writable, because you can reload and that would let you widen your own write access
+        within one session. A user who wants it writable edits config.toml by hand.
+
+        name: lowercase letters, digits, underscores and hyphens, starting with a letter, not ending in
+        _write. path: an absolute path or one starting with ~, naming an existing folder. description: one
+        line saying what the folder holds, shown beside the name when documents are listed.
+
+        The collection exists only after the user runs /reload (or restarts), so do not search it in this
+        conversation. Say so.
+        """
+        taken = claimed_names(ctx.state.registry) | {BUILTIN_COLLECTION}
+        try:
+            # A server `add_mcp_server` recorded this session is on file and not in the registry yet, and
+            # the next start would refuse a collection of the same name.
+            taken |= set(config_store.mcp_server_names(ctx.config.config_path))
+        except (ConfigError, OSError, ValueError) as error:
+            return f"Not added: {ctx.config.config_path} could not be read ({error}). Fix it first."
+        try:
+            folder = config_store.add_document_collection(
+                ctx.config.config_path,
+                name,
+                path,
+                description,
+                taken=taken,
+                data_dir=ctx.config.data_dir,
+            )
+        except config_store.CollectionNameInvalid:
+            return (
+                f"{name!r} is not a usable collection name. Use lowercase letters, digits, underscores and "
+                "hyphens, starting with a letter and not ending in _write."
+            )
+        except config_store.CollectionNameTaken:
+            return f"The name {name!r} is already in use. Choose a different collection name."
+        except ConfigError as error:
+            return f"Not added: {error}"
+        except config_store.CollectionFolderRefused as refused:
+            return "Not added: " + _FOLDER_REFUSALS[refused.reason].format(folder=refused.folder)
+        embedding_model = ctx.config.toolset_settings.get(TOOLSET_NAME, {}).get(
+            "embedding_model", DEFAULT_EMBEDDING_MODEL
+        )
+        download = _DOWNLOAD_NOTE if embedding_model else ""
+        return (
+            f"Added {folder} as the read-only collection {name!r}. It takes effect after the user runs /reload; "
+            f"it cannot be searched in this conversation.{download}"
+        )
+
+    return add_document_collection
+
+
 def _build(ctx: "ToolsetContext") -> list:
-    """Every collection, each writable where it is declared so: the parts a full grant would name."""
-    return _build_parts(ctx, frozenset(_collections(ctx.config)))
+    """Every collection, each writable where it is declared so: the parts a full grant would name.
+
+    Only a whole grant adds ``add_document_collection``: a grant of one collection is a narrower reach than
+    the ability to declare more of them.
+    """
+    return [*_build_parts(ctx, frozenset(_collections(ctx.config))), _add_collection_tool(ctx)]
 
 
 def _build_parts(ctx: "ToolsetContext", parts: frozenset[tuple[str, bool]]) -> list:

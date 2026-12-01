@@ -16,6 +16,20 @@ from kokua.config import paths as paths
 #: The default approval tier's name, used as a policy's source label. No agent can have it: brackets and
 #: dots cannot appear in a TOML bare key.
 DEFAULT_POLICY_SOURCE = "[assistant.tools]"
+#: The default tier's ``confirm`` entries when ``config.toml`` declares no ``[assistant.tools]`` pair. Named
+#: so a notice advising an entry can tell this case apart: a table naming only that entry would replace
+#: every one of these (see ``core.approval.UngatedProfileWrites``).
+DEFAULT_CONFIRM: tuple[str, ...] = (
+    "skills.add_skill_script",
+    "mcp.add_mcp_server",
+    "compute.execute_python",
+    "compute.run_command",
+    "fs_write",
+    "config.update_config",
+    "documents.save_document",
+    "documents.edit_document",
+    "documents.add_document_collection",
+)
 DEFAULT_SYSTEM_MESSAGE = "You are a personal assistant running on the user's own machine. Be concise and helpful."
 
 #: The write policy Kokua ships with, and the default of ``[security].locked_config_keys``. A pattern is
@@ -311,23 +325,12 @@ class AssistantConfig:
     # an upgrade, which is the drift `toolsets/fs.py` selects by reach to avoid, reappearing one layer up.
     # `compute` cannot be named bare for the same reason in reverse: it carries `calculate`, which no gate
     # should stop.
-    default_confirm: list[str] = field(
-        default_factory=lambda: [
-            "skills.add_skill_script",
-            "mcp.add_mcp_server",
-            "compute.execute_python",
-            "compute.run_command",
-            "fs_write",
-            "config.update_config",
-            "documents.save_document",
-            "documents.edit_document",
-        ]
-    )
+    default_confirm: list[str] = field(default_factory=lambda: list(DEFAULT_CONFIRM))
     # Tools no reviewer may ever approve, whatever a review list names, in the same
-    # vocabulary a confirm list uses. These three change what may act *later* rather than acting once, so
+    # vocabulary a confirm list uses. These change what may act *later* rather than acting once, so
     # the arguments a review was about stop constraining anything the moment the write lands: a waved
     # `update_config` can widen this very list, a waved `add_skill_script` writes a script that becomes a
-    # tool, and a waved `add_mcp_server` adds a tool source. Naming one in a review list is a
+    # tool, and a waved `add_mcp_server` adds a tool source, and a waved `add_document_collection` grants a folder. Naming one in a review list is a
     # startup error. Editable, like every control in this section, and only by hand: the shipped
     # `security.*` lock pattern keeps update_config out of here.
     never_auto_approve: list[str] = field(
@@ -335,6 +338,7 @@ class AssistantConfig:
             "config.update_config",
             "skills.add_skill_script",
             "mcp.add_mcp_server",
+            "documents.add_document_collection",
         ]
     )
     # Whether a declared reviewer may approve a gated tool call in place of the user; which tools it may
@@ -518,6 +522,10 @@ class AssistantConfig:
     @property
     def skills_dir(self) -> Path:
         return self.data_dir / "skills"
+
+    @property
+    def profile_path(self) -> Path:
+        return self.data_dir / "profile.md"
 
     @property
     def sessions_path(self) -> Path:

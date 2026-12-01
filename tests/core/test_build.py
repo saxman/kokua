@@ -289,6 +289,7 @@ ENTRY_AGENT_TOOLS = {
         "search_conversations",
         "rename_conversation",
         "export_conversation",
+        "start_conversation",
     },
     "kokua toolsets/config.py": {"read_config", "update_config"},
     "kokua toolsets/mcp.py": {"add_mcp_server", "remove_mcp_server"},
@@ -323,6 +324,7 @@ ENTRY_AGENT_TOOLS = {
         "read_page",
         "find_in_page",
     },
+    "kokua toolsets/profile.py": {"read_profile", "update_profile"},
     "aimu builtin.fs (read half)": {"list_directory", "read_file"},
     "aimu builtin.fs (unscoped)": {"write_file", "edit_file"},
     "aimu builtin.compute": {"calculate", "execute_python", "run_command"},
@@ -338,11 +340,13 @@ STORE_TOOLS = {
         "list_documents",
         "search_documents",
     },
+    "kokua toolsets/documents.py": {"add_document_collection"},
 }
 # The sources above whose toolsets the shipped entry agent defers: absent from its tools until it loads
 # them, and present in the inventory because they are still part of what it can reach.
 DEFERRED_SOURCES = {
     "aimu make_collection_tools",
+    "kokua toolsets/documents.py",
     "kokua toolsets/mcp.py",
     "kokua toolsets/scheduling.py",
     "kokua toolsets/capabilities.py",
@@ -400,6 +404,7 @@ def test_shipped_entry_agent_resident_set(tmp_path):
     config = _config(tmp_path)
     assert resident_for(config, build_registry(config), "assistant") == [
         "memory",
+        "profile",
         "config",
         "conversations",
         "planning",
@@ -424,7 +429,7 @@ def test_shipped_entry_agent_resident_set(tmp_path):
 async def test_entry_agent_toolset_is_exactly_the_documented_inventory(tmp_path):
     """The entry agent's tool context is the point of the design: what the shipped [agents.assistant]
     table makes resident, and nothing else. It holds from its first turn what it uses on most turns
-    (memory, config, its other conversations, the clock, the web), and meets the rest (documents, skills,
+    (memory, its profile, config, its other conversations, the clock, the web), and meets the rest (documents, skills,
     MCP, scheduling, composing and messaging sub-agents, `benchmark`, `lifecycle`, files, and code) through
     `available_tools` / `load_tools`. It declares no delegates, so it holds no `spawn_subagent`.
 
@@ -470,6 +475,8 @@ async def test_undeclaring_the_store_toolsets_drops_exactly_their_tools(tmp_path
 
 
 CONVERSATION_TOOL_NAMES = ENTRY_AGENT_TOOLS["kokua toolsets/conversations.py"]
+# `start_conversation` moves the user, which only the agent they are talking to can do.
+WORKER_CONVERSATION_TOOL_NAMES = CONVERSATION_TOOL_NAMES - {"start_conversation"}
 
 
 async def test_create_registers_the_conversation_tools(tmp_path):
@@ -486,7 +493,9 @@ def test_only_the_introspector_reads_history_among_the_declared_workers(tmp_path
     subject."""
     specs = _specs(_config(tmp_path, agents=delegating_agents()))
     assert specs  # the roster's entry agent delegates, so this is not vacuous
-    assert CONVERSATION_TOOL_NAMES <= {fn.__name__ for fn in specs["introspector"]["tools"]}
+    introspector_tools = {fn.__name__ for fn in specs["introspector"]["tools"]}
+    assert WORKER_CONVERSATION_TOOL_NAMES <= introspector_tools
+    assert "start_conversation" not in introspector_tools
     for name, spec in specs.items():
         if name == "introspector":
             continue
@@ -847,6 +856,58 @@ def test_make_agent_builder_wires_and_restores(tmp_path):
     assert any(m.get("content") == "hello" for m in agent.model_client.messages)
 
 
+def _restored_agent(tmp_path, *, skill: bool):
+    """An agent built from a stored two-message history, on a client carrying the real system message."""
+    from aimu.sessions import Session, TinyDBSessionStore
+    from kokua.core.build import entry_agent_system_message, make_agent_builder
+
+    config = _config(tmp_path)
+    config.profile_path.parent.mkdir(parents=True, exist_ok=True)
+    config.profile_path.write_text("Name: Ada", encoding="utf-8")
+    if skill:
+        skill_dir = config.skills_dir / "weekly-review"
+        skill_dir.mkdir(parents=True)
+        (skill_dir / "SKILL.md").write_text("---\nname: weekly-review\ndescription: Review the week.\n---\nDo it.\n")
+    store = TinyDBSessionStore(str(config.sessions_path))
+    history = [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello"}]
+    store.save(Session(key="c1", metadata={}, messages=history))
+    state = LiveState(gate_for=allow_all_gates, config=config, registry=build_registry(config))
+
+    def client(cid):
+        mock = MockAsyncModelClient(["again"])
+        mock.system_message = entry_agent_system_message(config, state)
+        return mock
+
+    build = make_agent_builder(config, state, client_factory=client, store=store, images_path=config.images_path)
+    return build("c1")
+
+
+async def test_a_restored_conversation_with_no_skills_still_sends_its_system_message(tmp_path):
+    """`restore` strips the stored system entry and the client seeds one only into an empty history, and
+    the skill catalogue's reinjection, which would put it back, does nothing with no skill installed."""
+    agent = _restored_agent(tmp_path, skill=False)
+    assert not agent.skill_manager.skills
+
+    await agent.run("who am I?")
+
+    messages = agent.model_client.messages
+    assert messages[0]["role"] == "system"
+    assert "<profile>\nName: Ada\n</profile>" in messages[0]["content"]
+    assert [m["role"] for m in messages].count("system") == 1
+
+
+async def test_a_restored_conversation_with_skills_holds_one_system_message(tmp_path):
+    agent = _restored_agent(tmp_path, skill=True)
+    assert agent.skill_manager.skills
+
+    await agent.run("who am I?")
+
+    messages = agent.model_client.messages
+    assert messages[0]["role"] == "system"
+    assert "weekly-review" in messages[0]["content"]
+    assert [m["role"] for m in messages].count("system") == 1
+
+
 def _observer_capturing_factory(captured: list):
     """A make_async_subagent_tool stand-in that records the `observer` each build received."""
 
@@ -1178,6 +1239,15 @@ async def test_a_deferred_toolset_is_not_in_the_entry_agents_tools_until_loaded(
     assert "get_web_content" not in names and "load_tools" in names
     assert (await agent.load_tool_group("web")).startswith("Loaded 'web':")
     assert "get_web_content" in _tool_names(agent)
+
+
+async def test_a_deferred_toolsets_group_guidance_is_computed_from_config(tmp_path):
+    """The group a deferred toolset rides carries `compute_guidance`'s answer, not the static field, so a
+    profile written before the load reaches the model when it loads the toolset."""
+    config = _residency_config(tmp_path, available=("memory", "profile"), resident=("memory",))
+    config.profile_path.write_text("Name: Ada", encoding="utf-8")
+    agent, _ = _wired(config)
+    assert "Name: Ada" in await agent.load_tool_group("profile")
 
 
 async def test_the_prompt_names_deferred_toolsets_and_omits_their_guidance(tmp_path):

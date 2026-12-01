@@ -1169,11 +1169,12 @@ def test_auto_approval_defaults_are_off_and_floored():
     assert config.auto_approval_enabled is False
     assert config.auto_approval_reviewers == []
     assert config.default_review == []
-    # The three that grant a capability rather than acting once.
+    # The four that grant a capability rather than acting once.
     assert config.never_auto_approve == [
         "config.update_config",
         "skills.add_skill_script",
         "mcp.add_mcp_server",
+        "documents.add_document_collection",
     ]
 
 
@@ -1243,6 +1244,7 @@ def test_assistant_tools_absent_keeps_the_code_default():
         "config.update_config",
         "documents.save_document",
         "documents.edit_document",
+        "documents.add_document_collection",
     ]
     assert config.default_review == []
     assert "default_confirm" not in _load_text("[assistant]\n")

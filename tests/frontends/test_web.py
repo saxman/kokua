@@ -4718,3 +4718,28 @@ def test_web_app_built_without_a_resolver_cannot_reload(tmp_path):
         reply = _drain_until_limit(ws, "message")
 
     assert reply["text"] == "This front end cannot reload, so nothing was scheduled."
+
+
+async def test_an_opening_catch_up_user_item_is_marked_as_kokuas():
+    """A conversation Kokua opened has no bubble the page drew itself, so this record is the only one the
+    running turn has, and it must say whose words they are."""
+    ws = _FakeWS()
+    channel = WebChannel(ws)
+    channel.active_conversation_id = "viewed"
+    channel.begin_catch_up("viewed", "Use the `about-you` skill to begin.", opening=True)
+
+    await channel.send_history([], {})
+
+    [item] = ws.frames[-1]["items"]
+    assert (item["type"], item["from"]) == ("user", "kokua")
+
+
+async def test_an_ordinary_catch_up_user_item_has_no_sender():
+    ws = _FakeWS()
+    channel = WebChannel(ws)
+    channel.active_conversation_id = "viewed"
+    channel.begin_catch_up("viewed", "ping")
+
+    await channel.send_history([], {})
+
+    assert "from" not in ws.frames[-1]["items"][0]

@@ -72,7 +72,7 @@ A review is about one call, with the arguments it has. That reasoning holds only
 that *grants*, because the moment such a call lands, the arguments it was reviewed for stop
 constraining anything.
 
-Three tools and one toolset are therefore floored in
+Four tools and one toolset are therefore floored in
 [`[security].never_auto_approve`](../reference/configuration.md#never_auto_approve), and no reviewer
 may ever answer for them:
 
@@ -80,6 +80,9 @@ may ever answer for them:
   itself.
 - `skills.add_skill_script` writes a script that becomes a tool the next turn can call.
 - `mcp.add_mcp_server` adds a whole source of tools.
+- `documents.add_document_collection` grants a folder: once it lands and a reload applies it, everything in
+  the folder is readable, whatever a reviewer judged about the one `path` argument it saw. The tool adds
+  read-only collections only, so it widens what is read and never what is written.
 - `lifecycle` reloads or restarts the assistant on whatever `config.toml` says when the request runs, and
   takes no argument a review could weigh ([Reload and restart](lifecycle.md#approval-is-blind)).
 

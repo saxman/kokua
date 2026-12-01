@@ -37,6 +37,8 @@ from typing import Callable, Collection, Optional
 
 from aimu.tools import tool
 
+from kokua.config import store as config_store
+from kokua.config.file import ConfigError
 from kokua.mcp import servers
 from kokua.mcp.servers import AlreadyConnected, BearerTokenRequired, ConnectFailed, NotConnected
 from kokua.registry.registry import Toolset, claimed_names
@@ -184,8 +186,19 @@ def _build(ctx) -> list:
         oauth=ctx.state.oauth,
         config_path=ctx.config.config_path,
         refresh_workers=ctx.state.refresh_workers,
-        taken_names=lambda: claimed_names(ctx.state.registry),
+        taken_names=lambda: claimed_names(ctx.state.registry) | _persisted_collection_claims(ctx.config.config_path),
     )
+
+
+def _persisted_collection_claims(config_path) -> set[str]:
+    """Names of collections on file, which a server name must avoid though the registry has not seen them.
+
+    An unreadable file claims nothing here: the write that follows refuses it with its own error.
+    """
+    try:
+        return config_store.collection_claims(config_path)
+    except ConfigError, OSError, ValueError:
+        return set()
 
 
 TOOLSET = Toolset(

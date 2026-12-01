@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from kokua.config import ConfigError
-from kokua.config.schema import DEFAULT_POLICY_SOURCE
+from kokua.config.schema import DEFAULT_CONFIRM, DEFAULT_POLICY_SOURCE
 from kokua.core.agents import (
     available_for,
     built_toolsets,
@@ -266,6 +266,99 @@ def ungated_document_writes(config: AssistantConfig, registry: ToolsetRegistry) 
         UngatedDocumentWrites(source, tuple(agents), tuple(c for c in writable if c in collections))
         for source, (agents, collections) in by_source.items()
     ]
+
+
+PROFILE_WRITE_ENTRY = "profile.update_profile"
+_PROFILE_GATING_ENTRIES = frozenset({"profile", "profile.*", PROFILE_WRITE_ENTRY})
+
+
+@dataclass(frozen=True)
+class UngatedProfileWrites:
+    """Agents that hold ``profile`` with no profile entry in their approval policy.
+
+    ``source`` is the table holding that policy, where the entry would go. ``on_code_default`` says that
+    policy is the built-in default tier, where the advice differs: a ``confirm`` list naming only the
+    missing entry would replace the default whole and stop gating everything else it gates.
+    """
+
+    source: str
+    agents: tuple[str, ...]
+    on_code_default: bool
+
+
+def ungated_profile_writes(config: AssistantConfig, registry: ToolsetRegistry) -> list[UngatedProfileWrites]:
+    """Every policy leaving ``update_profile`` callable without asking, by its table.
+
+    A notice rather than an error for the reason ``ungated_document_writes`` is: the user's policy wins.
+    It earns a notice because the profile is written into every later system message, so an ungated write
+    is how one poisoned page becomes instructions that outlive the conversation. The shipped default
+    cannot carry the entry in the schema, since a default entry naming a toolset nobody declares fails
+    startup, so a config with its own ``[assistant.tools]`` table or a hand-added ``profile`` is where the
+    gate goes missing without anyone choosing that.
+    """
+    by_source = _ungated_by_source(config, registry, "profile", _PROFILE_GATING_ENTRIES)
+    return [
+        UngatedProfileWrites(source, tuple(agents), _on_code_default(config, source))
+        for source, agents in by_source.items()
+    ]
+
+
+COLLECTION_ADD_ENTRY = "documents.add_document_collection"
+_COLLECTION_ADD_GATING_ENTRIES = frozenset({"documents", "documents.*", COLLECTION_ADD_ENTRY})
+
+
+@dataclass(frozen=True)
+class UngatedCollectionAdds:
+    """Agents that hold ``documents`` whole with no entry gating ``add_document_collection``.
+
+    ``source`` and ``on_code_default`` mean what they mean on ``UngatedProfileWrites``. The code default
+    names this entry itself, so ``on_code_default`` is false today; it is carried so the advice stays right
+    if the default ever drops it.
+    """
+
+    source: str
+    agents: tuple[str, ...]
+    on_code_default: bool
+
+
+def ungated_collection_adds(config: AssistantConfig, registry: ToolsetRegistry) -> list[UngatedCollectionAdds]:
+    """Every policy leaving ``add_document_collection`` callable without asking, by its table.
+
+    Only a whole ``documents`` grant carries the tool, so an agent holding parts is not asked about. A
+    notice rather than an error, like ``ungated_profile_writes``: a config written before the tool existed
+    names the two document writers and not this, so the gate goes missing without anyone choosing that.
+    """
+    by_source = _ungated_by_source(config, registry, "documents", _COLLECTION_ADD_GATING_ENTRIES)
+    return [
+        UngatedCollectionAdds(source, tuple(agents), _on_code_default(config, source))
+        for source, agents in by_source.items()
+    ]
+
+
+def _on_code_default(config: AssistantConfig, source: str) -> bool:
+    """Whether ``source`` is the default tier holding the code's own entries, as a config with no
+    ``[assistant.tools]`` table has. Compared by value, so a table copied out of the default counts too,
+    and the advice for this case (write the whole list) is right for it as well."""
+    return (
+        source == DEFAULT_POLICY_SOURCE
+        and tuple(config.default_confirm) == DEFAULT_CONFIRM
+        and not config.default_review
+    )
+
+
+def _ungated_by_source(
+    config: AssistantConfig, registry: ToolsetRegistry, toolset: str, gating: frozenset[str]
+) -> dict[str, list[str]]:
+    """Agents holding ``toolset`` whole whose policy names none of ``gating``, grouped by policy table."""
+    by_source: dict[str, list[str]] = {}
+    for name in config.agents:
+        if toolset not in available_for(config, registry, name):
+            continue
+        confirm, review, source = config.approval_entries_for(name)
+        if gating & {*confirm, *review}:
+            continue
+        by_source.setdefault(source, []).append(name)
+    return by_source
 
 
 def resolve_approval_policies(config: AssistantConfig, state: LiveState, entry_agent) -> ApprovalPolicies:

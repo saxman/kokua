@@ -102,8 +102,13 @@ They land in the skills folder your config resolves, so `[paths].data_dir` and `
 honoured. An existing skill of the same name is left alone unless you pass `--force`, so a local edit
 survives a reinstall. `dice-roller` is the smallest complete example: copy it as a starting point.
 
-These ship with the repository rather than the wheel, so a `pip install kokua` has no copy of them and
-the command says where to get one.
+Those ship with the repository rather than the wheel, so a `pip install kokua` has no copy of them.
+
+Three setup skills are the exception, because they ship inside the package: `about-you` (profile, memory,
+and your document folders), `daily-tasks` (propose and schedule recurring tasks), and `kokua-tour` (a
+watched walk through how Kokua works). A first run, meaning no sessions file yet, copies them into your
+skills folder, and never over a copy that is already there. An existing install gets them with
+`kokua skills install`, which lists them beside the others and works from a wheel.
 
 ### Write the directory by hand
 

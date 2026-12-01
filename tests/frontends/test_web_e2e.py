@@ -32,7 +32,7 @@ sync_api = pytest.importorskip("playwright.sync_api")
 expect = sync_api.expect
 
 from aimu.models import StreamChunk, StreamingContentType  # noqa: E402
-from tests.channels import example_agents  # noqa: E402
+from tests.channels import example_agents, shipped_default_confirm  # noqa: E402
 from tests.helpers import MockAsyncModelClient  # noqa: E402
 
 from kokua.config.schema import AssistantConfig, MCPServerConfig  # noqa: E402
@@ -190,7 +190,10 @@ def live_server():
         lead_delay: float = 0.0,
         emit_request: bool = False,
     ) -> str:
-        config = AssistantConfig(agents=example_agents(), entry_agent="assistant")
+        agents = example_agents()
+        config = AssistantConfig(
+            agents=agents, entry_agent="assistant", default_confirm=shipped_default_confirm(agents)
+        )
         if seed is not None:
             seed(config)
         app = build_app(
@@ -227,7 +230,10 @@ def restartable_server():
     running: list[tuple] = []
 
     def start() -> str:
-        config = AssistantConfig(agents=example_agents(), entry_agent="assistant")
+        agents = example_agents()
+        config = AssistantConfig(
+            agents=agents, entry_agent="assistant", default_confirm=shipped_default_confirm(agents)
+        )
         app = build_app(config, client_factory=lambda conversation_id: _SlowClient(0.0))
         return _serve(app, port, running)
 
@@ -266,9 +272,11 @@ def slow_boot_server(monkeypatch):
     started: list[tuple] = []
 
     def start() -> str:
+        agents = example_agents()
         config = AssistantConfig(
-            agents=example_agents(),
+            agents=agents,
             entry_agent="assistant",
+            default_confirm=shipped_default_confirm(agents),
             mcp_servers=[MCPServerConfig(url="http://mcp.invalid", name="slow")],
         )
         app = build_app(config, client_factory=lambda conversation_id: _SlowClient(0.0))
@@ -299,6 +307,23 @@ def test_send_message_renders_reply(page, live_server):
     page.click("#send")
     expect(page.locator(".bubble.user", has_text="ping")).to_be_visible()
     expect(page.locator(".bubble", has_text=REPLY)).to_be_visible(timeout=10_000)
+
+
+def test_welcome_chip_sends_suggestion(page, live_server, first_run):
+    """A fresh store opens on the welcome bubble with one chip per suggestion. Clicking one sends it
+    through the composer's own submit, so the user bubble is theirs and the chips go away."""
+    _open(page, live_server())
+
+    chips = page.locator(".welcome-chip")
+    expect(chips).to_have_count(3)
+    text_bottom = page.locator(".bubble.assistant .bubble-body.md > :not(.welcome-chips)").last.bounding_box()
+    chip_box = chips.first.bounding_box()
+    assert chip_box["y"] >= text_bottom["y"] + text_bottom["height"]
+    chips.first.click()
+
+    expect(page.locator(".bubble.user", has_text="Start a conversation to learn about me")).to_be_visible()
+    expect(page.locator(".bubble", has_text=REPLY)).to_be_visible(timeout=10_000)
+    expect(page.locator(".welcome-chip")).to_have_count(0)
 
 
 def test_an_answer_stays_above_a_tool_call_that_followed_it(page, live_server):
@@ -1071,7 +1096,8 @@ def test_images_keep_their_full_height_in_a_transcript_taller_than_the_window(pa
     only its top showed, and with enough other content (an expanded sub-agent card) none of it did."""
     from aimu.sessions import Session, TinyDBSessionStore
 
-    names = [f"generated-{i}.png" for i in range(3)]
+    # Content-addressed names, because replay only recognizes the names Kokua stores an image under.
+    names = [f"{hashlib.sha256(str(i).encode()).hexdigest()}.png" for i in range(3)]
 
     def seed(config):
         config.images_path.mkdir(parents=True, exist_ok=True)
@@ -2106,6 +2132,33 @@ def test_a_replayed_blank_answer_segment_is_no_bubble(page, live_server):
     expect(page.locator(".bubble.tool")).to_have_count(1)
     expect(page.locator(".bubble.assistant", has_text="It is 21:15.")).to_be_visible()
     expect(page.locator(".bubble.assistant")).to_have_count(1)
+
+
+def _seed_kokua_opening(config):
+    """Plant a conversation Kokua opened itself: its first user message is Kokua's words, tagged so."""
+    from aimu.models import PROVENANCE_KEY
+    from aimu.sessions import Session, TinyDBSessionStore
+
+    from kokua.core.messages import PROVENANCE_OPENING
+
+    TinyDBSessionStore(str(config.sessions_path)).save(
+        Session(
+            key="seeded",
+            messages=[
+                {"role": "user", "content": "Use the `about-you` skill to begin.", PROVENANCE_KEY: PROVENANCE_OPENING},
+                {"role": "assistant", "content": "Hello! Tell me about yourself."},
+            ],
+            metadata={"title": "About you", "created_at": "2026-08-10T00:00:00", "updated_at": "2026-08-10T00:00:00"},
+        )
+    )
+
+
+def test_a_replayed_opening_message_is_labelled_as_sent_by_kokua(page, live_server):
+    _open(page, live_server(delay=0.0, seed=_seed_kokua_opening))
+
+    bubble = page.locator(".bubble.user", has_text="Use the `about-you` skill to begin.")
+    expect(bubble).to_be_visible()
+    expect(bubble.locator(".sent-by-kokua")).to_have_text("Sent by Kokua")
 
 
 # --- Sidebar export button ------------------------------------------------------------------------

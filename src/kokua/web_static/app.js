@@ -1238,6 +1238,40 @@ function addBubble(cls, text, ts) {
   return el;
 }
 
+function addSentByKokuaLabel(bubble) {
+  const label = document.createElement("span");
+  label.className = "sent-by-kokua";
+  label.textContent = "Sent by Kokua";
+  bubbleBody(bubble).prepend(label);
+}
+
+// The welcome note, rendered through the same sanitizing path as any assistant answer. A chip puts its
+// words in the composer and submits the form, so the message is the user's own and takes exactly the
+// path a typed one does (a bubble, a token, a turn). The chips go only once the composer has taken the
+// text: a submit that could not send (socket closed) leaves it in the box and the chips in place.
+function renderWelcome(item) {
+  const bubble = addMarkdownBubble("assistant", item.text, item.ts);
+  if (!item.suggestions || item.suggestions.length === 0) return;
+  const chips = document.createElement("div");
+  chips.className = "welcome-chips";
+  for (const suggestion of item.suggestions) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "welcome-chip";
+    chip.textContent = suggestion;
+    chip.addEventListener("click", () => {
+      input.value = suggestion;
+      form.requestSubmit();
+      if (input.value === "") chips.remove();
+    });
+    chips.appendChild(chip);
+  }
+  // In the body, not the row: the assistant bubble is a flex row, so a sibling of the body would become a
+  // track beside the text instead of sitting below it.
+  bubbleBody(bubble).appendChild(chips);
+  autoscroll();
+}
+
 function notice(text) { return addBubble("notice", text); }
 
 // A collapsed row's label, in three parts: the kind word, the payload (the call with its condensed
@@ -2496,6 +2530,8 @@ function handleFrame(event) {
       }
       if (item.type === "user") {
         const bubble = addBubble("user", item.text, item.ts);
+        // Kokua wrote this message, so the bubble says so instead of passing as the user's.
+        if (item.from === "kokua") addSentByKokuaLabel(bubble);
         addTurnBadge(bubble, item.turn);
         stampTurnStart(bubble);
         registerReplayedBubble(bubble, item);
@@ -2549,6 +2585,10 @@ function handleFrame(event) {
       // A reload or restart's outcome (`ConversationBook.record_lifecycle`): display-only, so a reload of
       // the page keeps what the live notice said.
       else if (item.type === "lifecycle") addBubble("notice", item.text, item.ts);
+      // The first-run note (`core/welcome.py`): Kokua-authored Markdown, shown as an assistant bubble
+      // with one chip per suggestion. An item type this branch does not know falls through every
+      // test above and draws nothing, so an older page replaying a newer server's items is not broken.
+      else if (item.type === "welcome") renderWelcome(item);
       // One of the turn's own agents sent this and no reader ever took it (`MessageBus.close()`'s
       // report, see `core/transcripts.py`'s `undelivered` item). The live turn said so too
       // (`TurnRunner._report_undeliverable`), as an ordinary send rather than a frame of its own, so

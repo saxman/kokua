@@ -55,6 +55,8 @@ kokua --model ollama:qwen3:8b
 
 `--model` takes AIMU's [`provider:model_id`](https://saxman.info/aimu/how-to/switch-providers/) string, so any provider AIMU supports works. Leave it out and AIMU [resolves a default](https://saxman.info/aimu/how-to/switch-providers/#use-whatever-model-is-already-available-locally): `$AIMU_LANGUAGE_MODEL` if set, else the first running local model it finds. It never picks a cloud model for you.
 
+A first start opens a "Welcome to Kokua" conversation, written without a model call, that says what this install holds and suggests three requests: learn about you, set up daily tasks, and explain how Kokua works. Each is handled by a setup skill, so you watch the agent do real setup work. [Getting started](https://saxman.info/kokua/explanation/getting-started/) maps each step to its mechanism.
+
 In a conversation:
 
 - `/new`, `/conversations`, `/switch <id>`: start, list, and move between conversations. Switching never cancels a reply that is still running.
