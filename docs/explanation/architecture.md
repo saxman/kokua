@@ -782,7 +782,7 @@ loads it:
 anything deferred adds AIMU's `available_tools` and `load_tools`, which no toolset provides (a gate names
 them `core.available_tools` and `core.load_tools`). So the agent starts each conversation with twenty-two
 of the 56 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
-18,437 bytes, against 48,929 bytes once every deferred toolset is loaded: 62.3% smaller, on every round of
+18,437 bytes, against 50,075 bytes once every deferred toolset is loaded: 63.2% smaller, on every round of
 every turn that loads nothing. It declares no `delegates_to`, so it holds no `spawn_subagent`; an agent
 that does gets one, built by AIMU's `make_async_subagent_tool` and gated as `core.spawn_subagent`.
 

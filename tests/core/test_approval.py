@@ -28,7 +28,10 @@ async def test_assistant_wires_approval_policy(tmp_path):
 async def test_approve_allows_ungated_tool_without_prompting(tmp_path):
     channel = FakeChannel()
     assistant = await Assistant.create(
-        _config(tmp_path, default_confirm=["skills.add_skill_script", "profile.update_profile"]),
+        _config(
+            tmp_path,
+            default_confirm=["skills.add_skill_script", "profile.update_profile", "documents.add_document_collection"],
+        ),
         channel,
         client=MockAsyncModelClient([]),
     )
@@ -526,7 +529,11 @@ async def test_background_auto_deny_raises_an_alert(tmp_path):
     there is still something to do about it."""
     from kokua.channels.web import streaming_conversation
 
-    cfg = _config(tmp_path, agents=delegating_agents(), default_confirm=["compute.execute_python"])
+    cfg = _config(
+        tmp_path,
+        agents=delegating_agents(),
+        default_confirm=["compute.execute_python", "documents.add_document_collection"],
+    )
     channel = AlertCapturingChannel()
     assistant = await Assistant.create(cfg, channel, client_factory=lambda cid: MockAsyncModelClient([]))
     await assistant.start()
@@ -553,7 +560,11 @@ async def test_proactive_auto_deny_stays_silent(tmp_path):
     that calls a gated tool every firing would otherwise raise one every firing."""
     from kokua.channels.web import proactive_turn
 
-    cfg = _config(tmp_path, agents=delegating_agents(), default_confirm=["compute.execute_python"])
+    cfg = _config(
+        tmp_path,
+        agents=delegating_agents(),
+        default_confirm=["compute.execute_python", "documents.add_document_collection"],
+    )
     channel = AlertCapturingChannel()
     assistant = await Assistant.create(cfg, channel, client_factory=lambda cid: MockAsyncModelClient([]))
     await assistant.start()
@@ -989,7 +1000,8 @@ async def test_a_workers_declared_policy_decides_its_calls(tmp_path):
     from kokua.channels.web import streaming_conversation
 
     config = _declaring(_config(tmp_path, agents=delegating_agents()), coder=(["compute.run_command"], []))
-    config = dataclasses.replace(config, default_confirm=["fs_write"], default_review=[])
+    confirm = ["fs_write", "documents.add_document_collection"]
+    config = dataclasses.replace(config, default_confirm=confirm, default_review=[])
     channel = FakeChannel()
     assistant = await Assistant.create(config, channel, client_factory=lambda cid: MockAsyncModelClient([]))
     await assistant.start()
@@ -1485,9 +1497,9 @@ async def test_a_real_mcp_tool_shadowed_by_fs_is_reported_at_startup(tmp_path, m
     assistant = await Assistant.create(config, channel, client=MockAsyncModelClient([]))
     await assistant.start()
 
-    assert [text for text, *_ in channel.alerts if "Profile writes" not in text] == [
-        "explorer: read_file from 'files' is shadowed by 'fs' (the earlier resident toolset keeps the name)."
-    ]
+    assert [
+        text for text, *_ in channel.alerts if not text.startswith(("Profile writes", "Adding document collections"))
+    ] == ["explorer: read_file from 'files' is shadowed by 'fs' (the earlier resident toolset keeps the name)."]
     kept = [fn for fn in captured[-1]["explorer"]["tools"] if fn.__name__ == "read_file"]
     assert len(kept) == 1 and kept[0].__module__ != "tests.fakes"
     assistant._state.close()
@@ -1545,9 +1557,9 @@ async def test_a_resident_mcp_load_tools_on_a_deferring_worker_is_dropped_and_re
     assistant = await Assistant.create(config, channel, client=MockAsyncModelClient([]))
     await assistant.start()
 
-    assert [text for text, *_ in channel.alerts if "Profile writes" not in text] == [
-        f"explorer: load_tools from 'files' {_CORE_SHADOW}"
-    ]
+    assert [
+        text for text, *_ in channel.alerts if not text.startswith(("Profile writes", "Adding document collections"))
+    ] == [f"explorer: load_tools from 'files' {_CORE_SHADOW}"]
     assert [fn.__name__ for fn in captured[-1]["explorer"]["tools"]] == ["list_files"]
     assistant._state.close()
 
@@ -1564,9 +1576,9 @@ async def test_a_resident_mcp_spawn_subagent_on_a_delegating_worker_leaves_kokua
     assistant = await Assistant.create(config, channel, client=MockAsyncModelClient([]))
     await assistant.start()
 
-    assert [text for text, *_ in channel.alerts if "Profile writes" not in text] == [
-        f"explorer: spawn_subagent from 'files' {_CORE_SHADOW}"
-    ]
+    assert [
+        text for text, *_ in channel.alerts if not text.startswith(("Profile writes", "Adding document collections"))
+    ] == [f"explorer: spawn_subagent from 'files' {_CORE_SHADOW}"]
     spawns = [fn for fn in captured[-1]["explorer"]["tools"] if fn.__name__ == "spawn_subagent"]
     assert len(spawns) == 1 and spawns[0].__module__ != "tests.fakes"
     assistant._state.close()
@@ -1584,9 +1596,9 @@ async def test_a_resident_mcp_load_tools_on_a_deferring_entry_agent_is_dropped(t
 
     agent = assistant._registry.get(assistant._active_id)
     assert [fn.__module__ for fn in agent.tools if fn.__name__ == "load_tools"] == []
-    assert [text for text, *_ in channel.alerts if "Profile writes" not in text] == [
-        f"assistant: load_tools from 'files' {_CORE_SHADOW}"
-    ]
+    assert [
+        text for text, *_ in channel.alerts if not text.startswith(("Profile writes", "Adding document collections"))
+    ] == [f"assistant: load_tools from 'files' {_CORE_SHADOW}"]
     assistant._state.close()
 
 
@@ -1659,9 +1671,9 @@ async def test_startup_notices_each_shadowed_resident_tool(tmp_path, monkeypatch
     await assistant.start()
     await assistant.start()  # idempotent: the notice is raised once
 
-    assert [text for text, *_ in channel.alerts if "Profile writes" not in text] == [
-        "explorer: read_file from 'files' is shadowed by 'fs' (the earlier resident toolset keeps the name)."
-    ]
+    assert [
+        text for text, *_ in channel.alerts if not text.startswith(("Profile writes", "Adding document collections"))
+    ] == ["explorer: read_file from 'files' is shadowed by 'fs' (the earlier resident toolset keeps the name)."]
     assistant._state.close()
 
 
@@ -2060,3 +2072,52 @@ async def test_no_profile_notice_when_no_agent_holds_profile(tmp_path):
     agents = {"assistant": AgentConfig(available=["time"])}
     config = _config(tmp_path, agents=agents, default_confirm=[], default_review=[])
     assert await _profile_notices_after_start(config) == []
+
+
+# --- An install whose own policy leaves add_document_collection ungated is told so ------------------
+
+
+async def _collection_notices_after_start(config) -> list[str]:
+    channel = AlertCapturingChannel()
+    assistant = await Assistant.create(config, channel, client=MockAsyncModelClient([]))
+    try:
+        await assistant.start()
+    finally:
+        assistant._state.close()
+    return [text for text, *_ in channel.alerts if "Adding document collections is not gated" in text]
+
+
+async def test_an_agent_holding_documents_with_no_collection_gate_raises_a_notice_naming_the_table(tmp_path):
+    agents = {"assistant": AgentConfig(available=["time", "documents"])}
+    old_policy = ["documents.save_document", "documents.edit_document"]
+    config = _config(tmp_path, agents=agents, default_confirm=old_policy, default_review=[])
+    (notice,) = await _collection_notices_after_start(config)
+    assert "'assistant'" in notice
+    assert '"documents.add_document_collection"' in notice and "[assistant.tools].confirm" in notice
+
+
+async def test_the_shipped_example_raises_no_collection_notice(tmp_path):
+    import shutil
+    from importlib.resources import files
+
+    from kokua.config.file import load
+    from tests.helpers import core_table
+
+    path = tmp_path / "config.toml"
+    shutil.copyfile(str(files("kokua").joinpath("config.example.toml")), path)
+    loaded = load(str(path), table=core_table())
+    config = _config(tmp_path, default_confirm=loaded["default_confirm"], default_review=loaded["default_review"])
+    assert await _collection_notices_after_start(config) == []
+
+
+@pytest.mark.parametrize("entry", ["documents", "documents.*", "documents.add_document_collection"])
+async def test_no_collection_notice_when_the_policy_names_the_toolset_or_tool(tmp_path, entry):
+    agents = {"assistant": AgentConfig(available=["time", "documents"])}
+    config = _config(tmp_path, agents=agents, default_confirm=[entry], default_review=[])
+    assert await _collection_notices_after_start(config) == []
+
+
+async def test_no_collection_notice_when_no_agent_holds_documents_whole(tmp_path):
+    agents = {"assistant": AgentConfig(available=["time"])}
+    config = _config(tmp_path, agents=agents, default_confirm=[], default_review=[])
+    assert await _collection_notices_after_start(config) == []

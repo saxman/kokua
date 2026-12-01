@@ -9,7 +9,9 @@
   startup would refuse before writing, so it cannot leave a config that fails to boot. There is no
   `writable` argument: the entry agent holds `/reload`, so a writable add would let it widen its own write
   reach within one session. It is in the shipped `confirm` and `never_auto_approve` lists (the code
-  defaults gain it too), and a config written before this change needs both entries added by hand to gate it.
+  defaults gain it too). A config written before this change needs both entries added by hand to gate it, and
+  startup raises a notice, like the profile one, for any agent holding `documents` whole whose policy names
+  none of `documents`, `documents.*`, or `documents.add_document_collection`.
 
 ### The profile
 

@@ -433,10 +433,12 @@ class Assistant:
         # Imported here, not at module level, for the cycle `create` documents above.
         from kokua.core.agents import configured_but_undeclared, shadowed_tools
         from kokua.core.approval import (
+            COLLECTION_ADD_ENTRY,
             DOCUMENT_WRITE_ENTRIES,
             PROFILE_WRITE_ENTRY,
             resolve_approval_policies,
             ungated_document_writes,
+            ungated_collection_adds,
             ungated_profile_writes,
         )
 
@@ -520,6 +522,17 @@ class Assistant:
                 )
             except Exception:
                 logger.warning("Could not raise the ungated-profile-writes notice for %s.", ungated, exc_info=True)
+
+        for ungated in ungated_collection_adds(config, state.registry):
+            agents = ", ".join(repr(agent) for agent in ungated.agents)
+            try:
+                await self._ui.alert(
+                    f"Adding document collections is not gated for {agents}: each can add a read-only folder "
+                    f"to config.toml without asking, since {ungated.source} does not name it. To be asked "
+                    f'first, add "{COLLECTION_ADD_ENTRY}" to {ungated.source}.confirm.'
+                )
+            except Exception:
+                logger.warning("Could not raise the ungated-collection-adds notice for %s.", ungated, exc_info=True)
 
         state.tasks.arm_all()
         await self._deliver_lifecycle_note()

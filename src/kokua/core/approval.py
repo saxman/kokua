@@ -293,15 +293,49 @@ def ungated_profile_writes(config: AssistantConfig, registry: ToolsetRegistry) -
     startup, so a config with its own ``[assistant.tools]`` table or a hand-added ``profile`` is where the
     gate goes missing without anyone choosing that.
     """
+    by_source = _ungated_by_source(config, registry, "profile", _PROFILE_GATING_ENTRIES)
+    return [UngatedProfileWrites(source, tuple(agents)) for source, agents in by_source.items()]
+
+
+COLLECTION_ADD_ENTRY = "documents.add_document_collection"
+_COLLECTION_ADD_GATING_ENTRIES = frozenset({"documents", "documents.*", COLLECTION_ADD_ENTRY})
+
+
+@dataclass(frozen=True)
+class UngatedCollectionAdds:
+    """Agents that hold ``documents`` whole with no entry gating ``add_document_collection``.
+
+    ``source`` is the table holding that policy, where the entry would go.
+    """
+
+    source: str
+    agents: tuple[str, ...]
+
+
+def ungated_collection_adds(config: AssistantConfig, registry: ToolsetRegistry) -> list[UngatedCollectionAdds]:
+    """Every policy leaving ``add_document_collection`` callable without asking, by its table.
+
+    Only a whole ``documents`` grant carries the tool, so an agent holding parts is not asked about. A
+    notice rather than an error, like ``ungated_profile_writes``: a config written before the tool existed
+    names the two document writers and not this, so the gate goes missing without anyone choosing that.
+    """
+    by_source = _ungated_by_source(config, registry, "documents", _COLLECTION_ADD_GATING_ENTRIES)
+    return [UngatedCollectionAdds(source, tuple(agents)) for source, agents in by_source.items()]
+
+
+def _ungated_by_source(
+    config: AssistantConfig, registry: ToolsetRegistry, toolset: str, gating: frozenset[str]
+) -> dict[str, list[str]]:
+    """Agents holding ``toolset`` whole whose policy names none of ``gating``, grouped by policy table."""
     by_source: dict[str, list[str]] = {}
     for name in config.agents:
-        if "profile" not in available_for(config, registry, name):
+        if toolset not in available_for(config, registry, name):
             continue
         confirm, review, source = config.approval_entries_for(name)
-        if _PROFILE_GATING_ENTRIES & {*confirm, *review}:
+        if gating & {*confirm, *review}:
             continue
         by_source.setdefault(source, []).append(name)
-    return [UngatedProfileWrites(source, tuple(agents)) for source, agents in by_source.items()]
+    return by_source
 
 
 def resolve_approval_policies(config: AssistantConfig, state: LiveState, entry_agent) -> ApprovalPolicies:
