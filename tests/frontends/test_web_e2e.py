@@ -32,7 +32,7 @@ sync_api = pytest.importorskip("playwright.sync_api")
 expect = sync_api.expect
 
 from aimu.models import StreamChunk, StreamingContentType  # noqa: E402
-from tests.channels import example_agents  # noqa: E402
+from tests.channels import example_agents, shipped_default_confirm  # noqa: E402
 from tests.helpers import MockAsyncModelClient  # noqa: E402
 
 from kokua.config.schema import AssistantConfig, MCPServerConfig  # noqa: E402
@@ -190,7 +190,10 @@ def live_server():
         lead_delay: float = 0.0,
         emit_request: bool = False,
     ) -> str:
-        config = AssistantConfig(agents=example_agents(), entry_agent="assistant")
+        agents = example_agents()
+        config = AssistantConfig(
+            agents=agents, entry_agent="assistant", default_confirm=shipped_default_confirm(agents)
+        )
         if seed is not None:
             seed(config)
         app = build_app(
@@ -227,7 +230,10 @@ def restartable_server():
     running: list[tuple] = []
 
     def start() -> str:
-        config = AssistantConfig(agents=example_agents(), entry_agent="assistant")
+        agents = example_agents()
+        config = AssistantConfig(
+            agents=agents, entry_agent="assistant", default_confirm=shipped_default_confirm(agents)
+        )
         app = build_app(config, client_factory=lambda conversation_id: _SlowClient(0.0))
         return _serve(app, port, running)
 
@@ -266,9 +272,11 @@ def slow_boot_server(monkeypatch):
     started: list[tuple] = []
 
     def start() -> str:
+        agents = example_agents()
         config = AssistantConfig(
-            agents=example_agents(),
+            agents=agents,
             entry_agent="assistant",
+            default_confirm=shipped_default_confirm(agents),
             mcp_servers=[MCPServerConfig(url="http://mcp.invalid", name="slow")],
         )
         app = build_app(config, client_factory=lambda conversation_id: _SlowClient(0.0))
