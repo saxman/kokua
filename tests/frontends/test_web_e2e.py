@@ -1096,7 +1096,8 @@ def test_images_keep_their_full_height_in_a_transcript_taller_than_the_window(pa
     only its top showed, and with enough other content (an expanded sub-agent card) none of it did."""
     from aimu.sessions import Session, TinyDBSessionStore
 
-    names = [f"generated-{i}.png" for i in range(3)]
+    # Content-addressed names, because replay only recognizes the names Kokua stores an image under.
+    names = [f"{hashlib.sha256(str(i).encode()).hexdigest()}.png" for i in range(3)]
 
     def seed(config):
         config.images_path.mkdir(parents=True, exist_ok=True)
