@@ -11,7 +11,9 @@ from aimu.models import StreamChunk, StreamingContentType
 
 from kokua.config import AssistantConfig
 from kokua.config.file import ConfigError
+from kokua.core import lifecycle_commands
 from kokua.core.assistant import Assistant
+from kokua.core.lifecycle import Action, ChangeReport
 from kokua.core.agents import (
     RESERVED_COMMANDS,
     build_command_map,
@@ -21,7 +23,8 @@ from kokua.core.agents import (
 from kokua.registry.registry import Toolset, register
 from kokua.workflows import Workflow
 from tests.channels import FakeChannel, _config, example_agents
-from tests.helpers import MockAsyncModelClient
+from tests.core.test_lifecycle import FakeHost, QueueChannel, lifecycle_assistant, start_blocked_turn
+from tests.helpers import BlockingModelClient, MockAsyncModelClient
 
 
 def _workflow(name: str, command: str) -> Workflow:
@@ -302,3 +305,128 @@ async def test_an_undeclared_workflow_command_gets_an_actionable_reply_and_start
     ]
     after = [dict(m) for m in assistant2._store.get(assistant2._active_id).messages]
     assert after == before
+
+
+# --- /reload and /restart --------------------------------------------------------------------------
+
+
+async def _pending_ready(tmp_path):
+    """A running assistant whose viewed conversation has a turn blocked, so a request waits on it."""
+    host = FakeHost()
+    channel = QueueChannel()
+    client = BlockingModelClient()
+    assistant, resolve = await lifecycle_assistant(tmp_path, channel, host=host, client=client)
+    run = asyncio.create_task(assistant.run())
+    await start_blocked_turn(channel, client)
+    return assistant, host, channel, client, run, resolve
+
+
+async def _finish(client, run, channel):
+    """Release the turn and close the channel, which ends a run with nothing pending (a pending one ends itself)."""
+    client.release.set()
+    channel.inbox.put_nowait(None)
+    await asyncio.wait_for(run, timeout=5)
+
+
+async def test_reload_command_schedules_with_active_conversation(tmp_path):
+    assistant, host, channel, client, run, _ = await _pending_ready(tmp_path)
+
+    channel.inbox.put_nowait("/reload")
+    reply = await channel.outbox.get()
+
+    request = host.held
+    assert request.action == Action.RELOAD and request.source == "command" and not request.force
+    assert request.conversation_id == assistant.active_id
+    # A typed command names the conversation in view too: its turn is in flight and is what the drain awaits.
+    assert lifecycle_commands.short_id(assistant.active_id) in reply
+    await _finish(client, run, channel)
+
+
+async def test_restart_force_skips_check_and_warns(tmp_path):
+    assistant, host, channel, client, run, resolve = await _pending_ready(tmp_path)
+
+    channel.inbox.put_nowait("/restart force")
+    reply = await channel.outbox.get()
+
+    assert "a failed start leaves nothing running" in reply
+    assert "has not changed" not in reply and "was not compared" in reply
+    assert host.held.force is True and resolve.calls == []
+    await _finish(client, run, channel)
+
+
+@pytest.mark.parametrize("text", ["/reload force", "/restart now", "/reload cancel please"])
+async def test_reload_force_is_usage_error(tmp_path, text):
+    assistant, host, channel, client, run, _ = await _pending_ready(tmp_path)
+
+    channel.inbox.put_nowait(text)
+
+    assert await channel.outbox.get() == lifecycle_commands.USAGE
+    assert host.holds == []
+    await _finish(client, run, channel)
+
+
+async def test_cancel_withdraws(tmp_path):
+    assistant, host, channel, client, run, _ = await _pending_ready(tmp_path)
+    channel.inbox.put_nowait("/reload")
+    await channel.outbox.get()
+
+    # While pending, either command is answered with what is pending, not a second request.
+    channel.inbox.put_nowait("/restart")
+    reply = await channel.outbox.get()
+    assert "reload" in reply and "already pending" in reply and len(host.holds) == 1
+
+    channel.inbox.put_nowait("/restart cancel")
+    assert "reload" in await channel.outbox.get()
+    assert host.withdrawals == 1 and host.held is None and assistant._pending is None
+
+    channel.inbox.put_nowait("/reload cancel")
+    assert "No reload is pending" in await channel.outbox.get()
+    await _finish(client, run, channel)
+
+
+@pytest.mark.parametrize("command", ["reload", "restart"])
+def test_workflow_cannot_claim_reload(command):
+    assert command in RESERVED_COMMANDS
+    agents = example_agents()
+    agents["assistant"].available = ["claimant"]
+    config = AssistantConfig(agents=agents, entry_agent="assistant")
+    registry = _registry(
+        Toolset(name="claimant", description="C.", build=lambda ctx: [], workflow=_workflow("claimant", command))
+    )
+
+    with pytest.raises(ConfigError, match="reserved"):
+        build_command_map(config, registry)
+
+
+def test_report_text_names_locked_and_restart_only_keys():
+    report = ChangeReport(
+        changed=("assistant.model", "security.locked_config_keys", "web.port"),
+        locked=("security.locked_config_keys",),
+        process_level=("web.port",),
+        flag_overridden=("assistant.model",),
+        plugins_added=("extra",),
+    )
+
+    text = lifecycle_commands.describe_report(report)
+
+    assert "Locked" in text and "security.locked_config_keys" in text
+    assert "Needs a restart" in text and "web.port" in text
+    assert "flag" in text and "Toolsets installed since start: extra." in text
+    assert "no changes" not in text
+    assert "has not changed" in lifecycle_commands.describe_report(ChangeReport())
+
+
+def test_restart_note_names_process_level_keys_as_applied():
+    """The new process delivers this note after applying them, so "needs a restart" would be false there."""
+    text = lifecycle_commands.restarted(ChangeReport(changed=("web.port",), process_level=("web.port",)))
+
+    assert "Needs a restart" not in text
+    assert "Applied by the restart: web.port." in text
+
+
+def test_parse_accepts_the_five_commands_and_nothing_else():
+    assert lifecycle_commands.parse("reload", "") == (Action.RELOAD, "go")
+    assert lifecycle_commands.parse("restart", "FORCE") == (Action.RESTART, "force")
+    assert lifecycle_commands.parse("reload", "cancel") == (Action.RELOAD, "cancel")
+    assert lifecycle_commands.parse("reload", "force") is None
+    assert lifecycle_commands.parse("plan", "") is None

@@ -132,7 +132,7 @@ Everything else is yours to remove, and here is what removing each shipped patte
 | `assistant.tools.*` | lets the assistant change `[assistant.tools].confirm` and `review`, and so remove its own approval gate |
 | `email.to` | lets the assistant mail someone other than you |
 | `paths.data_dir` | lets the assistant move its own state out from under you |
-| `agents.*` | lets the assistant rewrite any agent's `[agents.<name>.tools]` table (its `available` list and its own `confirm` and `review`), `model`, `thinking`, `max_iterations`, `system_message`, `description`, and `delegates_to`, set its `[agents.<name>.generation]` parameters, and create new agents (under a name of letters, digits, hyphens, or underscores). It can widen its own reach, effective on the next restart. |
+| `agents.*` | lets the assistant rewrite any agent's `[agents.<name>.tools]` table (its `available` list and its own `confirm` and `review`), `model`, `thinking`, `max_iterations`, `system_message`, `description`, and `delegates_to`, set its `[agents.<name>.generation]` parameters, and create new agents (under a name of letters, digits, hyphens, or underscores). It can widen its own reach, effective at the next reload or restart, and with `lifecycle` it can ask for that reload itself. |
 | `reviewers.*` | changes the error message only. `update_config` refuses `[reviewers.*]` whatever the list says, for the reason it is listed here: a reviewer's prompt and model decide how the assistant's own work is judged, including (with [`[security.auto_approval]`](#securityauto_approval) on) whether a gated call reaches you at all. Hand-edit to change one. |
 | `scheduling.task.*` | changes the error message only. `update_config` still cannot write a task: the scheduling tools are the write path, because a task write has to be paired with the scheduler arming or disarming to match, and a bare config write would leave the running scheduler firing the old schedule. |
 | `compute.command_env_passthrough` | lets the assistant name its own credentials for a `run_command` child to see; because the key is cold, that exposure is persistent, surviving into every later session rather than one command |
@@ -166,14 +166,20 @@ the assistant may read, so declaring one is a hand-edit.
 ## Which keys apply live
 
 A **hot** key takes effect on the next turn, with no restart, and is written back to `config.toml`
-immediately. Everything else is **startup-only**: change it, then restart.
+immediately. Everything else is **startup-only**: it is read when an assistant is built, so change it, then
+`/reload` or restart. A reload applies every startup-only key except five **process-level** ones, which
+are read once when the process starts: `web.host`, `web.port`, `frontend.name`, `logging.level`, and
+`paths.data_dir`. A reload keeps their running values and names each one you changed as needing
+`/restart`. Wherever this page says a startup-only key needs a restart, `/reload` is enough for every key
+but those five. A plugin installed since startup also needs a restart. [Reload and
+restart](../explanation/lifecycle.md) covers both verbs.
 
-| Hot | Startup-only |
-| --- | --- |
-| `[assistant].generate_titles`, `[assistant].capture_requests` | the rest of `[assistant]`, including `[assistant.generation]`, and `[planning].review_rounds` |
-| `[planning].plan_review`, `plan_review_agent`, `result_review`, `show_reasoning` | |
-| `[capabilities].max_depth` | all of `[agents.*]` (including each `[agents.<name>.tools]`), `[assistant.tools]`, and `[reviewers.*]`, `[mcp]` (including `[[mcp.server]]`), `[security]` (including `[security.auto_approval]`), `[paths]`, `[frontend]`, `[web]`, `[logging]`, `[email]`, `[documents]` (including `[[documents.collection]]`) |
-| `[scheduling].max_task_conversations` | |
+| Hot | Startup-only: applied by `/reload` | Process-level: applied only by `/restart` |
+| --- | --- | --- |
+| `[assistant].generate_titles`, `[assistant].capture_requests` | the rest of `[assistant]`, including `[assistant.generation]`, and `[planning].review_rounds` | `[web].host`, `[web].port` |
+| `[planning].plan_review`, `plan_review_agent`, `result_review`, `show_reasoning` | all of `[agents.*]` (including each `[agents.<name>.tools]`), `[assistant.tools]`, and `[reviewers.*]` | `[frontend].name` |
+| `[capabilities].max_depth` | `[mcp]` (including `[[mcp.server]]`), `[security]` (including `[security.auto_approval]`), `[email]`, `[documents]` (including `[[documents.collection]]`) | `[logging].level` |
+| `[scheduling].max_task_conversations` | every toolset section's keys not declared hot | `[paths].data_dir` |
 
 The model, the reasoning effort, and the tool-loop cap read like runtime settings and are not. Nothing
 rebinds a live model client, nothing re-caps a live agent's loop, and no runtime writer can reach
@@ -423,6 +429,7 @@ confirm = [
     "config.update_config",
     "documents.save_document",
     "documents.edit_document",
+    "lifecycle",
 ]
 review = ["compute.run_command", "compute.execute_python", "fs_write"]
 ```
@@ -433,8 +440,12 @@ review = ["compute.run_command", "compute.execute_python", "fs_write"]
 | `review` | list of strings | `[]` | calls that ask a reviewer first, then you |
 
 The block above is what `config.example.toml` ships. A config that sets neither key gets the code
-default instead: the same eight tools, all in `confirm` (the five above plus `compute.execute_python`,
-`compute.run_command`, and `fs_write`), and an empty `review`. Enabling auto-approval on that default is
+default instead: eight entries, all in `confirm` (the five `confirm` entries above other than `lifecycle`,
+plus `compute.execute_python`, `compute.run_command`, and `fs_write`), and an empty `review`. The code
+default does not name `lifecycle`, because it must fit a config whose agents do not declare that toolset,
+so an entry agent holding `lifecycle` under that default reloads and restarts without asking. An entry
+agent declaring `available = "all"` holds it, so add `"lifecycle"` to `confirm` yourself (see [Reload and
+restart](../explanation/lifecycle.md#an-available-all-entry-agent-gets-it-on-upgrade)). Enabling auto-approval on that default is
 a startup error until you move entries into `review`, since a reviewer with nothing to answer for would
 do nothing.
 
@@ -460,7 +471,9 @@ starts unprompted) **auto-deny** a gated call regardless, since there is no one 
 The default entries each reach past the model: `config.update_config` rewrites this file (except the
 locked keys it can never change, and this table is one of them by default), `skills.add_skill_script`
 and `mcp.add_mcp_server` each install something that will run later, and `documents.save_document` and
-`documents.edit_document` change a file in a folder that may be your own vault. The gate decides by tool
+`documents.edit_document` change a file in a folder that may be your own vault. `lifecycle`
+applies whatever `config.toml` says when the request runs, and the prompt does not show the file. Being in
+`confirm` is also what keeps a scheduled task from reloading or restarting. The gate decides by tool
 name, so it cannot tell a write to Kokua's own `kokua` collection from one to a vault you marked
 writable; both ask. Name the toolset, never a part: `work_write.edit_document` is refused with the entry
 to write instead (see [`[[documents.collection]]`](#documentscollection)).
@@ -576,21 +589,25 @@ may not write. The approval policies themselves live in [`[assistant.tools]`](#a
 
 Tools no reviewer may ever approve on your behalf, whatever
 [`[security.auto_approval]`](#securityauto_approval) names. Same vocabulary as [`[assistant.tools]`](#assistanttools).
-Default:
+What `config.example.toml` ships (the code default is the first three, since it must fit a config whose
+agents do not declare `lifecycle`):
 
 ```toml
 never_auto_approve = [
     "config.update_config",
     "skills.add_skill_script",
     "mcp.add_mcp_server",
+    "lifecycle",
 ]
 ```
 
-The three are the tools that change what may act *later* rather than acting once, so the arguments a
+The first three are the tools that change what may act *later* rather than acting once, so the arguments a
 review was about stop constraining anything the moment the write lands. A waved `update_config` can
 widen this very list, a waved `add_skill_script` writes a script that becomes a tool the next turn can
 call, and a waved `add_mcp_server` adds a whole source of tools. Reviewing the arguments of a call like
 that answers a question about one action, when what the call actually grants is a capability.
+`lifecycle` is here for a related reason: a waved `reload` applies whatever config.toml says at that
+moment, and the approval prompt does not show the file.
 
 Naming one of these in any policy's `review` list, by the tool or by its whole toolset, is a startup
 error saying so, and so is an entry here that matches no tool at all: a floor holding nothing back is
@@ -607,7 +624,12 @@ decides what a reviewer may never answer for.
 
 ### `locked_config_keys`
 
-A list of patterns naming which keys `update_config` refuses. Default:
+A list of patterns naming which keys `update_config` refuses. **It constrains `update_config` and nothing
+else.** It is not a file permission: a tool that writes files (`fs_write`'s `write_file` and `edit_file`,
+or `compute.run_command`) can rewrite `config.toml` whole, locked keys included, which is why those tools
+ask first in the shipped config. A `/reload` or `/restart` report flags every changed key this list covers,
+since `update_config` did not write it, except a `[scheduling.task.*]` key, which the scheduling tools
+write routinely. Default:
 `["security.*", "email.to", "paths.data_dir", "agents.*", "assistant.tools.*", "reviewers.*",
 "scheduling.task.*", "compute.command_env_passthrough", "documents.embedding_model"]`. Startup-only, and
 always locked against `update_config` regardless of its own value. See
@@ -794,7 +816,7 @@ confirm = ["fs_write"]
 
 [agents.assistant.tools]
 available = ["memory", "documents", "skills", "config", "mcp", "scheduling", "conversations", "planning",
-             "capabilities", "time", "benchmark", "messaging"]
+             "capabilities", "time", "benchmark", "messaging", "lifecycle"]
 resident = ["memory", "config", "conversations", "planning", "capabilities", "time", "messaging"]
 ```
 
@@ -815,8 +837,8 @@ key; either way the toolset is the agent's to call. The one alternative to writi
 
 There is one namespace for every capability, so a name may be an AIMU built-in tool group (`web`, `fs`,
 `fs_write`, `compute`, `time`, `misc`, `audio`, `speech`, `transcription`), one of Kokua's own (`memory`,
-`documents`, `skills`, `capabilities`, `config`, `conversations`, `mcp`, `messaging`, `planning`,
-`scheduling`),
+`documents`, `skills`, `capabilities`, `config`, `conversations`, `lifecycle`, `mcp`, `messaging`,
+`planning`, `scheduling`),
 one of Kokua's optional toolsets (`aimu_agents`, `benchmark`, `github_backup`, `image`, which
 `--list-toolsets` groups with the rest of Kokua's as built-in toolsets), a third-party plugin toolset, a
 skill in your skills folder
@@ -863,10 +885,10 @@ resident = ["web", "misc", "time", "messaging"]
 - **Write it exactly.** `["all"]`, `"All"`, and `"all"` in any casing inside a list fail startup with the fix, and
   `all` is a reserved toolset name, so no toolset can take it. `update_config` writes the same string
   when `[agents.*]` is unlocked, and refuses the same near misses.
-- **Skills written mid-session reach it; servers wait for a restart.** A skill written with
+- **Skills written mid-session reach it; servers wait for a reload or restart.** A skill written with
   `author_skill`, `add_skill_script`, or `update_skill` reaches an `"all"` worker on its next spawn. An
-  MCP server added with `add_mcp_server` reaches it after the next restart if the server was written to
-  this file, and never if it was added with a bearer token.
+  MCP server added with `add_mcp_server` reaches it after the next reload or restart if the server was
+  written to this file, and never if it was added with a bearer token.
 
 `kokua agents` prints the expansion with its count (`available: all (22): aimu_agents, audio, ...`), and
 the startup summary reads `researcher: all (22) available, 4 resident, ...`. The shipped config keeps
@@ -900,7 +922,7 @@ every available toolset is resident. Why the axis exists, and what a load costs 
   whole, is a startup error: name every part `available` grants for that toolset, or none of them.
 
 The shipped `[agents.assistant]` keeps `memory`, `config`, `conversations`, `planning`, `capabilities`,
-`time`, and `messaging` resident and defers `documents`, `skills`, `mcp`, `scheduling`, and `benchmark`;
+`time`, and `messaging` resident and defers `documents`, `skills`, `mcp`, `scheduling`, `benchmark`, and `lifecycle`;
 the shipped workers declare no `resident`, so every toolset they name is resident.
 
 ### `confirm` and `review`
@@ -1061,11 +1083,12 @@ description = "Stock quotes and fundamentals, and placing trades."
 
 Servers added at runtime with the `add_mcp_server` tool are appended here automatically, with a `name`
 derived from the host and a numeric suffix if that name is taken (by another server, or by any toolset,
-skill, or collection), so the file always loads. Nothing can
-use that server in the session that added it, since the toolset namespace and the agent tables are both
-read only at startup. **After a restart** it reaches every agent declaring `available = "all"`, and any
-other agent once you add its name to that agent's `available` list. A server added with a bearer token is
-not appended (its token is never written to disk), so it lasts the session and nothing can name it. See
+skill, or collection), so the file always loads. Nothing can use that server until the assistant is
+rebuilt, since the toolset namespace and the agent tables are both read only when an assistant is built.
+**After a reload or restart** it reaches every agent declaring `available = "all"`, and any other agent
+once you add its name to that agent's `available` list. A server added with a bearer token is not
+appended (its token is never written to disk), so it lasts until the next reload or restart and nothing
+can name it. See
 [add an MCP service](../how-to/add-mcp-services.md).
 
 ### The OAuth callback
@@ -1123,6 +1146,9 @@ $KOKUA_HOME/
     logs/kokua.log       the rotating diagnostic log
 ```
 
+Process-level: a `/reload` keeps the running value, and only `/restart` applies a new one, writing its
+outcome note to the new location.
+
 To move the whole tree including `config.toml`, set `$KOKUA_HOME` instead. That one is an environment
 variable rather than a setting because the config file lives inside it, so it has to resolve before the
 file can be read.
@@ -1132,7 +1158,8 @@ file can be read.
 ### `name`
 
 Which front end `kokua` runs: `"cli"`, `"web"`, or any installed plugin. Default `"cli"`. `kokua-web` is
-a convenience for `--frontend web`. List what is installed with `kokua --list-frontends`.
+a convenience for `--frontend web`. List what is installed with `kokua --list-frontends`. Process-level:
+only `/restart` applies a change.
 
 ## `[web]`
 
@@ -1142,6 +1169,8 @@ Bind address for the web front end. Ignored by other front ends.
 | --- | --- | --- |
 | `host` | string | `"127.0.0.1"` |
 | `port` | integer | `8000` |
+
+Both are process-level: the socket is opened once, so only `/restart` applies a change.
 
 The default binds to loopback only. Kokua is a single-user assistant with no authentication layer of its
 own, so putting it on a routable address exposes an unauthenticated assistant holding your machine's
@@ -1154,7 +1183,7 @@ tools. Front it with something that authenticates if you need remote access.
 Level for the rotating diagnostic log at `<data_dir>/logs/kokua.log` (5 files, 2 MB each). One of
 `DEBUG`, `INFO`, `WARNING`, `ERROR`. Default `"INFO"`. `--debug` sets `DEBUG` for one run. At `DEBUG`,
 startup also prints each agent's access summary (the lines `kokua agents` expands on) to stderr; at any
-level it is written to the log.
+level it is written to the log. Process-level: only `/restart` applies a change.
 
 The log records the turn lifecycle (submitted, lock acquired, done, error), so a hung turn is visible
 after the fact. It is also where a dropped generation parameter reports itself, and where the MCP SDK's
@@ -1517,7 +1546,9 @@ reference, not inline data.
 
 ## Command-line flags
 
-Flags override the file for one run and are never written back.
+Flags override the file for one run and are never written back. They keep winning across a `/reload`,
+which re-resolves the file with the same command line, and across a `/restart`, which re-runs it; the
+report names any key you changed in the file that a flag overrides.
 
 | Flag | Overrides |
 | --- | --- |

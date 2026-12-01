@@ -1,7 +1,8 @@
 # Kokua configuration, written by `kokua config init` to $KOKUA_HOME/config.toml (default ~/.kokua).
 # Every key is optional, but the [agents.*] tables are required. A commented line shows a default or an
 # example. A command-line flag beats a value here; an unknown key or a wrong-typed value fails startup.
-# Changes need a restart unless noted. The assistant's update_config tool writes this file too, except the
+# Changes apply on /reload unless noted; [web], [frontend], [logging], and [paths] need /restart.
+# The assistant's update_config tool writes this file too, except the
 # keys [security].locked_config_keys names. A sub-table such as [assistant.generation] must come after its
 # parent's plain keys, since a key below a table header belongs to that table. A section named after a
 # toolset ([scheduling], [planning], ...) is read only when some agent declares that toolset.
@@ -46,6 +47,7 @@ confirm = [
     "config.update_config",
     "documents.save_document",
     "documents.edit_document",
+    "lifecycle",
 ]
 # Ask a reviewer first (see [security.auto_approval]), then you. With auto-approval off, these ask you.
 review = [
@@ -60,6 +62,7 @@ never_auto_approve = [
     "config.update_config",
     "skills.add_skill_script",
     "mcp.add_mcp_server",
+    "lifecycle",
 ]
 # Keys update_config refuses: "section.key", "section.*", or "*". This key itself is always locked.
 locked_config_keys = [
@@ -92,7 +95,7 @@ description = "The assistant the user talks to."
 system_message = "You are a personal assistant running on the user's own machine. Be concise and helpful."
 delegates_to = ["researcher", "coder", "introspector"]
 [agents.assistant.tools]
-available = ["memory", "documents", "skills", "config", "mcp", "scheduling", "conversations", "planning", "capabilities", "time", "benchmark", "messaging"]
+available = ["memory", "documents", "skills", "config", "mcp", "scheduling", "conversations", "planning", "capabilities", "time", "benchmark", "messaging", "lifecycle"]
 # available = "all"   # every installed toolset; requires resident
 # In context from the first turn; the rest of `available` loads on demand.
 resident = ["memory", "config", "conversations", "planning", "capabilities", "time", "messaging"]

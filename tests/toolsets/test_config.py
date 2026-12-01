@@ -208,11 +208,11 @@ async def test_update_config_writes_a_model_string_that_resolves(tmp_path, monke
     result = await update_config("assistant", "model", "ollama:qwen3.8:27b")
 
     assert _read(path)["assistant"]["model"] == "ollama:qwen3.8:27b"
-    assert "takes effect the next time Kokua restarts" in result
+    assert "takes effect on the next /reload or restart" in result
 
 
 @pytest.mark.parametrize("key,value", [("model", "ollama:qwen3.8:27b"), ("thinking", "medium")])
-async def test_update_config_says_a_startup_only_assistant_key_waits_for_a_restart(tmp_path, monkeypatch, key, value):
+async def test_update_config_says_a_startup_only_assistant_key_waits_for_a_reload(tmp_path, monkeypatch, key, value):
     """Neither is rebindable live -- no client is ever pointed at another model, and an agent's reasoning
     effort is fixed when it is built -- so the tool must not let the assistant report either as in force."""
     _stub_model_resolution(monkeypatch)
@@ -221,7 +221,27 @@ async def test_update_config_says_a_startup_only_assistant_key_waits_for_a_resta
     result = await update_config("assistant", key, value)
 
     assert _read(path)["assistant"][key] == value
-    assert "takes effect the next time Kokua restarts" in result
+    assert "takes effect on the next /reload or restart" in result
+
+
+async def test_update_config_says_a_process_level_key_needs_a_restart(tmp_path):
+    """A reload keeps the listening port as the process started, so promising a reload would be false."""
+    path, _, update_config = _tools(tmp_path)
+
+    result = await update_config("web", "port", "9001")
+
+    assert _read(path)["web"]["port"] == 9001
+    assert "takes effect on the next restart" in result
+    assert "/reload or restart" not in result
+
+
+def test_update_config_promises_no_tool_the_agent_may_not_hold(tmp_path):
+    """Workers never hold `lifecycle`, so the description offers those tools only to an agent holding them."""
+    _, _, update_config = _tools(tmp_path)
+    description = " ".join(update_config.__doc__.split())
+
+    assert "only the user can restart" not in description
+    assert "if you hold the lifecycle tools" in description
 
 
 async def test_update_config_points_a_task_edit_at_the_scheduling_tools(tmp_path):

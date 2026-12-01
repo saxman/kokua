@@ -25,6 +25,7 @@ from kokua.scheduling.tasks import (
     STATUS_PAST,
     DuplicateName,
     InvalidRetention,
+    RunRefused,
     ScheduleInvalid,
     SchedulePast,
     TaskNotFound,
@@ -355,6 +356,11 @@ def make_scheduling_tools(tasks: TaskService) -> list[Callable]:
             record = tasks.run_now(name)
         except TaskNotFound:
             return _unknown(name)
+        except RunRefused:
+            return (
+                f"Not started: the assistant is about to reload or restart, so a run of {name!r} would be "
+                "cancelled before it began. Try again once it is back."
+            )
         handle = _handle(record)
         note = " (note: this task is disabled)" if not record.get("enabled", True) else ""
         return f"Running task {handle} now; its output will appear shortly in a new conversation.{note}"

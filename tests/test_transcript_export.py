@@ -982,6 +982,19 @@ def test_an_undelivered_report_is_exported_end_to_end():
     assert "researcher#1" in out and "look at the index" in out
 
 
+def test_a_lifecycle_record_is_exported_as_a_blockquote_after_its_message():
+    """The assistant reporting on itself, as a failure notice is, so a blockquote, one line per line of the
+    report, through ``replay_items`` and the shape ``ConversationBook.record_lifecycle`` writes."""
+    session = _session(
+        [{"role": "user", "content": "reload please"}, {"role": "assistant", "content": "done"}],
+        {"lifecycle": [{"after": 2, "text": "Reloaded: running config.toml.\nChanged: assistant.model."}]},
+    )
+    out = render_markdown(session)
+    assert re.search(r"^> Reloaded: running config\.toml\.$", out, re.MULTILINE)
+    assert re.search(r"^> Changed: assistant\.model\.$", out, re.MULTILINE)
+    assert out.index("done") < out.index("> Reloaded")
+
+
 def test_a_scheduled_runs_task_is_named_in_the_header():
     session = _session([{"role": "user", "content": "run"}], {"task_id": "nightly-digest"})
     assert "nightly-digest" in render_markdown(session).split("## Turn")[0]

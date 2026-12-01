@@ -77,14 +77,15 @@ def test_the_entry_point_key_the_module_name_and_the_toolset_name_all_agree(name
     assert discover_toolsets()[name].name == name, f"{name}: TOOLSET.name disagrees with its file name"
 
 
-def test_skills_is_the_only_entry_point_only_toolset():
+def test_skills_and_lifecycle_are_the_only_entry_point_only_toolsets():
     """`entry_point_only` is a hard constraint where it is set, not a policy: a spawned worker is a plain
     AIMU agent, so `make_skill_script_tool` has no agent object to bind and the tool cannot be built at
     all. Anything else carrying the flag is worth a second look, since a toolset that merely *reads
-    oddly* on a worker should say so in its own text instead of being made undeclarable."""
+    oddly* on a worker should say so in its own text instead of being made undeclarable. `lifecycle` is the
+    second: a reload or restart waits on the conversation that asked, which only the entry agent has."""
     flagged = sorted(name for name, toolset in discover_toolsets().items() if toolset.entry_point_only)
 
-    assert flagged == ["skills"]
+    assert flagged == ["lifecycle", "skills"]
 
 
 def test_no_toolset_registers_aimus_image_group(tmp_path):
@@ -148,6 +149,7 @@ def test_the_cross_cutting_toolsets_are_exactly_these():
         "conversations",
         "documents",
         "github_backup",
+        "lifecycle",
         "mcp",
         "memory",
         "messaging",

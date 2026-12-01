@@ -594,7 +594,7 @@ def test_agents_command_prints_each_agents_three_axes(monkeypatch, tmp_path, cap
     assert "  resident:  every available toolset" in out
     confirm = (
         "skills.add_skill_script, mcp.add_mcp_server, config.update_config, "
-        "documents.save_document, documents.edit_document"
+        "documents.save_document, documents.edit_document, lifecycle"
     )
     review = "compute.run_command, compute.execute_python, fs_write"
     assert f"  confirm:   {confirm}  (from [assistant.tools])" in out
@@ -795,3 +795,130 @@ def test_list_toolsets_names_each_part_under_its_toolset(monkeypatch, capsys):
     _print_toolsets(config)
 
     assert "  shelf: Shelves.\n    parts: a, b\n" in capsys.readouterr().out
+
+
+# --- the restart exec, and the keys a flag overrides ----------------------------------------------------
+
+
+def _exec_calls(monkeypatch, frontend_run) -> list[tuple]:
+    """Run `main()` against a stub front end with `execv` replaced, and return what it was called with."""
+    from kokua import cli, plugins
+    from kokua.core import lifecycle
+    from kokua.plugins import FrontEnd
+
+    calls: list[tuple] = []
+    monkeypatch.setattr(cli, "execv", lambda *call: calls.append(call))
+    monkeypatch.setattr(lifecycle, "_restart_requested", False)
+    # configure_logging enables faulthandler, which needs a real stderr fileno that capture does not give.
+    monkeypatch.setattr("kokua.cli.configure_logging", lambda config: None)
+    monkeypatch.setattr(plugins, "get_frontend", lambda name: FrontEnd(name="stub", description="", run=frontend_run))
+    _run_main(monkeypatch, [])
+    return calls
+
+
+def test_main_execs_after_restart_requested(monkeypatch):
+    import sys
+
+    from kokua.core import lifecycle
+
+    async def run(config, args):
+        lifecycle.request_restart()
+
+    assert _exec_calls(monkeypatch, run) == [(sys.executable, sys.orig_argv)]
+
+
+def test_main_does_not_exec_on_plain_exit(monkeypatch):
+    async def run(config, args):
+        pass
+
+    assert _exec_calls(monkeypatch, run) == []
+
+
+def test_main_web_execs_once_the_web_front_end_returns_asking_for_a_restart(monkeypatch):
+    import sys
+
+    from kokua import cli
+    from kokua.core import lifecycle
+
+    calls: list[tuple] = []
+    monkeypatch.setattr(cli, "execv", lambda *call: calls.append(call))
+    monkeypatch.setattr(lifecycle, "_restart_requested", False)
+    monkeypatch.setattr("kokua.frontends.web.serve_command_line", lifecycle.request_restart)
+
+    cli.main_web()
+
+    assert calls == [(sys.executable, sys.orig_argv)]
+
+
+def test_python_dash_m_web_execs_a_restart_as_the_console_script_does(monkeypatch):
+    """`python -m kokua.frontends.web` used to serve from the module's own `main`, which never reached the
+    exec, so a /restart there stopped the server and ended the process."""
+    import sys
+
+    from kokua import cli
+    from kokua.core import lifecycle
+    from kokua.frontends import web
+
+    calls: list[tuple] = []
+    preflights: list[None] = []
+    monkeypatch.setattr(cli, "execv", lambda *call: calls.append(call))
+    monkeypatch.setattr(cli, "preflight", lambda: preflights.append(None))
+    monkeypatch.setattr(lifecycle, "_restart_requested", False)
+    monkeypatch.setattr(web, "serve_command_line", lifecycle.request_restart)
+
+    web.main()
+
+    assert preflights == [None]
+    assert calls == [(sys.executable, sys.orig_argv)]
+
+
+def test_main_web_does_not_exec_after_an_interrupt_even_with_a_restart_requested(monkeypatch):
+    """Ctrl-C while a restart was being carried out means the user wants out: `serve` lets the interrupt
+    through rather than returning, so `main_web` cannot mistake it for the server stopping to restart."""
+    import sys
+
+    from kokua import cli
+    from kokua.core import lifecycle
+
+    class _InterruptedServer:
+        started = True
+
+        def run(self):
+            lifecycle.request_restart()
+            raise KeyboardInterrupt
+
+    calls: list[tuple] = []
+    monkeypatch.setattr(cli, "execv", lambda *call: calls.append(call))
+    monkeypatch.setattr(lifecycle, "_restart_requested", False)
+    monkeypatch.setattr(sys, "argv", ["kokua-web"])
+    monkeypatch.setattr("kokua.frontends.web._server", lambda config, args, **kwargs: _InterruptedServer())
+
+    cli.main_web()
+
+    assert calls == []
+
+
+def test_flag_keys_name_the_config_file_key_each_flag_overrides():
+    from kokua.cli import flag_keys
+
+    args = build_arg_parser().parse_args(
+        ["--model", "ollama:x", "--confirm-tools", "fs_write", "--debug", "--frontend", "web", "--port", "9000"]
+    )
+    assert flag_keys(args) == {
+        "assistant.model",
+        "assistant.tools.confirm",
+        "logging.level",
+        "frontend.name",
+        "web.port",
+    }
+    assert flag_keys(build_arg_parser().parse_args(["--host", "0.0.0.0"])) == {"web.host"}
+    assert flag_keys(build_arg_parser().parse_args([])) == frozenset()
+
+
+def test_flag_keys_cover_mcp_and_leave_out_system():
+    """`--mcp` replaces the whole `[[mcp.server]]` array, so the file's servers do not apply while it is given.
+    `--system` overrides no one key: what it beats depends on which agent is the entry agent."""
+    from kokua.cli import flag_keys
+
+    assert flag_keys(build_arg_parser().parse_args(["--mcp", "https://example.com/mcp"])) == {"mcp.server"}
+    assert flag_keys(build_arg_parser().parse_args(["--system", "Be terse."])) == frozenset()

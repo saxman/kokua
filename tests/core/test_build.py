@@ -300,6 +300,7 @@ ENTRY_AGENT_TOOLS = {
     "aimu make_async_subagent_tool": {"spawn_subagent"},
     "kokua toolsets/benchmark.py": {"benchmark_model"},
     "kokua toolsets/messaging.py": {"send_message", "list_agents"},
+    "kokua toolsets/lifecycle.py": {"reload", "restart"},
 }
 # Present because the shipped entry agent declares the `memory` and `documents` toolsets, so they are
 # asserted separately from the rest below.
@@ -320,6 +321,7 @@ DEFERRED_SOURCES = {
     "kokua toolsets/mcp.py",
     "kokua toolsets/scheduling.py",
     "kokua toolsets/benchmark.py",
+    "kokua toolsets/lifecycle.py",
     "aimu make_skill_authoring_tool / make_skill_update_tool / make_skill_script_tool",
 }
 # What AIMU adds to an agent holding at least one deferred toolset, so the model can see and load them.
@@ -381,6 +383,7 @@ def test_shipped_entry_agent_resident_set(tmp_path):
         "mcp",
         "scheduling",
         "benchmark",
+        "lifecycle",
     ]
 
 
@@ -388,7 +391,7 @@ async def test_entry_agent_toolset_is_exactly_the_documented_inventory(tmp_path)
     """The entry agent's tool context is the point of the design: what the shipped [agents.assistant]
     table makes resident, and nothing else. It holds from its first turn what it uses on most turns
     (memory, config, its other conversations, the clock, the delegate, messaging), and meets the rest
-    (documents, skills, MCP, scheduling, `benchmark`) through `available_tools` / `load_tools`; the
+    (documents, skills, MCP, scheduling, `benchmark`, `lifecycle`) through `available_tools` / `load_tools`; the
     built-in groups and the remaining shipped toolsets are declared by the workers instead, or by nobody.
 
     Asserted as an exact set rather than a sample, so a plugin toolset leaking onto the entry agent fails

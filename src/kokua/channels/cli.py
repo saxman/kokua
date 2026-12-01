@@ -19,11 +19,22 @@ The two commands stage differently on purpose. An attachment is consumed by the 
 sending the same image again is almost never what someone meant. An effort holds until it is changed,
 matching the composer's picker: "think hard for a while" is the request people actually have, and a
 one-shot version would mean retyping the level on every message.
+
+One more difference from AIMU's channel is about reading rather than commands. AIMU reads each line with
+``asyncio.to_thread(sys.stdin.readline)``, a fresh blocked read per line, and a blocked read cannot be
+cancelled. The terminal front end tears an assistant down for a reload while its serve loop sits in that
+read, then serves the next assistant on this same channel, so the read left behind would take the next
+line typed and the new assistant would never see it. The thread would also sit in the event loop's
+default executor, which ``asyncio.run`` joins on its way out, so a restart would wait for a keypress
+before it could exec. This channel instead reads stdin with one daemon thread for its whole life
+(:class:`_StdinLines`), which neither loses a line to a cancelled wait nor holds up an exit.
 """
 
 from __future__ import annotations
 
+import asyncio
 import sys
+import threading
 from pathlib import Path
 from typing import AsyncIterator, Optional, Union
 
@@ -77,10 +88,74 @@ def _apply_think(argument: str, current: Optional[str]) -> Optional[str]:
     return current
 
 
+class _StdinLines:
+    """Lines from ``stream``, read by one daemon thread that outlives every receive loop reading them.
+
+    A wait cancelled here loses nothing, since the line lands in the queue for whoever reads next, and a
+    daemon thread is not joined when the process exits or execs. End of input is sticky: once the thread
+    reads it, every later ``readline`` returns ``""`` at once, as a file at its end does.
+    """
+
+    def __init__(self, stream):
+        self._stream = stream
+        self._lines: asyncio.Queue[str] = asyncio.Queue()
+        self._thread: Optional[threading.Thread] = None
+        self.at_eof = False
+
+    async def readline(self) -> str:
+        if self.at_eof:
+            return ""
+        if self._thread is None:
+            self._thread = threading.Thread(
+                target=self._read, args=(asyncio.get_running_loop(),), name="kokua-stdin", daemon=True
+            )
+            self._thread.start()
+        line = await self._lines.get()
+        if line == "":
+            self.at_eof = True
+        return line
+
+    def _read(self, loop: asyncio.AbstractEventLoop) -> None:
+        while True:
+            line = self._stream.readline()
+            try:
+                loop.call_soon_threadsafe(self._lines.put_nowait, line)
+            except RuntimeError:  # the loop has closed, so nobody is left to read the line
+                return
+            if line == "":
+                return
+
+
 class CLIChannel(BaseCLIChannel):
     """AIMU's ``CLIChannel`` with ``/attach <path>`` and ``/think <level>``, the two plain lines a
     terminal needs to follow a turn (its number and how each tool loop ended), and each tool call shown
     as ``toolset.tool``."""
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self._stdin = _StdinLines(sys.stdin)
+        # What `/attach` has staged and the effort `/think` set. On the channel rather than in `receive`,
+        # because the terminal front end serves every assistant a reload builds on this one channel, each
+        # with a receive loop of its own, and a setting the user typed must not end with the assistant.
+        self._staged: list[str] = []
+        self._thinking: Optional[str] = None
+
+    @property
+    def at_eof(self) -> bool:
+        """Whether stdin has ended (Ctrl-D, or a closed pipe), which no later receive loop can undo."""
+        return self._stdin.at_eof
+
+    async def _messages(self) -> AsyncIterator[ChannelMessage]:
+        """AIMU's receive loop, reading through :class:`_StdinLines` instead of a read per line."""
+        while True:
+            sys.stdout.write(self.prompt)
+            sys.stdout.flush()
+            line = await self._stdin.readline()
+            if line == "":
+                return
+            text = line.strip()
+            if text:
+                yield ChannelMessage(text=text, sender="cli", channel=self.name)
 
     async def send(
         self,
@@ -99,27 +174,24 @@ class CLIChannel(BaseCLIChannel):
         await self.send(ending_line(ending))
 
     async def receive(self) -> AsyncIterator[ChannelMessage]:
-        pending: list[str] = []
-        thinking: Optional[str] = None
-        async for message in super().receive():
+        async for message in self._messages():
             text = message.text
             if text.startswith(_ATTACH_PREFIX):
                 path = Path(text[len(_ATTACH_PREFIX) :].strip()).expanduser()
                 if path.is_file():
-                    pending.append(str(path))
+                    self._staged.append(str(path))
                     print(f"[attached] {path.name} (sent with your next message)", flush=True)
                 else:
                     print(f"[attach] no such file: {path}", file=sys.stderr, flush=True)
                 continue
             stripped = text.strip()
             if stripped == _THINK_COMMAND or stripped.startswith(_THINK_COMMAND + " "):
-                thinking = _apply_think(stripped[len(_THINK_COMMAND) :].strip(), thinking)
+                self._thinking = _apply_think(stripped[len(_THINK_COMMAND) :].strip(), self._thinking)
                 continue
-            if pending:
-                message.images = pending
-                pending = []
-            if thinking is not None:
+            if self._staged:
+                message.images, self._staged = self._staged, []
+            if self._thinking is not None:
                 # A fresh dict rather than a mutation, so nothing this channel does can be seen by a
                 # message object its caller still holds.
-                message.metadata = {**(message.metadata or {}), "thinking": thinking}
+                message.metadata = {**(message.metadata or {}), "thinking": self._thinking}
             yield message

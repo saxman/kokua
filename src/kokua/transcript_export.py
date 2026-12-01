@@ -198,6 +198,7 @@ def render_markdown(
         requests=metadata.get("requests"),
         toolsets=metadata.get("toolsets"),
         artifacts=metadata.get("artifacts"),
+        lifecycle=metadata.get("lifecycle"),
     )
     lines.extend(_render_body(items, metadata, max_payload_chars, payloads_path))
     return "\n".join(lines) + "\n"
@@ -621,6 +622,9 @@ def _render_item(item: dict, max_payload_chars: Optional[int], payloads_path: Op
         to = item.get("to", "")
         text = _capped(item.get("text", ""), max_payload_chars)
         return [f"> **Undelivered:** {sender} -> {to}: {text}"]
+    if item_type == "lifecycle":
+        # A blockquote like `notice`: the assistant reporting on itself, not on the turn above it.
+        return [f"> {line}" for line in item.get("text", "").splitlines()] or ["> "]
     return [f"_(unrendered item type: {item_type})_"]
 
 

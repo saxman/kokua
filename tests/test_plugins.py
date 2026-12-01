@@ -111,6 +111,68 @@ def test_an_entry_point_that_fails_to_import_is_not_swallowed(monkeypatch):
             raise ImportError("no module named nope")
 
     monkeypatch.setattr(plugins, "entry_points", lambda group: [_BoomEntryPoint()])
+    plugins.discover_toolsets.cache_clear()
 
-    with pytest.raises(ImportError, match="no module named nope"):
-        plugins.discover_toolsets()
+    try:
+        with pytest.raises(ImportError, match="no module named nope"):
+            plugins.discover_toolsets()
+    finally:
+        plugins.discover_toolsets.cache_clear()
+
+
+def test_discover_toolsets_is_pinned_for_the_process(monkeypatch):
+    """A plugin installed after startup must not be imported beside stale modules, so the second call
+    answers from the first scan."""
+    ts_a = Toolset(name="a", description="a", build=lambda ctx: [])
+    ts_b = Toolset(name="b", description="b", build=lambda ctx: [])
+    scans = iter([{"a": ts_a}, {"a": ts_a, "b": ts_b}])
+    monkeypatch.setattr(plugins, "_load_group", lambda group: next(scans))
+    plugins.discover_toolsets.cache_clear()
+    try:
+        assert set(plugins.discover_toolsets()) == {"a"}
+        assert set(plugins.discover_toolsets()) == {"a"}
+    finally:
+        plugins.discover_toolsets.cache_clear()
+
+
+def test_installed_toolset_names_scans_without_loading(monkeypatch):
+    class _NeverLoaded:
+        dist = None
+
+        def __init__(self, name):
+            self.name = name
+
+        def load(self):
+            raise AssertionError("must not load")
+
+    monkeypatch.setattr(plugins, "entry_points", lambda group: [_NeverLoaded("x"), _NeverLoaded("y")])
+
+    assert plugins.installed_toolset_names() == frozenset({"x", "y"})
+
+
+def test_an_entry_point_that_is_not_a_toolset_is_not_reported_as_drift(monkeypatch):
+    """`discover_toolsets` drops an entry point resolving to something else, but it is still installed, so
+    comparing installed names against discovered toolsets read it as installed since start, forever."""
+
+    class _EntryPoint:
+        dist = None
+
+        def __init__(self, name, value):
+            self.name, self._value = name, value
+
+        def load(self):
+            return self._value
+
+    good = Toolset(name="good", description="good", build=lambda ctx: [])
+    installed = [_EntryPoint("good", good), _EntryPoint("stray", object())]
+    monkeypatch.setattr(plugins, "entry_points", lambda group: installed)
+    plugins.discover_toolsets.cache_clear()
+    try:
+        assert set(plugins.discover_toolsets()) == {"good"}
+        assert plugins.pinned_toolset_names() == frozenset({"good", "stray"})
+        assert plugins.installed_toolset_names() - plugins.pinned_toolset_names() == frozenset()
+
+        installed.append(_EntryPoint("later", good))  # installed mid-process: genuine drift
+        assert plugins.installed_toolset_names() - plugins.pinned_toolset_names() == frozenset({"later"})
+    finally:
+        plugins.discover_toolsets.cache_clear()

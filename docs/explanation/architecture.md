@@ -45,11 +45,15 @@ src/kokua/
     auto_approval.py     the optional model reviewer that may answer an approval prompt in the user's
                           place, and the code that decides whether it did (explanation/auto-approval.md)
     settings_runtime.py  SettingsApplier: read, apply live, persist
-    commands: /stop, /diag, and the three conversation commands are parsed inline in
-              assistant._serve_channel; a workflow's own command (e.g. /plan) dispatches through
-              self._workflows, built from the toolset registry
+    commands: /stop, /diag, the three conversation commands, and /reload and /restart are parsed
+              inline in assistant._serve_channel; a workflow's own command (e.g. /plan) dispatches
+              through self._workflows, built from the toolset registry
     diagnostics.py       the /diag report
     conversation_commands.py  what /new, /conversations, and /switch print
+    lifecycle.py         reload and restart: the check that opens nothing (prepare), the change report,
+                          the front-end seam (LifecycleHost, RequestHolder), and carry_out, which both
+                          front ends call once the assistant has drained (explanation/lifecycle.md)
+    lifecycle_commands.py  what /reload and /restart accept, and every sentence a reload or restart reports
     build.py             free functions that assemble a model client and wire one declared agent
     agents.py            assembles the registry from every provider; resolves, validates, and
                          prompts one declared agent, and builds its delegation tool
@@ -87,10 +91,11 @@ src/kokua/
   toolsets/      the named capabilities themselves, and nothing else: one file per toolset, each file
                  named for the toolset it declares, each exporting a module-level TOOLSET, and each
                  listed in pyproject.toml's kokua.toolsets entry-point table, which is the only index
-    audio.py, compute.py, documents.py, fs.py, memory.py, misc.py, skills.py, speech.py, time.py,
-                   transcription.py, web.py -- wrappers over AIMU's tool groups and stores
-    capabilities.py, config.py, conversations.py, mcp.py, scheduling.py -- one Kokua subsystem's logic
-                   each, as agent tools (capabilities wraps the registry itself)
+    audio.py, compute.py, documents.py, fs.py, fs_write.py, memory.py, misc.py, skills.py, speech.py,
+                   time.py, transcription.py, web.py -- wrappers over AIMU's tool groups and stores
+    capabilities.py, config.py, conversations.py, lifecycle.py, mcp.py, messaging.py, scheduling.py --
+                   one Kokua subsystem's logic each, as agent tools (capabilities wraps the registry
+                   itself)
     planning.py    a Workflow instead of tools: the only toolset that contributes no tool at all
     aimu_agents.py, benchmark.py, github_backup.py, image.py -- Kokua's own, needing only the config
 ```
@@ -105,7 +110,7 @@ serve loop, and little else. It owns:
 - **`ConversationBook`** -- the session store, the per-conversation agent cache, and which
   conversation is being viewed. These move together on a switch, which is why they are one object.
 - **`TurnRunner`** -- reactive turns (the user sent something) and proactive turns (a scheduled task
-  fired). The ten concurrency invariants are documented at the top of that module.
+  fired). The eleven concurrency invariants are documented at the top of that module.
 - **`HumanGate`** -- tool approval and a workflow's own decision, which the serve loop resolves with the
   user's reply. Every waiting gated call is asked at once under its own prompt id (`PendingApprovals`);
   a workflow decision is a lock-guarded single slot, since one turn never asks two. With
@@ -442,6 +447,34 @@ credited the agent loop with what a person said would be reporting the wrong aut
 writes it as a labeled line rather than the italic machine note a loop marker gets, and uncapped, for
 the same reason.
 
+### Reloading and restarting
+
+`/reload` rebuilds the assistant from `config.toml` as it is on disk, and `/restart` replaces the process
+with a fresh run of the same command line. The `lifecycle` toolset gives the entry agent the same two
+verbs as tools. [Reload and restart](lifecycle.md) is the full account; what matters for the core is where
+each piece sits.
+
+The assistant can schedule a request but cannot carry one out, because only the front end knows what
+"rebuild" means for it. `Assistant.request_lifecycle` checks the file (`core/lifecycle.py`'s `prepare`,
+which opens nothing), hands the request to the front end's `LifecycleHost`, and starts `_carry_out`, a
+task outside every turn that waits on `TurnGate.exclusive()` for every turn in flight, the asking one
+included, then checks the file again and cancels the serve loop. `run` returns through its ordinary
+teardown, and the front end, which still holds the request, calls `lifecycle.carry_out` to get either the
+next config to build on or a restart to perform. While the request is pending nothing starts a turn:
+typed messages, retries, gate-taking front-end controls, and scheduled firings are each refused rather
+than queued, since a queued one would be lost to a restart or extend a wait with no timeout. That is
+invariant 11 in `core/turns.py`.
+
+The seam is optional, so it degrades the way principle 1 asks for: a front end passing no host to
+`Assistant.create` gets `Unsupported`, and both commands answer that this front end cannot carry them
+out. Both of Kokua's front ends pass a `RequestHolder`. The terminal front end loops, building the next
+assistant on the same `CLIChannel`; the web front end already builds an assistant per connection, so a
+reload swaps the config the app serves from and ends the connection (see the [web front
+end](#web-front-end)). A restart ends in `kokua.cli`, which calls `os.execv(sys.executable,
+sys.orig_argv)` once the event loop has returned. The outcome reaches the next assistant as a note file
+(`AssistantConfig.lifecycle_note_path`), which it records in the asking conversation as a display-only
+item, replayed like any other and never part of the model's context.
+
 ## Agents and delegation
 
 Every agent is declared whole in `config.toml`, as one `[agents.<name>]` table carrying a
@@ -535,7 +568,7 @@ and step 6 its *approval* axis:
    calls `build.refresh_skills`, which swaps in `agents.with_skill_toolsets(registry, ...)`, every skill
    entry rescanned from disk and every other entry kept as startup registered it, then rebuilds every live
    agent's `spawn_subagent`. That is why a skill reaches an `"all"` worker on its next spawn while a server
-   `add_mcp_server` connected waits for a restart. A `Toolset` is a frozen dataclass:
+   `add_mcp_server` connected waits for a reload or restart. A `Toolset` is a frozen dataclass:
    `name`, `description`, `build`, `guidance`, `cross_cutting`, `entry_point_only`, `workflow`,
    `settings`, and three fields for a toolset granted in narrower *parts*: `parts` (the config to the
    names it can be granted as), `build_parts` (the tools for a set of them), and `writable_part_remedy`
@@ -710,9 +743,9 @@ unconfigured, which is what `email-report` did on the entry agent until the seco
 
 #### The shipped entry agent's inventory
 
-All 37 tools the shipped `[agents.assistant]` table resolves to, and where each comes from. This is what
+All 39 tools the shipped `[agents.assistant]` table resolves to, and where each comes from. This is what
 `config.example.toml` declares, not a fixed list: a different `available` list produces a different set.
-Fourteen of the 37 come from AIMU, more than a third, and so are not greppable in this repository (more
+Fourteen of the 39 come from AIMU, more than a third, and so are not greppable in this repository (more
 once skills are installed, since AIMU injects a tool per skill script on top of this set), which is why
 this table exists rather than a naming convention alone. The table declares a `resident` list too, so
 only part of the inventory is in the agent's tools from its first turn; the rest arrives when the model
@@ -732,12 +765,13 @@ loads it:
 | `add_mcp_server`, `remove_mcp_server` | `toolsets/mcp.py` | `mcp` | deferred |
 | `schedule_task`, `list_scheduled_tasks`, `get_scheduled_task`, `update_scheduled_task`, `cancel_scheduled_task`, `enable_scheduled_task`, `disable_scheduled_task`, `run_scheduled_task`, `stop_scheduled_task` | `toolsets/scheduling.py` | `scheduling` | deferred |
 | `benchmark_model` | `toolsets/benchmark.py` | `benchmark` | deferred |
+| `reload`, `restart` | `toolsets/lifecycle.py` | `lifecycle` (entry agent only) | deferred |
 
 `planning` is resident too and contributes no tools, only its `/plan` workflow and its guidance. Holding
 anything deferred adds AIMU's `available_tools` and `load_tools`, which no toolset provides (a gate names
 them `core.available_tools` and `core.load_tools`). So the agent starts each conversation with seventeen
-of the 37 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
-16,244 bytes, against 30,560 bytes for all 37 tools resident: 46.8% smaller, on every round of every turn
+of the 39 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
+16,244 bytes, against 30,560 bytes for every tool resident (37 when measured, before `lifecycle` added its two): 46.8% smaller, on every round of every turn
 that loads nothing.
 
 Two conventions keep this honest. Every Kokua-side agent tool lives under `toolsets/` and nowhere else,
@@ -1723,9 +1757,9 @@ from the server's host and disambiguated against the names already on file, so a
 never leave behind a config the registry's collision check would reject at the next boot. Nothing can
 use the server in the session that added it, since the registry is not rebuilt for servers (only skills
 are re-read mid-session), so the tool can connect a server but cannot grant itself the capability. After a
-restart the derived name reaches an agent declaring `available = "all"`, and any other agent once a human
-adds it to that agent's `[agents.*]` table, which is locked by default. A bearer-token server is not
-written at all, so a restart drops it. `author_skill` reads the server names on file
+reload or restart the derived name reaches an agent declaring `available = "all"`, and any other agent
+once a human adds it to that agent's `[agents.*]` table, which is locked by default. A bearer-token server
+is not written at all, so a reload or restart drops it. `author_skill` reads the server names on file
 (`config/store.py`'s `mcp_server_names`) as well as the registry, so a skill cannot take a name this
 session's `add_mcp_server` wrote and stop the next start on the collision. `mcp/auth.py` handles OAuth
 by posting the authorization link into the chat and persisting tokens to disk. It also carries the one
@@ -1977,6 +2011,20 @@ neither typing nor sending a message ever depended on the assistant having finis
 What a reconnect does *not* restore is a turn that was in flight when the socket dropped. `build_app`
 constructs an `Assistant` per connection and `serve_connection` ties its serve loop to that connection's
 lifetime, so the page comes back to what the turn persisted, not to the stream it was watching.
+
+That per-connection build is also what a `/reload` is on the web: a connection rebuild. `build_app` holds
+the config every connection builds on in a `_Served` record rather than closing over the one it was
+handed, and every route reads it from there. When a reload's drain finishes, the assistant's `run`
+returns with the socket still open, `serve_assistant` ends the pump, and the connection closes; its
+`finally` then calls `carry_out_held`, which checks the file again and swaps the new config in, and the
+page's ordinary reconnect builds an assistant from it. The request is held by the app's `RequestHolder`,
+not by the connection's assistant, because a page that closes during the drain ends its connection (and
+cancels that connection's turns) first; the request is still carried out once that teardown has finished.
+`_Served` keeps the replaced config as a fallback until a connection has built on the new one, so a
+reloaded config that fails to build (a model that does not resolve, say) is replaced by the previous one
+rather than refusing every reconnect, and the note the next build delivers says so. A restart takes the
+other branch: `carry_out_held` asks uvicorn to exit (`server.should_exit`), and `kokua.cli` execs. A
+server already exiting (Ctrl-C, a termination signal) drops a pending request rather than carrying it out.
 
 Nor does a reconnect reload the page's own code. A resync replaces the data, but the tab keeps the script
 it loaded, so a restart that changed `app.js` would leave an open tab drawing the new server's frames with

@@ -25,7 +25,8 @@ def test_default_confirm_tools():
     the same eight by splitting them across the pair: the three that install something to run later
     and the two document writers ask the user, and the three that act once ask a reviewer first. Both
     ask before every document write, since a collection can be a folder the user keeps outside Kokua,
-    so a config with no [assistant.tools] table must not be the one that writes into it unprompted."""
+    so a config with no [assistant.tools] table must not be the one that writes into it unprompted. The
+    shipped example also gates `lifecycle`, a toolset only the shipped entry agent declares."""
     six = [
         "skills.add_skill_script",
         "mcp.add_mcp_server",
@@ -44,9 +45,10 @@ def test_default_confirm_tools():
         "config.update_config",
         "documents.save_document",
         "documents.edit_document",
+        "lifecycle",
     ]
     assert shipped.default_review == ["compute.run_command", "compute.execute_python", "fs_write"]
-    assert sorted(shipped.default_confirm + shipped.default_review) == sorted(six + document_writes)
+    assert sorted(shipped.default_confirm + shipped.default_review) == sorted(six + document_writes + ["lifecycle"])
 
 
 # --- the default model: one resolution, carrying whatever the string carries ----------

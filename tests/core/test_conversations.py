@@ -544,6 +544,32 @@ async def test_record_undelivered_writes_nothing_without_a_turn_to_key_it_under(
     assert "undelivered" not in assistant._store.get(assistant._active_id).metadata
 
 
+async def test_record_lifecycle_appends_after_current_messages(tmp_path):
+    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient([]))
+    session = assistant._session
+    session.messages = [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello"}]
+    assistant._store.save(session)
+
+    assistant._book.record_lifecycle(assistant._active_id, "Reloaded.")
+
+    stored = assistant._store.get(assistant._active_id)
+    (record,) = stored.metadata["lifecycle"]
+    assert record["after"] == 2
+    assert record["text"] == "Reloaded."
+    assert record["ts"]
+    assert len(stored.messages) == 2
+
+
+async def test_record_lifecycle_on_deleted_conversation_is_a_no_op(tmp_path):
+    """A conversation deleted before the note lands must stay deleted, not return as a blank one."""
+    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient([]))
+    gone = "no-such-conversation"
+
+    assistant._book.record_lifecycle(gone, "Reloaded.")
+
+    assert gone not in assistant._store.list_keys()
+
+
 async def test_a_turn_that_reasoned_at_no_configured_effort_records_no_thinking(tmp_path):
     """``None`` is the common case (AIMU's own default), so recording it would bloat every session file."""
     assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient([]))

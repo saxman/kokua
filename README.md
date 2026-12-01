@@ -62,13 +62,14 @@ In a conversation:
 - `/plan <task>`: draft a plan before acting on it.
 - `/think <level>`: set the reasoning effort for the messages that follow.
 - `/diag`: report the running turn, the turn gate, and a stuck turn's stack. It answers even when a turn hangs.
+- `/reload`, `/restart`: apply a `config.toml` edit without a shell, once running turns finish. A reload rebuilds the assistant in place; a restart replaces the process, for the five keys a reload cannot apply. [Reload and restart](https://saxman.info/kokua/explanation/lifecycle/) says what each waits for.
 
 Logs rotate under `~/.kokua/data/logs/`, and `kill -USR1 <pid>` dumps every thread's stack there.
 
 ## Start exploring
 
 1. **[How agents work](https://saxman.info/kokua/how-agents-work/)**: the turn loop, tool calling, declared capability, context and memory, delegation, and agent messaging, each shown in a real captured run before the code that did it.
-2. **Read the core**, in this order: [`core/assistant.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/assistant.py) (which AIMU primitives an assistant is made of), [`core/turns.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/turns.py) (what a turn is; it opens with ten concurrency invariants, each naming the bug it prevents), [`registry/registry.py`](https://github.com/saxman/kokua/blob/main/src/kokua/registry/registry.py) then [`toolsets/image.py`](https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/image.py) (how a capability becomes a tool), [`channels/ui.py`](https://github.com/saxman/kokua/blob/main/src/kokua/channels/ui.py) (how a core that knows no transport still renders richly), and [`workflows/planning/runner.py`](https://github.com/saxman/kokua/blob/main/src/kokua/workflows/planning/runner.py) (a loop with more structure than chat). `tests/` mirrors `src/kokua/`, so a module's tests are its second explanation.
+2. **Read the core**, in this order: [`core/assistant.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/assistant.py) (which AIMU primitives an assistant is made of), [`core/turns.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/turns.py) (what a turn is; it opens with eleven concurrency invariants, each naming the bug it prevents), [`registry/registry.py`](https://github.com/saxman/kokua/blob/main/src/kokua/registry/registry.py) then [`toolsets/image.py`](https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/image.py) (how a capability becomes a tool), [`channels/ui.py`](https://github.com/saxman/kokua/blob/main/src/kokua/channels/ui.py) (how a core that knows no transport still renders richly), and [`workflows/planning/runner.py`](https://github.com/saxman/kokua/blob/main/src/kokua/workflows/planning/runner.py) (a loop with more structure than chat). `tests/` mirrors `src/kokua/`, so a module's tests are its second explanation.
 3. **[Architecture](https://saxman.info/kokua/explanation/architecture/)**: the whole map, and the concurrency model.
 4. **Extend it**: [`toolsets/image.py`](https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/image.py) is a complete toolset, and [`skills/dice-roller/`](https://github.com/saxman/kokua/tree/main/skills/dice-roller/) is the same idea with no packaging. [Set up a toolset](https://saxman.info/kokua/how-to/set-up-toolsets/) walks through both.
 
@@ -77,7 +78,7 @@ Logs rotate under `~/.kokua/data/logs/`, and `kill -USR1 <pid>` dumps every thre
 None of these is a mode. Each is the same declared machinery pointed at a different job.
 
 - **A market watch.** *"Every weekday at 4:30, check my positions, flag anything that moved more than 3%, and email me the digest."* A scheduled task fans out to `researcher` sub-agents, one per ticker, delivers through the [`email-report`](https://github.com/saxman/kokua/tree/main/skills/email-report/) skill, and can have an independent reviewer check its numbers first. A scheduled run denies every gated tool, so it reaches only what you granted.
-- **A job hunt.** *"Here is the posting. Tailor my resume and draft the cover letter."* [jobme](https://github.com/saxman/jobme) is a separate package that registers a Kokua toolset through the same entry point Kokua's own 23 use. [Install a third-party toolset](https://saxman.info/kokua/how-to/install-a-third-party-toolset/) uses it as the worked example.
+- **A job hunt.** *"Here is the posting. Tailor my resume and draft the cover letter."* [jobme](https://github.com/saxman/jobme) is a separate package that registers a Kokua toolset through the same entry point Kokua's own 24 use. [Install a third-party toolset](https://saxman.info/kokua/how-to/install-a-third-party-toolset/) uses it as the worked example.
 - **A machine that looks after itself.** *"Check disk every morning, and back yourself up nightly."* Running commands and writing files ask first, while [`github_backup`](https://saxman.info/kokua/how-to/back-up-to-github/) takes no arguments at all, which is what lets it run ungated on a schedule.
 - **A reading desk that remembers.** *"Read these six papers and tell me where they disagree."* Search your own folders by passage, keep facts in semantic memory, and pull in past conversations. The [`synthesize-documents`](https://github.com/saxman/kokua/tree/main/skills/synthesize-documents/) skill reads past the first page of each paper.
 
@@ -160,7 +161,7 @@ system_message = "You are a personal assistant running on the user's own machine
 delegates_to = ["researcher", "coder", "introspector"]
 
 [agents.assistant.tools]
-available = ["memory", "documents", "skills", "config", "mcp", "scheduling", "conversations", "planning", "capabilities", "time", "benchmark", "messaging"]
+available = ["memory", "documents", "skills", "config", "mcp", "scheduling", "conversations", "planning", "capabilities", "time", "benchmark", "messaging", "lifecycle"]
 resident = ["memory", "config", "conversations", "planning", "capabilities", "time", "messaging"]   # the rest load on demand
 ```
 
@@ -197,9 +198,9 @@ weather = "my_weather_pack:TOOLSET"
 
 Kokua runs scripts as real subprocesses with your privileges (no sandbox) and calls whatever tools a connected MCP server exposes. A prompt-injected or mistaken model can do real damage, so run it only with models, inputs, and servers you trust.
 
-- **Risky tools ask first.** Each agent's approval policy (`confirm` and `review` in `[assistant.tools]`, or its own table) gates calls by `toolset.tool`. The shipped default gates running code, writing files and documents, editing config, and adding skill scripts or MCP servers. An entry that would gate nothing fails startup, and an unattended turn denies gated calls outright.
-- **A reviewer can approve for you, off by default.** `[security.auto_approval]` lets a model reviewer turn a prompt into an approval. It cannot deny, and it never approves the three tools that grant capability. Read [Auto-approval](https://saxman.info/kokua/explanation/auto-approval/) before switching it on.
-- **Capability is granted by hand.** `[agents.*]` is locked against `update_config`, so the assistant cannot widen its own reach. Reading and writing files are separate toolsets, so you can grant one without the other.
+- **Risky tools ask first.** Each agent's approval policy (`confirm` and `review` in `[assistant.tools]`, or its own table) gates calls by `toolset.tool`. The shipped default gates running code, writing files and documents, editing config, adding skill scripts or MCP servers, and reloading or restarting. An entry that would gate nothing fails startup, and an unattended turn denies gated calls outright.
+- **A reviewer can approve for you, off by default.** `[security.auto_approval]` lets a model reviewer turn a prompt into an approval. It cannot deny, and it never approves the tools that grant capability, or a reload or restart. Read [Auto-approval](https://saxman.info/kokua/explanation/auto-approval/) before switching it on.
+- **Capability is granted by hand.** `[agents.*]` is locked against `update_config`, so the assistant cannot widen its own reach through it. The lock binds that one tool: a file write or a shell command can still rewrite `config.toml`, which is why both ask first. Reading and writing files are separate toolsets, so you can grant one without the other.
 - **Injection crosses conversations.** The assistant can read every saved conversation, so injected text in one can influence another. Gate the `conversations` tools if that matters to you.
 
 [Tool access](https://saxman.info/kokua/explanation/tool-access/) explains the whole model.

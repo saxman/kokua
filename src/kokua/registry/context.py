@@ -43,6 +43,9 @@ if TYPE_CHECKING:
     # lazily, after preflight has already run.
     from aimu.aio.tools.builtin import SubagentObserver
 
+    # Under TYPE_CHECKING for the cycle `conversation_book` describes: kokua.core imports this module.
+    from kokua.core.lifecycle import Answer
+
 
 #: The file suffixes that are documents, in every collection. A vault keeps more than notes (Obsidian puts
 #: canvases, attachments, and its own settings beside them), and a file that is not a document, listed and
@@ -150,6 +153,14 @@ class LiveState:
     # composition root schedules the alert onto its loop instead. Unset, or called before the loop is
     # known, it does nothing, because a failure still reaches the model as the load's result.
     alert_soon: Optional[Callable[[str], None]] = None
+    # Schedules a reload or restart, called as ``(action, source=..., conversation_id=..., force=...)``. It
+    # returns at once and the wait happens elsewhere, which is what makes it safe to await from a tool
+    # inside its own turn (invariant 11 in ``core/turns.py``). Assigned by the composition root, which owns
+    # the turn gate the wait is taken on.
+    request_lifecycle: Optional[Callable[..., Awaitable["Answer"]]] = None
+    # Whether a reload or restart is waiting for the turns to finish. A run started now would queue behind the
+    # drain and be cancelled at teardown, so ``tasks`` refuses it up front.
+    lifecycle_pending: Optional[Callable[[], bool]] = None
     # Every skills MCP client `skill_tools` has built, not only the current one: a worker spawned before a
     # refresh may still be calling the old client's callables, so a client is closed only by close(). The
     # list grows by one per script-changing skill write (an authored skill or an added script) whose map
@@ -409,6 +420,9 @@ class LiveState:
                 "max_task_conversations", DEFAULT_MAX_TASK_CONVERSATIONS
             ),
             stop_run=self.stop_task_runs,
+            # Read per call rather than captured: this property can be first reached before the assistant
+            # has assigned `lifecycle_pending`, and a captured None would refuse nothing for the process.
+            run_refused=lambda: bool(self.lifecycle_pending and self.lifecycle_pending()),
             rename_conversations=(
                 (lambda old, new: self.conversation_book.retag_task(old, new)) if self.conversation_book else None
             ),

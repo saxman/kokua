@@ -72,7 +72,7 @@ A review is about one call, with the arguments it has. That reasoning holds only
 that *grants*, because the moment such a call lands, the arguments it was reviewed for stop
 constraining anything.
 
-Three tools are therefore floored in
+Three tools and one toolset are therefore floored in
 [`[security].never_auto_approve`](../reference/configuration.md#never_auto_approve), and no reviewer
 may ever answer for them:
 
@@ -80,6 +80,8 @@ may ever answer for them:
   itself.
 - `skills.add_skill_script` writes a script that becomes a tool the next turn can call.
 - `mcp.add_mcp_server` adds a whole source of tools.
+- `lifecycle` reloads or restarts the assistant on whatever `config.toml` says when the request runs, and
+  takes no argument a review could weigh ([Reload and restart](lifecycle.md#approval-is-blind)).
 
 Naming one of them in any policy's `review` list is a startup error, not a warning, whether by the
 tool itself or by its whole toolset (`mcp`, `mcp.*`), and even while that toolset is still waiting to be
@@ -293,8 +295,8 @@ entry anywhere is a startup error). Read
 [`[security.auto_approval]`](../reference/configuration.md#securityauto_approval) and
 [`[reviewers.<name>]`](../reference/configuration.md#reviewersname) for every key, then edit
 `config.toml` by hand (the whole `[security]` section and `[assistant.tools]` are locked against the
-assistant's own `update_config`, and both are startup-only, so a hand-edit and a restart is the only
-route).
+assistant's own `update_config`, and both are startup-only, so a hand-edit and a `/reload` or restart is
+the only route).
 
 The shipped
 [`config.example.toml`](https://github.com/saxman/kokua/blob/main/src/kokua/config.example.toml)

@@ -18,6 +18,7 @@ it sits here rather than in either of them.
 from __future__ import annotations
 
 import json
+import logging
 import re
 from typing import Any, Optional
 
@@ -32,6 +33,8 @@ from kokua.core.messages import (
     PROVENANCE_MIXED,
     message_text,
 )
+
+logger = logging.getLogger(__name__)
 
 # Cut one message on its own, before any whole-transcript budget, so a single pasted document cannot
 # consume a read and hide every message around it.
@@ -344,6 +347,7 @@ def replay_items(
     requests: Optional[dict] = None,
     toolsets: Optional[dict] = None,
     artifacts: Optional[dict] = None,
+    lifecycle: Optional[list[dict]] = None,
 ) -> list[dict]:
     """Flatten stored conversation messages into ordered display items the page replays on reload.
 
@@ -446,6 +450,13 @@ def replay_items(
     that served it, which rides that call's item as ``toolset``, as it rides a live ``tool`` frame. A
     call with no entry (a transcript stored before toolsets were recorded) gets no key and replays bare.
 
+    ``lifecycle`` is a list rather than a turn-keyed dict, because a reload's outcome belongs to no turn:
+    each record is ``{"after": n, "text": ..., "ts": ...}`` and its item sits before message ``n``, which
+    is where the conversation stood when it was written. It is display-only (never a message, so the
+    model never reads it). An ``after`` past the end of the transcript, which a truncation can leave
+    behind, is clamped to the end rather than dropped: the outcome still happened, and the end is the
+    nearest place a reader can still see it.
+
     Every item opening a turn carries ``turn``, its ordinal from
     :func:`kokua.core.conversations.turn_numbers`.
     """
@@ -455,6 +466,16 @@ def replay_items(
     failure = failure or {}
     undelivered = undelivered or {}
     requests = requests or {}
+    lifecycle_by_position: dict[int, list[dict]] = {}
+    for record in lifecycle or []:
+        # A record is display-only, so one malformed by a hand edit or an older writer is skipped rather than
+        # allowed to break the replay of the whole conversation it sits in.
+        try:
+            position = min(max(int(record.get("after", 0)), 0), len(messages))
+        except AttributeError, TypeError, ValueError:
+            logger.warning("Skipped a malformed lifecycle record: %.200r", record)
+            continue
+        lifecycle_by_position.setdefault(position, []).append(record)
     turns = turn_numbers(messages, {"messages": mid_turn or {}})
     # Flattened across turns: the question asked per message is "was this one mid-turn", and a
     # message belongs to at most one turn, so which turn recorded it adds nothing here.
@@ -558,10 +579,26 @@ def replay_items(
                     turn_ts,
                 )
 
+    def add_lifecycle(position: int) -> None:
+        for record in lifecycle_by_position.get(position, []):
+            add({"type": "lifecycle", "text": record.get("text", "")}, record.get("ts"))
+
     for index, message in enumerate(messages):
         role = message.get("role")
         provenance = message.get(PROVENANCE_KEY)
         ts = message.get("timestamp")
+        opens_turn = (
+            role == "user"
+            and provenance not in _LOOP_PROVENANCE
+            and index not in mid_turn_set
+            and provenance not in (PROVENANCE_AGENT, PROVENANCE_MIXED)
+        )
+        # A record belongs after everything the messages before it produced. A message that opens a turn
+        # closes the previous one, whose deferred trailing items (failure, ending, undelivered) are only
+        # emitted by `flush_turn_end` below, so its record waits for that. Any other message continues
+        # the turn in progress, whose trailing items come after it, so the record goes first.
+        if not opens_turn:
+            add_lifecycle(index)
         if role == "user":
             if provenance in _LOOP_PROVENANCE:
                 # A framework-injected continuation/final-answer turn, not user input. Show a loop
@@ -602,6 +639,7 @@ def replay_items(
                 add(item, ts)
                 continue
             flush_turn_end()  # whatever turn was in progress ends where this one begins
+            add_lifecycle(index)
             current_turn_ts = ts
             record = requests.get(str(index)) or {}
             entry_run_id = record.get("entry_run_id")
@@ -685,4 +723,5 @@ def replay_items(
             for url in image_refs_of(message.get("content")):
                 add({"type": "image", "url": url, "from": "assistant"}, ts)
     flush_turn_end()  # the last turn ends at the end of the transcript
+    add_lifecycle(len(messages))
     return items

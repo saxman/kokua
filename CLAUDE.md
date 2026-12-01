@@ -464,7 +464,7 @@ change. Full rationale, with the code that backs each claim, is in
    `isinstance(channel, WebChannel)` in `core/` or `workflows/`.
 2. **Grow by plugin, not by core change.** Capability arrives as a `FrontEnd` or a `Toolset`. A third
    party's arrives through the `kokua.frontends` / `kokua.toolsets` entry-point groups, and **every one of
-   the 23 toolsets Kokua ships arrives the same way**, listed in `pyproject.toml`'s
+   the 24 toolsets Kokua ships arrives the same way**, listed in `pyproject.toml`'s
    `[project.entry-points."kokua.toolsets"]` table beside where a third party's entry would go. There is no
    second route and no index in code: that table *is* the index, and
    `tests/toolsets/test_registration.py` pins it against `src/kokua/toolsets/` in both directions so a
@@ -489,7 +489,7 @@ change. Full rationale, with the code that backs each claim, is in
    never shadows a shipped one among toolsets built together (a deferred load keeps whichever tool
    arrived first), minus `entry_point_only` toolsets on a worker, never the `core` tools, and
    always with a `resident` list. Skills written mid-session reach an `"all"` worker on its next spawn
-   (`build.refresh_skills`); MCP servers added at runtime wait for a restart, because a new server is a new
+   (`build.refresh_skills`); MCP servers added at runtime wait for a reload or restart, because a new server is a new
    trust path and a skill is not. The config holds it as the sentinel `ALL_TOOLSETS`, which raises if
    iterated, so every reader goes through `available_for`. `compose_subagent` is
    the one code path that draws from the whole registry instead of a table, and it is still entered by
@@ -532,7 +532,7 @@ change. Full rationale, with the code that backs each claim, is in
    not Kokua's state, so the index lives here and never inside one.
    Declared scheduled tasks are the one stated exception, living in `config.toml` rather than under
    `data/`, because a task is a declaration a user should be able to write and comment.
-5. **A single user, one process, with concurrency rules written down.** The ten turn invariants live
+5. **A single user, one process, with concurrency rules written down.** The eleven turn invariants live
    at the top of `core/turns.py`, each naming the bug it prevents. Update them in the same commit as
    any change to turn concurrency.
 6. **Security is explicit and user controlled.** Capability stays real; a control is added beside it
@@ -601,6 +601,8 @@ src/kokua/
                 settings_runtime, diagnostics, build, agents (build_registry, validate_agents, prompt
                 assembly, delegation), agent_registry, turn_gate, turn_registry, messages, titles,
                 errors, transcripts, metrics (what a turn cost, accumulated from AIMU's run events),
+                lifecycle (/reload and /restart: the check, the change report, the front-end seam),
+                lifecycle_commands (what those two commands accept and print),
                 messaging (the per-turn message bus a message typed mid-turn reaches, its two sources,
                 and the addresses an agent can send to)
   config/       schema, paths, file, store (writes + write policy), table, settings_sources (joins a
@@ -617,7 +619,8 @@ src/kokua/
   toolsets/     audio, compute, documents, fs, fs_write, memory, misc, skills, speech, time,
                 transcription, web
                 -- wrappers over AIMU's groups and stores,
-                capabilities, config, conversations, mcp, messaging, scheduling -- one Kokua subsystem each,
+                capabilities, config, conversations, lifecycle, mcp, messaging, scheduling -- one Kokua
+                subsystem each,
                 planning -- a Workflow and no tools, aimu_agents, benchmark, github_backup, image --
                 Kokua's own, needing only the config. One file per toolset, named for the toolset, each
                 listed in pyproject.toml's kokua.toolsets table, and nothing else in the directory
@@ -693,9 +696,9 @@ and does so inside the function that needs it rather than at module scope, becau
 imports `settings_sources` at module level to build its cold-key schema -- hoisting the upward import
 would close that loop and break `import kokua.toolsets.core` on a partially-initialized module.
 
-Note the convention is only part of the answer: fourteen of the 37 tools the shipped entry agent can
+Note the convention is only part of the answer: fourteen of the 39 tools the shipped entry agent can
 reach come from AIMU and are not in this repo at all, and so do the `available_tools` / `load_tools` pair
-it holds because its `resident` list defers five of its toolsets. That is why
+it holds because its `resident` list defers six of its toolsets. That is why
 [docs/explanation/architecture.md](docs/explanation/architecture.md#how-an-agents-tools-resolve) carries
 the full inventory, marked resident or deferred, and `tests/core/test_build.py` pins it as exact sets:
 the resident half plus the loaders at wiring, and the whole once every deferred toolset is loaded. That inventory is what

@@ -26,7 +26,7 @@ available = ["web", "misc", "time", "messaging"]   # inherits [assistant.tools]'
 
 [agents.assistant.tools]
 available = ["memory", "documents", "skills", "config", "mcp", "scheduling", "conversations", "planning",
-             "capabilities", "time", "benchmark", "messaging"]
+             "capabilities", "time", "benchmark", "messaging", "lifecycle"]
 resident = ["memory", "config", "conversations", "planning", "capabilities", "time", "messaging"]  # the rest load on demand
 ```
 
@@ -136,7 +136,7 @@ from any toolset: `available_tools`, which lists every toolset the agent holds o
 only the names:
 
 ```text
-Also available, load before use: documents, skills, mcp, scheduling, benchmark.
+Also available, load before use: documents, skills, mcp, scheduling, benchmark, lifecycle.
 ```
 
 This is what `available_tools` returns for the shipped entry agent, abridged:
@@ -194,7 +194,7 @@ worker can be handed the new script (see [what arrives mid-session](#what-arrive
 
 An entry that still matches nothing once its toolset is built, such as `mcp.add_mcp_servr`, refuses that
 build and every later one, so the toolset cannot be loaded until the entry is fixed and Kokua
-restarted (approval lists are startup-only, and locked by default). That is failing
+reloaded or restarted (approval lists are startup-only, and locked by default). That is failing
 closed on purpose: the alternative is a tool running ungated because its gate was misspelled. On a load,
 the model reads the refusal as a `Could not load` result and you get the alert; a `compose_subagent`
 whose build is refused the same way answers `Could not compose`, naming the entry, with the same alert.
@@ -215,12 +215,13 @@ list that already holds the same tool name through another toolset.
 
 ### When an agent is rebuilt, it preloads
 
-A conversation's agent is rebuilt from the stored transcript more often than you might expect: on
-restart, when switching among more than eight conversations evicts the least recently used one, and when
-a conversation is truncated. The new agent preloads the toolsets the transcript's `load_tools` calls
-loaded, in the order they were first loaded, instead of replaying the calls. The reason is mechanical: the
-agent builder is synchronous and AIMU's load is async. The end state is the same tools, with the
-restored toolsets' guidance in the prompt and the names line listing only what is still loadable.
+A conversation's agent is rebuilt from the stored transcript more often than you might expect: on a
+reload or restart, when switching among more than eight conversations evicts the least recently used
+one, and when a conversation is truncated. The new agent preloads the toolsets the transcript's
+`load_tools` calls loaded, in the order they were first loaded, instead of replaying the calls. The
+reason is mechanical: the agent builder is synchronous and AIMU's load is async. The end state is the
+same tools, with the restored toolsets' guidance in the prompt and the names line listing only what is
+still loadable.
 
 Only a load that succeeded comes back, judged by the result stored beside the call. The call alone is
 not evidence, because it is stored whether or not it ran: if you gate `core.load_tools` and deny a load,
@@ -247,12 +248,13 @@ when it is.
 
 The shipped entry agent keeps `memory`, `config`, `conversations`, `planning`, `capabilities`, `time`,
 and `messaging` resident, the toolsets it reaches for on most turns, and loads `documents`, `skills`,
-`mcp`, `scheduling`, and `benchmark` on demand. Measured as the JSON of every tool spec the model is
-sent, its tool block went from 30,560 bytes for all 37 tools to 16,244 bytes for nineteen (seventeen
-resident, plus the two loaders): 46.8% smaller, on every round of every turn that loads nothing. The
-approval gate covers the same tools whether they are resident or deferred. What it costs is a round: a turn that needs a deferred
-toolset spends one model call on `load_tools` before it can use it. Each model call in the web UI still
-shows its `N tools` count, which is residency as the model experienced it.
+`mcp`, `scheduling`, `benchmark`, and `lifecycle` on demand. Measured as the JSON of every tool spec the
+model is sent, its tool block went from 30,560 bytes for every tool (37 when measured, before `lifecycle`
+added its two) to 16,244 bytes for nineteen (seventeen resident, plus the two loaders): 46.8% smaller, on
+every round of every turn that loads nothing. The approval gate covers the same tools whether they are
+resident or deferred. What it costs is a round: a turn that needs a deferred toolset spends one model
+call on `load_tools` before it can use it. Each model call in the web UI still shows its `N tools`
+count, which is residency as the model experienced it.
 
 ## `available = "all"`: every installed toolset, still declared
 
@@ -286,9 +288,12 @@ list. It is every registered toolset, in **trust order**, most trusted first:
 Within each kind, toolsets keep the order they registered in. Three things are never in it:
 
 - **An `entry_point_only` toolset, on any agent but the entry agent.** That is `skills` (the authoring
-  tools), which a spawned worker cannot host. `"all"` leaves it out on a worker rather than listing it
-  and then refusing the config for a name nobody wrote. Individual skills stay in, since a worker holds a
-  skill through the registry rather than through `SkillAgent`.
+  tools), which a spawned worker cannot host, and `lifecycle`, which a worker has no conversation to ask
+  for. `"all"` leaves them out on a worker rather than listing them and then refusing the config for a
+  name nobody wrote. Individual skills stay in, since a worker holds a skill through the registry rather
+  than through `SkillAgent`. An entry agent declaring `"all"` does get `lifecycle`, from the first start
+  after an upgrade that ships it, ungated unless its `confirm` names it ([Reload and
+  restart](lifecycle.md#an-available-all-entry-agent-gets-it-on-upgrade)).
 - **The `core` tools.** They belong to no toolset, so a set of toolsets cannot name them.
   `spawn_subagent` is still earned only by a non-empty `delegates_to`.
 - **A toolset named `all`.** The name is reserved, refused at registration as `core` is, because no
@@ -365,14 +370,14 @@ server's `activate_skill` would hide the skill catalogue's.
 ### What arrives mid-session
 
 `"all"` means every toolset registered at startup, plus every skill written since. Skills arrive at the
-next spawn; MCP servers arrive at the next restart:
+next spawn; MCP servers arrive at the next reload or restart:
 
 | | Skill written (`author_skill`, `add_skill_script`, `update_skill`) | MCP server added, persisted (unauthenticated or OAuth) | MCP server added, bearer token |
 | --- | --- | --- | --- |
 | Entry agent | Immediately, through its `SkillAgent` | As a list or `"all"` agent, below | Never |
-| Agent with a list | No new skill. A skill it already names reaches its next spawn as now written, new scripts included | Once named in `available`, after a restart | Never |
-| Agent with `"all"` | Its next spawn | Next restart | Never |
-| Composed worker | Its next compose | Next restart | Never |
+| Agent with a list | No new skill. A skill it already names reaches its next spawn as now written, new scripts included | Once named in `available`, after a reload or restart | Never |
+| Agent with `"all"` | Its next spawn | Next reload or restart | Never |
+| Composed worker | Its next compose | Next reload or restart | Never |
 
 The mechanism is one refresh. After each skill write, `LiveState.refresh_skills` rescans the skills
 folder into the registry, keeping every other entry as startup registered it, then rebuilds every live
@@ -391,13 +396,17 @@ arrives under that tool's gate instead, which for `fs_write` in the shipped conf
 you wrote on the skill itself also covers the new script: the refresh reports each skill's tools as a
 build before it rebuilds any delegate, so an entry naming the skill bare holds the script back for every
 agent, the entry agent included, before any of them can call it. **A new MCP server does.** Its tools and their descriptions arrive from a remote host
-after a person approved only its URL. Keeping servers at restart preserves `add_mcp_server`'s guarantee
-that it cannot grant a capability in the session that added it, which is what blocks the attack where
-injected text persuades you to approve a malicious server and the agent calls its tools the same turn.
-A bearer-token server's token is never written to disk, so no restart brings it back, and nothing can
-name it this session. The flip side is worth stating plainly: for an `"all"` agent, approving
-`add_mcp_server` for a persisted server *is* the grant, effective at the next restart with no edit of
-yours in between, so approve it as one.
+after a person approved only its URL. Keeping servers until the assistant is rebuilt preserves
+`add_mcp_server`'s guarantee that it cannot grant a capability in the turn that added it, which is what
+blocks the attack where injected text persuades you to approve a malicious server and the agent calls its
+tools the same turn. The rebuild is a reload or a restart, and since the `lifecycle` toolset the model can
+ask for one itself: the shipped config gates `lifecycle` in `confirm` and floors it in
+`never_auto_approve`, so a model reaching a new server's tools without you typing anything takes two
+calls you approved, and a later turn (see [Reload and restart](lifecycle.md#approval-is-blind)). A
+bearer-token server's token is never written to disk, so no reload or restart brings it back, and nothing
+can name it until then. The flip side is worth stating plainly: for an `"all"` agent, approving
+`add_mcp_server` for a persisted server *is* the grant, effective at the next reload or restart with no
+edit of yours in between, so approve it as one.
 
 Prior art agrees on both halves. Live skills are the norm: Claude Code hot-reloads skill directories and
 has `/reload-skills`, OpenClaw refreshes when a `SKILL.md` changes, and Hermes treats a dropped-in skill

@@ -19,7 +19,7 @@ import logging
 import threading
 import time
 from dataclasses import replace
-from typing import Callable, Optional
+from typing import Callable, Literal, Optional
 
 from aimu import aio
 from aimu.aio import Channel, ModelConnectionError, ModelRefusalError, RunHandle, Scheduler
@@ -40,17 +40,33 @@ from kokua.core.build import (
 )
 from kokua.config import AssistantConfig
 from kokua.config.schema import BUILTIN_COLLECTION
-from kokua.core import conversation_commands
+from kokua.core import conversation_commands, lifecycle_commands
 from kokua.core.auto_approval import resolve_auto_approval
 from kokua.core.conversations import UNTITLED, ConversationBook, TurnInFlight
 from kokua.core.diagnostics import diag_report
 from kokua.core.interaction import HumanGate
+from kokua.core.lifecycle import (
+    Action,
+    AlreadyPending,
+    Answer,
+    ChangeReport,
+    LifecycleHost,
+    LifecyclePending,
+    Prepared,
+    Refused,
+    Request,
+    Scheduled,
+    Unsupported,
+    consume_note,
+    prepare,
+)
 from kokua.core.messages import TITLE_MAX, first_user_text, message_text
 from kokua.core.messaging import EVERYONE, USER
 from kokua.core.subagents import SubagentReporter
 from kokua.core import titles
 from kokua.mcp.auth import OAuthSettings
 from kokua.mcp.servers import ServerConnection, reconnect_mcp_servers
+from kokua.plugins import pinned_toolset_names
 from kokua.core.settings_runtime import SettingsApplier
 from kokua.core.turn_gate import TurnGate
 from kokua.core.turns import TurnRunner
@@ -66,6 +82,7 @@ logger = logging.getLogger(__name__)
 __all__ = [
     "Assistant",
     "ImagesUnavailable",
+    "LifecyclePending",
     "ModelClientError",
     "ModelConnectionError",
     "ModelRefusalError",
@@ -154,6 +171,8 @@ class Assistant:
         # Every toolset's shared live state (memory/document stores, connections, the registry, ...).
         # Assigned by create(); the ``_memory_store`` / ``_document_store`` properties read through it.
         self._state: Optional[LiveState] = None
+        # Whether `aclose` has released what this assistant opened, so a second call is a no-op.
+        self._closed = False
         # The readers-writer gate: turns on different conversations run concurrently (each is its own
         # "reader", serialized per-conversation by the registry's per-conversation lock); a config
         # mutation is the exclusive "writer" that waits for in-flight turns to drain. Constructed with
@@ -207,7 +226,7 @@ class Assistant:
             tracker=self._tracker,
             decide=self._human.decide,
             push_conversations=self._maybe_push_conversations,
-            delete_conversation=self.delete_conversation,
+            delete_conversation=self._delete_conversation,
             spawn_title=self._spawn_title,
             reporter=self._subagent_reporter,
             toolset_of=self._toolset_of,
@@ -226,10 +245,36 @@ class Assistant:
         # a second time. Both front ends abort on that failure, which is what makes terminal the
         # right shape: the user has a config to fix, not a transient to retry.
         self._started = False
+        # What a reload or restart needs: the front end's seam for carrying one out, and what checking
+        # config.toml takes (see `lifecycle.prepare`). Assigned by create(); no host means unsupported.
+        self._lifecycle: Optional[LifecycleHost] = None
+        self._resolve: Optional[Callable[[], AssistantConfig]] = None
+        self._startup_text = ""
+        self._process_text: Optional[str] = None
+        self._flag_keys: frozenset[str] = frozenset()
+        # The request waiting for the turns in flight to drain, and the task doing the waiting. Set
+        # together by `request_lifecycle`; while `_pending` is set, nothing starts a new turn.
+        self._pending: Optional[Request] = None
+        self._carry_out_task: Optional[asyncio.Task] = None
+        # Set once the drain has finished and the serve loop is being ended, after which the request can
+        # no longer be withdrawn: the front end is about to carry it out.
+        self._ending = False
+        # The serve loop's task inside `run`, which a carried-out request cancels to end it.
+        self._serve_task: Optional[asyncio.Task] = None
 
     @classmethod
     async def create(
-        cls, config: AssistantConfig, channel: Channel, *, client=None, client_factory=None
+        cls,
+        config: AssistantConfig,
+        channel: Channel,
+        *,
+        client=None,
+        client_factory=None,
+        lifecycle: Optional[LifecycleHost] = None,
+        resolve: Optional[Callable[[], AssistantConfig]] = None,
+        startup_text: str = "",
+        flag_keys: frozenset[str] = frozenset(),
+        process_text: Optional[str] = None,
     ) -> "Assistant":
         """Build the assistant from local state: the registry validated, no agent built, no server reached.
 
@@ -241,7 +286,16 @@ class Assistant:
         Returns an assistant that has read every local source it needs and reached no network. The
         remote half of boot (MCP servers, the entry agent's model) is :meth:`start`, which `run`
         awaits, so a front end can display a conversation list before paying for it.
+
+        ``lifecycle`` is the front end's seam for a reload or restart; without one, both are refused as
+        unsupported. A front end supplying it supplies the rest of what checking config.toml takes (see
+        ``lifecycle.prepare``): ``resolve``, its own path from file to config, ``startup_text``, the file
+        as this process read it, and ``flag_keys``, the keys its command-line flags override. A front end
+        that reloads in place also passes ``process_text``, the file as the process first read it, since
+        ``startup_text`` is then the file the last reload read (see ``lifecycle.prepare``).
         """
+        if lifecycle is not None and resolve is None:
+            raise ValueError("A lifecycle host needs a resolve callable to check config.toml before acting.")
         # Imported here, not at module level: kokua.core.agents pulls in kokua.toolsets.core, which
         # pulls in kokua.core.transcripts -- a submodule of this package -- and importing it triggers
         # kokua/core/__init__ to run, which imports this module. A top-level import here would close
@@ -276,6 +330,11 @@ class Assistant:
         assistant = cls(channel, scheduler, store, config)
         assistant._workflows = commands
         assistant._undeclared_workflow_commands = undeclared_commands
+        assistant._lifecycle = lifecycle
+        assistant._resolve = resolve
+        assistant._startup_text = startup_text
+        assistant._process_text = process_text
+        assistant._flag_keys = flag_keys
         initial_id = assistant._book.adopt_most_recent()
         assistant._mcp_servers = connections  # same list the MCP tools append to / remove from
 
@@ -328,6 +387,8 @@ class Assistant:
         state.for_each_agent = for_each_agent
         state.toolset_built = assistant._on_toolset_built
         state.alert_soon = assistant._alert_soon
+        state.request_lifecycle = assistant.request_lifecycle
+        state.lifecycle_pending = lambda: assistant._pending is not None
         assistant._state = state
         assistant._tasks = state.tasks
         # The workflow context needs the shared toolset state, which does not exist until here.
@@ -443,6 +504,44 @@ class Assistant:
                 logger.warning("Could not raise the ungated-document-writes notice for %s.", ungated, exc_info=True)
 
         state.tasks.arm_all()
+        await self._deliver_lifecycle_note()
+
+    async def _deliver_lifecycle_note(self) -> None:
+        """Tell the user, once, about the reload or restart that built this assistant.
+
+        Last in :meth:`start`, after the tasks are armed, for three reasons. It is the first point at which
+        nothing is left that can fail: a note saying the new config loaded must not be consumed by an
+        assistant whose start then fails, since a front end falling back to the old config reports that
+        outcome itself. It is past the point where both the store and the channel are usable, which the
+        note needs. And on the web it lands after the front end has painted the history, which would wipe
+        a message sent before it.
+
+        The record is what a later visit to the conversation replays; the live copy is what the user sees
+        now, and goes out even when the conversation is gone, since the user still asked for the outcome.
+        It is sent into the conversation on screen only when that is the one that asked: the new assistant
+        opens on whichever conversation it adopts, which need not be the asker (a tool's request from a
+        backgrounded conversation, say). Otherwise it is an alert, linked to the asker where a front end
+        can link one, rather than a line in a conversation it is not about.
+        """
+        note = consume_note(self._config.lifecycle_note_path)
+        if note is None:
+            return
+        exists = note.conversation_id is not None and self._book.exists(note.conversation_id)
+        if exists:
+            # Display-only: a store error here must not fail `start()` after everything else succeeded.
+            try:
+                self._book.record_lifecycle(note.conversation_id, note.text)
+            except Exception:
+                logger.warning("Could not record the lifecycle note.", exc_info=True)
+        elif note.conversation_id is not None:
+            logger.info("The conversation %s a lifecycle note was for is gone; sending it only.", note.conversation_id)
+        try:
+            if note.conversation_id is None or note.conversation_id == self._active_id:
+                await self._ui.send(note.text)
+            else:
+                await self._ui.alert(note.text, conversation_id=note.conversation_id if exists else None)
+        except Exception:
+            logger.warning("Could not send the lifecycle note.", exc_info=True)
 
     @property
     def _agent(self) -> aio.SkillAgent:
@@ -605,7 +704,11 @@ class Assistant:
         Unlike the conversation operations around it, this abandons no pending approval and switches no
         conversation. A pending question belongs to a turn in flight, which this refuses outright, and
         the conversation being edited is the one already in view.
+
+        Raises ``LifecyclePending`` while a reload or restart waits, for the reason
+        :meth:`_refuse_while_pending` gives.
         """
+        self._refuse_while_pending()
         if self.turn_running(conversation_id):
             raise TurnInFlight(f"Conversation {conversation_id} has a turn in flight.")
         return await self._book.truncate(conversation_id, message_index, turn_running=self.turn_running)
@@ -645,7 +748,12 @@ class Assistant:
         end repaints from it right after this returns, possibly before the turn's task has first run,
         and it is the only route a turn the server started has to put its user bubble on the page;
         ``token`` rides it so ``turn_saved`` can stamp the turn's controls on that bubble.
+
+        ``LifecyclePending`` is raised first, before anything is read: a front end's retry starts a turn
+        from outside the serve loop, so it needs the same refusal the serve loop gives a typed message
+        while a reload or restart waits (invariant 11 in ``core/turns.py``).
         """
+        self._refuse_while_pending()
         if self.turn_running(conversation_id):
             raise TurnInFlight(f"Conversation {conversation_id} has a turn in flight.")
         message, metadata = self._book.opening_message(conversation_id, message_index)
@@ -693,7 +801,17 @@ class Assistant:
                 logger.warning("Could not raise the dropped-images notice for a retry.", exc_info=True)
 
     async def delete_conversation(self, conversation_id: str) -> None:
-        """Delete a conversation, switching away from it if it was the one being viewed."""
+        """Delete a conversation, switching away from it if it was the one being viewed.
+
+        Raises ``LifecyclePending`` while a reload or restart waits, for the reason
+        :meth:`_refuse_while_pending` gives.
+        """
+        self._refuse_while_pending()
+        await self._delete_conversation(conversation_id)
+
+    async def _delete_conversation(self, conversation_id: str) -> None:
+        """Delete without the pending refusal, for a caller that is not a front end: a scheduled task
+        pruning its old runs, which runs on its own job task and so has no socket to block."""
         if conversation_id == self._active_id:
             self._human.abandon_all()
         await self._book.delete(conversation_id, cancel_turn=self._cancel_turn)
@@ -710,7 +828,16 @@ class Assistant:
         An empty title writes nothing rather than clearing the one there. A cleared input is a
         cancelled rename in every editor a user has met, and a conversation with no title at all is
         already reachable by other means (``truncate`` drops one when no user turn survives).
+
+        Raises ``LifecyclePending`` while a reload or restart waits, for the reason
+        :meth:`_refuse_while_pending` gives.
         """
+        self._refuse_while_pending()
+        return await self._rename_conversation(conversation_id, title, replacing=replacing)
+
+    async def _rename_conversation(self, conversation_id: str, title: str, *, replacing: Optional[str]) -> bool:
+        """Rename without the pending refusal, for the rename a tool queued (see :meth:`schedule_rename`),
+        which is written from a background task rather than a front end's."""
         title = " ".join(title.split())[:TITLE_MAX]
         if not title:
             return False
@@ -731,7 +858,12 @@ class Assistant:
         Unlike ``_spawn_title`` this does not consult ``[assistant] generate_titles``. That setting
         governs the title nobody asked for; this one was asked for, and a user who turned the
         automatic titles off has not thereby declined the button they just pressed.
+
+        Raises ``LifecyclePending`` while a reload or restart waits: the write takes the gate, so it would
+        queue behind the drain and then be cancelled with the assistant, a title the user asked for and
+        never got.
         """
+        self._refuse_while_pending()
         self._track_title(self._rewrite_title(conversation_id))
 
     def schedule_rename(self, conversation_id: str, title: str) -> None:
@@ -759,7 +891,7 @@ class Assistant:
     async def _deferred_rename(self, conversation_id: str, title: str) -> None:
         """Write a queued rename. Catches everything, for the reason ``_write_title`` documents."""
         try:
-            await self.rename_conversation(conversation_id, title, replacing=None)
+            await self._rename_conversation(conversation_id, title, replacing=None)
         except Exception:
             logger.warning("Could not rename a conversation; keeping its current title", exc_info=True)
 
@@ -807,7 +939,12 @@ class Assistant:
         return model_record(self._config)
 
     async def apply_settings(self, incoming: dict) -> None:
-        """Apply an incoming settings payload at runtime and persist it to config.toml."""
+        """Apply an incoming settings payload at runtime and persist it to config.toml.
+
+        Raises ``LifecyclePending`` while a reload or restart waits, for the reason
+        :meth:`_refuse_while_pending` gives: the apply takes the exclusive hold, which the drain owns.
+        """
+        self._refuse_while_pending()
         await self._settings.apply_and_persist(incoming)
 
     def list_tasks(self) -> list[dict]:
@@ -821,7 +958,13 @@ class Assistant:
         dispatched on the string. Raises ``ValueError`` for anything not in it, and ``TaskError`` for a
         name that does not resolve. Nothing is returned: a front end shows the refreshed task list,
         not a sentence, and the sentences the tools return are written for a model.
+
+        ``run`` raises ``LifecyclePending`` while a reload or restart waits: the firing it starts would
+        queue behind the drain and be cancelled with the assistant, a run the user asked for and never
+        got. The other actions touch no turn and stay available.
         """
+        if action == "run":
+            self._refuse_while_pending()
         actions: dict[str, Callable[[], object]] = {
             "enable": lambda: self._tasks.set_enabled(name, True),
             "disable": lambda: self._tasks.set_enabled(name, False),
@@ -916,14 +1059,181 @@ class Assistant:
         except Exception:
             logger.warning("Could not rewrite a conversation's title; keeping the current one", exc_info=True)
 
+    async def request_lifecycle(
+        self,
+        action: Action,
+        *,
+        source: Literal["tool", "command"],
+        conversation_id: Optional[str],
+        force: bool = False,
+    ) -> Answer:
+        """Schedule a reload or restart for once every turn in flight has finished, and return at once.
+
+        ``Scheduled.waiting`` leaves out the asking conversation only when ``source`` is ``"tool"``.
+
+        Returning at once is what lets the lifecycle tool call this from inside its own turn. The wait is
+        an exclusive gate hold, and a turn holds a reader for its whole length, so taking the hold here
+        would wait on the very turn awaiting it (invariant 1 in ``core/turns.py``). It is taken instead by
+        :meth:`_carry_out`, a task outside every turn, which is invariant 11.
+
+        Checked before anything is held: config.toml is validated now (unless ``force``) so a broken file
+        is refused while the asker can still be told why, and validated again when the drain finishes,
+        because the file can change during the wait. No ``await`` comes between the pending check and
+        setting ``_pending``, so two requests cannot both pass it.
+        """
+        host = self._lifecycle
+        if host is None or action not in host.supports:
+            return Unsupported(action)
+        if self._pending is not None:
+            return AlreadyPending(self._pending.action)
+        report = ChangeReport(computed=False)
+        if not force:
+            prepared = self._prepare()
+            if prepared.errors:
+                return Refused(prepared.errors)
+            report = prepared.report
+        request = Request(action=action, source=source, conversation_id=conversation_id, force=force, report=report)
+        host.hold(request)
+        self._pending = request
+        self._carry_out_task = asyncio.create_task(self._carry_out(request))
+        # A tool's own turn is waited on by design, so naming it says nothing. A typed command names every
+        # conversation with a turn in flight, the one in view included.
+        waiting = tuple(cid for cid in self._tracker.live_conversations() if source != "tool" or cid != conversation_id)
+        return Scheduled(report=report, waiting=waiting)
+
+    @property
+    def ending(self) -> bool:
+        """Whether a reload or restart has drained the turns and this assistant is tearing down for it.
+
+        Set before the serve loop is cancelled and never cleared, so it covers the whole teardown, the
+        closing of the store included. A front end that hands this assistant work on a path of its own
+        (the web page's controls) reads it to stop doing so, since that work would meet what is closing.
+        """
+        return self._ending
+
+    def withdraw_lifecycle(self) -> bool:
+        """Call off the pending reload or restart and let turns start again. Returns whether one was called off.
+
+        ``False`` once the drain has finished, as well as when nothing is pending: by then the serve loop
+        is ending and the front end is about to carry the request out.
+        """
+        if self._pending is None or self._ending:
+            return False
+        # Waiting on the gate, so cancelling it withdraws the writer and lets queued turns through.
+        self._carry_out_task.cancel()
+        self._pending = None
+        self._lifecycle.withdraw()
+        return True
+
+    def _refuse_while_pending(self) -> None:
+        """Raise ``LifecyclePending`` while a reload or restart waits; the front-end operations' shared guard.
+
+        Each operation calling this takes the turn gate, a conversation's reader or the exclusive hold,
+        and writer preference queues either behind the drain. The web front end awaits these on the one
+        task reading its socket, so a queued one would leave every frame behind it unread, an approval
+        reply included, and a drain waiting on a turn that waits on that approval would never finish.
+        Refusing at once keeps the socket read (invariant 11).
+        """
+        if self._pending is not None:
+            raise LifecyclePending(self._pending.action)
+
+    def _prepare(self) -> Prepared:
+        """Check config.toml as it is now against the toolsets this process started with."""
+        return prepare(
+            self._config,
+            self._resolve,
+            startup_text=self._startup_text,
+            process_text=self._process_text,
+            flag_keys=self._flag_keys,
+            # Pinned by `discover_toolsets`, cached for the process, so these are the names it started with.
+            pinned_toolsets=pinned_toolset_names(),
+        )
+
+    async def _carry_out(self, request: Request) -> None:
+        """Wait for every turn to finish, check config.toml again, then end the serve loop or stand down.
+
+        The exclusive hold is the wait: it is granted once the reader count reaches zero, which includes
+        the turn that asked, so that turn's reply is saved first. Writer preference keeps any turn queued
+        behind it (a scheduled firing) from starting meanwhile.
+
+        On success the scheduler is stopped and the serve loop's task cancelled, so `run` returns through
+        its usual teardown and the front end carries the request out. The hold is kept
+        until that teardown cancels this task, so a firing queued on the gate is cancelled with the
+        scheduler rather than let through onto an assistant being torn down.
+
+        On failure the assistant keeps serving the config it has, and says why. The record's text is
+        the check's errors as they are; the asker was already told the request was scheduled, so this
+        is the one place the failure can be reported.
+        """
+        async with self._gate.exclusive():
+            if request.force:
+                errors: tuple[str, ...] = ()
+            else:
+                try:
+                    errors = self._prepare().errors
+                except Exception as error:
+                    # `prepare` reports a config fault as an error rather than raising, so this is a bug;
+                    # standing down keeps it from leaving every message refused for the life of the process.
+                    logger.exception("The config check before a %s raised", request.action)
+                    errors = (str(error) or type(error).__name__,)
+            if not errors:
+                self._ending = True
+                # Stopped here as well as by the serve loop's `finally`, which never runs for a serve task
+                # cancelled before its first step; `run` cancels one created after this point itself.
+                self._scheduler.stop()
+                if self._serve_task is not None:
+                    self._serve_task.cancel()
+                await asyncio.Event().wait()  # never set: `run`'s teardown cancels this task
+            # Only a failed check reaches here.
+            self._pending = None
+            try:
+                self._lifecycle.withdraw()
+            except Exception:
+                logger.warning("The front end could not withdraw a failed %s.", request.action, exc_info=True)
+            text = lifecycle_commands.failure_text(errors)
+            if request.conversation_id is not None:
+                try:
+                    self._book.record_lifecycle(request.conversation_id, text)
+                except Exception:
+                    logger.warning("Could not record a failed %s.", request.action, exc_info=True)
+        logger.warning("A %s was called off, config.toml no longer loads: %s", request.action, text)
+        try:
+            await self._ui.alert(text, conversation_id=request.conversation_id)
+        except Exception:
+            logger.warning("Could not raise the failed-%s notice.", request.action, exc_info=True)
+
+    async def _end_carry_out(self) -> None:
+        """Cancel the carry-out task, whether it holds the gate or is still waiting for it, and let it settle.
+
+        Still waiting means the channel closed on its own during the drain (a web page disconnecting).
+        The request stays held by the front end, which carries it out once this teardown finishes.
+        A no-op once the task has ended, so `run`'s teardown can call it at both of the points it needs.
+        """
+        task = self._carry_out_task
+        if task is not None and not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
     async def run(self) -> None:
-        """Serve the channel and run the scheduler concurrently until the channel closes."""
+        """Serve the channel and run the scheduler concurrently until the channel closes.
+
+        Or until a reload or restart has drained the turns and cancelled the serve loop (see
+        :meth:`_carry_out`). A child task cancelled from outside the group does not cancel a
+        ``TaskGroup``, so that ending returns from here normally, through the same teardown.
+        """
         await self.start()  # a no-op when the front end already paid for it
         try:
             async with asyncio.TaskGroup() as tg:
-                tg.create_task(self._serve_channel())
+                self._serve_task = tg.create_task(self._serve_channel())
+                if self._ending:  # carried out while `start` was still running, before the loop existed
+                    self._serve_task.cancel()
                 tg.create_task(self._scheduler.run())
         finally:
+            # A request still waiting on the gate (the channel closed during the drain) stops waiting
+            # before the turns it waits on are cancelled below; otherwise it would take the hold as they
+            # end and run its check against a store being closed. The front end still holds it.
+            if not self._ending:
+                await self._end_carry_out()
             # Cancel every turn still running at shutdown and let the cancellations settle (each turn
             # persists its partial state on stop), so no task is left pending. Read from `live()`, not
             # from the per-conversation entries: a turn submitted while another was running on its
@@ -943,15 +1253,33 @@ class Assistant:
                 task.cancel()
             if self._title_tasks:
                 await asyncio.gather(*list(self._title_tasks), return_exceptions=True)
-            await self._cancel_alerts()
-            for conn in self._mcp_servers:
-                try:
-                    await conn.client.aclose()
-                except Exception:
-                    logger.debug("Error closing MCP client", exc_info=True)
-            if self._state is not None:
-                await self._state.aclose()
-            self._store.close()
+            await self.aclose()
+            # A carried-out request's hold is released last, once nothing queued on the gate (a firing,
+            # a title write, a follow-up turn) is left to be let through (invariant 11).
+            await self._end_carry_out()
+
+    async def aclose(self) -> None:
+        """Release what this assistant opened: its MCP connections, its toolsets' stores, and the session store.
+
+        The release half of :meth:`run`'s teardown, which calls it, and public so a front end can release
+        an assistant that never ran: one whose :meth:`start` failed holds an open session store, and
+        whatever MCP servers it reached first, and a front end falling back to another config would
+        otherwise open a second handle on the same sessions file beside it. Safe on an assistant that was
+        created but never started, and safe to call twice. Alerts still waiting to be raised are cancelled
+        first, as the teardown always did, since one must not outlive what it reports on.
+        """
+        if self._closed:
+            return
+        self._closed = True
+        await self._cancel_alerts()
+        for conn in self._mcp_servers:
+            try:
+                await conn.client.aclose()
+            except Exception:
+                logger.debug("Error closing MCP client", exc_info=True)
+        if self._state is not None:
+            await self._state.aclose()
+        self._store.close()
 
     async def _serve_channel(self) -> None:
         try:
@@ -959,7 +1287,12 @@ class Assistant:
                 raw = msg.text or ""
                 text = raw.strip().lower()
                 if text == "/stop":
-                    self._stop_active_turn()
+                    # While a reload or restart waits, every turn in flight is what it is waiting on, so a
+                    # stop reaches all of them rather than only the viewed conversation's.
+                    if self._pending is not None:
+                        self._stop_waited_turns()
+                    else:
+                        self._stop_active_turn()
                     continue
                 # /diag reports live state (and the wedged turn's async stack) without touching the
                 # turn gate, so it still answers when a hung turn is holding it. Handled here, like /stop.
@@ -967,6 +1300,11 @@ class Assistant:
                     await self._ui.send(self._diag_report())
                     continue
                 word, argument = _slash_command(raw)
+                # Above the pending-answer check, as `/stop` is: `/reload cancel` is how a pending request is
+                # called off, and typing `/reload` again is answered with what is already pending.
+                if word in lifecycle_commands.COMMANDS:
+                    await self._run_lifecycle_command(word, argument)
+                    continue
                 # The conversation commands sit above the pending-answer check for the reason `/stop`
                 # does: someone who types `/new` while a question is on screen is asking to leave that
                 # question behind, and switching abandons it (`HumanGate.abandon_all`) exactly as the
@@ -979,6 +1317,13 @@ class Assistant:
                 # answer, not a new turn. (A `/stop` above still takes priority, cancelling the waiting
                 # turn.) A web button's reply names the approval it answers; a typed one does not.
                 if self._human.resolve_reply(raw, text, approval_id=msg.metadata.get("approval")):
+                    continue
+                # Below the reply check, since a turn being waited on may itself be waiting on an approval,
+                # and above every branch that starts a turn or joins one (a workflow, a plain turn, a
+                # message for the running turn): a turn started now would extend a wait that has no
+                # timeout, and a message queued now would be lost to a restart (invariant 11).
+                if self._pending is not None:
+                    await self._ui.send(lifecycle_commands.pending_reply(self._pending.action))
                     continue
                 # A workflow command runs this one turn through that workflow (the web UI's Plan
                 # toggle sends "/plan <task>", which is exactly this path). Any other message runs a
@@ -1072,6 +1417,32 @@ class Assistant:
         # the user to every reader on the bus, since a channel has no way yet to address a single run.
         return info.bus.send(msg.text or "", sender=USER, to=EVERYONE, token=(msg.metadata or {}).get("token"))
 
+    async def _run_lifecycle_command(self, word: str, argument: str) -> None:
+        """Run `/reload`, `/restart`, or either one's `cancel`, and report the outcome on the channel.
+
+        Always available, independent of any declared toolset (see ``core/lifecycle_commands.py``). The
+        request names the viewed conversation, so the outcome of a restart lands where the user typed it.
+        """
+        parsed = lifecycle_commands.parse(word, argument)
+        if parsed is None:
+            await self._ui.send(lifecycle_commands.USAGE)
+            return
+        action, mode = parsed
+        if mode == "cancel":
+            pending = self._pending
+            if self.withdraw_lifecycle():
+                await self._ui.send(lifecycle_commands.called_off(pending.action))
+            else:
+                await self._ui.send(lifecycle_commands.nothing_to_cancel(action))
+            return
+        answer = await self.request_lifecycle(
+            action, source="command", conversation_id=self._active_id, force=mode == "force"
+        )
+        if isinstance(answer, Scheduled):
+            await self._ui.send(lifecycle_commands.scheduled(action, answer, force=mode == "force"))
+        else:
+            await self._ui.send(lifecycle_commands.describe(answer))
+
     async def _run_conversation_command(self, word: str, argument: str) -> None:
         """Run `/new`, `/conversations`, or `/switch`, and report what happened on the channel.
 
@@ -1157,6 +1528,13 @@ class Assistant:
     def _stop_active_turn(self) -> None:
         """Cancel the viewed conversation's tracked turn (if any); the /stop branch's helper."""
         self._cancel_turn(self._active_id)
+
+    def _stop_waited_turns(self) -> None:
+        """Cancel every turn still running, displaced ones included; the /stop branch's helper while a
+        reload or restart drains. Each cancelled turn saves its partial state, which is what lets the
+        drain finish."""
+        for handle in self._tracker.live():
+            handle.cancel()
 
     def _gate_for(self, agent_name: str) -> Callable:
         """The approval hook for one agent: the shared gate with that agent's name bound in.
@@ -1252,4 +1630,31 @@ class Assistant:
         task_id: Optional[str] = None,
         max_conversations: int = 0,
     ) -> None:
-        await self._turns.proactive(prompt, task_name=task_name, task_id=task_id, max_conversations=max_conversations)
+        # Refused before `proactive` resolves a target, which would mint a conversation for a run that the
+        # drain then cancels at teardown (invariant 11 in `core/turns.py`).
+        if self._pending is not None:
+            logger.info("Skipped a scheduled firing: a %s is pending.", self._pending.action)
+            await self._report_skipped_firing(self._pending.action, task_name, task_id)
+            return
+        try:
+            await self._turns.proactive(
+                prompt, task_name=task_name, task_id=task_id, max_conversations=max_conversations
+            )
+        except asyncio.CancelledError:
+            # A firing already queued on the gate when the request arrived, cancelled at teardown with the
+            # scheduler. A firing that was running when the request arrived was waited on, not cancelled.
+            if self._pending is not None:
+                await self._report_skipped_firing(self._pending.action, task_name, task_id)
+            raise
+
+    async def _report_skipped_firing(self, action: Action, task_name: Optional[str], task_id: Optional[str]) -> None:
+        """Say that a scheduled task came due during a reload or restart and did not run.
+
+        The scheduler's bookkeeping runs afterward as for any firing, so a one-shot is retired as spent
+        although it never ran; this alert is the only sign of that. Grouped by task as every task's alert is.
+        Nobody awaits a firing, so a channel that cannot take the alert must not fail the scheduler's job.
+        """
+        try:
+            await self._ui.alert(lifecycle_commands.skipped_firing(action, task_name), group=task_id)
+        except Exception:
+            logger.warning("Could not raise the skipped-firing notice for %s.", task_name, exc_info=True)

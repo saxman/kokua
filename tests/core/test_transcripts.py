@@ -446,3 +446,55 @@ def test_a_recorded_turn_does_not_also_regex_its_tool_results():
 def test_a_turn_stored_before_artifacts_were_recorded_still_shows_its_image():
     items = replay_items(_turn_with_two_tool_rounds())
     assert {"type": "image", "url": "/images/a.png", "from": "assistant"} in items
+
+
+def test_replay_places_lifecycle_item_after_its_message():
+    messages = [_said("user", "first"), _said("assistant", "answer")]
+
+    items = replay_items(messages, lifecycle=[{"after": 1, "text": "Reloaded.", "ts": "2026-11-30T10:00:00"}])
+
+    assert [item["type"] for item in items] == ["user", "lifecycle", "message"]
+    assert items[1] == {"type": "lifecycle", "text": "Reloaded.", "ts": "2026-11-30T10:00:00"}
+
+
+def test_replay_clamps_a_lifecycle_record_past_the_end_to_the_end():
+    """A truncation can leave `after` beyond the shortened transcript; the outcome is still shown."""
+    messages = [_said("user", "first"), _said("assistant", "answer")]
+
+    items = replay_items(messages, lifecycle=[{"after": 9, "text": "Reloaded."}])
+
+    assert [item["type"] for item in items] == ["user", "message", "lifecycle"]
+
+
+def test_replay_skips_a_malformed_lifecycle_record_and_keeps_the_rest(caplog):
+    messages = [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello"}]
+
+    with caplog.at_level("WARNING", logger="kokua.core.transcripts"):
+        items = replay_items(
+            messages,
+            lifecycle=[{"after": "soon", "text": "Bad."}, "not a record", {"after": None}, {"after": 1, "text": "Ok."}],
+        )
+
+    assert [item.get("text") for item in items if item["type"] == "lifecycle"] == ["Ok."]
+    assert [item["type"] for item in items] == ["user", "lifecycle", "message"]
+    assert sum("malformed lifecycle record" in record.getMessage() for record in caplog.records) == 3
+
+
+def test_replay_places_lifecycle_after_the_previous_turns_trailing_items():
+    """The failure notice is deferred to the turn's end, so a record at the next turn's start follows it."""
+    messages = [_said("user", "first"), _said("assistant", "answer"), _said("user", "second")]
+
+    items = replay_items(messages, failure={"0": "It stopped."}, lifecycle=[{"after": 2, "text": "Reloaded."}])
+
+    assert [item["type"] for item in items] == ["user", "message", "notice", "lifecycle", "user"]
+
+
+def test_replay_places_lifecycle_before_a_mid_turn_message_and_the_turns_trailing_items():
+    """A mid-turn message continues the turn, so its trailing failure notice still comes after both."""
+    messages = [_said("user", "first"), _said("assistant", "answer"), _said("user", "also this")]
+
+    items = replay_items(
+        messages, failure={"0": "It stopped."}, mid_turn={"0": [2]}, lifecycle=[{"after": 2, "text": "Reloaded."}]
+    )
+
+    assert [item["type"] for item in items] == ["user", "message", "lifecycle", "inbox", "notice"]

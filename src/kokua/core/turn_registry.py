@@ -137,6 +137,13 @@ class TurnTracker:
         record it makes while unwinding raises out of a task nobody is watching."""
         return [handle for _, handle in self._live if not handle.done]
 
+    def live_conversations(self) -> list[str]:
+        """The conversations with a turn still running, each once, in the order their first live turn started.
+
+        Read off the live list for ``live()``'s reason: a reload or restart waits for every running turn,
+        and names the conversations it is waiting on, so a displaced turn's conversation counts too."""
+        return list(dict.fromkeys(cid for cid, handle in self._live if not handle.done))
+
     def for_task(self, task_id: str) -> list[tuple[str, "TurnInfo"]]:
         """Every still-running turn that is a firing of ``task_id``, as ``(conversation id, info)``.
 
