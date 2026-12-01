@@ -82,8 +82,9 @@ class Request:
 class Scheduled:
     """The request is held, and runs once every turn in flight has finished.
 
-    ``waiting`` names the *other* conversations with a turn in flight when it was scheduled. The asking
-    conversation is left out: its own turn is the one making the request, so naming it says nothing.
+    ``waiting`` names the conversations with a turn in flight when it was scheduled. When the lifecycle tool
+    asked, its own conversation is left out: that turn is the one making the request, so naming it says
+    nothing. A typed command names every one, the viewed conversation included.
     """
 
     report: ChangeReport
@@ -117,9 +118,10 @@ Answer = Scheduled | Refused | Unsupported | AlreadyPending
 class LifecyclePending(Exception):
     """A turn was refused because a reload or restart is waiting for the turns in flight to finish.
 
-    Raised by a route that starts a turn from outside the serve loop (a front end's retry), which has no
-    reply of its own to send. A turn started now would either be cut off by a restart or extend a wait
-    that has no timeout, so it is turned away rather than queued.
+    Raised by every front-end operation that would take the turn gate while a request is pending (a retry,
+    a delete, a truncate, a rename, a settings change, a task run), which has no reply of its own to send.
+    Each would queue behind the drain, and a turn started now would either be cut off by a restart or extend
+    a wait that has no timeout, so it is turned away rather than queued.
     """
 
     def __init__(self, action: Action):

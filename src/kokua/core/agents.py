@@ -22,7 +22,7 @@ from aimu.tools.groups import CORE_TOOL_NAMES
 
 from kokua.config.file import ConfigError, check_resident_within_available
 from kokua.config.schema import ALL_TOOLSETS, DEFAULT_SYSTEM_MESSAGE, AssistantConfig
-from kokua.core import conversation_commands
+from kokua.core import conversation_commands, lifecycle_commands
 from kokua.core.messaging import EVERYONE, USER, WORKER_SOURCE
 from kokua.core.metrics import record_event
 from kokua.core.transcripts import SPAWN_SUBAGENT_TOOL_NAME
@@ -638,8 +638,9 @@ def validated_registry(config: AssistantConfig) -> ToolsetRegistry:
 # Commands the serve loop owns and a workflow therefore cannot claim. Checked at startup, because a
 # workflow silently shadowed by /stop would look like a workflow that simply never runs. The
 # conversation commands are dispatched in the same loop and ahead of the workflow lookup, so they
-# shadow exactly the same way and are read from the module that owns them rather than spelled twice.
-RESERVED_COMMANDS = frozenset({"stop", "diag"}) | conversation_commands.COMMANDS
+# shadow exactly the same way, as do `/reload` and `/restart`, and both sets are read from the modules that
+# own them rather than spelled twice.
+RESERVED_COMMANDS = frozenset({"stop", "diag"}) | conversation_commands.COMMANDS | lifecycle_commands.COMMANDS
 
 
 def build_command_map(config: AssistantConfig, registry: ToolsetRegistry) -> dict[str, "Workflow"]:

@@ -158,6 +158,9 @@ class LiveState:
     # inside its own turn (invariant 11 in ``core/turns.py``). Assigned by the composition root, which owns
     # the turn gate the wait is taken on.
     request_lifecycle: Optional[Callable[..., Awaitable["Answer"]]] = None
+    # Whether a reload or restart is waiting for the turns to finish. A run started now would queue behind the
+    # drain and be cancelled at teardown, so ``tasks`` refuses it up front.
+    lifecycle_pending: Optional[Callable[[], bool]] = None
     # Every skills MCP client `skill_tools` has built, not only the current one: a worker spawned before a
     # refresh may still be calling the old client's callables, so a client is closed only by close(). The
     # list grows by one per script-changing skill write (an authored skill or an added script) whose map
@@ -417,6 +420,7 @@ class LiveState:
                 "max_task_conversations", DEFAULT_MAX_TASK_CONVERSATIONS
             ),
             stop_run=self.stop_task_runs,
+            run_refused=self.lifecycle_pending or (lambda: False),
             rename_conversations=(
                 (lambda old, new: self.conversation_book.retag_task(old, new)) if self.conversation_book else None
             ),

@@ -48,6 +48,10 @@ class TaskNotFound(TaskError):
         self.handle = handle
 
 
+class RunRefused(TaskError):
+    """A run was asked for while the assistant is about to end, so it would be cancelled before it began."""
+
+
 class ScheduleInvalid(TaskError):
     """A schedule cannot be interpreted. Its message is the reason, ready to interpolate."""
 
@@ -119,6 +123,10 @@ class TaskService:
     assistant's bookkeeping, not the store's. Left unset, :meth:`stop` reports nothing running, which
     is the truth for a service with no live turns behind it.
 
+    ``run_refused`` says whether a manual run would be cancelled before it began (a reload or restart is
+    waiting to end the assistant). Read by :meth:`run_now`, whose enqueued firing would otherwise be reported
+    as started and then never run.
+
     ``rename_conversations`` re-points the conversations a task minted when the task is renamed,
     returning how many moved. Injected for the same reason ``fire`` and ``stop_run`` are: which
     conversations exist is the assistant's bookkeeping, not the store's. Left unset, a rename moves the
@@ -130,6 +138,7 @@ class TaskService:
     fire: Callable[..., Awaitable[None]]
     default_max_conversations: Callable[[], int] = lambda: 0
     stop_run: Optional[Callable[[str], tuple[int, bool]]] = None
+    run_refused: Callable[[], bool] = lambda: False
     rename_conversations: Optional[Callable[[str, str], int]] = None
 
     # -- reading ---------------------------------------------------------------------------------
@@ -475,9 +484,12 @@ class TaskService:
         The firing is enqueued rather than awaited: ``fire`` re-acquires the assistant lock that the
         caller's own turn is holding, so running it inline here would deadlock. ``at(0)`` runs it once
         the current turn releases that lock, under a distinct job name so it cannot collide with the
-        record's real armed job (whose name is the task's).
+        record's real armed job (whose name is the task's). Raises :class:`RunRefused` when ``run_refused``
+        says nothing can start.
         """
         record = self._require(name)
+        if self.run_refused():
+            raise RunRefused(name)
         self.scheduler.at(
             0,
             functools.partial(self._fire, name, record["schedule"], rearm=False),

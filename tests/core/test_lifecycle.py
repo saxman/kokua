@@ -678,3 +678,105 @@ async def test_start_still_sends_a_note_whose_conversation_is_gone(tmp_path, cap
     assert channel.sent == ["Reloaded."]
     assert not assistant._book.exists("gone")
     assert any("gone" in record.getMessage() for record in caplog.records)
+
+
+async def test_a_typed_request_names_the_asking_conversation_and_a_tools_does_not(tmp_path):
+    host = FakeHost()
+    channel = QueueChannel()
+    client = BlockingModelClient()
+    assistant, _ = await lifecycle_assistant(tmp_path, channel, host=host, client=client)
+    run = asyncio.create_task(assistant.run())
+    await start_blocked_turn(channel, client)
+    viewed = assistant.active_id
+
+    typed = await assistant.request_lifecycle(Action.RELOAD, source="command", conversation_id=viewed)
+    assert typed.waiting == (viewed,)
+    assistant.withdraw_lifecycle()
+    from_tool = await assistant.request_lifecycle(Action.RELOAD, source="tool", conversation_id=viewed)
+    assert from_tool.waiting == ()
+
+    client.release.set()
+    await asyncio.wait_for(run, timeout=5)
+
+
+async def test_a_store_error_recording_the_note_does_not_fail_start(tmp_path, monkeypatch, caplog):
+    channel = FakeChannel()
+    assistant, _ = await lifecycle_assistant(tmp_path, channel, client=MockAsyncModelClient([]))
+    lifecycle.write_note(
+        assistant._config.lifecycle_note_path, lifecycle.Note(conversation_id=assistant.active_id, text="Restarted.")
+    )
+
+    def broken(*args):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(assistant._book, "record_lifecycle", broken)
+    with caplog.at_level("WARNING", logger="kokua.core.assistant"):
+        await assistant.start()
+
+    assert channel.sent == ["Restarted."]
+    assert any("Could not record the lifecycle note" in record.getMessage() for record in caplog.records)
+
+
+async def test_a_firing_arriving_while_pending_mints_no_conversation(tmp_path):
+    host = FakeHost()
+    channel = QueueChannel()
+    client = BlockingModelClient()
+    assistant, _ = await lifecycle_assistant(tmp_path, channel, host=host, client=client)
+    run = asyncio.create_task(assistant.run())
+    await start_blocked_turn(channel, client)
+    await assistant.request_lifecycle(Action.RELOAD, source="command", conversation_id=assistant.active_id)
+    before = len(assistant._book.summaries())
+
+    await asyncio.wait_for(assistant._proactive("scheduled work", task_name="t", task_id="t"), timeout=5)
+
+    assert len(assistant._book.summaries()) == before
+    client.release.set()
+    await asyncio.wait_for(run, timeout=5)
+
+
+async def test_run_now_is_refused_while_pending_and_the_tool_says_so(tmp_path):
+    from kokua.scheduling import RunRefused
+    from kokua.toolsets.scheduling import make_scheduling_tools
+
+    host = FakeHost()
+    channel = QueueChannel()
+    client = BlockingModelClient()
+    assistant, _ = await lifecycle_assistant(tmp_path, channel, host=host, client=client)
+    run = asyncio.create_task(assistant.run())
+    await start_blocked_turn(channel, client)
+    tasks = assistant._tasks
+    tools = {fn.__name__: fn for fn in make_scheduling_tools(tasks)}
+    await tools["schedule_task"]("ping", "interval", interval_seconds=3600, name="r")
+    await assistant.request_lifecycle(Action.RELOAD, source="command", conversation_id=assistant.active_id)
+
+    with pytest.raises(RunRefused):
+        tasks.run_now("r")
+    out = await tools["run_scheduled_task"]("r")
+    assert out.startswith("Not started")
+
+    client.release.set()
+    await asyncio.wait_for(run, timeout=5)
+
+
+async def test_a_front_end_that_cannot_withdraw_still_clears_pending(tmp_path, caplog):
+    class BrokenHost(FakeHost):
+        def withdraw(self):
+            raise RuntimeError("socket gone")
+
+    host = BrokenHost()
+    channel = QueueChannel()
+    client = BlockingModelClient()
+    client._responses.append("still here")
+    assistant, _ = await lifecycle_assistant(tmp_path, channel, host=host, client=client, fail_after=1)
+    run = asyncio.create_task(assistant.run())
+    await start_blocked_turn(channel, client)
+    await assistant.request_lifecycle(Action.RELOAD, source="command", conversation_id=assistant.active_id)
+
+    with caplog.at_level("WARNING", logger="kokua.core.assistant"):
+        client.release.set()
+        await assistant._carry_out_task
+
+    assert assistant._pending is None
+    assert any("could not withdraw" in record.getMessage() for record in caplog.records)
+    channel.inbox.put_nowait(None)
+    await asyncio.wait_for(run, timeout=5)

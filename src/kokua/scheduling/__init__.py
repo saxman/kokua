@@ -8,6 +8,7 @@ from .tasks import (
     DuplicateName,
     EnabledResult,
     InvalidRetention,
+    RunRefused,
     ScheduleInvalid,
     SchedulePast,
     StopResult,
@@ -28,4 +29,5 @@ __all__ = [
     "SchedulePast",
     "DuplicateName",
     "InvalidRetention",
+    "RunRefused",
 ]

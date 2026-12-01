@@ -40,7 +40,7 @@ from kokua.core.build import (
 )
 from kokua.config import AssistantConfig
 from kokua.config.schema import BUILTIN_COLLECTION
-from kokua.core import conversation_commands
+from kokua.core import conversation_commands, lifecycle_commands
 from kokua.core.auto_approval import resolve_auto_approval
 from kokua.core.conversations import UNTITLED, ConversationBook, TurnInFlight
 from kokua.core.diagnostics import diag_report
@@ -381,6 +381,7 @@ class Assistant:
         state.toolset_built = assistant._on_toolset_built
         state.alert_soon = assistant._alert_soon
         state.request_lifecycle = assistant.request_lifecycle
+        state.lifecycle_pending = lambda: assistant._pending is not None
         assistant._state = state
         assistant._tasks = state.tasks
         # The workflow context needs the shared toolset state, which does not exist until here.
@@ -516,7 +517,11 @@ class Assistant:
             return
         if note.conversation_id is not None:
             if self._book.exists(note.conversation_id):
-                self._book.record_lifecycle(note.conversation_id, note.text)
+                # Display-only: a store error here must not fail `start()` after everything else succeeded.
+                try:
+                    self._book.record_lifecycle(note.conversation_id, note.text)
+                except Exception:
+                    logger.warning("Could not record the lifecycle note.", exc_info=True)
             else:
                 logger.info(
                     "The conversation %s a lifecycle note was for is gone; sending it only.", note.conversation_id
@@ -1052,6 +1057,8 @@ class Assistant:
     ) -> Answer:
         """Schedule a reload or restart for once every turn in flight has finished, and return at once.
 
+        ``Scheduled.waiting`` leaves out the asking conversation only when ``source`` is ``"tool"``.
+
         Returning at once is what lets the lifecycle tool call this from inside its own turn. The wait is
         an exclusive gate hold, and a turn holds a reader for its whole length, so taking the hold here
         would wait on the very turn awaiting it (invariant 1 in ``core/turns.py``). It is taken instead by
@@ -1077,7 +1084,9 @@ class Assistant:
         host.hold(request)
         self._pending = request
         self._carry_out_task = asyncio.create_task(self._carry_out(request))
-        waiting = tuple(cid for cid in self._tracker.live_conversations() if cid != conversation_id)
+        # A tool's own turn is waited on by design, so naming it says nothing. A typed command names every
+        # conversation with a turn in flight, the one in view included.
+        waiting = tuple(cid for cid in self._tracker.live_conversations() if source != "tool" or cid != conversation_id)
         return Scheduled(report=report, waiting=waiting)
 
     def withdraw_lifecycle(self) -> bool:
@@ -1154,8 +1163,11 @@ class Assistant:
                 await asyncio.Event().wait()  # never set: `run`'s teardown cancels this task
             # Only a failed check reaches here.
             self._pending = None
-            self._lifecycle.withdraw()
-            text = "\n".join(errors)
+            try:
+                self._lifecycle.withdraw()
+            except Exception:
+                logger.warning("The front end could not withdraw a failed %s.", request.action, exc_info=True)
+            text = lifecycle_commands.failure_text(errors)
             if request.conversation_id is not None:
                 try:
                     self._book.record_lifecycle(request.conversation_id, text)
@@ -1250,6 +1262,11 @@ class Assistant:
                     await self._ui.send(self._diag_report())
                     continue
                 word, argument = _slash_command(raw)
+                # Above the pending-answer check, as `/stop` is: `/reload cancel` is how a pending request is
+                # called off, and typing `/reload` again is answered with what is already pending.
+                if word in lifecycle_commands.COMMANDS:
+                    await self._run_lifecycle_command(word, argument)
+                    continue
                 # The conversation commands sit above the pending-answer check for the reason `/stop`
                 # does: someone who types `/new` while a question is on screen is asking to leave that
                 # question behind, and switching abandons it (`HumanGate.abandon_all`) exactly as the
@@ -1268,10 +1285,7 @@ class Assistant:
                 # message for the running turn): a turn started now would extend a wait that has no
                 # timeout, and a message queued now would be lost to a restart (invariant 11).
                 if self._pending is not None:
-                    action = self._pending.action
-                    await self._ui.send(
-                        f"A {action} is pending, so that message was not run. Send it again once the {action} is done."
-                    )
+                    await self._ui.send(lifecycle_commands.pending_reply(self._pending.action))
                     continue
                 # A workflow command runs this one turn through that workflow (the web UI's Plan
                 # toggle sends "/plan <task>", which is exactly this path). Any other message runs a
@@ -1364,6 +1378,32 @@ class Assistant:
         # never reads can still be named by the follow-up turn it becomes (see `Message`). Sent from
         # the user to every reader on the bus, since a channel has no way yet to address a single run.
         return info.bus.send(msg.text or "", sender=USER, to=EVERYONE, token=(msg.metadata or {}).get("token"))
+
+    async def _run_lifecycle_command(self, word: str, argument: str) -> None:
+        """Run `/reload`, `/restart`, or either one's `cancel`, and report the outcome on the channel.
+
+        Always available, independent of any declared toolset (see ``core/lifecycle_commands.py``). The
+        request names the viewed conversation, so the outcome of a restart lands where the user typed it.
+        """
+        parsed = lifecycle_commands.parse(word, argument)
+        if parsed is None:
+            await self._ui.send(lifecycle_commands.USAGE)
+            return
+        action, mode = parsed
+        if mode == "cancel":
+            pending = self._pending
+            if self.withdraw_lifecycle():
+                await self._ui.send(lifecycle_commands.called_off(pending.action))
+            else:
+                await self._ui.send(lifecycle_commands.nothing_to_cancel(action))
+            return
+        answer = await self.request_lifecycle(
+            action, source="command", conversation_id=self._active_id, force=mode == "force"
+        )
+        if isinstance(answer, Scheduled):
+            await self._ui.send(lifecycle_commands.scheduled(action, answer, force=mode == "force"))
+        else:
+            await self._ui.send(lifecycle_commands.describe(answer))
 
     async def _run_conversation_command(self, word: str, argument: str) -> None:
         """Run `/new`, `/conversations`, or `/switch`, and report what happened on the channel.
@@ -1552,4 +1592,9 @@ class Assistant:
         task_id: Optional[str] = None,
         max_conversations: int = 0,
     ) -> None:
+        # Refused before `proactive` resolves a target, which would mint a conversation for a run that the
+        # drain then cancels at teardown (invariant 11 in `core/turns.py`).
+        if self._pending is not None:
+            logger.info("Skipped a scheduled firing: a %s is pending.", self._pending.action)
+            return
         await self._turns.proactive(prompt, task_name=task_name, task_id=task_id, max_conversations=max_conversations)
