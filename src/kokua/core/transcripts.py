@@ -575,10 +575,21 @@ def replay_items(
             add({"type": "lifecycle", "text": record.get("text", "")}, record.get("ts"))
 
     for index, message in enumerate(messages):
-        add_lifecycle(index)
         role = message.get("role")
         provenance = message.get(PROVENANCE_KEY)
         ts = message.get("timestamp")
+        opens_turn = (
+            role == "user"
+            and provenance not in _LOOP_PROVENANCE
+            and index not in mid_turn_set
+            and provenance not in (PROVENANCE_AGENT, PROVENANCE_MIXED)
+        )
+        # A record belongs after everything the messages before it produced. A message that opens a turn
+        # closes the previous one, whose deferred trailing items (failure, ending, undelivered) are only
+        # emitted by `flush_turn_end` below, so its record waits for that. Any other message continues
+        # the turn in progress, whose trailing items come after it, so the record goes first.
+        if not opens_turn:
+            add_lifecycle(index)
         if role == "user":
             if provenance in _LOOP_PROVENANCE:
                 # A framework-injected continuation/final-answer turn, not user input. Show a loop
@@ -619,6 +630,7 @@ def replay_items(
                 add(item, ts)
                 continue
             flush_turn_end()  # whatever turn was in progress ends where this one begins
+            add_lifecycle(index)
             current_turn_ts = ts
             record = requests.get(str(index)) or {}
             entry_run_id = record.get("entry_run_id")

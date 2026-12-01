@@ -464,3 +464,23 @@ def test_replay_clamps_a_lifecycle_record_past_the_end_to_the_end():
     items = replay_items(messages, lifecycle=[{"after": 9, "text": "Reloaded."}])
 
     assert [item["type"] for item in items] == ["user", "message", "lifecycle"]
+
+
+def test_replay_places_lifecycle_after_the_previous_turns_trailing_items():
+    """The failure notice is deferred to the turn's end, so a record at the next turn's start follows it."""
+    messages = [_said("user", "first"), _said("assistant", "answer"), _said("user", "second")]
+
+    items = replay_items(messages, failure={"0": "It stopped."}, lifecycle=[{"after": 2, "text": "Reloaded."}])
+
+    assert [item["type"] for item in items] == ["user", "message", "notice", "lifecycle", "user"]
+
+
+def test_replay_places_lifecycle_before_a_mid_turn_message_and_the_turns_trailing_items():
+    """A mid-turn message continues the turn, so its trailing failure notice still comes after both."""
+    messages = [_said("user", "first"), _said("assistant", "answer"), _said("user", "also this")]
+
+    items = replay_items(
+        messages, failure={"0": "It stopped."}, mid_turn={"0": [2]}, lifecycle=[{"after": 2, "text": "Reloaded."}]
+    )
+
+    assert [item["type"] for item in items] == ["user", "message", "lifecycle", "inbox", "notice"]
