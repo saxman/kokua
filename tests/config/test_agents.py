@@ -358,3 +358,21 @@ def test_update_config_can_write_the_default_cap(tmp_path):
     assert coerce_config_string("assistant", "max_iterations", "25", table=core_table()) == 25
     with pytest.raises(ConfigError):
         coerce_config_string("assistant", "max_iterations", "0", table=core_table())
+
+
+def test_the_delegating_roster_has_the_entry_agent_and_three_specialists():
+    from tests.channels import delegating_agents
+
+    agents = delegating_agents()
+    assert set(agents) == {"assistant", "researcher", "coder", "introspector"}
+    assert agents["assistant"].delegates_to == ["researcher", "coder", "introspector"]
+
+
+def test_the_delegating_roster_validates_and_is_a_fresh_copy_per_call(tmp_path):
+    from kokua.core.agents import build_registry, validate_agents
+    from tests.channels import _config, delegating_agents
+
+    config = _config(tmp_path, agents=delegating_agents())
+    validate_agents(config, build_registry(config))
+    delegating_agents()["researcher"].available.append("compute")
+    assert "compute" not in delegating_agents()["researcher"].available

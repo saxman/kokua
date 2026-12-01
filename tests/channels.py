@@ -109,6 +109,25 @@ def example_agents() -> dict[str, AgentConfig]:
     return {name: settings._parse_agent(name, deepcopy(spec)) for name, spec in _shipped_agents().items()}
 
 
+_DELEGATING_AGENTS_PATH = Path(__file__).parent / "fixtures" / "delegating_agents.toml"
+
+
+@lru_cache(maxsize=1)
+def _delegating_agent_specs() -> dict[str, dict]:
+    return tomllib.loads(_DELEGATING_AGENTS_PATH.read_text(encoding="utf-8"))["agents"]
+
+
+def delegating_agents() -> dict[str, AgentConfig]:
+    """An entry assistant delegating to three declared specialists, for tests about delegation itself.
+
+    The roster Kokua shipped before its single-agent default, kept as a fixture so delegation, messaging,
+    and sub-agent card tests have specialists to run against. Unlike `example_agents` it is not meant to
+    follow config.example.toml: those tests are about the machinery, which works the same for any roster.
+    Deep-copied per call for the same reason `example_agents` is.
+    """
+    return {name: settings._parse_agent(name, deepcopy(spec)) for name, spec in _delegating_agent_specs().items()}
+
+
 def planning_settings(**overrides) -> dict[str, dict]:
     """A complete ``toolset_settings`` carrying the ``[planning]`` section, with these overrides applied.
 
