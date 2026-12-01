@@ -4,6 +4,12 @@
 
 ### Getting started
 
+- **Welcome and setup skills, follow-ups**: the first-run copy no longer deletes a folder another process
+  created mid-install; the welcome logs the model and task lines it could not read, replays with its
+  timestamp, and a chip click appends to a draft in the composer on a new line instead of overwriting or
+  sending it. `kokua skills list` has a shorter header, and tests pin the tool names each setup skill calls,
+  the packaged-copy install, and reply-then-reload. The getting-started page notes the welcome is a
+  snapshot and links the skills and pages it names.
 - **Conversation openings, follow-ups**: `start_conversation` replies with the normalized title the sidebar
   shows and ignores stray spaces around `skill`; opening a conversation from the sidebar retires its "is
   ready" alert; a conversation just minted for an opening is not read back from the store. The "Sent by

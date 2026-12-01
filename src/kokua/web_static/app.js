@@ -1248,7 +1248,8 @@ function addSentByKokuaLabel(bubble) {
 // The welcome note, rendered through the same sanitizing path as any assistant answer. A chip puts its
 // words in the composer and submits the form, so the message is the user's own and takes exactly the
 // path a typed one does (a bubble, a token, a turn). The chips go only once the composer has taken the
-// text: a submit that could not send (socket closed) leaves it in the box and the chips in place.
+// text: a submit that could not send (socket closed) leaves it in the box and the chips in place. With a
+// draft already in the composer a chip appends instead and does not submit.
 function renderWelcome(item) {
   const bubble = addMarkdownBubble("assistant", item.text, item.ts);
   if (!item.suggestions || item.suggestions.length === 0) return;
@@ -1260,6 +1261,12 @@ function renderWelcome(item) {
     chip.className = "welcome-chip";
     chip.textContent = suggestion;
     chip.addEventListener("click", () => {
+      if (input.value.trim() !== "") {
+        // A draft is the user's: add the suggestion on a new line and leave the sending to them.
+        input.value = `${input.value}\n${suggestion}`;
+        input.focus();
+        return;
+      }
       input.value = suggestion;
       form.requestSubmit();
       if (input.value === "") chips.remove();

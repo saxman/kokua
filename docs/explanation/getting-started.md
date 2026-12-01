@@ -12,7 +12,11 @@ exists), what to watch for on screen, and three requests to try.
 
 No model writes it. It is built by `core/welcome.py` from config and the registry, so it appears even when
 the model is unreachable or misconfigured, which is when a new user most needs it. If a first start fails
-before anything is said, the next start builds it again. It is also display-only: it is kept beside the
+before anything is said, the next start builds it again. Once the conversation holds a message, the note
+is a snapshot: it states what was true when it was built, and `/reload` does not rewrite it, so a model or
+collection you change later will not show there. It also names three pages to read while you use Kokua:
+[the turn loop](../how-agents-work/the-turn-loop.md), [tool calling](../how-agents-work/tool-calling.md),
+and [tool access](tool-access.md). It is also display-only: it is kept beside the
 conversation and never sent to the model. A strict chat template rejects a conversation that opens with an
 assistant message, and the model would read the note as its own words. It does not need to: each request
 matches a setup skill's description in the catalogue the model already holds.
@@ -28,8 +32,11 @@ to the `about-you` skill in the skill catalogue. Because the request asks for a 
 model calls `start_conversation` with `skill="about-you"` rather than beginning here, and the skill is
 activated in the conversation that opens, whose first message asks for it. The skill's own text tells the
 two cases apart, so the model hands a request off in the first conversation and runs the steps in the
-second. The three setup skills, `about-you`,
-`daily-tasks`, and `kokua-tour`, ship in `src/kokua/setup_skills/` and are copied into `data/skills` on a
+second. The three setup skills,
+[`about-you`](https://github.com/saxman/kokua/blob/main/src/kokua/setup_skills/about-you/SKILL.md),
+[`daily-tasks`](https://github.com/saxman/kokua/blob/main/src/kokua/setup_skills/daily-tasks/SKILL.md), and
+[`kokua-tour`](https://github.com/saxman/kokua/blob/main/src/kokua/setup_skills/kokua-tour/SKILL.md),
+ship in `src/kokua/setup_skills/` and are copied into `data/skills` on a
 first run only. `kokua skills install` copies them later and does not overwrite an installed copy unless you
 pass `--force`. You can watch the
 match happen: the `start_conversation` call and then the activation are each a tool card. A skill is instructions the model loads when a request calls

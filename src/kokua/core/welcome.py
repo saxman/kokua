@@ -67,6 +67,10 @@ def install_setup_skills(config: AssistantConfig) -> list[str]:
         try:
             with as_file(files("kokua") / "setup_skills" / name) as source:
                 shutil.copytree(source, destination)
+        except FileExistsError:
+            # Something else made the folder after the `exists()` check above. It is not ours to remove:
+            # `copytree` refuses an existing destination before it writes anything.
+            continue
         except OSError:
             logger.warning("Could not install the %s setup skill into %s", name, config.skills_dir, exc_info=True)
             # A partial copy would pass for an installed one, and `kokua skills install` skips what exists.
@@ -116,6 +120,7 @@ def _model_line(config: AssistantConfig) -> str:
     try:
         return f"Model: {config.model_for(config.entry_agent)}"
     except ConfigError:
+        logger.warning("Could not resolve the entry agent's model for the welcome", exc_info=True)
         return "Model: none resolves; set `[assistant].model` (see the configuration reference)."
 
 
@@ -136,5 +141,6 @@ def _tasks_line(config: AssistantConfig) -> str:
     try:
         count = len(config_store.load_tasks(config.config_path))
     except ConfigError, OSError:
+        logger.warning("Could not read the scheduled tasks for the welcome", exc_info=True)
         return "Scheduled tasks: could not be read from config.toml."
     return f"{count} scheduled task{'' if count == 1 else 's'}"

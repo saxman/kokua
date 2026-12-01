@@ -295,9 +295,9 @@ class ConversationBook:
 
         Used at startup, before any agent exists to build; the caller builds it afterwards.
 
-        ``welcome`` builds the first-run note (``None`` for no note, which keeps today's behavior). It is a callable, not a note, because building one reads
-        config, the registry, and the filesystem, and a start with conversations on file must pay for
-        none of that. It is called only when the store is empty, or holds one welcome conversation nobody
+        ``welcome`` builds the first-run note (``None`` for no note, which keeps today's behavior). It is a
+        callable, not a note, because building one reads config, the registry, and the filesystem, and a
+        start with conversations on file must pay for none of that. It is called only when the store is empty, or holds one welcome conversation nobody
         has written in: a first start that failed (a bad model string, say) leaves that behind, and the
         next start rebuilds it so the facts it states are current. Anything else, a single conversation
         the user did write in included, is left alone.

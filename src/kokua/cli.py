@@ -332,7 +332,7 @@ def _list_skills() -> int:
     if not sources:
         print(_no_bundled_skills_message())
         return 1
-    print("Bundled skills. Install with `kokua skills install <name>`.\n")
+    print("Skills. Install with `kokua skills install <name>`.\n")
     for name in sorted(sources):
         # Read the description straight out of the frontmatter rather than parsing the whole file with
         # AIMU's loader: this runs before the preflight, so it must not import the AIMU surface.

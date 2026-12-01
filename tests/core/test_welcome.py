@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import shutil
+
 import pytest
 
+from kokua.config.schema import BUILTIN_COLLECTION, DocumentCollectionConfig
 from kokua.core import welcome
 from kokua.core.assistant import Assistant
 from tests.channels import FakeChannel, _config
@@ -55,6 +58,26 @@ async def test_a_failed_copy_skips_that_skill_and_the_welcome_still_opens(tmp_pa
     assert assistant._book.session.metadata["title"] == "Welcome to Kokua"
 
 
+def test_a_folder_that_appears_mid_install_is_skipped_and_left_alone(tmp_path, monkeypatch):
+    """Another process creating the folder after the `exists()` check is not ours to delete."""
+    real_copytree = shutil.copytree
+
+    def copytree(source, destination, *args, **kwargs):
+        if destination.name == "daily-tasks":
+            destination.mkdir(parents=True)
+            (destination / "theirs").write_text("keep", encoding="utf-8")
+            raise FileExistsError(17, "File exists", str(destination))
+        return real_copytree(source, destination, *args, **kwargs)
+
+    monkeypatch.setattr("kokua.core.welcome.shutil.copytree", copytree)
+    config = _config(tmp_path)
+
+    copied = welcome.install_setup_skills(config)
+
+    assert copied == ["about-you", "kokua-tour"]
+    assert (config.skills_dir / "daily-tasks" / "theirs").read_text(encoding="utf-8") == "keep"
+
+
 async def test_create_installs_on_first_run_only(tmp_path):
     config = _config(tmp_path)
     await Assistant.create(config, FakeChannel(), client_factory=lambda cid: MockAsyncModelClient(["ok"]))
@@ -78,6 +101,10 @@ def test_setup_skills_parse():
     assert all(skill.description.strip() for skill in skills.values())
 
 
+# A published page's slug, with or without a trailing slash, ended by whitespace, punctuation, or the end.
+_PAGE_LINK = r"https://saxman\.info/kokua/([\w/-]+?)/?(?=[\s).,;:!?\]]|$)"
+
+
 def test_setup_skill_links_name_published_pages():
     import re
     from pathlib import Path
@@ -86,7 +113,7 @@ def test_setup_skill_links_name_published_pages():
     links = []
     for name in welcome.SETUP_SKILLS:
         text = (Path(welcome.__file__).resolve().parents[1] / "setup_skills" / name / "SKILL.md").read_text("utf-8")
-        links += re.findall(r"https://saxman\.info/kokua/([\w/-]+?)/(?=[\s)]|$)", text)
+        links += re.findall(_PAGE_LINK, text)
     assert links
     for slug in links:
         assert (docs / f"{slug}.md").is_file() or (docs / slug / "index.md").is_file(), slug
@@ -104,13 +131,32 @@ def test_build_welcome_reports_machine(tmp_path):
     note = _built(config)
 
     assert "ollama:llama3.2" in note.text
-    assert "kokua" in note.text
+    assert f"Document collections: {BUILTIN_COLLECTION}\n" in note.text
     assert "0 scheduled tasks" in note.text
     assert note.suggestions == welcome.SUGGESTIONS
     assert len(note.suggestions) == 3
 
 
-def test_build_welcome_when_no_model_resolves(tmp_path, monkeypatch):
+def test_build_welcome_lists_a_configured_collection(tmp_path):
+    (tmp_path / "notes").mkdir()
+    config = _config(tmp_path / "home")
+    config.document_collections = [DocumentCollectionConfig(name="notes", path=tmp_path / "notes")]
+
+    note = _built(config)
+
+    assert f"Document collections: {BUILTIN_COLLECTION}, notes\n" in note.text
+
+
+def test_build_welcome_logs_a_task_table_it_could_not_read(tmp_path, caplog):
+    config = _config(tmp_path)
+    config.config_path.write_text("[scheduling.task.broken\n", encoding="utf-8")
+
+    _built(config)
+
+    assert "scheduled tasks for the welcome" in caplog.text
+
+
+def test_build_welcome_when_no_model_resolves(tmp_path, monkeypatch, caplog):
     from kokua.config import AssistantConfig, ConfigError
 
     def refuse(self, agent_name):
@@ -121,6 +167,7 @@ def test_build_welcome_when_no_model_resolves(tmp_path, monkeypatch):
     note = _built(_config(tmp_path))
 
     assert "[assistant].model" in note.text
+    assert "model for the welcome" in caplog.text
 
 
 def test_build_welcome_survives_a_broken_task_table(tmp_path):
@@ -146,7 +193,7 @@ def test_build_welcome_links_published_pages(tmp_path):
     from pathlib import Path
 
     docs = Path(__file__).resolve().parents[2] / "docs"
-    links = re.findall(r"https://saxman\.info/kokua/([\w/-]+?)/(?=[\s)]|$)", _built(_config(tmp_path)).text)
+    links = re.findall(_PAGE_LINK, _built(_config(tmp_path)).text)
 
     assert len(links) == 3
     for slug in links:
@@ -205,3 +252,34 @@ def test_a_suggested_setup_skill_tells_a_start_request_from_its_own_opening(name
     text = " ".join(path.read_text("utf-8").split())
     assert f"call `start_conversation` with `skill` set to `{name}`" in text
     assert f'"Use the `{name}` skill to begin."' in text
+
+
+def test_setup_skills_call_only_tools_the_entry_agent_can_reach():
+    """A renamed tool would silently break a skill, so every tool a SKILL.md says to call is checked against
+    the inventory `tests/core/test_build.py` pins for the shipped entry agent."""
+    import re
+    from pathlib import Path
+
+    from tests.core.test_build import ENTRY_AGENT_TOOLS, LOADER_TOOLS, STORE_TOOLS
+
+    reachable = {name for group in (ENTRY_AGENT_TOOLS, STORE_TOOLS) for names in group.values() for name in names}
+    reachable |= LOADER_TOOLS
+    root = Path(welcome.__file__).resolve().parents[1] / "setup_skills"
+    called = set()
+    for name in welcome.SETUP_SKILLS:
+        text = (root / name / "SKILL.md").read_text("utf-8")
+        called |= set(re.findall(r"[Cc]all\s+`(\w+)`", text))
+        called |= {tool for tool in LOADER_TOOLS if f"`{tool}`" in text}
+    assert {"start_conversation", "schedule_task", "update_profile", "load_tools"} <= called
+    assert called <= reachable, called - reachable
+
+
+def test_setup_skill_lines_stay_within_the_line_length():
+    from pathlib import Path
+
+    root = Path(welcome.__file__).resolve().parents[1] / "setup_skills"
+    for name in welcome.SETUP_SKILLS:
+        for number, line in enumerate((root / name / "SKILL.md").read_text("utf-8").splitlines(), 1):
+            # The frontmatter description is one line by the format's own rule.
+            if not line.startswith("description:"):
+                assert len(line) <= 120, f"{name}/SKILL.md:{number}"
