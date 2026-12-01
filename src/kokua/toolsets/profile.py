@@ -35,14 +35,24 @@ def profile_guidance(config: AssistantConfig) -> str:
     the per-turn cost stays bounded whatever the file holds.
     """
     path = config.profile_path
-    text = path.read_text(encoding="utf-8").strip() if path.is_file() else ""
+    try:
+        text = _read(path).strip()
+    except OSError:
+        return f" The user's profile at {path} could not be read, so ignore it for now."
     if not text:
         return " The user has no profile yet. When they share an essential about themselves, record it with `update_profile`."
     note = ""
     if len(text) > PROFILE_CAP:
-        note = f"\n(The profile is {len(text) - PROFILE_CAP} characters over its {PROFILE_CAP} limit and was cut.)"
+        note = f"(The profile is {len(text) - PROFILE_CAP} characters over its {PROFILE_CAP} limit and was cut.)\n"
         text = text[:PROFILE_CAP]
-    return f" {_HEADER} (their profile):\n{text}{note}"
+    # Delimited, and ended with a newline, because the next toolset's guidance is joined on directly and
+    # would otherwise continue the user's last line, leaving no mark of where their words stop.
+    return f" {_HEADER}:\n<profile>\n{text}\n</profile>\n{note}"
+
+
+def _read(path: Path) -> str:
+    """The file's text, or ``""`` when absent. Invalid bytes from a hand edit are replaced, not fatal."""
+    return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
 
 
 def _stamp(path: Path) -> Optional[tuple[int, int]]:
@@ -67,7 +77,10 @@ def make_profile_tools(path: Path, on_write: Callable[[], None]) -> list:
         """Read the user's profile in full. Read it before updating it, so the update keeps what is there."""
         nonlocal last_seen
         last_seen = _stamp(path)
-        return path.read_text(encoding="utf-8") if path.is_file() else "(no profile yet)"
+        try:
+            return _read(path) or "(no profile yet)"
+        except OSError:
+            return f"The profile at {path} could not be read."
 
     @tool
     def update_profile(text: str) -> str:

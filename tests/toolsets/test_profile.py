@@ -73,3 +73,30 @@ def test_update_profile_refuses_after_hand_edit(tmp_path):
 def test_toolset_is_cross_cutting_with_computed_guidance():
     assert TOOLSET.cross_cutting
     assert TOOLSET.compute_guidance is profile_guidance
+
+
+def test_guidance_that_follows_does_not_continue_on_the_profiles_last_line(tmp_path):
+    config = _config(tmp_path)
+    config.profile_path.write_text("Timezone: Pacific", encoding="utf-8")
+    joined = profile_guidance(config) + " You can see the user's other conversations."
+    assert "<profile>\nTimezone: Pacific\n</profile>\n" in joined
+    assert "Pacific You" not in joined
+    assert joined.index("</profile>") < joined.index("You can see")
+
+
+def test_guidance_survives_a_profile_that_is_not_utf8(tmp_path):
+    config = _config(tmp_path)
+    config.profile_path.write_bytes(b"Name: Ada \xff\xfe")
+    assert "Name: Ada" in profile_guidance(config)
+
+
+def test_guidance_names_the_path_of_an_unreadable_profile(tmp_path, monkeypatch):
+    config = _config(tmp_path)
+    config.profile_path.write_text("Name: Ada", encoding="utf-8")
+
+    def refuse(self, *args, **kwargs):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(type(config.profile_path), "read_text", refuse)
+    assert str(config.profile_path) in profile_guidance(config)
+    assert str(config.profile_path) in _tools(config.profile_path)["read_profile"]()

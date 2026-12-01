@@ -1532,8 +1532,9 @@ Writing one is covered in [set up a toolset](../how-to/set-up-toolsets.md).
 The `profile` toolset keeps `$KOKUA_HOME/data/profile.md`, a short file of what the user wants the
 assistant to always know (name, timezone, how they like answers). It has no section and no keys: the file
 is the setting, and you may edit it by hand. Its contents are embedded in the system message of every
-turn of an agent that declares `profile`, after the other guidance, under the heading "What the user has
-told you about themselves". It is capped at 2,000 characters, which `update_profile` enforces and which
+turn of an agent that declares `profile`, in the position `profile` holds in its `available` list (guidance
+follows that order), under the heading "What the user has told you about themselves" and between
+`<profile>` markers. A file that is not readable is replaced in the prompt by a note saying so. It is capped at 2,000 characters, which `update_profile` enforces and which
 the system message enforces too by cutting a longer hand edit and saying so. A write rebuilds the
 conversation's agent so the next turn sees it; `update_profile` refuses if you edited the file since the
 agent last read it, and asks for `read_profile` first. Name it in an agent's `available` (the shipped

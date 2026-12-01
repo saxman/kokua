@@ -636,7 +636,7 @@ src/kokua/
                 -- wrappers over AIMU's groups and stores,
                 capabilities, config, conversations, lifecycle, mcp, messaging, scheduling -- one Kokua
                 subsystem each,
-                planning -- a Workflow and no tools, aimu_agents, benchmark, github_backup, image --
+                planning -- a Workflow and no tools, aimu_agents, benchmark, github_backup, image, profile --
                 Kokua's own, needing only the config. One file per toolset, named for the toolset, each
                 listed in pyproject.toml's kokua.toolsets table, and nothing else in the directory
 ```
