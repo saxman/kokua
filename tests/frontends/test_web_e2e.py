@@ -338,6 +338,20 @@ def test_welcome_chip_appends_to_a_draft_without_sending(page, live_server, firs
     expect(page.locator(".bubble.user")).to_have_count(0)
     expect(page.locator(".welcome-chip")).to_have_count(3)
 
+    page.click("#send")  # the user sends the combined draft: the chips go with it
+    expect(page.locator(".welcome-chip")).to_have_count(0)
+
+
+def test_welcome_chips_go_when_the_user_types_a_reply_instead(page, live_server, first_run):
+    _open(page, live_server())
+    expect(page.locator(".welcome-chip")).to_have_count(3)
+
+    page.fill("#msg", "ping")
+    page.click("#send")
+
+    expect(page.locator(".bubble.user", has_text="ping")).to_be_visible()
+    expect(page.locator(".welcome-chip")).to_have_count(0)
+
 
 def test_welcome_after_a_reply_and_a_reload_keeps_its_bubble_and_drops_its_chips(page, live_server, first_run):
     """Once the user has written in, a reload replays the welcome as text alone: no chips."""

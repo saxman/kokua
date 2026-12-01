@@ -1264,6 +1264,7 @@ function renderWelcome(item) {
       if (input.value.trim() !== "") {
         // A draft is the user's: add the suggestion on a new line and leave the sending to them.
         input.value = `${input.value}\n${suggestion}`;
+        autoGrowInput();
         input.focus();
         return;
       }
@@ -3127,6 +3128,8 @@ form.addEventListener("submit", (e) => {
   if (attached.length) frame.images = attached.map(a => a.dataUrl);
   if (thinking) frame.thinking = thinking;
   ws.send(JSON.stringify(frame));
+  // The welcome's chips go once the user has spoken, as a replay drops them, whether or not a chip sent it.
+  for (const chips of document.querySelectorAll(".welcome-chips")) chips.remove();
   if (attached.length) {
     attached = [];
     renderPreviews();

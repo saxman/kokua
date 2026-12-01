@@ -297,10 +297,10 @@ class ConversationBook:
 
         ``welcome`` builds the first-run note (``None`` for no note, which keeps today's behavior). It is a
         callable, not a note, because building one reads config, the registry, and the filesystem, and a
-        start with conversations on file must pay for none of that. It is called only when the store is empty, or holds one welcome conversation nobody
-        has written in: a first start that failed (a bad model string, say) leaves that behind, and the
-        next start rebuilds it so the facts it states are current. Anything else, a single conversation
-        the user did write in included, is left alone.
+        start with conversations on file must pay for none of that. It is called only when the store is
+        empty, or holds one welcome conversation nobody has written in: a first start that failed (a bad
+        model string, say) leaves that behind, and the next start rebuilds it so the facts it states are
+        current. Anything else, a single conversation the user did write in included, is left alone.
         """
         # One read serves the predicate, the deletion, and the pick, since a web connection runs this on
         # every connect and a summaries read is one pass over the store.
