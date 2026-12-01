@@ -2396,7 +2396,7 @@ def test_ws_reports_model_client_error_and_releases_busy(tmp_path, monkeypatch, 
     assert "no default could be resolved" in text
     # On the terminal too: the file log is the `kokua` logger's only handler, so without this the
     # person who launched the server is told nothing until a page is open.
-    assert "[error] No model specified and no default could be resolved." in capsys.readouterr().err
+    assert "ERROR:    No model specified and no default could be resolved." in capsys.readouterr().err
 
     # The busy guard was released on the failed build, so a second connection is not refused; it
     # reaches the build path again rather than being told the assistant is busy in another tab.
@@ -2434,7 +2434,7 @@ def test_ws_reports_config_error_and_releases_busy(tmp_path, monkeypatch, capsys
     with TestClient(app).websocket_connect("/ws") as ws:
         text = first_message(ws)
     assert "unknown toolset 'pdf'" in text
-    assert "[error] agent 'report-writer' declares unknown toolset 'pdf'." in capsys.readouterr().err
+    assert "ERROR:    agent 'report-writer' declares unknown toolset 'pdf'." in capsys.readouterr().err
 
     with TestClient(app).websocket_connect("/ws") as ws:
         text = first_message(ws)
@@ -4743,3 +4743,28 @@ async def test_an_ordinary_catch_up_user_item_has_no_sender():
     await channel.send_history([], {})
 
     assert "from" not in ws.frames[-1]["items"][0]
+
+
+def test_console_lines_match_uvicorns_and_do_not_stack(tmp_path, capsys):
+    """Kokua's terminal lines read as uvicorn's do (``INFO:     ...``), and every app built replaces the
+    console handler rather than adding one, or a second build would print each line twice."""
+    import logging
+
+    build_app(_config(tmp_path))
+    build_app(_config(tmp_path))
+    logging.getLogger("kokua.frontends.web.console").info("Kokua is ready (started in 2.9 s).")
+
+    assert capsys.readouterr().err == "INFO:     Kokua is ready (started in 2.9 s).\n"
+
+
+def test_the_debug_access_summary_matches_uvicorns_lines(tmp_path, capsys):
+    """At DEBUG the web front end prints each agent's access summary through its console logger, before
+    uvicorn's own startup lines, so the summary reads in their format rather than as bare lines."""
+    from kokua.cli import build_arg_parser
+    from kokua.frontends.web import _server
+
+    _server(_config(tmp_path, log_level="DEBUG"), build_arg_parser("kokua-web").parse_args([]))
+
+    lines = capsys.readouterr().err.splitlines()
+    assert any(line.startswith("INFO:     assistant: ") for line in lines)
+    assert not any(line.startswith("assistant: ") for line in lines)

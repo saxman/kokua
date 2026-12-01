@@ -1198,8 +1198,8 @@ tools. Front it with something that authenticates if you need remote access.
 
 Level for the rotating diagnostic log at `<data_dir>/logs/kokua.log` (5 files, 2 MB each). One of
 `DEBUG`, `INFO`, `WARNING`, `ERROR`. Default `"INFO"`. `--debug` sets `DEBUG` for one run. At `DEBUG`,
-startup also prints each agent's access summary (the lines `kokua agents` expands on) to stderr; at any
-level it is written to the log. Process-level: only `/restart` applies a change.
+startup also prints each agent's access summary (the lines `kokua agents` expands on) to stderr, in
+uvicorn's `INFO:` format under the web front end; at any level it is written to the log. Process-level: only `/restart` applies a change.
 
 The log records the turn lifecycle (submitted, lock acquired, done, error), so a hung turn is visible
 after the fact. It is also where a dropped generation parameter reports itself, and where the MCP SDK's

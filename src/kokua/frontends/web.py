@@ -59,6 +59,44 @@ from kokua.transcript_export import DEFAULT_MAX_PAYLOAD_CHARS, render_markdown
 
 logger = logging.getLogger(__name__)
 
+# Marks the handler `_console` installs, so building a second app replaces it rather than stacking a duplicate.
+_CONSOLE_HANDLER = "_kokua_web_console"
+
+
+class _StderrHandler(logging.StreamHandler):
+    """A handler writing to whatever ``sys.stderr`` is when a line is written, as ``print`` does.
+
+    ``StreamHandler()`` binds the stream it was built with, so one built under one test's captured stderr
+    would go on writing there for every test after it.
+    """
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.stream = sys.stderr
+        super().emit(record)
+
+
+def _console() -> logging.Logger:
+    """The logger for what the web front end tells the person who launched it, formatted as uvicorn's lines are.
+
+    uvicorn writes its own lines through its own logging config (``INFO:     ...``, colored on a terminal),
+    so a bare ``print`` beside them read as if from a different program. This uses uvicorn's own formatter
+    and format string. It does not propagate: the ``kokua`` logger's only handler is the file log, which has
+    its own records of these events, and its level (``[assistant].log_level``) is not meant to silence the
+    console. Idempotent.
+    """
+    from uvicorn.logging import DefaultFormatter
+
+    console = logging.getLogger(f"{__name__}.console")
+    console.setLevel(logging.INFO)
+    console.propagate = False
+    for existing in [h for h in console.handlers if getattr(h, _CONSOLE_HANDLER, False)]:
+        console.removeHandler(existing)
+    handler = _StderrHandler()
+    handler.setFormatter(DefaultFormatter("%(levelprefix)s %(message)s"))
+    setattr(handler, _CONSOLE_HANDLER, True)
+    console.addHandler(handler)
+    return console
+
 
 def _index_html() -> str:
     """Read the bundled chat page from package data (works for installed + source layouts)."""
@@ -349,6 +387,7 @@ def build_app(
     """
     validated_registry(config)
 
+    console = _console()
     served = _Served(config, startup_text)
     # The file as this process first read it, which a reload never replaces: a process-level key changed
     # since then still needs a restart, however many reloads have run.
@@ -483,11 +522,11 @@ def build_app(
         """Report a user mistake that stops the assistant being built, and close the socket.
 
         Both readers are told. The browser gets it because closing the socket on its own leaves the page
-        able to say only "Disconnected." The terminal gets it in the CLI front end's own form because the
+        able to say only "Disconnected." The terminal gets it as an ``ERROR:`` line beside uvicorn's own because the
         `kokua` logger writes only to the file log, so without this the person who launched the server
         learns nothing until a page is open, and then only in that page.
         """
-        print(f"[error] {error}", file=sys.stderr)
+        console.error(str(error))
         await channel.send(str(error))
         await websocket.close()
 
@@ -528,7 +567,7 @@ def build_app(
                     await notice.report(step)
                     await channel.send_starting(describe(step))
 
-                with StartupNotice() as notice:
+                with StartupNotice(say=console.info) as notice:
                     await assistant.start(progress=progress)
             except BaseException:
                 # A cancellation too (the page closing mid-connect), which would otherwise leave the store and
@@ -1009,7 +1048,9 @@ def _server(config: AssistantConfig, args: argparse.Namespace, **uvicorn_kwargs)
     """
     import uvicorn
 
-    from ..cli import flag_keys, resolve_config
+    from ..cli import flag_keys, print_access_summary, resolve_config
+
+    print_access_summary(config, say=_console().info)
 
     def restart() -> None:
         server.should_exit = True
@@ -1055,12 +1096,10 @@ def serve_command_line() -> None:
     module already pulls in the AIMU surface that preflight exists to check, so the check cannot live
     here) and execs a restart once this returns.
     """
-    from ..cli import build_arg_parser, print_access_summary, resolve_config
+    from ..cli import build_arg_parser, resolve_config
 
     args = build_arg_parser("kokua-web").parse_args()
-    config = resolve_config(args)
-    print_access_summary(config)
-    serve(config, args)
+    serve(resolve_config(args), args)
 
 
 def main() -> None:
