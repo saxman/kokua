@@ -51,7 +51,7 @@ Line length is 120 (configured in `pyproject.toml`). Run lint + tests before com
 
 ## AIMU dependency (important)
 
-Kokua is built on the [AIMU](https://github.com/saxman/aimu) library and requires `aimu>=0.41.0`. That
+Kokua is built on the [AIMU](https://github.com/saxman/aimu) library and requires `aimu>=0.42.0`. That
 floor is the requirement that ships in the wheel. Separately, `[tool.uv.sources]` points AIMU at
 `{ path = "../aimu", editable = true }`, so `uv sync` here installs the sibling checkout live: the two
 projects are developed together and architectural changes move code across the boundary.
@@ -60,7 +60,7 @@ Consequences for working in this repo:
 
 - **The version floor does not constrain your sibling checkout.** uv installs a path source without
   checking it against the specifier (a declared `aimu>=0.99.0` installs a 0.13.1 sibling and locks it
-  without complaint), so `>=0.41.0` governs an installed Kokua and nothing about your working copy.
+  without complaint), so `>=0.42.0` governs an installed Kokua and nothing about your working copy.
   Do not read the pin as a guarantee about the AIMU you are running.
 - **So a sibling on an older branch is the failure mode to expect, and the startup preflight is what
   catches it.** `kokua.aimu_compat` checks the version floor plus one capability probe, and prints the
@@ -437,13 +437,28 @@ Consequences for working in this repo:
   `make_page_tools`, `TOOL_REQUESTED`, and `ToolResult` are pinned in `tests/test_aimu_compat.py`, and so is
   what that probe's name could not see: that the loops store image blocks only on a vision model, that
   masking happens in place, and that `get_message` comes with every compaction.
-  **AIMU 0.41.0 is the current floor, for document collections.** The probe is a plain name lookup on
+  **AIMU 0.41.0 was the floor until 0.42.0, for document collections.** The probe was a plain name lookup on
   `aimu.tools.builtin.make_collection_tools`, the tenth, which `toolsets/documents.py` binds to every
   collection an agent holds; it is a new export, so the name alone dates a checkout. What it leaves to the
   floor, pinned in `tests/test_aimu_compat.py`: that `DocumentStore` reads a PDF's text (an older store
   lists the file unreadable and raises nothing), that its index ranks passages and reports `problems`, and
   that the factory takes `descriptions`. `aimu.tools.Denied`, which the unattended refusal returns, is older
-  than this floor. `aimu.context.compaction.chain` is the floor's job now.
+  than this floor. `aimu.context.compaction.chain` became the floor's job then.
+  **AIMU 0.42.0 is the current floor, for `SemanticMemoryStore.close()`.** `LiveState.close()` calls it, so
+  the memory store gives back its share of a Chroma system (about seventeen native threads, stopped only when
+  the last client on a path closes); before it a store had no way to, and the web front end, which builds a
+  `LiveState` per connection and per reload, left a client behind each time. The probe is a plain name
+  lookup, the eleventh, resolved on the class through `_PROBE_CLASS` as `SessionStore.list_summaries` was:
+  neither `SemanticMemoryStore` nor its `MemoryStore` base had a `close` before this release. It is the
+  loud-but-misplaced case rather than the silent one: an older store raises `AttributeError` from
+  `LiveState.close()` during teardown, cutting short releasing everything after it, and a `getattr` guard
+  would turn that back into the silent leak, so the probe moves the failure to startup. What it leaves to
+  the floor, pinned in `tests/test_aimu_compat.py`: that close releases the client, that a second call does
+  nothing, and that a closed store refuses use rather than reopening (`_close_memory_store` therefore drops
+  the cached store, so a later read opens a fresh one). The release also makes in-memory stores private to
+  each instance, which Kokua never builds. `tests/conftest.py` still stops each test's Chroma systems by
+  chromadb's private cache names, because most tests never close the assistant they build.
+  `make_collection_tools` is the floor's job now.
 - **Without `../aimu`** (CI, a fresh clone, or just running Kokua), `uv sync --no-sources` resolves AIMU
   from PyPI. Nothing in `pyproject.toml` needs editing for that any more.
 - **Both console scripts route through `kokua.cli`** so they share that preflight. `kokua-web` is

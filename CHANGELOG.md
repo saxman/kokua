@@ -65,6 +65,14 @@
   `installed_toolset_names()` is compared with to report plugins added or removed since start.
 - `kokua.frontends.web.serve` now takes the parsed command line, `serve(config, args)`, since a reload
   re-resolves the config from it.
+- **Requires [AIMU](https://github.com/saxman/aimu) 0.42.0 or newer.** Today the floor is **0.42.0**, for
+  `SemanticMemoryStore.close()`, which `LiveState.close()` now calls, so the memory store releases its share
+  of a Chroma system (about seventeen native threads, stopped only when the last client on a path closes)
+  instead of keeping it for the life of the process. The web front end builds a `LiveState` per connection
+  and per reload, so each one used to leave a client behind. The preflight probes
+  `aimu.memory.SemanticMemoryStore.close`, a plain name lookup: neither the class nor its base had a `close`
+  before 0.42.0. What the name cannot see is pinned in `tests/test_aimu_compat.py`: that close releases the
+  client, that a second call does nothing, and that a closed store refuses use rather than reopening.
 
 ## 0.1.0 (2026-11-22)
 
@@ -73,7 +81,8 @@ installable, modular application: a small transport-agnostic core with capabilit
 Because there is no earlier release, this section describes what 0.1.0 *is* rather than what changed.
 The pre-release development history is in the git log.
 
-Requires Python 3.14+ and [AIMU](https://github.com/saxman/aimu) 0.41.0 or newer. Apache-2.0.
+Released requiring Python 3.14+ and [AIMU](https://github.com/saxman/aimu) 0.41.0; the current floor is under
+Unreleased. Apache-2.0.
 
 ### Package and entry points
 
@@ -2475,7 +2484,7 @@ notice on startup.
   key, whether both drivers drained all three branches a steered turn could take, whether the three
   stream consumers rendered the phase, whether the budget reset on a drained mailbox was bounded, and
   whether a misbehaving host source was caught rather than trusted. `Inbox` joins the probe's job.
-  Today the floor is **0.41.0**, and the check probes `aimu.tools.builtin.make_collection_tools`, the
+  At 0.1.0 the floor was **0.41.0**, and the check probed `aimu.tools.builtin.make_collection_tools`, the
   factory the `documents` toolset builds its tools from: a plain name lookup on a new export. What it
   cannot see is the floor's job: that a store reads a PDF's text, that the index ranks passages and
   reports its problems, and that the factory takes each collection's `descriptions`.
