@@ -23,7 +23,7 @@ from kokua.core.auto_approval import (
     resolve_auto_approval,
     review_call,
 )
-from tests.channels import delegating_agents, FakeChannel, _config, example_agents
+from tests.channels import FakeChannel, _config, delegating_agents, example_agents
 from tests.helpers import MockAsyncModelClient
 
 

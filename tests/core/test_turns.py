@@ -20,13 +20,13 @@ from kokua.core.turns import UNDELIVERED_TEXT_CHARS
 from kokua.toolsets.planning import PLANNING_WORKFLOW
 from kokua.workflows import Workflow, WorkflowResult
 from tests.channels import (
-    delegating_agents,
     AlertCapturingChannel,
     FakeChannel,
     SubagentCapturingChannel,
     _ConvCapturingChannel,
     _TurnSavedChannel,
     _config,
+    delegating_agents,
     example_agents,
     planning_settings,
 )

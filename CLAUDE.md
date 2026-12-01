@@ -263,7 +263,7 @@ Consequences for working in this repo:
   AIMU group by *reach* with no tool named in this repository, and a read tool AIMU adds later lands in
   the read half on its own. Two names rather than one because Kokua's config has exactly one lever for a
   capability, an agent's `available` list, and with a single `fs` there is no way to write down "read a file
-  and do not write one" -- which is what an `introspector` needs (one shipped then), holding `fs` to read a
+  and do not write one", which is what an `introspector` needs (one shipped then), holding `fs` to read a
   transcript it was asked to evaluate. `write_file` and `edit_file` join the shipped
   `[assistant.tools]`'s `review` (it was `[security].confirm_tools` then) for the reason `run_command` is there: an ungated write beside a gated one
   is the same outcome by a shorter route. Second, `make_document_tools` gained `edit_document` and a

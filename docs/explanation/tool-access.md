@@ -469,10 +469,10 @@ and a `review` it leaves out is empty (see [the pair is inherited whole](#the-pa
 Writing only `confirm = ["core.load_tools"]` there would drop every other gate the default carries for
 that agent, `run_command`, `execute_python`, and `fs_write` included.
 
-`compose_subagent` changes meaning on an `"all"` agent too. Its guidance gives two reasons to compose: a
-capability you do not hold, or tool output that would flood your context. An agent holding everything
-has only the second, which is the clearest demonstration of what delegation is for once availability is
-not the question.
+`compose_subagent` changes meaning on an `"all"` agent too. Its guidance gives three reasons to compose:
+tool output that would flood your context, independent subtasks, or a capability you do not hold. An
+agent holding everything has only the first two, which is the clearest demonstration of what delegation
+is for once availability is not the question.
 
 ## Approval: a per-call layer
 

@@ -14,10 +14,10 @@ from kokua.core.assistant import Assistant
 from kokua.registry.context import LiveState
 from kokua.mcp.auth import OAuthSettings
 from tests.channels import (
-    delegating_agents,
     AlertCapturingChannel,
     FakeChannel,
     _config,
+    delegating_agents,
     example_agents,
     planning_settings,
 )

@@ -8,7 +8,7 @@ import asyncio
 from aimu.aio.channels.base import Channel, ChannelMessage
 
 from kokua.core.assistant import Assistant
-from tests.channels import delegating_agents, _config
+from tests.channels import _config, delegating_agents
 from tests.fakes import _BlockingStreamClient
 from tests.helpers import MockAsyncModelClient
 

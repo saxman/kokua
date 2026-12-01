@@ -260,3 +260,24 @@ def test_the_documented_tool_count_matches_the_pinned_inventory():
         + "\n".join(wrong)
         + "\n(update the prose, and the inventory table in docs/explanation/architecture.md, together)"
     )
+
+
+def test_the_quoted_deferred_line_is_what_the_shipped_entry_agent_is_sent():
+    """tool-access.md quotes the shipped entry agent's "load before use" line and the `capabilities` note
+    after it, as the model reads them. That quote is the docs' only window onto a sentence the model sees on
+    every turn, so it has to follow the toolset's text and the shipped `resident` list rather than track
+    them by hand. Compared with whitespace collapsed, since the doc wraps the line to fit the page."""
+    from kokua.config.schema import AssistantConfig
+    from kokua.core.agents import build_registry, split_by_residency
+    from kokua.core.build import resolve_system_message
+    from kokua.registry.registry import select
+    from tests.channels import example_agents
+
+    config = AssistantConfig(agents=example_agents(), entry_agent="assistant")
+    registry = build_registry(config)
+    available = config.agents["assistant"].available
+    toolsets = select(available, registry, agent="assistant", entry_point="assistant")
+    message = resolve_system_message(config, "assistant", *split_by_residency(config, registry, "assistant", toolsets))
+    sent = " ".join(("Also available, load before use:" + message.split("Also available, load before use:")[1]).split())
+    page = " ".join((DOCS_DIR / "explanation" / "tool-access.md").read_text(encoding="utf-8").split())
+    assert sent in page, f"tool-access.md no longer quotes what the shipped entry agent is sent:\n{sent}"

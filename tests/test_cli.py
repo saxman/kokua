@@ -613,6 +613,17 @@ def test_agents_command_prints_each_agents_three_axes(monkeypatch, tmp_path, cap
     assert f"composed workers, review (from [assistant.tools]): {review}" in out
 
 
+def test_agents_command_says_an_agent_without_a_resident_list_holds_everything(monkeypatch, tmp_path, capsys):
+    """No `resident` key means every available toolset is resident, which the command says in words rather
+    than repeating the available list, so a reader can tell "declared all of them" from "declared none"."""
+    _write_example_config(monkeypatch, tmp_path, _with_coder('available = ["fs", "time"]'))
+
+    _run_main(monkeypatch, ["agents"])
+
+    out = capsys.readouterr().out
+    assert "coder\n  available: fs, time\n  resident:  every available toolset" in out
+
+
 def test_agents_command_shows_a_declared_pair_source(monkeypatch, tmp_path, capsys):
     declare_pair = _with_coder('available = ["fs", "compute", "time"]\nconfirm = ["compute.run_command"]\nreview = []')
     _write_example_config(monkeypatch, tmp_path, declare_pair)

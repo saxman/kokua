@@ -14,7 +14,7 @@ from kokua.config.schema import AgentConfig, AssistantConfig, ReviewerConfig
 from kokua.core.agents import build_registry
 from kokua.core.assistant import Assistant
 from kokua.core.interaction import UNATTENDED_DENIAL
-from tests.channels import delegating_agents, AlertCapturingChannel, FakeChannel, _config
+from tests.channels import AlertCapturingChannel, FakeChannel, _config, delegating_agents
 from tests.fakes import _RequestsToolOnce
 from tests.helpers import MockAsyncModelClient
 

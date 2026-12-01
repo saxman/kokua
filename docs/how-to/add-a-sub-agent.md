@@ -16,7 +16,8 @@ prompt carries one sentence from it, the rule for when to delegate:
 > do not hold; never for a single lookup or a short task, since each sub-agent costs extra model calls and
 > tokens.
 
-The same rule is in the shipped `system_message`, so it holds whether or not you rewrite either. When the
+The same rule is in the shipped `system_message`, and the note comes from the toolset rather than the
+config, so the rule holds even if you rewrite the system message. When the
 assistant does delegate, it calls `list_capabilities`, then `compose_subagent` with the toolsets the task
 needs, and you see a sub-agent card with the worker's own reasoning and tool calls inside it. A composed
 worker runs on [`[assistant].max_iterations`](../reference/configuration.md#max_iterations) (default 10),
@@ -189,8 +190,10 @@ composed worker runs under the default `[assistant.tools]` approval policy as `c
 ## Turning delegation off, or tuning it
 
 - **Off:** remove `capabilities` and `messaging` from the assistant's `available` (and leave
-  `delegates_to` unset), or set `[capabilities] max_depth = 0`, which keeps the catalogue readable and
-  refuses every composition.
+  `delegates_to` unset). That also removes the pre-load note. `[capabilities] max_depth = 0` refuses
+  every composition while keeping the catalogue readable, but the note stays in the prompt, so a model
+  may still spend a round loading `capabilities` before it reads that composing is switched off; prefer
+  removing the toolset when you mean "never".
 - **More or less eager:** edit the delegation sentence in `[agents.assistant].system_message`.
   `capabilities`' own pre-load note stays as it is.
 - **How deep:** `[capabilities] max_depth` (default 3) bounds how many levels of composed workers may
