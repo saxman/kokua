@@ -316,6 +316,14 @@ RESERVED_COLLECTION_NAMES = {
 }
 
 
+def valid_collection_name(name: str) -> bool:
+    """Whether ``name`` parses as a ``[[documents.collection]]`` name: the shape and the ``_write`` rule.
+
+    Shared with the writer that appends such an entry, so a name it accepts is one the next start accepts.
+    """
+    return bool(_COLLECTION_NAME.fullmatch(name)) and not name.endswith("_write")
+
+
 def _parse_document_collections(value: Any) -> list[DocumentCollectionConfig]:
     """Validate the [[documents.collection]] array of tables into ``DocumentCollectionConfig`` entries.
 

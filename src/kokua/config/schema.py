@@ -321,13 +321,14 @@ class AssistantConfig:
             "config.update_config",
             "documents.save_document",
             "documents.edit_document",
+            "documents.add_document_collection",
         ]
     )
     # Tools no reviewer may ever approve, whatever a review list names, in the same
-    # vocabulary a confirm list uses. These three change what may act *later* rather than acting once, so
+    # vocabulary a confirm list uses. These change what may act *later* rather than acting once, so
     # the arguments a review was about stop constraining anything the moment the write lands: a waved
     # `update_config` can widen this very list, a waved `add_skill_script` writes a script that becomes a
-    # tool, and a waved `add_mcp_server` adds a tool source. Naming one in a review list is a
+    # tool, and a waved `add_mcp_server` adds a tool source, and a waved `add_document_collection` grants a folder. Naming one in a review list is a
     # startup error. Editable, like every control in this section, and only by hand: the shipped
     # `security.*` lock pattern keeps update_config out of here.
     never_auto_approve: list[str] = field(
@@ -335,6 +336,7 @@ class AssistantConfig:
             "config.update_config",
             "skills.add_skill_script",
             "mcp.add_mcp_server",
+            "documents.add_document_collection",
         ]
     )
     # Whether a declared reviewer may approve a gated tool call in place of the user; which tools it may

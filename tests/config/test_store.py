@@ -810,3 +810,65 @@ def test_default_locks_cover_assistant_tools():
     assert config_store.locked_by("assistant.tools", "confirm", locks) == "assistant.tools.*"
     assert config_store.locked_by("assistant.tools", "review", locks) == "assistant.tools.*"
     assert config_store.locked_by("agents.coder.tools", "confirm", locks) == "agents.*"
+
+
+# --- add_document_collection -------------------------------------------------------------------------
+
+
+def test_add_collection_appends_table(tmp_path, monkeypatch):
+    monkeypatch.setattr("pathlib.Path.home", classmethod(lambda cls: tmp_path))
+    (tmp_path / "n").mkdir()
+    path = tmp_path / "config.toml"
+    path.write_text('[assistant]\nmodel = "m"\n', encoding="utf-8")
+
+    resolved = config_store.add_document_collection(path, "notes", "~/n", "d", taken=set())
+
+    assert resolved == (tmp_path / "n").resolve()
+    assert _read(path)["documents"]["collection"][-1] == {"name": "notes", "path": "~/n", "description": "d"}
+    assert _read(path)["assistant"]["model"] == "m"
+
+
+def _collection_file(tmp_path, monkeypatch):
+    monkeypatch.setattr("pathlib.Path.home", classmethod(lambda cls: tmp_path))
+    (tmp_path / "plain.txt").write_text("x")
+    (tmp_path / "taken").mkdir()
+    (tmp_path / "vault").mkdir()
+    (tmp_path / "vault" / "inner").mkdir()
+    (tmp_path / "data").mkdir()
+    (tmp_path / "fresh").mkdir()
+    path = tmp_path / "config.toml"
+    path.write_text(
+        f'[[documents.collection]]\nname = "existing"\npath = "{tmp_path / "taken"}"\n\n'
+        f'[[documents.collection]]\nname = "vault"\npath = "{tmp_path / "vault"}"\nwritable = true\n',
+        encoding="utf-8",
+    )
+    return path
+
+
+@pytest.mark.parametrize(
+    ("name", "folder", "error", "reason"),
+    [
+        ("a", "/", config_store.CollectionFolderRefused, "too_broad"),
+        ("a", "~", config_store.CollectionFolderRefused, "too_broad"),
+        ("a", "~/plain.txt", config_store.CollectionFolderRefused, "not_a_directory"),
+        ("a", "~/nowhere", config_store.CollectionFolderRefused, "missing"),
+        ("a", "relative/dir", config_store.CollectionFolderRefused, "not_absolute"),
+        ("a", "~/data", config_store.CollectionFolderRefused, "overlaps_data"),
+        ("a", "~/taken", config_store.CollectionFolderRefused, "duplicate"),
+        ("a", "~/vault/inner", config_store.CollectionFolderRefused, "inside_writable"),
+        ("existing", "~/fresh", config_store.CollectionNameTaken, None),
+        ("kokua", "~/fresh", config_store.CollectionNameTaken, None),
+        ("Bad Name", "~/fresh", config_store.CollectionNameInvalid, None),
+        ("notes_write", "~/fresh", config_store.CollectionNameInvalid, None),
+    ],
+)
+def test_add_collection_refuses(tmp_path, monkeypatch, name, folder, error, reason):
+    path = _collection_file(tmp_path, monkeypatch)
+    before = path.read_bytes()
+
+    with pytest.raises(error) as raised:
+        config_store.add_document_collection(path, name, folder, "d", taken={"kokua"}, data_dir=tmp_path / "data")
+
+    if reason:
+        assert raised.value.reason == reason
+    assert path.read_bytes() == before

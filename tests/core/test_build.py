@@ -339,11 +339,13 @@ STORE_TOOLS = {
         "list_documents",
         "search_documents",
     },
+    "kokua toolsets/documents.py": {"add_document_collection"},
 }
 # The sources above whose toolsets the shipped entry agent defers: absent from its tools until it loads
 # them, and present in the inventory because they are still part of what it can reach.
 DEFERRED_SOURCES = {
     "aimu make_collection_tools",
+    "kokua toolsets/documents.py",
     "kokua toolsets/mcp.py",
     "kokua toolsets/scheduling.py",
     "kokua toolsets/capabilities.py",

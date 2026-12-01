@@ -749,9 +749,9 @@ unconfigured, which is what `email-report` did on the entry agent until the seco
 
 #### The shipped entry agent's inventory
 
-All 55 tools the shipped `[agents.assistant]` table resolves to, and where each comes from. This is what
+All 56 tools the shipped `[agents.assistant]` table resolves to, and where each comes from. This is what
 `config.example.toml` declares, not a fixed list: a different `available` list produces a different set.
-Twenty-eight of the 55 come from AIMU, more than half, and so are not greppable in this repository (more
+Twenty-eight of the 56 come from AIMU, more than half, and so are not greppable in this repository (more
 once skills are installed, since AIMU injects a tool per skill script on top of this set), which is why
 this table exists rather than a naming convention alone. The table declares a `resident` list too, so
 only part of the inventory is in the agent's tools from its first turn; the rest arrives when the model
@@ -771,6 +771,7 @@ loads it:
 | `write_file`, `edit_file` | AIMU `builtin.fs`, its `unscoped` half | `fs_write` | deferred |
 | `calculate`, `execute_python`, `run_command` | AIMU `builtin.compute` | `compute` | deferred |
 | `save_document`, `read_document`, `edit_document`, `list_documents`, `search_documents` | AIMU `make_collection_tools`, over every collection's store (`LiveState.document_stores`) | `documents` | deferred |
+| `add_document_collection` | `toolsets/documents.py`, on a whole `documents` grant only | `documents` | deferred |
 | `author_skill`, `update_skill`, `add_skill_script` | AIMU `make_skill_authoring_tool` / `make_skill_update_tool` / `make_skill_script_tool`, wrapped by `toolsets/skills.py` to refresh the registry after each write and refuse a taken name | `skills` (entry agent only) | deferred |
 | `add_mcp_server`, `remove_mcp_server` | `toolsets/mcp.py` | `mcp` | deferred |
 | `schedule_task`, `list_scheduled_tasks`, `get_scheduled_task`, `update_scheduled_task`, `cancel_scheduled_task`, `enable_scheduled_task`, `disable_scheduled_task`, `run_scheduled_task`, `stop_scheduled_task` | `toolsets/scheduling.py` | `scheduling` | deferred |
@@ -780,7 +781,7 @@ loads it:
 `planning` is resident too and contributes no tools, only its `/plan` workflow and its guidance. Holding
 anything deferred adds AIMU's `available_tools` and `load_tools`, which no toolset provides (a gate names
 them `core.available_tools` and `core.load_tools`). So the agent starts each conversation with twenty-two
-of the 55 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
+of the 56 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
 18,437 bytes, against 48,929 bytes once every deferred toolset is loaded: 62.3% smaller, on every round of
 every turn that loads nothing. It declares no `delegates_to`, so it holds no `spawn_subagent`; an agent
 that does gets one, built by AIMU's `make_async_subagent_tool` and gated as `core.spawn_subagent`.

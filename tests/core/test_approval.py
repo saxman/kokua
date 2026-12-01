@@ -770,6 +770,7 @@ async def test_the_shipped_example_resolves_to_todays_gate(tmp_path):
         "mcp.add_mcp_server",
         "documents.save_document",
         "documents.edit_document",
+        "documents.add_document_collection",
         "lifecycle",
     }
     assert at_startup.pending_review == {"compute.run_command", "compute.execute_python", "fs_write"}
@@ -790,6 +791,7 @@ async def test_the_shipped_example_resolves_to_todays_gate(tmp_path):
         "update_profile",
         "save_document",
         "edit_document",
+        "add_document_collection",
         "reload",
         "restart",
     }
@@ -805,6 +807,7 @@ async def test_the_shipped_example_resolves_to_todays_gate(tmp_path):
         "update_profile",
         "save_document",
         "edit_document",
+        "add_document_collection",
         "reload",
         "restart",
     }

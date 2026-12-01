@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Adding a document collection
+
+- **`add_document_collection`**: on a whole `documents` grant, the assistant can append a read-only
+  `[[documents.collection]]` for a folder you name; it applies on `/reload`. It refuses every name and folder
+  startup would refuse before writing, so it cannot leave a config that fails to boot. There is no
+  `writable` argument: the entry agent holds `/reload`, so a writable add would let it widen its own write
+  reach within one session. It is in the shipped `confirm` and `never_auto_approve` lists (the code
+  defaults gain it too), and a config written before this change needs both entries added by hand to gate it.
+
 ### The profile
 
 - **`profile` toolset**: a short file, `$KOKUA_HOME/data/profile.md` (at most 2,000 characters), embedded in

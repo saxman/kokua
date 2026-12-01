@@ -161,7 +161,8 @@ no write escalates the session doing the writing, and what it moves is cost rath
 `[[mcp.server]]` is not in the list and is not writable by `update_config` either way; it is appended by
 `add_mcp_server`, which connects the server as well as recording it. `[[documents.collection]]` is not in
 the list either, and `update_config` refuses it whatever the list says: a collection names a folder on disk
-the assistant may read, so declaring one is a hand-edit.
+the assistant may read, so declaring one is a hand-edit or a call to `add_document_collection`, which asks
+first and appends a read-only entry only (see [`[[documents.collection]]`](#documentscollection)).
 
 ## Which keys apply live
 
@@ -432,6 +433,7 @@ confirm = [
     "config.update_config",
     "documents.save_document",
     "documents.edit_document",
+    "documents.add_document_collection",
     "lifecycle",
 ]
 review = ["compute.run_command", "compute.execute_python", "fs_write"]
@@ -474,7 +476,8 @@ starts unprompted) **auto-deny** a gated call regardless, since there is no one 
 The default entries each reach past the model: `config.update_config` rewrites this file (except the
 locked keys it can never change, and this table is one of them by default), `skills.add_skill_script`
 and `mcp.add_mcp_server` each install something that will run later, and `documents.save_document` and
-`documents.edit_document` change a file in a folder that may be your own vault, and
+`documents.edit_document` change a file in a folder that may be your own vault,
+`documents.add_document_collection` makes a folder readable, and
 `profile.update_profile` writes text into the system message of every later turn, so a poisoned page the
 assistant read could otherwise plant instructions that outlive the conversation. `lifecycle`
 applies whatever `config.toml` says when the request runs, and the prompt does not show the file. Being in
@@ -594,7 +597,7 @@ may not write. The approval policies themselves live in [`[assistant.tools]`](#a
 
 Tools no reviewer may ever approve on your behalf, whatever
 [`[security.auto_approval]`](#securityauto_approval) names. Same vocabulary as [`[assistant.tools]`](#assistanttools).
-What `config.example.toml` ships (the code default is the first three, since it must fit a config whose
+What `config.example.toml` ships (the code default is the first four, since it must fit a config whose
 agents do not declare `lifecycle`):
 
 ```toml
@@ -602,14 +605,16 @@ never_auto_approve = [
     "config.update_config",
     "skills.add_skill_script",
     "mcp.add_mcp_server",
+    "documents.add_document_collection",
     "lifecycle",
 ]
 ```
 
-The first three are the tools that change what may act *later* rather than acting once, so the arguments a
+The first four are the tools that change what may act *later* rather than acting once, so the arguments a
 review was about stop constraining anything the moment the write lands. A waved `update_config` can
 widen this very list, a waved `add_skill_script` writes a script that becomes a tool the next turn can
-call, and a waved `add_mcp_server` adds a whole source of tools. Reviewing the arguments of a call like
+call, a waved `add_mcp_server` adds a whole source of tools, and a waved `add_document_collection` grants
+a folder. Reviewing the arguments of a call like
 that answers a question about one action, when what the call actually grants is a capability.
 `lifecycle` is here for a related reason: a waved `reload` applies whatever config.toml says at that
 moment, and the approval prompt does not show the file.
@@ -1469,6 +1474,15 @@ description = "Personal research notes and papers."
 name = "work"
 path = "~/Obsidian/Work"
 ```
+
+**Adding one from a conversation.** An agent holding the whole `documents` toolset (not a part) also holds
+`add_document_collection(name, path, description)`, which appends an entry with `name`, `path` (as given), and
+`description`, and never `writable`. It refuses what startup would refuse (a bad or taken `name`, a
+missing, relative, root, or home `path`, a folder overlapping the data directory or another collection)
+before writing. The entry applies on `/reload`, and the first search afterwards builds the index, downloading
+the embedding model if `[documents].embedding_model` is set and not yet fetched. It is in the shipped
+`confirm` and `never_auto_approve` lists. Making a collection writable stays a hand edit, because the entry
+agent can reload, so a writable add would let it widen its own write reach within one session.
 
 Every install also has the built-in collection `kokua`, the folder at `data/documents` the assistant saves
 into, always writable. Files count as documents when they end in `.md`, `.markdown`, `.txt`, or `.pdf`;

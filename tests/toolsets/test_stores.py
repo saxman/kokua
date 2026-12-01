@@ -412,3 +412,68 @@ def test_compose_subagent_with_a_collection_is_scoped_and_read_only(tmp_path):
     assert tools.keys() == {"list_documents", "read_document", "search_documents"}
     assert "[work] /roadmap.md" in tools["search_documents"]("transformer")
     state.close()
+
+
+# --- add_document_collection ----------------------------------------------------------------------
+
+
+def _addable(tmp_path, **settings):
+    """A whole-documents state whose config file lives in ``tmp_path``, and the folder to add."""
+    folder = tmp_path / "papers"
+    folder.mkdir()
+    config = AssistantConfig(
+        data_dir=tmp_path / "data", config_path=tmp_path / "config.toml", toolset_settings={"documents": settings}
+    )
+    return _state(config), folder
+
+
+def test_whole_grant_has_add_collection(tmp_path):
+    state, _ = _addable(tmp_path)
+
+    assert "add_document_collection" in _granted(state, "documents")
+    state.close()
+
+
+def test_part_grant_lacks_add_collection(tmp_path):
+    state = _state(_collections_config(tmp_path))
+
+    assert "add_document_collection" not in _granted(state, "work")
+    assert "add_document_collection" not in _granted(state, "personal_write", "work")
+    state.close()
+
+
+def test_add_collection_tool_says_reload_and_download(tmp_path):
+    state, folder = _addable(tmp_path)
+    tool = _granted(state, "documents")["add_document_collection"]
+
+    result = tool("papers", str(folder), "My papers.")
+
+    assert "/reload" in result and "440 MB" in result and "read-only" in result
+    assert 'name = "papers"' in (tmp_path / "config.toml").read_text()
+    state.close()
+
+
+def test_add_collection_tool_gives_no_download_note_for_keyword_only_search(tmp_path):
+    state, folder = _addable(tmp_path, embedding_model="")
+    result = _granted(state, "documents")["add_document_collection"]("papers", str(folder), "My papers.")
+
+    assert "/reload" in result and "download" not in result
+    state.close()
+
+
+@pytest.mark.parametrize("name", ["kokua", "documents", "core", "all", "kokua_write"])
+def test_add_collection_tool_refuses_names_that_would_fail_startup(tmp_path, name):
+    state, folder = _addable(tmp_path)
+    result = _granted(state, "documents")["add_document_collection"](name, str(folder), "d")
+
+    assert "name" in result.lower()
+    assert not (tmp_path / "config.toml").exists()
+    state.close()
+
+
+def test_add_collection_tool_renders_a_refused_folder_as_a_sentence(tmp_path):
+    state, _ = _addable(tmp_path)
+    result = _granted(state, "documents")["add_document_collection"]("papers", str(tmp_path / "nope"), "d")
+
+    assert result.startswith("Not added:") and "does not exist" in result
+    state.close()

@@ -36,7 +36,11 @@ def test_default_confirm_tools():
         "fs_write",
         "config.update_config",
     ]
-    document_writes = ["documents.save_document", "documents.edit_document"]
+    document_writes = [
+        "documents.save_document",
+        "documents.edit_document",
+        "documents.add_document_collection",
+    ]
     assert AssistantConfig().default_confirm == six + document_writes
     assert AssistantConfig().default_review == []
     shipped = resolve_config(build_arg_parser().parse_args([]))
@@ -47,6 +51,7 @@ def test_default_confirm_tools():
         "profile.update_profile",
         "documents.save_document",
         "documents.edit_document",
+        "documents.add_document_collection",
         "lifecycle",
     ]
     assert shipped.default_review == ["compute.run_command", "compute.execute_python", "fs_write"]

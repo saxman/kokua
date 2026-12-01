@@ -48,6 +48,7 @@ confirm = [
     "profile.update_profile",
     "documents.save_document",
     "documents.edit_document",
+    "documents.add_document_collection",
     "lifecycle",
 ]
 # Ask a reviewer first (see [security.auto_approval]), then you. With auto-approval off, these ask you.
@@ -63,6 +64,7 @@ never_auto_approve = [
     "config.update_config",
     "skills.add_skill_script",
     "mcp.add_mcp_server",
+    "documents.add_document_collection",
     "lifecycle",
 ]
 # Keys update_config refuses: "section.key", "section.*", or "*". This key itself is always locked.

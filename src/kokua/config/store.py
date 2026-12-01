@@ -194,6 +194,118 @@ def add_mcp_server(path: Path, url: str, token_env: str | None = None, *, taken:
     _write(path, doc)
 
 
+class CollectionNameTaken(Exception):
+    """The name already means something: a toolset, a part, a reserved word, or another collection."""
+
+    def __init__(self, name: str) -> None:
+        super().__init__(name)
+        self.name = name
+
+
+class CollectionNameInvalid(Exception):
+    """The name could not be parsed back at startup (its characters, or a ``_write`` suffix)."""
+
+    def __init__(self, name: str) -> None:
+        super().__init__(name)
+        self.name = name
+
+
+class CollectionFolderRefused(Exception):
+    """The folder cannot be a collection. ``reason`` is one of:
+
+    ``missing``, ``not_a_directory``, ``not_absolute`` (neither absolute nor ``~``-relative, which the startup
+    parse refuses), ``too_broad`` (the filesystem root or the home directory), and the three overlaps startup
+    validation refuses: ``overlaps_data`` (Kokua's own state), ``duplicate`` (a folder another collection
+    already holds), and ``inside_writable`` (a read-only folder inside a hand-declared writable one, where
+    read-only would protect nothing).
+    """
+
+    def __init__(self, folder: str, reason: str) -> None:
+        super().__init__(folder, reason)
+        self.folder = folder
+        self.reason = reason
+
+
+def _resolve_folder(folder: str) -> Path:
+    """``folder`` with a leading ``~`` expanded against ``Path.home()``, then resolved."""
+    if folder == "~" or folder.startswith("~/"):
+        return (Path.home() / folder[2:]).resolve()
+    return Path(folder).expanduser().resolve()
+
+
+def _collection_array(doc: TOMLDocument):
+    """The ``[[documents.collection]]`` array-of-tables, created (with its ``[documents]`` parent) if absent."""
+    documents = doc.get("documents")
+    if documents is None:
+        documents = tomlkit.table()
+        doc["documents"] = documents
+    collections = documents.get("collection")
+    if collections is None:
+        collections = tomlkit.aot()
+        documents["collection"] = collections
+    return collections
+
+
+def add_document_collection(
+    path: Path,
+    name: str,
+    folder: str,
+    description: str,
+    *,
+    taken: Collection[str],
+    data_dir: Path | None = None,
+) -> Path:
+    """Append a read-only ``[[documents.collection]]`` entry and return the folder it resolves to.
+
+    There is deliberately no ``writable`` argument. The entry agent holds ``/reload``, so a tool that could
+    declare a writable collection would let it widen its own write reach within one session: write, reload,
+    write to the folder. Read-only can only widen what is read, and the call asks first. Making a folder
+    writable stays a hand edit.
+
+    Everything startup would refuse is refused here instead, before the write: an entry the next start cannot
+    parse or validate would leave Kokua unable to boot, with the tool call long over. ``taken`` is the
+    caller's registry names (toolsets, parts, reserved words), which this layer cannot see; ``data_dir`` is
+    Kokua's own state folder, which a collection may not overlap. The ``path`` key is written as given, so a
+    ``~`` stays portable.
+    """
+    if not settings.valid_collection_name(name):
+        raise CollectionNameInvalid(name)
+    if not (folder.startswith("~") or Path(folder).is_absolute()):
+        raise CollectionFolderRefused(folder, "not_absolute")
+    resolved = _resolve_folder(folder)
+    if resolved == Path(resolved.anchor) or resolved == Path.home().resolve():
+        raise CollectionFolderRefused(folder, "too_broad")
+    if not resolved.exists():
+        raise CollectionFolderRefused(folder, "missing")
+    if not resolved.is_dir():
+        raise CollectionFolderRefused(folder, "not_a_directory")
+    if data_dir is not None:
+        state = data_dir.resolve()
+        if resolved == state or state in resolved.parents or resolved in state.parents:
+            raise CollectionFolderRefused(folder, "overlaps_data")
+
+    doc = _load(path)
+    collections = _collection_array(doc)
+    if name in taken or name in {entry.get("name") for entry in collections}:
+        raise CollectionNameTaken(name)
+    for entry in collections:
+        existing = entry.get("path")
+        if not isinstance(existing, str):
+            continue
+        held = _resolve_folder(existing)
+        if held == resolved:
+            raise CollectionFolderRefused(folder, "duplicate")
+        if entry.get("writable") is True and held in resolved.parents:
+            raise CollectionFolderRefused(folder, "inside_writable")
+    table = tomlkit.table()
+    table["name"] = name
+    table["path"] = folder
+    table["description"] = description
+    collections.append(table)
+    _write(path, doc)
+    return resolved
+
+
 def mcp_server_names(path: Path) -> list[str]:
     """The ``name`` of every ``[[mcp.server]]`` entry on file, or none when there is no file yet.
 
