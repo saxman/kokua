@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import logging
 import os
+import stat
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -64,6 +65,8 @@ def profile_guidance(config: AssistantConfig) -> str:
         text = text[:PROFILE_CAP]
     # The delimiter is a convention the model reads, so a literal closing tag in the text is defused
     # (a space breaks it) rather than allowed to end the block early and promote what follows to instructions.
+    # Only the exact lowercase form is defused: the delimiter is a convention, not a parser, and a variant
+    # spelling (`</PROFILE>`) is not the string Kokua wrote, so the model has no reason to read it as the end.
     text = text.replace("</profile>", "</ profile>")
     # Delimited, and ended with a newline, because the next toolset's guidance is joined on directly and
     # would otherwise continue the user's last line, leaving no mark of where their words stop.
@@ -88,6 +91,15 @@ def _write_atomically(path: Path, text: str) -> None:
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8") as file:
             file.write(text)
+        # mkstemp makes the file 0600 and os.replace carries that over, so give it the mode a plain write
+        # would have kept (an existing file's) or made (a new file's, per the umask).
+        if path.exists():
+            mode = stat.S_IMODE(path.stat().st_mode)
+        else:
+            umask = os.umask(0)
+            os.umask(umask)
+            mode = 0o666 & ~umask
+        os.chmod(temporary, mode)
         os.replace(temporary, path)
     except BaseException:
         Path(temporary).unlink(missing_ok=True)

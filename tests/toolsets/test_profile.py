@@ -168,3 +168,21 @@ def test_the_reply_says_the_write_applies_only_when_a_live_message_was_updated(t
 
 def test_profile_is_entry_point_only():
     assert TOOLSET.entry_point_only
+
+
+def test_update_profile_keeps_an_existing_files_mode(tmp_path):
+    path = _config(tmp_path).profile_path
+    path.write_text("one", encoding="utf-8")
+    path.chmod(0o644)
+    _tools(path)["update_profile"]("two")
+    assert path.stat().st_mode & 0o777 == 0o644
+
+
+def test_update_profile_gives_a_new_file_the_umask_default(tmp_path):
+    path = _config(tmp_path).profile_path
+    previous = os.umask(0o027)
+    try:
+        _tools(path)["update_profile"]("one")
+    finally:
+        os.umask(previous)
+    assert path.stat().st_mode & 0o777 == 0o640

@@ -79,7 +79,7 @@ arguments cannot judge it. It takes effect on `/reload`. See [Retrieval](retriev
 
 An existing `config.toml` is never rewritten. If its policy lacks the new gates, an agent holding `profile`
 or a whole `documents` grant with no gate on `update_profile` or `add_document_collection` gets a startup
-warning naming the entries to add. To opt in to the profile, add `profile` to an agent's `available` and
+warning naming the entries to add. To opt in to the profile, add `profile` to the entry agent's `available` and
 `resident`, and add `"profile.update_profile"` to `[assistant.tools].confirm` so a write asks first. A
 config with no `[assistant.tools]` table runs on the built-in default, and a table naming only that one
 entry replaces the default whole, ungating `update_config`, `fs_write`, and the rest; write the default's
