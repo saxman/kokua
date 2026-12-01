@@ -277,9 +277,9 @@ a gate naming a toolset no agent declares is refused for the same reason a tool 
 The quiet failure is confined to exactly one case: installed, and never named.
 
 **The tax you keep paying.** The declared list is not free either. The shipped entry agent's eighteen
-toolsets reach fifty-five tools, and it declares no `delegates_to`, so it earns no `spawn_subagent`. Its
+toolsets reach fifty-seven tools, and it declares no `delegates_to`, so it earns no `spawn_subagent`. Its
 `resident` list keeps seven of those toolsets in context, so the descriptions re-sent on every round of
-every turn are twenty-two of them plus the two tools that load the rest; a turn that loads a deferred toolset
+every turn are twenty-three of them plus the two tools that load the rest; a turn that loads a deferred toolset
 pays for its descriptions from then on. Declaring a capability resident that you rarely use costs context on each
 call, which is the argument [Context and memory](context-and-memory.md) picks up.
 
