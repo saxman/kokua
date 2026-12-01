@@ -2109,6 +2109,11 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
   empty. <code>TaskService</code> now announces every write through an <code>on_change</code> hook, and the assistant pushes
   the task list to any channel offering <code>send_tasks</code>, which has moved into <code>RichChannel</code> for this. Edits,
   cancellations, and a one-shot retiring after its firing redraw the list the same way.</li>
+<li><strong>A running scheduled task shows its work in the web UI.</strong> A firing in its own conversation ran
+  non-streamed, so switching into it mid-run showed the round markers and any sub-agent cards, and none of
+  its reasoning, tool calls, or answer. It now runs streamed, as a reactive turn does: muted while nobody
+  views it, recorded for a switch-in, and live once the user is there. In the terminal, where a firing runs
+  in the conversation being read, it still prints only its reply.</li>
 </ul>
 <h3 id="compatibility">Compatibility<a class="headerlink" href="#compatibility" title="Permanent link">&para;</a></h3>
 <ul>
