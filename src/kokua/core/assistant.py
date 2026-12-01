@@ -376,6 +376,7 @@ class Assistant:
             conversation_book=assistant._book,
             turn_running=assistant.turn_running,
             schedule_rename=assistant.schedule_rename,
+            schedule_agent_rebuild=assistant.schedule_agent_rebuild,
             stop_task_runs=assistant.stop_task_runs,
             gate_for=assistant._gate_for,
             reapply_config=assistant._settings.apply_one,
@@ -912,6 +913,28 @@ class Assistant:
             await self._rename_conversation(conversation_id, title, replacing=None)
         except Exception:
             logger.warning("Could not rename a conversation; keeping its current title", exc_info=True)
+
+    def schedule_agent_rebuild(self, conversation_id: str) -> None:
+        """Queue a rebuild of a conversation's agent to run after the calling turn releases its slot.
+
+        What ``update_profile`` calls: an agent's system message is fixed when it is built, so a changed
+        profile reaches the model only through a rebuild. The tool runs inside its turn, which holds this
+        conversation's turn slot, and taking that slot again from the same task is what invariant 1 in
+        ``core/turns.py`` forbids, so the rebuild is a separate task that waits the turn out, the same
+        arrangement as :meth:`schedule_rename`. Only this conversation is rebuilt; every other one picks
+        the change up when its agent is next built.
+        """
+        self._track_title(self._deferred_agent_rebuild(conversation_id))
+
+    async def _deferred_agent_rebuild(self, conversation_id: str) -> None:
+        """Drop a conversation's cached agent once its slot is free. Catches everything, for the reason
+        ``_write_title`` documents: a stale system message is the cost of failure, and nobody awaits this."""
+        try:
+            await self._book.refresh_agent(conversation_id)
+        except Exception:
+            logger.warning(
+                "Could not rebuild a conversation's agent; it keeps its current system message", exc_info=True
+            )
 
     def stop_task_runs(self, task_id: str) -> tuple[int, bool]:
         """Cancel every in-flight firing of ``task_id``; returns (how many were cancelled, whether one

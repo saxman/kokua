@@ -5,7 +5,9 @@ fact it does not have. Some facts are needed on every turn whether or not the mo
 user's name, their timezone, how they like answers), so the profile is embedded in the system message
 instead, where it cannot be missed. The price is that it is paid for on every turn, which is why it is
 capped at ``PROFILE_CAP`` characters, and why a write rebuilds the agent (the system message is fixed when
-an agent is built, so a changed profile reaches the model only through a rebuild).
+an agent is built, so a changed profile reaches the model only through a rebuild). Only the writing
+conversation's agent is rebuilt, after its turn ends; another conversation's agent picks the file up when it
+is next built.
 
 The file is the user's as much as the assistant's, so they may edit it by hand. ``update_profile`` replaces
 the whole file, which would silently discard such an edit, so it refuses when the file changed since this
@@ -19,6 +21,7 @@ from typing import Callable, Optional
 
 from aimu.tools import tool
 
+from kokua.channels.web import streaming_conversation
 from kokua.config.schema import AssistantConfig
 from kokua.registry import Toolset
 
@@ -99,13 +102,21 @@ def make_profile_tools(path: Path, on_write: Callable[[], None]) -> list:
         path.write_text(text, encoding="utf-8")
         last_seen = _stamp(path)
         on_write()
-        return "Profile saved. It applies from the next turn."
+        return "Profile saved. It applies from the next turn of this conversation."
 
     return [read_profile, update_profile]
 
 
 def _build(ctx) -> list:
-    on_write = getattr(ctx.state, "schedule_agent_rebuild", None) or (lambda: None)
+    schedule = ctx.state.schedule_agent_rebuild
+
+    def on_write() -> None:
+        # The conversation is the one whose turn is calling the tool; outside any turn there is none to
+        # rebuild, and a LiveState built bare has nothing to schedule with. The write stands either way.
+        conversation_id = streaming_conversation.get()
+        if schedule is not None and conversation_id is not None:
+            schedule(conversation_id)
+
     return make_profile_tools(ctx.config.profile_path, on_write)
 
 

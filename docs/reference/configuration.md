@@ -1536,7 +1536,9 @@ turn of an agent that declares `profile`, in the position `profile` holds in its
 follows that order), under the heading "What the user has told you about themselves" and between
 `<profile>` markers. A file that is not readable is replaced in the prompt by a note saying so. It is capped at 2,000 characters, which `update_profile` enforces and which
 the system message enforces too by cutting a longer hand edit and saying so. A write rebuilds the
-conversation's agent so the next turn sees it; `update_profile` refuses if you edited the file since the
+writing conversation's agent once its turn ends, so that conversation's next turn sees it; every other
+conversation picks the change up only when its agent is next built (it is evicted, or Kokua restarts or
+reloads), and a turn already running keeps the profile it started with. `update_profile` refuses if you edited the file since the
 agent last read it, and asks for `read_profile` first. Name it in an agent's `available` (the shipped
 `[agents.assistant]` also keeps it `resident`) and it is gated by `profile.update_profile` in
 `[assistant.tools].confirm`. The code default does not carry that entry (a default naming a toolset no
