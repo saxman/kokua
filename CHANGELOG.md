@@ -63,6 +63,11 @@
   empty. `TaskService` now announces every write through an `on_change` hook, and the assistant pushes
   the task list to any channel offering `send_tasks`, which has moved into `RichChannel` for this. Edits,
   cancellations, and a one-shot retiring after its firing redraw the list the same way.
+- **A running scheduled task shows its work in the web UI.** A firing in its own conversation ran
+  non-streamed, so switching into it mid-run showed the round markers and any sub-agent cards, and none of
+  its reasoning, tool calls, or answer. It now runs streamed, as a reactive turn does: muted while nobody
+  views it, recorded for a switch-in, and live once the user is there. In the terminal, where a firing runs
+  in the conversation being read, it still prints only its reply.
 
 ### Compatibility
 

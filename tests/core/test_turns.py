@@ -10,6 +10,7 @@ import pytest
 from aimu import PROVENANCE_KEY, PROVENANCE_PROACTIVE
 from aimu.aio import RunHandle
 from aimu.aio.channels.base import Channel, ChannelMessage
+from aimu.models import StreamingContentType
 
 from kokua.core.assistant import Assistant
 from kokua.core.messages import PROVENANCE_AGENT, PROVENANCE_MIXED, is_user_turn
@@ -346,9 +347,10 @@ async def test_proactive_auto_denies_gated_tool_on_viewed_conversation(tmp_path)
 
 
 async def test_proactive_new_session_auto_denies_gated_tool(tmp_path):
-    """The minted-conversation path (never the viewed one) also auto-denies."""
+    """The minted-conversation path (never the viewed one) also auto-denies. Streamed, since a firing in
+    its own conversation runs the way a reactive turn does."""
     cfg = _config(tmp_path, default_confirm=["config.update_config"])
-    client = _RequestsToolOnce("update_config", {"section": "planning", "key": "plan_review", "value": "true"})
+    client = _StreamsToolRequestOnce("update_config", {"section": "planning", "key": "plan_review", "value": "true"})
     channel = _ConvCapturingChannel()
     assistant = await Assistant.create(cfg, channel, client_factory=lambda cid: client)
     await assistant.start()
@@ -875,7 +877,8 @@ async def test_proactive_new_session_holds_at_most_one_gate_turn(tmp_path):
 
     await assistant._proactive("run the report", task_name="report")
 
-    assert observed == [1]  # exactly one gate hold was active while the new session's turn ran
+    # One entry per `_chat` call, and the streamed mock reaches `_chat` twice per round; every one saw one hold.
+    assert observed and set(observed) == {1}  # exactly one gate hold was active while the turn ran
     assert assistant._gate.active_turns() == 0  # and none left over afterward
 
     # No wedged reader left behind: a concurrent exclusive() hold must complete promptly.
@@ -898,7 +901,7 @@ async def test_proactive_new_session_auto_denies_gated_tool_and_never_hijacks_ac
 
     observed: dict[str, object] = {}
 
-    class _RecordingRequestsToolOnce(_RequestsToolOnce):
+    class _RecordingRequestsToolOnce(_StreamsToolRequestOnce):
         async def _chat(self, *args, **kwargs):
             # Captured mid-run (inside the agent's tool-dispatch call), not after -- the bug this
             # guards against only manifests while the scheduled turn is actually in flight.
@@ -1745,6 +1748,67 @@ async def test_an_unattended_turn_opens_a_catch_up_record_for_the_conversation_i
     assert ("begin", task_id, "run the report") in channel.calls
     # Ended at the persist, so a switch-in landing after it replays the store alone, not both.
     assert channel.calls.index(("end", task_id)) > channel.calls.index(("begin", task_id, "run the report"))
+
+
+class _StreamLoggingTerminal(FakeChannel):
+    """Logs a streamed send as one call, alongside the catch-up bookkeeping, so a test can see whether a
+    turn's activity reached the channel at all and whether its record was open while it did. No
+    conversation list, as the terminal has none."""
+
+    def __init__(self):
+        super().__init__()
+        self.calls: list[tuple] = []
+
+    def begin_catch_up(self, conversation_id, text, image_paths=None):
+        self.calls.append(("begin", conversation_id, text))
+
+    def end_catch_up(self, conversation_id):
+        self.calls.append(("end", conversation_id))
+
+    async def send(self, content, *, reply_to=None) -> None:
+        if isinstance(content, str):
+            self.calls.append(("message", content))
+            return
+        parts = [chunk.content async for chunk in content if chunk.phase == StreamingContentType.GENERATING]
+        self.calls.append(("stream", "".join(parts)))
+
+
+class _StreamLoggingChannel(_StreamLoggingTerminal):
+    async def send_conversations(self, items):
+        self.calls.append(("conversations",))
+
+
+async def test_a_firing_in_its_own_conversation_streams_its_activity(tmp_path):
+    """Run non-streamed, a firing produced no reasoning, tool, or answer frames, so a user switching into
+    its conversation mid-run saw the round markers and nothing else. Streamed inside the open catch-up
+    record, its frames are recorded for a switch-in and muted for everyone else, as a backgrounded
+    reactive turn's are; and nothing is pushed as a separate message, since the stream is the reply."""
+    channel = _StreamLoggingChannel()
+    assistant = await Assistant.create(
+        _config(tmp_path), channel, client_factory=lambda cid: MockAsyncModelClient(["task output"])
+    )
+    active_id = assistant._active_id
+
+    await assistant._proactive("run the report", task_name="report")
+
+    task_id = next(key for key in assistant._store.list_keys() if key != active_id)
+    begin = channel.calls.index(("begin", task_id, "run the report"))
+    streamed = channel.calls.index(("stream", "task output"))
+    assert begin < streamed < channel.calls.index(("end", task_id))
+    assert not [call for call in channel.calls if call[0] == "message" and "task output" in call[1]]
+
+
+async def test_a_firing_echoed_into_the_viewed_conversation_still_sends_its_reply_whole(tmp_path):
+    """A channel with no conversation list runs the firing where its user is reading and does not mute,
+    so streaming there would print a task's whole loop over whatever the user is doing. It gets the
+    reply alone, as before."""
+    channel = _StreamLoggingTerminal()
+    assistant = await Assistant.create(_config(tmp_path), channel, client=MockAsyncModelClient(["task output"]))
+
+    await assistant._proactive("run the report", task_name="report")
+
+    assert ("message", "task output") in channel.calls
+    assert not [call for call in channel.calls if call[0] == "stream"]
 
 
 async def test_the_entry_agents_own_run_events_reach_the_turns_sink(tmp_path, monkeypatch):
