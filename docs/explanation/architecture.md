@@ -2196,12 +2196,19 @@ and drops its Open control, rather than offering a switch that would land on not
 
 ### The tasks section, and the settings frames behind it
 
-Two page surfaces are pure front-end concerns and deliberately absent from `RichChannel`: the
-scheduled-tasks section (`tasks` / `get_tasks` / `task`) and the settings frames
-(`settings` / `get_settings`). The core never sends either, so there is no capability for `ChannelUI` to
-probe and no fallback to document; `Assistant` exposes only accessors (`list_tasks` / `task_action`,
-`current_settings` / `apply_settings`) and `frontends/web.py`'s pump handles the control frames. A new
-transport that wants a task list implements its own; it is not a hole in the channel contract.
+The settings frames (`settings` / `get_settings`) are a pure front-end concern and deliberately absent
+from `RichChannel`: the core never sends them, so there is no capability for `ChannelUI` to probe and no
+fallback to document; `Assistant` exposes only accessors (`current_settings` / `apply_settings`) and
+`frontends/web.py`'s pump handles the control frames.
+
+The scheduled-tasks section (`tasks` / `get_tasks` / `task`) started out the same way and is not any
+more. Its control frames are still the pump's, answered through `list_tasks` / `task_action`, but the
+`tasks` frame itself is `RichChannel.send_tasks`, because the core sends it too: `TaskService` calls its
+`on_change` hook after every write to a task's table, and `Assistant` turns that into
+`ChannelUI.push_tasks`, a no-op on a channel without the frame. It has to be the core, because the write
+that most needs announcing never passes through the page: a task the model schedules mid-chat. Before
+the push existed, the page learned of one only by asking, and a user's first task could not be asked
+for at all, since the section, its refresh button included, is hidden while the list is empty.
 
 The shipped page uses only the first pair. There is no settings window: the header's theme button is a
 per-browser `localStorage` preference that never reaches the server, and the runtime-mutable settings
@@ -2267,8 +2274,9 @@ the list*. Requiring the task to be present is what makes
 deleting a task return its conversations to the chat list instead of hiding them: keying on `task_id`
 alone would leave an orphan unreachable from the sidebar. Because the nesting is client-side, a firing's
 new conversation appears under its task with no task re-fetch -- `TurnRunner` pushes the conversation list
-when a run starts and again when it ends. The reverse is not true: a task the model schedules or cancels
-mid-chat does not push a `tasks` frame, which is what the section's refresh button is for.
+when a run starts and again when it ends. The reverse needs a push of its own: a task the model
+schedules, edits, or cancels mid-chat reaches the section as a `tasks` frame from the core (see above),
+and the section's refresh button is left for a hand-edit to `config.toml`, which nothing watches.
 
 That same client-side nesting is how the panel knows a task is running at all. `Assistant.list_conversations`
 decorates each row with `running` from the `TurnTracker` (decorated there rather than in

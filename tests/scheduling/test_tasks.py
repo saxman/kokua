@@ -795,3 +795,54 @@ def test_a_rename_without_a_conversation_book_still_moves_the_task(tmp_path):
     tasks.update("a", new_name="b")
 
     assert [r["name"] for r in store.load_tasks(path)] == ["b"]
+
+
+# -- announcing changes ------------------------------------------------------------------------------
+
+
+def _counting(tmp_path):
+    """A service whose ``on_change`` counts its calls, the hook a front end's task list hangs off."""
+    calls: list[None] = []
+    scheduler, path, tasks = _make(tmp_path, on_change=lambda: calls.append(None))
+    return scheduler, path, tasks, calls
+
+
+def test_every_write_announces_a_change(tmp_path):
+    _scheduler, _path, tasks, calls = _counting(tmp_path)
+
+    tasks.create("p", EVERY_MINUTE, name="a")
+    tasks.update("a", prompt="q")
+    tasks.update("a", new_name="b")
+    tasks.set_enabled("b", False)
+    tasks.cancel("b")
+
+    assert len(calls) == 5
+
+
+def test_a_call_that_writes_nothing_announces_nothing(tmp_path):
+    """A no-op edit, a no-op toggle, a stop, a manual run, and a rejected create leave the file as it
+    was, so a front end has nothing new to draw."""
+    _scheduler, _path, tasks, calls = _counting(tmp_path)
+    tasks.create("p", EVERY_MINUTE, name="a")
+    calls.clear()
+
+    tasks.update("a", prompt="p")
+    tasks.set_enabled("a", True)
+    tasks.stop("a")
+    tasks.run_now("a")
+    with pytest.raises(DuplicateName):
+        tasks.create("p", EVERY_MINUTE, name="a")
+
+    assert calls == []
+
+
+async def test_a_one_shot_retiring_after_its_firing_announces_a_change(tmp_path):
+    """The firing flips the task to disabled, which a task list drawn before it would still show armed."""
+    scheduler, _path, tasks, calls = _counting(tmp_path)
+    tasks.create("later", {"type": "once", "at": "2999-01-01T00:00:00"}, name="o")
+    calls.clear()
+
+    _delay, job = scheduler.jobs["o"]
+    await job()
+
+    assert len(calls) == 1

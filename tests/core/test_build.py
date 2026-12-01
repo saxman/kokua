@@ -1363,10 +1363,10 @@ async def test_pending_alerts_are_cancelled_at_shutdown(tmp_path):
     await assistant.start()
     assistant._alert_soon("will not be delivered")
     await asyncio.sleep(0)  # the scheduled call runs and creates the task
-    pending = list(assistant._alert_tasks)
-    await assistant._cancel_alerts()
+    pending = list(assistant._frame_tasks)
+    await assistant._cancel_frames()
     assert all(task.done() for task in pending)
-    assert not assistant._alert_tasks
+    assert not assistant._frame_tasks
     assistant._state.close()
 
 

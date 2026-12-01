@@ -131,6 +131,12 @@ class TaskService:
     returning how many moved. Injected for the same reason ``fire`` and ``stop_run`` are: which
     conversations exist is the assistant's bookkeeping, not the store's. Left unset, a rename moves the
     task and orphans its history, which is the truth for a service with no conversations behind it.
+
+    ``on_change`` is called after every write to a task's table, whoever asked for it: a tool, a front
+    end's own control, or a one-shot retiring after its firing. It is what lets a task list a front end
+    is showing redraw when the model schedules something mid-chat, a change that never passes through
+    that front end. Synchronous, and called only once the write has succeeded, so a rejected call
+    announces nothing.
     """
 
     scheduler: object
@@ -140,6 +146,7 @@ class TaskService:
     stop_run: Optional[Callable[[str], tuple[int, bool]]] = None
     run_refused: Callable[[], bool] = lambda: False
     rename_conversations: Optional[Callable[[str, str], int]] = None
+    on_change: Callable[[], None] = lambda: None
 
     # -- reading ---------------------------------------------------------------------------------
 
@@ -219,6 +226,7 @@ class TaskService:
         if fired:
             record["fired_at"] = datetime.now().isoformat()
         store.write_task(self.config_path, record["name"], record)
+        self.on_change()
 
     def _arm(self, record: dict) -> Optional[float]:
         """Schedule a record's next firing, returning the delay used, or ``None`` if it is past due.
@@ -367,6 +375,7 @@ class TaskService:
         }
         store.write_task(self.config_path, stripped_name, record)
         self._arm(record)
+        self.on_change()
         return record, delay
 
     def update(
@@ -431,6 +440,7 @@ class TaskService:
         if record.get("enabled", True) and ("schedule" in changed or old_name is not None):
             self.scheduler.cancel(record["name"])
             self._arm(record)
+        self.on_change()
         return record, changed
 
     def cancel(self, name: str) -> dict:
@@ -453,6 +463,7 @@ class TaskService:
                 name,
                 self.config_path,
             )
+        self.on_change()
         return record
 
     def set_enabled(self, name: str, enabled: bool) -> EnabledResult:
@@ -462,6 +473,7 @@ class TaskService:
             return EnabledResult(record, changed=False, armed=enabled)
         record["enabled"] = enabled
         store.write_task(self.config_path, name, record)
+        self.on_change()
         if not enabled:
             self.scheduler.cancel(name)
             return EnabledResult(record, changed=True, armed=False)

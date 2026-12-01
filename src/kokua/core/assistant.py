@@ -19,7 +19,7 @@ import logging
 import threading
 import time
 from dataclasses import replace
-from typing import Callable, Literal, Optional
+from typing import Awaitable, Callable, Literal, Optional
 
 from aimu import aio
 from aimu.aio import Channel, ModelConnectionError, ModelRefusalError, RunHandle, Scheduler
@@ -235,11 +235,11 @@ class Assistant:
         # end them: a task that outlives `self._store.close()` writes to a closed file, out of a task
         # nobody is watching -- the same failure invariant 7 in `core/turns.py` describes for turns.
         self._title_tasks: set[asyncio.Task] = set()
-        # The event loop `start()` ran on, and the alerts scheduled onto it from worker threads (see
-        # `_alert_soon`). Held so an unreferenced task is not collected before it runs, and so shutdown
-        # can cancel them (see `_cancel_alerts`).
+        # The event loop `start()` ran on, and the frames scheduled onto it from synchronous code (see
+        # `_frame_soon`). Held so an unreferenced task is not collected before it runs, and so shutdown
+        # can cancel them (see `_cancel_frames`).
         self._loop: Optional[asyncio.AbstractEventLoop] = None
-        self._alert_tasks: set[asyncio.Task] = set()
+        self._frame_tasks: set[asyncio.Task] = set()
         # Whether `start()` has run. Set before its body rather than after, so a failed start is
         # terminal for this assistant instead of leaving a retry that would connect every MCP server
         # a second time. Both front ends abort on that failure, which is what makes terminal the
@@ -387,6 +387,7 @@ class Assistant:
         state.for_each_agent = for_each_agent
         state.toolset_built = assistant._on_toolset_built
         state.alert_soon = assistant._alert_soon
+        state.tasks_changed = assistant._push_tasks_soon
         state.request_lifecycle = assistant.request_lifecycle
         state.lifecycle_pending = lambda: assistant._pending is not None
         assistant._state = state
@@ -1265,13 +1266,13 @@ class Assistant:
         an assistant that never ran: one whose :meth:`start` failed holds an open session store, and
         whatever MCP servers it reached first, and a front end falling back to another config would
         otherwise open a second handle on the same sessions file beside it. Safe on an assistant that was
-        created but never started, and safe to call twice. Alerts still waiting to be raised are cancelled
-        first, as the teardown always did, since one must not outlive what it reports on.
+        created but never started, and safe to call twice. Alerts and other frames still waiting to be sent
+        are cancelled first, as the teardown always did, since one must not outlive what it reports on.
         """
         if self._closed:
             return
         self._closed = True
-        await self._cancel_alerts()
+        await self._cancel_frames()
         for conn in self._mcp_servers:
             try:
                 await conn.client.aclose()
@@ -1555,36 +1556,59 @@ class Assistant:
 
         return toolset_of(self._state, agent_name, tool) if self._state is not None else None
 
-    def _alert_soon(self, text: str) -> None:
-        """Raise ``text`` as an alert from any thread, doing nothing until ``start`` has captured the loop.
+    def _frame_soon(self, send: Callable[[], Awaitable[None]], description: str) -> None:
+        """Run ``send()`` on the channel's loop from synchronous code on any thread, doing nothing until
+        ``start`` has captured the loop.
 
-        A deferred toolset builds in a worker thread, where ``ChannelUI.alert`` (a coroutine) cannot be
-        awaited, so the call is handed to the loop that owns the channel. Dropping the alert before
-        ``start`` is deliberate: nothing can load a toolset before an agent exists, so only a caller
-        outside the serve path reaches that state, and it has no one to alert.
+        Dropping the frame before ``start`` is deliberate: every caller reports on something the serve
+        path does, so a caller outside it has nobody to tell.
         """
         loop = self._loop
         if loop is None:
             return
 
         def schedule() -> None:
-            task = loop.create_task(self._ui.alert(text))
-            self._alert_tasks.add(task)
-            task.add_done_callback(self._alert_tasks.discard)
+            task = loop.create_task(send())
+            self._frame_tasks.add(task)
+            task.add_done_callback(self._frame_tasks.discard)
 
         try:
             loop.call_soon_threadsafe(schedule)
         except RuntimeError:
-            # The loop has closed (shutdown). This runs inside a group build's error path, so raising
-            # here would replace the real build error in the text the model reads.
-            logger.debug("Dropping alert, the event loop is closed: %s", text)
+            # The loop has closed (shutdown). Raising would replace whatever the caller was doing with an
+            # error about a frame nobody can see, such as a group build's error in the text the model reads.
+            logger.debug("Dropping %s, the event loop is closed", description)
 
-    async def _cancel_alerts(self) -> None:
-        """Cancel alerts still waiting to be raised: one must not outlive the channel it would write to."""
-        for task in list(self._alert_tasks):
+    def _alert_soon(self, text: str) -> None:
+        """Raise ``text`` as an alert from any thread.
+
+        A deferred toolset builds in a worker thread, where ``ChannelUI.alert`` (a coroutine) cannot be
+        awaited, so the call is handed to the loop that owns the channel.
+        """
+        self._frame_soon(lambda: self._ui.alert(text), f"alert: {text}")
+
+    def _push_tasks_soon(self) -> None:
+        """Redraw the task list after a task write, which ``TaskService`` makes from synchronous code."""
+        self._frame_soon(self._push_tasks, "task list")
+
+    async def _push_tasks(self) -> None:
+        # Read when the frame is sent, not when the write announced itself, so writes landing together
+        # each push the list as it stands rather than a list a later write has already changed.
+        try:
+            items = self.list_tasks()
+        except Exception:
+            # An unreadable hand-edit raises rather than reading as "no tasks"; sending nothing leaves the
+            # last list on screen instead of one that looks like every task was cancelled.
+            logger.warning("Could not list tasks for the task list", exc_info=True)
+            return
+        await self._ui.push_tasks(items)
+
+    async def _cancel_frames(self) -> None:
+        """Cancel frames still waiting to be sent: one must not outlive the channel it would write to."""
+        for task in list(self._frame_tasks):
             task.cancel()
-        if self._alert_tasks:
-            await asyncio.gather(*list(self._alert_tasks), return_exceptions=True)
+        if self._frame_tasks:
+            await asyncio.gather(*list(self._frame_tasks), return_exceptions=True)
 
     def _on_toolset_built(self, toolset: str, tool_names: frozenset[str]) -> None:
         """Resolve the approval entries waiting on ``toolset``, now that it has built its tools.

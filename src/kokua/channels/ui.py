@@ -65,6 +65,7 @@ class ChannelUI:
         # channel can show the call as ``toolset.tool``. None, or a None answer, streams the call bare.
         self._toolset_of = toolset_of
         self._conversations = getattr(channel, "send_conversations", None)
+        self._tasks = getattr(channel, "send_tasks", None)
         self._notification = getattr(channel, "send_notification", None)
         self._alert_retired = getattr(channel, "send_alert_retired", None)
         self._approval_request = getattr(channel, "send_approval_request", None)
@@ -153,6 +154,12 @@ class ChannelUI:
         """Refresh the conversation list. Silently skipped by a channel with no sidebar."""
         if self._conversations is not None:
             await self._conversations(items)
+
+    async def push_tasks(self, items: list[dict]) -> None:
+        """Refresh the scheduled-task list. Silently skipped by a channel with no sidebar: a terminal
+        asks for its tasks with a tool call, and the answer is current when it is given."""
+        if self._tasks is not None:
+            await self._tasks(items)
 
     async def show_history(self, messages: list[dict], metadata: Optional[dict] = None) -> None:
         """Replace what the channel is displaying with one whole conversation.

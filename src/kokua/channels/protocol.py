@@ -28,6 +28,11 @@ class RichChannel(Protocol):
         """Render the conversation list (a sidebar). Supporting this also enables scheduled tasks to
         run in their own conversation rather than the one being viewed."""
 
+    async def send_tasks(self, items: list[dict]) -> None:
+        """Render the scheduled tasks (a sidebar section), each as the fields ``TaskService.list``
+        returns. The core pushes it after every task write, so a task the model schedules mid-chat
+        appears without the user asking for a refresh."""
+
     async def send_history(self, messages: list[dict], metadata: Optional[dict] = None) -> None:
         """Replay one whole conversation, replacing whatever is displayed. Offering this is what lets a
         conversation command typed at the composer repaint the view the core just moved."""
