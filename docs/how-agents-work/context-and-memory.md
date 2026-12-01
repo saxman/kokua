@@ -225,11 +225,11 @@ friendlier sentence.
 **A profile is the other way to remember.** Memory above is retrieved: the model searches it when it
 thinks to, and a fact it does not think to look for is a fact it does not have. The `profile` toolset is
 the opposite trade, a short file (at most 2,000 characters) embedded in the system message of every turn,
-so the model cannot miss it. The price is paid on every round of every turn, and an agent's system message
-is fixed when the agent is built, so a changed profile reaches the model only through a rebuild, which
-discards any prompt cache the provider kept for the old prefix. Keep the file to essentials and leave
-everything else to memory.
-
+so the model cannot miss it. The price is paid on every round of every turn. A write through
+`update_profile` rewrites the profile's part of the writing conversation's system message in place, so its
+next turn sees the change; another conversation's agent picks the file up when it is next built. Either
+way the prefix changes, which discards any prompt cache the provider kept for the old one. Keep the file to
+essentials and leave everything else to memory.
 
 **The arithmetic is not abstract, and the numbers are in this repository.** A locally served model is
 commonly given a 32768-token window. Set `[assistant.generation] max_tokens = 4096` and roughly 28k

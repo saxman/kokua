@@ -23,12 +23,16 @@ written it. An existing install never sees the welcome.
 
 ## A request is matched to a skill
 
-"Start a conversation to learn about me" is not a button wired to code. The model reads it, sees the
-`about-you` skill in the skill catalogue, and activates it. The three setup skills, `about-you`,
+"Start a conversation to learn about me" is not a button wired to code. The model reads it and matches it
+to the `about-you` skill in the skill catalogue. Because the request asks for a conversation of its own, the
+model calls `start_conversation` with `skill="about-you"` rather than beginning here, and the skill is
+activated in the conversation that opens, whose first message asks for it. The skill's own text tells the
+two cases apart, so the model hands a request off in the first conversation and runs the steps in the
+second. The three setup skills, `about-you`,
 `daily-tasks`, and `kokua-tour`, ship in `src/kokua/setup_skills/` and are copied into `data/skills` on a
 first run only. `kokua skills install` copies them later and does not overwrite an installed copy unless you
 pass `--force`. You can watch the
-match happen: the activation is a tool card. A skill is instructions the model loads when a request calls
+match happen: the `start_conversation` call and then the activation are each a tool card. A skill is instructions the model loads when a request calls
 for them, which is how Kokua grows without growing its core.
 
 ## `start_conversation` defers its switch
@@ -76,4 +80,9 @@ arguments cannot judge it. It takes effect on `/reload`. See [Retrieval](retriev
 An existing `config.toml` is never rewritten. If its policy lacks the new gates, an agent holding `profile`
 or a whole `documents` grant with no gate on `update_profile` or `add_document_collection` gets a startup
 warning naming the entries to add. To opt in to the profile, add `profile` to an agent's `available` and
-`resident`. See [Tool access](tool-access.md) for why each of those is its own key.
+`resident`, and add `"profile.update_profile"` to `[assistant.tools].confirm` so a write asks first. A
+config with no `[assistant.tools]` table runs on the built-in default, and a table naming only that one
+entry replaces the default whole, ungating `update_config`, `fs_write`, and the rest; write the default's
+entries in with it, which the startup warning lists for exactly this case. See [Tool access](tool-access.md)
+for why each of those is its own key, and the [`[assistant.tools]` reference](../reference/configuration.md#assistanttools)
+for the default's nine entries.

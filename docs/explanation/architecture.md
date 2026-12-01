@@ -576,7 +576,10 @@ and step 6 its *approval* axis:
    entry rescanned from disk and every other entry kept as startup registered it, then rebuilds every live
    agent's `spawn_subagent`. That is why a skill reaches an `"all"` worker on its next spawn while a server
    `add_mcp_server` connected waits for a reload or restart. A `Toolset` is a frozen dataclass:
-   `name`, `description`, `build`, `guidance`, `deferred_guidance`, `cross_cutting`, `entry_point_only`, `workflow`,
+   `name`, `description`, `build`, `guidance`, `compute_guidance` (guidance computed from the config at
+   assembly, used instead of `guidance` when set and read through `guidance_for`, for text that depends on
+   what is true now: `profile` embeds the file's contents), `deferred_guidance`, `cross_cutting`,
+   `entry_point_only`, `workflow`,
    `settings`, and three fields for a toolset granted in narrower *parts*: `parts` (the config to the
    names it can be granted as), `build_parts` (the tools for a set of them), and `writable_part_remedy`
    (what to change when an agent names a `<part>_write` that does not exist). `registry.with_parts` runs
@@ -691,7 +694,12 @@ whether to load a toolset from its name alone, which is what `deferred_guidance`
 when to load it (and when not to), written only while the toolset is deferred. `capabilities` carries
 one, the rule for when to compose a sub-agent. A live load does not rewrite the prompt, so the note stays
 beside the guidance the load returned for the rest of that conversation; a rebuild counts the loaded
-toolset as resident and writes its guidance instead. Guidance travelling with the capability is the point: installing a toolset brings the
+toolset as resident and writes its guidance instead. A built prompt is otherwise fixed, with one exception:
+`profile`'s `update_profile` rewrites the profile's part of the writing agent's system message in place
+(`toolsets/profile.py`), so that conversation's next turn sees the new profile, a turn already queued behind
+the write included, while another conversation's agent reads the file when it is next built. In place
+rather than by dropping the agent for a rebuild, which would repeat the hazard turn invariant 1 describes
+for `truncate`. Guidance travelling with the capability is the point: installing a toolset brings the
 instructions that make the model use it, and removing one takes them away, with no prompt constant to
 keep in step by hand.
 

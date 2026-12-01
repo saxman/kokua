@@ -431,6 +431,7 @@ confirm = [
     "skills.add_skill_script",
     "mcp.add_mcp_server",
     "config.update_config",
+    "profile.update_profile",
     "documents.save_document",
     "documents.edit_document",
     "documents.add_document_collection",
@@ -445,10 +446,14 @@ review = ["compute.run_command", "compute.execute_python", "fs_write"]
 | `review` | list of strings | `[]` | calls that ask a reviewer first, then you |
 
 The block above is what `config.example.toml` ships. A config that sets neither key gets the code
-default instead: nine entries, all in `confirm` (the six `confirm` entries above other than `lifecycle`,
-plus `compute.execute_python`, `compute.run_command`, and `fs_write`), and an empty `review`. The code
-default does not name `lifecycle`, because it must fit a config whose agents do not declare that toolset,
-so an entry agent holding `lifecycle` under that default reloads and restarts without asking. An entry
+default instead: nine entries, all in `confirm` (the six `confirm` entries above other than
+`profile.update_profile` and `lifecycle`, plus `compute.execute_python`, `compute.run_command`, and
+`fs_write`), and an empty `review`. The code default names neither `profile` nor `lifecycle`, because it
+must fit a config whose agents do not declare those toolsets, so an entry agent holding one of them under
+that default calls it without asking (for `profile`, startup raises a notice saying so). Writing the table
+replaces the code default whole, never per entry, so to gate one of them, write all nine default entries
+into `confirm` along with it; a `confirm` naming only `"profile.update_profile"` would stop asking before
+`update_config`, `fs_write`, and the rest. An entry
 agent declaring `available = "all"` holds it, so add `"lifecycle"` to `confirm` yourself (see [Reload and
 restart](../explanation/lifecycle.md#an-available-all-entry-agent-gets-it-on-upgrade)). Enabling auto-approval on that default is
 a startup error until you move entries into `review`, since a reviewer with nothing to answer for would
@@ -473,7 +478,7 @@ UI. Set to `[]` to clear this list; calls in `review` still prompt, so turning a
 starts unprompted) **auto-deny** a gated call regardless, since there is no one at the keyboard to ask.
 `--confirm-tools` overrides this key for one run.
 
-The default entries each reach past the model: `config.update_config` rewrites this file (except the
+The shipped entries each reach past the model: `config.update_config` rewrites this file (except the
 locked keys it can never change, and this table is one of them by default), `skills.add_skill_script`
 and `mcp.add_mcp_server` each install something that will run later, and `documents.save_document` and
 `documents.edit_document` change a file in a folder that may be your own vault,

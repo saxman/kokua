@@ -68,7 +68,10 @@
   every turn. `read_profile` and `update_profile` are shipped resident on the entry agent, and
   `profile.update_profile` is in the shipped `[assistant.tools].confirm` because its text lands in every
   later system message. `update_profile` refuses over the cap and after a hand edit it has not read.
-  An existing `config.toml` is untouched: add `profile` to `available` (and `resident`) to opt in.
+  An existing `config.toml` is untouched: to opt in, add `profile` to an agent's `available` (and
+  `resident`), and `"profile.update_profile"` to `[assistant.tools].confirm`. A config with no
+  `[assistant.tools]` table runs on the code default, and a table naming only that entry would replace the
+  default whole, so write the default's nine entries in with it; the startup notice lists them.
 
 ### A single agent by default
 
