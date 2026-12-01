@@ -994,8 +994,9 @@ class Assistant:
         conversation as idle, which it is, rather than as a turn left running. It takes no gate hold,
         and the opening turn it starts is an ordinary submitted turn taking its own (invariant 1).
 
-        A user still on the calling conversation is switched to the new one and the opening turn starts
-        there. A user who has moved elsewhere is told it is ready instead, and the opening turn waits
+        A user still on the calling conversation, with no other turn running there, is switched to the
+        new one and the opening turn starts there. A user who has moved elsewhere, or who is watching
+        another turn on the calling conversation, is told it is ready instead, and the opening turn waits
         for their first select of it (`select_conversation`): moving the view for a turn nobody is
         watching is what invariant 4 refuses a scheduled firing, for the same reason. Nothing awaits
         this, so nothing escapes it, as for `_write_title`.
@@ -1009,12 +1010,17 @@ class Assistant:
         try:
             extra = {OPENING_SKILL: opening.skill} if opening.skill else None
             new_id = self._book.new_session(title=opening.title, extra=extra).key
-            if self._active_id != calling_id:
+            # A turn still running (or queued) on the calling conversation is one the user is watching: an
+            # image message or a workflow command sent during the calling turn is submitted as its own
+            # turn and takes the gate as the caller releases it. Switching would take the user off its
+            # live reply and background it, so its gated calls would auto-deny. The tracker entry is added
+            # at submit time, so `turn_running` covers a turn still waiting on the gate too.
+            if self._active_id != calling_id or self.turn_running(calling_id):
                 await self._announce_ready(opening.title, new_id)
                 return
-            # Abandons every pending approval, as `select_conversation` does, and safe here for the same
-            # reason plus one: only the viewed conversation's turn can be waiting on one (a background
-            # turn's gated call auto-denies), and that is the calling turn, which has already ended.
+            # Abandons every pending approval, as `select_conversation` does. Safe here because no turn
+            # can be waiting on one: a background turn's gated call auto-denies rather than prompting, and
+            # the viewed conversation (the calling one) has no turn running, as just checked.
             self._human.abandon_all()
             try:
                 self._book.select(new_id)

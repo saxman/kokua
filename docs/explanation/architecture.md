@@ -1146,8 +1146,10 @@ the switch headline see the calling conversation as idle. It mints the conversat
 new one and its opening turn is submitted, a reactive turn whose first message Kokua wrote: "Use the
 `<skill>` skill to begin." The catch-up record is opened before the repaint, as `retry_turn` does, so the
 page has a bubble to draw. A user who moved elsewhere is not switched (the reason invariant 4 gives for a
-scheduled firing): an alert says the conversation is ready, and `select_conversation` runs the opening turn
-the first time they open it. `opening_skill` is removed as the turn is submitted, so it runs once.
+scheduled firing), and nor is one watching another turn on the calling conversation, such as an image
+message sent during the calling turn and run as its own turn once the caller releases the gate: switching
+would take them off its live reply and auto-deny its gated calls. Either way an alert says the conversation
+is ready, and `select_conversation` runs the opening turn the first time they open it. `opening_skill` is removed as the turn is submitted, so it runs once.
 
 The message is tagged `PROVENANCE_OPENING` and deliberately left out of `INJECTED_USER_PROVENANCE`, on the
 `PROVENANCE_MIXED` precedent: `is_user_turn` stays true, so the opening turn keeps its turn-keyed records

@@ -64,7 +64,10 @@ async def _build(tmp_path, calling_client, channel=None) -> Assistant:
 async def _settle(assistant: Assistant) -> None:
     """Wait out every opening and every turn, including the opening turns the openings start."""
     for _ in range(10):
-        pending = [*assistant._opening_tasks, *(handle.task for handle in assistant._tracker.live())]
+        # Done tasks filtered out: one can linger in the set until its discard callback runs, and a
+        # gather of only finished tasks completes without yielding, so the callback never would.
+        openings = [task for task in assistant._opening_tasks if not task.done()]
+        pending = [*openings, *(handle.task for handle in assistant._tracker.live())]
         if not pending:
             return
         await asyncio.wait_for(asyncio.gather(*pending, return_exceptions=True), timeout=5)
@@ -237,6 +240,63 @@ async def test_user_elsewhere_gets_notice_not_switch(tmp_path):
     first = next(m for m in session.messages if m["role"] == "user")
     assert first["content"] == OPENING_TEXT
     assert first[PROVENANCE_KEY] == PROVENANCE_OPENING
+
+
+class _TwoTurnClient(MockAsyncModelClient):
+    """Holds each of two turns in flight until its own gate opens; the first asks for an opening."""
+
+    def __init__(self, ask=None):
+        super().__init__(["first", "second"])
+        self.ask = ask
+        self.started = [asyncio.Event(), asyncio.Event()]
+        self.release = [asyncio.Event(), asyncio.Event()]
+        self._turn = 0
+
+    async def _chat_streamed(self, user_message, generate_kwargs=None, use_tools=True, images=None):
+        turn, self._turn = self._turn, self._turn + 1
+        if turn == 0 and self.ask is not None:
+            self.ask()
+        self.started[turn].set()
+        await self.release[turn].wait()
+        async for chunk in super()._chat_streamed(user_message, generate_kwargs, use_tools, images=images):
+            yield chunk
+
+
+async def test_a_turn_still_running_on_the_calling_conversation_keeps_the_view(tmp_path):
+    """A message sent during the calling turn that the turn cannot take (an image, a workflow command) is
+    submitted as its own turn and runs as the caller releases the gate. The user is watching it, so the
+    opening is announced and stays owed rather than moving the view and backgrounding that turn."""
+    channel = AlertCapturingChannel()
+    client = _TwoTurnClient()
+    assistant = await _build(tmp_path, client, channel)
+    calling = assistant._active_id
+    client.ask = lambda: assistant.schedule_opening(calling, "About you", "about-you")
+    before = _ids(assistant)
+
+    assistant._submit_turn(ChannelMessage(text="set me up", channel="fake"), calling)
+    first = assistant._tracker.get(calling).handle
+    await asyncio.wait_for(client.started[0].wait(), timeout=5)
+    assistant._submit_turn(ChannelMessage(text="and look at this", channel="fake"), calling)
+    try:
+        client.release[0].set()
+        await asyncio.wait_for(client.started[1].wait(), timeout=5)
+        await asyncio.wait_for(first.task, timeout=5)  # its `_handle` has started the opening by now
+        openings = list(assistant._opening_tasks)
+        assert openings, "the calling turn's opening was never started"
+        await asyncio.wait_for(asyncio.gather(*openings), timeout=5)
+
+        assert assistant._active_id == calling
+        assert assistant.turn_running(calling)
+        (opened,) = _ids(assistant) - before
+        assert ("'About you' is ready.", opened) in [(text, cid) for text, cid, _url, _group in channel.alerts]
+        assert assistant._store.get(opened).metadata["opening_skill"] == "about-you"
+    finally:
+        client.release[1].set()
+    await _settle(assistant)
+
+    assert assistant._active_id == calling
+    stored = [m["content"] for m in assistant._store.get(calling).messages if m["role"] == "assistant"]
+    assert stored == ["first", "second"]
 
 
 async def test_selecting_an_opened_conversation_again_does_not_rerun_its_opening(tmp_path):
