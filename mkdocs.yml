@@ -132,6 +132,7 @@ nav:
       - Tool access: explanation/tool-access.md
       - Retrieval: explanation/retrieval.md
       - Auto-approval: explanation/auto-approval.md
+      - Reload and restart: explanation/lifecycle.md
       - Design principles: explanation/design-principles.md
   - Changelog: changelog.md
   - Contributing: contributing.md

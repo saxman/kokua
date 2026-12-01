@@ -62,6 +62,7 @@ In a conversation:
 - `/plan <task>`: draft a plan before acting on it.
 - `/think <level>`: set the reasoning effort for the messages that follow.
 - `/diag`: report the running turn, the turn gate, and a stuck turn's stack. It answers even when a turn hangs.
+- `/reload`, `/restart`: apply a `config.toml` edit without a shell, once running turns finish. A reload rebuilds the assistant in place; a restart replaces the process, for the five keys a reload cannot apply. [Reload and restart](https://saxman.info/kokua/explanation/lifecycle/) says what each waits for.
 
 Logs rotate under `~/.kokua/data/logs/`, and `kill -USR1 <pid>` dumps every thread's stack there.
 
@@ -197,9 +198,9 @@ weather = "my_weather_pack:TOOLSET"
 
 Kokua runs scripts as real subprocesses with your privileges (no sandbox) and calls whatever tools a connected MCP server exposes. A prompt-injected or mistaken model can do real damage, so run it only with models, inputs, and servers you trust.
 
-- **Risky tools ask first.** Each agent's approval policy (`confirm` and `review` in `[assistant.tools]`, or its own table) gates calls by `toolset.tool`. The shipped default gates running code, writing files and documents, editing config, and adding skill scripts or MCP servers. An entry that would gate nothing fails startup, and an unattended turn denies gated calls outright.
-- **A reviewer can approve for you, off by default.** `[security.auto_approval]` lets a model reviewer turn a prompt into an approval. It cannot deny, and it never approves the three tools that grant capability. Read [Auto-approval](https://saxman.info/kokua/explanation/auto-approval/) before switching it on.
-- **Capability is granted by hand.** `[agents.*]` is locked against `update_config`, so the assistant cannot widen its own reach. Reading and writing files are separate toolsets, so you can grant one without the other.
+- **Risky tools ask first.** Each agent's approval policy (`confirm` and `review` in `[assistant.tools]`, or its own table) gates calls by `toolset.tool`. The shipped default gates running code, writing files and documents, editing config, adding skill scripts or MCP servers, and reloading or restarting. An entry that would gate nothing fails startup, and an unattended turn denies gated calls outright.
+- **A reviewer can approve for you, off by default.** `[security.auto_approval]` lets a model reviewer turn a prompt into an approval. It cannot deny, and it never approves the tools that grant capability, or a reload or restart. Read [Auto-approval](https://saxman.info/kokua/explanation/auto-approval/) before switching it on.
+- **Capability is granted by hand.** `[agents.*]` is locked against `update_config`, so the assistant cannot widen its own reach through it. The lock binds that one tool: a file write or a shell command can still rewrite `config.toml`, which is why both ask first. Reading and writing files are separate toolsets, so you can grant one without the other.
 - **Injection crosses conversations.** The assistant can read every saved conversation, so injected text in one can influence another. Gate the `conversations` tools if that matters to you.
 
 [Tool access](https://saxman.info/kokua/explanation/tool-access/) explains the whole model.

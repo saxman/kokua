@@ -14,6 +14,8 @@ elsewhere in the documentation looks arbitrary.
   rather than all of them.
 - **[Auto-approval](auto-approval.md)**: the optional model reviewer that can answer an approval
   prompt in your place, what it can and cannot do, and how the same idea is built elsewhere.
+- **[Reload and restart](lifecycle.md)**: picking up a `config.toml` edit from the chat. What each verb
+  waits for, what a reload cannot apply, and the approval it cannot yet show you.
 
 For task-oriented recipes see the [how-to guides](../how-to/index.md); for exhaustive settings see the
 [reference](../reference/index.md).

@@ -1,5 +1,40 @@
 # Changelog
 
+## Unreleased
+
+### Reload and restart
+
+- **`/reload` and `/restart`** apply a `config.toml` edit from the chat, with no shell. A reload rebuilds
+  the assistant in the running process; a restart replaces the process with a fresh run of the same
+  command line (`os.execv`), keeping its PID, environment, and flags. Both check the file first without
+  opening anything, refuse a file that would not load, and wait for every turn in flight to finish, with
+  no timeout. Meanwhile new messages, retries, gate-taking web controls, and scheduled firings are turned
+  away rather than queued, approval replies still pass, and `/stop` reaches every turn being waited on.
+  `/reload cancel` and `/restart cancel` withdraw a request. The commands are core and always available.
+  See [Reload and restart](https://saxman.info/kokua/explanation/lifecycle/).
+- **A change report** names every changed key as `section.key`, flags those `locked_config_keys` covers
+  (`update_config` cannot have written them), names the five process-level keys a reload leaves as they
+  run (`web.host`, `web.port`, `frontend.name`, `logging.level`, `paths.data_dir`), the keys a flag
+  overrides, and toolsets installed or removed since start, which only a restart loads.
+- **A reload that fails to build falls back** to the previous config and says so. A restart has no such
+  fallback: it validates the config with the old code, so a code or AIMU change that breaks startup leaves
+  nothing running. `/restart force` skips the check, for a config only newly installed code understands.
+- **The outcome is recorded** in the conversation that asked, as a display-only item that replays and
+  exports but never enters the model's context. It crosses the rebuild as `data/lifecycle-note.json`.
+- **A `lifecycle` toolset** gives the entry agent `reload()` and `restart()`, with no force variant. The
+  shipped config declares it deferred and names bare `lifecycle` in `[assistant.tools].confirm` and
+  `[security].never_auto_approve`, so a scheduled task cannot reload or restart and no reviewer can
+  approve one. The approval prompt does not show the file
+  ([#37](https://github.com/saxman/kokua/issues/37)).
+- **Upgrade note:** an entry agent declaring `available = "all"` receives `lifecycle` with this release,
+  and both tools are ungated unless that config's `confirm` names `lifecycle`. Neither the code default
+  for `confirm` nor for `never_auto_approve` names it. Add `"lifecycle"` to both if your entry agent uses
+  `"all"`.
+- **A scheduled firing during the wait is not run.** One reaching entry while a request is pending is
+  refused, and one already queued on the turn gate is cancelled at teardown. A recurring task waits for
+  its next occurrence; a one-shot is consumed, as a stopped run's is.
+- Turn invariant 11 in `core/turns.py` covers the wait, including its one known gap.
+
 ## 0.1.0 (2026-11-22)
 
 First release. Kokua starts from AIMU's `examples/personal-assistant/` and restructures it into an

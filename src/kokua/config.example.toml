@@ -1,7 +1,8 @@
 # Kokua configuration, written by `kokua config init` to $KOKUA_HOME/config.toml (default ~/.kokua).
 # Every key is optional, but the [agents.*] tables are required. A commented line shows a default or an
 # example. A command-line flag beats a value here; an unknown key or a wrong-typed value fails startup.
-# Changes need a restart unless noted. The assistant's update_config tool writes this file too, except the
+# Changes apply on /reload unless noted; [web], [frontend], [logging], and [paths] need /restart.
+# The assistant's update_config tool writes this file too, except the
 # keys [security].locked_config_keys names. A sub-table such as [assistant.generation] must come after its
 # parent's plain keys, since a key below a table header belongs to that table. A section named after a
 # toolset ([scheduling], [planning], ...) is read only when some agent declares that toolset.

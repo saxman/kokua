@@ -489,7 +489,7 @@ change. Full rationale, with the code that backs each claim, is in
    never shadows a shipped one among toolsets built together (a deferred load keeps whichever tool
    arrived first), minus `entry_point_only` toolsets on a worker, never the `core` tools, and
    always with a `resident` list. Skills written mid-session reach an `"all"` worker on its next spawn
-   (`build.refresh_skills`); MCP servers added at runtime wait for a restart, because a new server is a new
+   (`build.refresh_skills`); MCP servers added at runtime wait for a reload or restart, because a new server is a new
    trust path and a skill is not. The config holds it as the sentinel `ALL_TOOLSETS`, which raises if
    iterated, so every reader goes through `available_for`. `compose_subagent` is
    the one code path that draws from the whole registry instead of a table, and it is still entered by
@@ -601,6 +601,8 @@ src/kokua/
                 settings_runtime, diagnostics, build, agents (build_registry, validate_agents, prompt
                 assembly, delegation), agent_registry, turn_gate, turn_registry, messages, titles,
                 errors, transcripts, metrics (what a turn cost, accumulated from AIMU's run events),
+                lifecycle (/reload and /restart: the check, the change report, the front-end seam),
+                lifecycle_commands (what those two commands accept and print),
                 messaging (the per-turn message bus a message typed mid-turn reaches, its two sources,
                 and the addresses an agent can send to)
   config/       schema, paths, file, store (writes + write policy), table, settings_sources (joins a
@@ -617,7 +619,8 @@ src/kokua/
   toolsets/     audio, compute, documents, fs, fs_write, memory, misc, skills, speech, time,
                 transcription, web
                 -- wrappers over AIMU's groups and stores,
-                capabilities, config, conversations, mcp, messaging, scheduling -- one Kokua subsystem each,
+                capabilities, config, conversations, lifecycle, mcp, messaging, scheduling -- one Kokua
+                subsystem each,
                 planning -- a Workflow and no tools, aimu_agents, benchmark, github_backup, image --
                 Kokua's own, needing only the config. One file per toolset, named for the toolset, each
                 listed in pyproject.toml's kokua.toolsets table, and nothing else in the directory
