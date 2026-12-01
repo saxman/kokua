@@ -431,6 +431,32 @@ def test_coerce_config_string_rejects_structured_sections():
         settings.coerce_config_string("mcp", "server", "x", table=core_table())
 
 
+SPECIALIST_EXAMPLE_START = "# --- example: a declared specialist ---"
+SPECIALIST_EXAMPLE_END = "# --- end example ---"
+
+
+def test_the_commented_specialist_example_starts_when_uncommented(tmp_path):
+    """The example a user is told to uncomment must start: its tables parse, its specialist validates, and
+    its `delegates_to` line, applied to the shipped assistant, names an agent that exists."""
+    import tomllib
+
+    from kokua.core.agents import build_registry, validate_agents
+    from tests.channels import _config, example_agents
+
+    block = settings.example_text().split(SPECIALIST_EXAMPLE_START, 1)[1].split(SPECIALIST_EXAMPLE_END, 1)[0]
+    lines = block.strip("\n").splitlines()
+    assert lines and all(line.startswith("#") for line in lines), "every example line is commented out"
+    example = tomllib.loads("\n".join(line.removeprefix("#").removeprefix(" ") for line in lines))
+
+    agents = example_agents()
+    agents["assistant"].delegates_to = example.pop("delegates_to")
+    agents.update({name: settings._parse_agent(name, spec) for name, spec in example["agents"].items()})
+    config = _config(tmp_path, agents=agents)
+    validate_agents(config, build_registry(config))
+    assert agents["assistant"].delegates_to == ["researcher"]
+    assert "researcher" in agents
+
+
 def test_shipped_example_loads_cleanly(caplog):
     """The example's active keys must parse without unknown-key or type warnings/errors."""
     _init()

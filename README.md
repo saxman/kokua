@@ -104,7 +104,7 @@ None of these is a mode. Each is the same declared machinery pointed at a differ
 
 ### Agents and delegation
 
-- **[Every agent is declared](https://saxman.info/kokua/how-to/set-up-toolsets/).** One `[agents.<name>]` table each: a description, a system message, and optionally its own model, reasoning effort, iteration cap, generation parameters, tools, and `delegates_to`. Nothing is inherited down the delegation graph. `kokua config init` writes four agents: `assistant`, `researcher`, `coder`, and `introspector`.
+- **[Every agent is declared](https://saxman.info/kokua/how-to/set-up-toolsets/).** One `[agents.<name>]` table each: a description, a system message, and optionally its own model, reasoning effort, iteration cap, generation parameters, tools, and `delegates_to`. Nothing is inherited down the delegation graph. `kokua config init` writes one agent, `assistant`, which does its own research and coding and composes a sub-agent when a task calls for one; the config carries a commented specialist to start from.
 - **[Sub-agents](https://saxman.info/aimu/how-to/spawn-subagents/).** A non-empty `delegates_to` gives an agent `spawn_subagent` over exactly those agents. Delegation nests (a cycle fails at startup), spawns run concurrently, and each gets its own card in the web UI.
 - **Composed on the spot.** When no declared role fits, `compose_subagent` builds a worker with exactly the capabilities a task needs, then discards it.
 - **Effort per message.** The composer's **Think** picker or `/think` sets the reasoning effort for the messages you send, without touching `config.toml`.
@@ -157,13 +157,15 @@ agent = "assistant"          # which table below is the agent you talk to
 
 [agents.assistant]
 description = "The assistant the user talks to."
-system_message = "You are a personal assistant running on the user's own machine. Be concise and helpful."
-delegates_to = ["researcher", "coder", "introspector"]
+system_message = "You are a personal assistant running on the user's own machine. ..."
+max_iterations = 25
 
 [agents.assistant.tools]
-available = ["memory", "documents", "skills", "config", "mcp", "scheduling", "conversations", "planning", "capabilities", "time", "benchmark", "messaging", "lifecycle"]
-resident = ["memory", "config", "conversations", "planning", "capabilities", "time", "messaging"]   # the rest load on demand
+available = ["memory", "documents", "skills", "config", "mcp", "scheduling", "conversations", "planning", "capabilities", "time", "benchmark", "messaging", "lifecycle", "web", "fs", "fs_write", "compute"]
+resident = ["memory", "config", "conversations", "planning", "time", "web"]   # the rest load on demand
 ```
+
+One agent does the work and composes a sub-agent when a task calls for one. To declare a specialist of your own, see [Add a sub-agent](https://saxman.info/kokua/how-to/add-a-sub-agent/).
 
 The app writes this file too (`update_config`, `add_mcp_server`), keeping your comments. `[security] locked_config_keys` lists what the assistant may not change, and `[agents.*]` is on it by default. The [configuration reference](https://saxman.info/kokua/reference/configuration/) covers every key.
 

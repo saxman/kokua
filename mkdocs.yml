@@ -121,6 +121,7 @@ nav:
       - Install a third-party toolset: how-to/install-a-third-party-toolset.md
       - Add a skill: how-to/add-skills.md
       - Add an MCP service: how-to/add-mcp-services.md
+      - Add a sub-agent: how-to/add-a-sub-agent.md
       - Back up to GitHub: how-to/back-up-to-github.md
       - Export a conversation: how-to/export-a-conversation.md
   - Reference:

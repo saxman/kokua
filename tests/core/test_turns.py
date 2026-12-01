@@ -20,6 +20,7 @@ from kokua.core.turns import UNDELIVERED_TEXT_CHARS
 from kokua.toolsets.planning import PLANNING_WORKFLOW
 from kokua.workflows import Workflow, WorkflowResult
 from tests.channels import (
+    delegating_agents,
     AlertCapturingChannel,
     FakeChannel,
     SubagentCapturingChannel,
@@ -1157,7 +1158,7 @@ async def test_turn_records_its_subagent_events_under_its_user_index(tmp_path):
 async def test_a_spawn_card_records_the_workers_own_model(tmp_path):
     """The card is what the stored JSON replays, and a worker need not run on the model that answered
     the turn: this is the only record of which model produced its part."""
-    agents = example_agents()
+    agents = delegating_agents()
     agents["researcher"].model = "ollama:qwen3:32b"
     client = _SpawningClient()
     config = _config(tmp_path, model="ollama:qwen3:8b", agents=agents)
@@ -1973,7 +1974,7 @@ async def test_a_workflow_turn_ignores_and_does_not_record_an_effort_request(tmp
 async def test_a_spawn_card_records_the_workers_own_thinking(tmp_path):
     """A worker need not reason at the same effort as the agent that spawned it, so the card is the only
     record of what its part ran at."""
-    agents = example_agents()
+    agents = delegating_agents()
     agents["researcher"].thinking = False
     client = _SpawningClient()
     config = _config(tmp_path, thinking="high", agents=agents)

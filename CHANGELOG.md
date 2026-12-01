@@ -4,6 +4,14 @@
 
 ### A single agent by default
 
+- **`kokua config init` writes one agent.** The shipped `[agents.assistant]` now holds `web` (resident)
+  and `fs`, `fs_write`, and `compute` (deferred) itself, sets `max_iterations = 25`, and declares no
+  `delegates_to`. The shipped `researcher`, `coder`, and `introspector` are gone: delegating to them cost
+  several times the tokens and wall time of doing the work in one agent, with no measured gain in quality
+  on sequential work (AIMU notebook 30; Anthropic's multi-agent research write-up). The assistant still
+  holds `capabilities` and `messaging`, both deferred, so it can compose and message a sub-agent when a
+  task warrants one, and its system message and `capabilities`' pre-load note say when. The config
+  carries a commented `researcher` to start from. An existing `config.toml` is untouched.
 - **`Toolset.deferred_guidance`**: a sentence a toolset puts in an agent's prompt while that agent defers
   it. A deferred toolset used to contribute only its name, so nothing it said reached the model before
   the model decided whether to load it. Written only while deferred; a resident toolset contributes its

@@ -575,9 +575,18 @@ async def test_an_agent_tools_write_round_trips_through_the_loader(tmp_path):
     assert loaded["agents"]["coder"].available == ["time", "memory"]
 
 
+def _example_with_coder(path, available: str) -> None:
+    """The scaffolded example plus a `coder` table, since the shipped example declares no worker to write to."""
+    path.write_text(
+        settings.example_text() + f"\n[agents.coder]\n[agents.coder.tools]\navailable = {available}\n",
+        encoding="utf-8",
+    )
+
+
 async def test_writing_one_approval_list_declares_the_pair_like_the_loader_does(tmp_path):
     config = _unlocked(tmp_path, agents={"coder": AgentConfig(available=["time"])}, entry_agent="coder")
     path, _, update_config = _tools(tmp_path, config=config, registry={"time": _stub_toolset("time")})
+    _example_with_coder(path, '["time"]')
     result = await update_config("agents.coder.tools", "confirm", "compute.run_command")
     assert "restart" in result.lower()
     loaded = settings.load(str(path), table=core_table())
@@ -598,6 +607,7 @@ async def test_an_agent_resident_write_round_trips_through_the_loader(tmp_path):
     path, _, update_config = _tools(
         tmp_path, config=config, registry={"time": _stub_toolset("time"), "memory": _stub_toolset("memory")}
     )
+    _example_with_coder(path, '["time", "memory"]')
     await update_config("agents.coder.tools", "resident", "time")
     loaded = settings.load(str(path), table=core_table())
     assert loaded["agents"]["coder"].resident == ["time"]

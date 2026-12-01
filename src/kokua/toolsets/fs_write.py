@@ -9,8 +9,8 @@ alongside ``execute_python`` and ``run_command``.
 This is a second toolset rather than two more tools in ``fs`` because one name cannot say both things.
 AIMU 0.31.0 put the writers *into* ``builtin.fs``, and Kokua's config has exactly one lever for a
 capability: an agent's ``tools`` list names a toolset or it does not. With a single ``fs`` there is no
-way to write down "read a file and do not write one", which is what the shipped ``introspector`` needs
-and what the shipped ``coder`` does not.
+way to write down "read a file and do not write one", which is what an evaluating worker such as the
+``introspector`` in docs/how-to/add-a-sub-agent.md needs, and what an agent meant to edit files does not.
 
 The split is also what keeps the approval gate meaningful. The shipped ``[assistant.tools]`` policy gates
 ``execute_python`` and ``run_command`` because they write with this process's privileges; an ungated

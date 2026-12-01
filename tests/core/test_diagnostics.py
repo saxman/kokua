@@ -8,7 +8,7 @@ import asyncio
 from aimu.aio.channels.base import Channel, ChannelMessage
 
 from kokua.core.assistant import Assistant
-from tests.channels import _config
+from tests.channels import delegating_agents, _config
 from tests.fakes import _BlockingStreamClient
 from tests.helpers import MockAsyncModelClient
 
@@ -81,9 +81,9 @@ async def test_diag_reports_the_model_each_agent_runs_on(tmp_path):
     """The model is read once at startup, so /diag is where a terminal session says which one it is (the
     web header is the page's answer to the same question, off the same `build.model_record`) -- and with
     per-agent overrides, one line for the default is not the whole answer."""
-    from tests.channels import FakeChannel, example_agents
+    from tests.channels import FakeChannel
 
-    agents = example_agents()
+    agents = delegating_agents()
     agents["researcher"].model = "ollama:qwen3:32b"
     config = _config(tmp_path, model="ollama:qwen3:8b", agents=agents)
     assistant = await Assistant.create(config, FakeChannel(), client=MockAsyncModelClient([]))
@@ -109,9 +109,9 @@ async def test_diag_names_the_model_aimu_resolved_when_the_config_declares_none(
 async def test_diag_reports_the_thinking_each_agent_runs_at(tmp_path):
     """Reasoning effort is startup-only with no panel field, exactly like the model, and unlike the model
     it has no header label either, so /diag is the only place a running session says what it resolved to."""
-    from tests.channels import FakeChannel, example_agents
+    from tests.channels import FakeChannel
 
-    agents = example_agents()
+    agents = delegating_agents()
     agents["researcher"].thinking = "high"
     agents["coder"].thinking = False
     config = _config(tmp_path, thinking="low", agents=agents)
@@ -142,9 +142,9 @@ async def test_diag_reports_a_default_of_off_with_no_overrides(tmp_path):
 async def test_diag_reports_the_generation_parameters_each_agent_runs_with(tmp_path):
     """Startup-only with no panel field, exactly like the model and the effort, so /diag is the only
     place a running session says what it is sampling at."""
-    from tests.channels import FakeChannel, example_agents
+    from tests.channels import FakeChannel
 
-    agents = example_agents()
+    agents = delegating_agents()
     agents["researcher"].generation = {"temperature": 0.2}
     config = _config(tmp_path, generation={"temperature": 0.7, "context_length": 32768}, agents=agents)
     assistant = await Assistant.create(config, FakeChannel(), client=MockAsyncModelClient([]))

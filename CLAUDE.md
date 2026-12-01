@@ -696,9 +696,9 @@ and does so inside the function that needs it rather than at module scope, becau
 imports `settings_sources` at module level to build its cold-key schema -- hoisting the upward import
 would close that loop and break `import kokua.toolsets.core` on a partially-initialized module.
 
-Note the convention is only part of the answer: fourteen of the 39 tools the shipped entry agent can
+Note the convention is only part of the answer: twenty-eight of the 53 tools the shipped entry agent can
 reach come from AIMU and are not in this repo at all, and so do the `available_tools` / `load_tools` pair
-it holds because its `resident` list defers six of its toolsets. That is why
+it holds because its `resident` list defers eleven of its toolsets. That is why
 [docs/explanation/architecture.md](docs/explanation/architecture.md#how-an-agents-tools-resolve) carries
 the full inventory, marked resident or deferred, and `tests/core/test_build.py` pins it as exact sets:
 the resident half plus the loaders at wiring, and the whole once every deferred toolset is loaded. That inventory is what

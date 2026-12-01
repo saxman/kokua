@@ -749,9 +749,9 @@ unconfigured, which is what `email-report` did on the entry agent until the seco
 
 #### The shipped entry agent's inventory
 
-All 39 tools the shipped `[agents.assistant]` table resolves to, and where each comes from. This is what
+All 53 tools the shipped `[agents.assistant]` table resolves to, and where each comes from. This is what
 `config.example.toml` declares, not a fixed list: a different `available` list produces a different set.
-Fourteen of the 39 come from AIMU, more than a third, and so are not greppable in this repository (more
+Twenty-eight of the 53 come from AIMU, more than half, and so are not greppable in this repository (more
 once skills are installed, since AIMU injects a tool per skill script on top of this set), which is why
 this table exists rather than a naming convention alone. The table declares a `resident` list too, so
 only part of the inventory is in the agent's tools from its first turn; the rest arrives when the model
@@ -762,10 +762,13 @@ loads it:
 | `store_memory`, `search_memories`, `list_memories` | AIMU `make_memory_tools` | `memory` | resident |
 | `read_config`, `update_config` | `toolsets/config.py` | `config` | resident |
 | `list_conversations`, `read_conversation`, `search_conversations`, `rename_conversation`, `export_conversation` | `toolsets/conversations.py` | `conversations` | resident |
-| `list_capabilities`, `compose_subagent` | `toolsets/capabilities.py` | `capabilities` | resident |
 | `get_current_date_and_time`, `convert_time` | AIMU `builtin.time` | `time` | resident |
-| `send_message`, `list_agents` | `toolsets/messaging.py` | `messaging` | resident |
-| `spawn_subagent` | AIMU `make_async_subagent_tool` | implied by a non-empty `delegates_to` | always held |
+| `web_search`, `get_web_content`, `get_webpage_html`, `wikipedia`, `get_weather`, `fetch_page`, `read_page`, `find_in_page` | AIMU `builtin.web` and `make_page_tools` | `web` | resident |
+| `list_capabilities`, `compose_subagent` | `toolsets/capabilities.py` | `capabilities` | deferred, with a pre-load note |
+| `send_message`, `list_agents` | `toolsets/messaging.py` | `messaging` | deferred |
+| `list_directory`, `read_file` | AIMU `builtin.fs`, its read half | `fs` | deferred |
+| `write_file`, `edit_file` | AIMU `builtin.fs`, its `unscoped` half | `fs_write` | deferred |
+| `calculate`, `execute_python`, `run_command` | AIMU `builtin.compute` | `compute` | deferred |
 | `save_document`, `read_document`, `edit_document`, `list_documents`, `search_documents` | AIMU `make_collection_tools`, over every collection's store (`LiveState.document_stores`) | `documents` | deferred |
 | `author_skill`, `update_skill`, `add_skill_script` | AIMU `make_skill_authoring_tool` / `make_skill_update_tool` / `make_skill_script_tool`, wrapped by `toolsets/skills.py` to refresh the registry after each write and refuse a taken name | `skills` (entry agent only) | deferred |
 | `add_mcp_server`, `remove_mcp_server` | `toolsets/mcp.py` | `mcp` | deferred |
@@ -775,10 +778,11 @@ loads it:
 
 `planning` is resident too and contributes no tools, only its `/plan` workflow and its guidance. Holding
 anything deferred adds AIMU's `available_tools` and `load_tools`, which no toolset provides (a gate names
-them `core.available_tools` and `core.load_tools`). So the agent starts each conversation with seventeen
-of the 39 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
-16,244 bytes, against 30,560 bytes for every tool resident (37 when measured, before `lifecycle` added its two): 46.8% smaller, on every round of every turn
-that loads nothing.
+them `core.available_tools` and `core.load_tools`). So the agent starts each conversation with twenty
+of the 53 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
+17,741 bytes, against 48,233 bytes once every deferred toolset is loaded: 63.2% smaller, on every round of
+every turn that loads nothing. It declares no `delegates_to`, so it holds no `spawn_subagent`; an agent
+that does gets one, built by AIMU's `make_async_subagent_tool` and gated as `core.spawn_subagent`.
 
 Two conventions keep this honest. Every Kokua-side agent tool lives under `toolsets/` and nowhere else,
 so `grep -rl '@tool' src/kokua/` finds only files in that one directory. And

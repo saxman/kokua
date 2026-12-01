@@ -13,7 +13,14 @@ from kokua.core.agents import build_registry, deferred_for, resident_for
 from kokua.core.assistant import Assistant
 from kokua.registry.context import LiveState
 from kokua.mcp.auth import OAuthSettings
-from tests.channels import AlertCapturingChannel, FakeChannel, _config, example_agents, planning_settings
+from tests.channels import (
+    delegating_agents,
+    AlertCapturingChannel,
+    FakeChannel,
+    _config,
+    example_agents,
+    planning_settings,
+)
 from tests.fakes import _RequestsToolOnce, _FakeMCP, _await_value, _fake_mcp_tool, _offline_until_connected
 from tests.helpers import MockAsyncModelClient, allow_all_gates
 
@@ -39,11 +46,13 @@ def _specs(config, state=None) -> dict[str, dict]:
     return build_agent_specs(config, state, config.entry_agent)
 
 
-def test_the_shipped_agents_give_their_workers_the_tools_they_declare(tmp_path):
-    """The [agents.*] tables Kokua ships are what a real install runs, so the toolsets they name have to
+def test_declared_workers_get_the_tools_they_declare(tmp_path):
+    """A declared roster is what a real install runs, so the toolsets its tables name have to
     resolve to actual tools on the workers the entry agent delegates to."""
-    worker_tools = {fn.__name__ for spec in _specs(_config(tmp_path)).values() for fn in spec["tools"]}
-    # The groups the shipped workers declare are present...
+    worker_tools = {
+        fn.__name__ for spec in _specs(_config(tmp_path, agents=delegating_agents())).values() for fn in spec["tools"]
+    }
+    # The groups the declared workers name are present...
     assert {
         "get_weather",
         "read_file",
@@ -57,13 +66,17 @@ def test_the_shipped_agents_give_their_workers_the_tools_they_declare(tmp_path):
 
 
 async def test_assistant_wires_subagent_tool(tmp_path):
-    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient([]))
+    assistant = await Assistant.create(
+        _config(tmp_path, agents=delegating_agents()), FakeChannel(), client=MockAsyncModelClient([])
+    )
     names = {fn.__name__ for fn in assistant._agent.tools}
     assert "spawn_subagent" in names
 
 
 async def test_subagent_tool_is_typed_with_the_agents_the_entry_agent_delegates_to(tmp_path):
-    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient([]))
+    assistant = await Assistant.create(
+        _config(tmp_path, agents=delegating_agents()), FakeChannel(), client=MockAsyncModelClient([])
+    )
     spawn = next(t for t in assistant._agent.tools if t.__name__ == "spawn_subagent")
     # Typed mode takes (agent_type, task); the docstring lists the configured targets.
     import inspect
@@ -116,7 +129,7 @@ def test_model_record_names_the_entry_agent_and_only_the_agents_that_override_it
     """
     from kokua.core.build import model_record
 
-    agents = example_agents()
+    agents = delegating_agents()
     agents["researcher"].model = "ollama:qwen3:32b"
     config = _config(tmp_path, model="ollama:qwen3:8b", agents=agents)
 
@@ -297,10 +310,22 @@ ENTRY_AGENT_TOOLS = {
         "add_skill_script",
     },
     "aimu builtin.time": {"get_current_date_and_time", "convert_time"},
-    "aimu make_async_subagent_tool": {"spawn_subagent"},
     "kokua toolsets/benchmark.py": {"benchmark_model"},
     "kokua toolsets/messaging.py": {"send_message", "list_agents"},
     "kokua toolsets/lifecycle.py": {"reload", "restart"},
+    "aimu builtin.web + make_page_tools": {
+        "get_weather",
+        "get_web_content",
+        "get_webpage_html",
+        "web_search",
+        "wikipedia",
+        "fetch_page",
+        "read_page",
+        "find_in_page",
+    },
+    "aimu builtin.fs (read half)": {"list_directory", "read_file"},
+    "aimu builtin.fs (unscoped)": {"write_file", "edit_file"},
+    "aimu builtin.compute": {"calculate", "execute_python", "run_command"},
 }
 # Present because the shipped entry agent declares the `memory` and `documents` toolsets, so they are
 # asserted separately from the rest below.
@@ -320,9 +345,14 @@ DEFERRED_SOURCES = {
     "aimu make_collection_tools",
     "kokua toolsets/mcp.py",
     "kokua toolsets/scheduling.py",
+    "kokua toolsets/capabilities.py",
     "kokua toolsets/benchmark.py",
+    "kokua toolsets/messaging.py",
     "kokua toolsets/lifecycle.py",
     "aimu make_skill_authoring_tool / make_skill_update_tool / make_skill_script_tool",
+    "aimu builtin.fs (read half)",
+    "aimu builtin.fs (unscoped)",
+    "aimu builtin.compute",
 }
 # What AIMU adds to an agent holding at least one deferred toolset, so the model can see and load them.
 LOADER_TOOLS = {"available_tools", "load_tools"}
@@ -373,26 +403,30 @@ def test_shipped_entry_agent_resident_set(tmp_path):
         "config",
         "conversations",
         "planning",
-        "capabilities",
         "time",
-        "messaging",
+        "web",
     ]
     assert deferred_for(config, build_registry(config), "assistant") == [
         "documents",
         "skills",
         "mcp",
         "scheduling",
+        "capabilities",
         "benchmark",
+        "messaging",
         "lifecycle",
+        "fs",
+        "fs_write",
+        "compute",
     ]
 
 
 async def test_entry_agent_toolset_is_exactly_the_documented_inventory(tmp_path):
     """The entry agent's tool context is the point of the design: what the shipped [agents.assistant]
     table makes resident, and nothing else. It holds from its first turn what it uses on most turns
-    (memory, config, its other conversations, the clock, the delegate, messaging), and meets the rest
-    (documents, skills, MCP, scheduling, `benchmark`, `lifecycle`) through `available_tools` / `load_tools`; the
-    built-in groups and the remaining shipped toolsets are declared by the workers instead, or by nobody.
+    (memory, config, its other conversations, the clock, the web), and meets the rest (documents, skills,
+    MCP, scheduling, composing and messaging sub-agents, `benchmark`, `lifecycle`, files, and code) through
+    `available_tools` / `load_tools`. It declares no delegates, so it holds no `spawn_subagent`.
 
     Asserted as an exact set rather than a sample, so a plugin toolset leaking onto the entry agent fails
     here, and so does adding a tool without updating the inventory table this list mirrors. The deferred
@@ -443,15 +477,15 @@ async def test_create_registers_the_conversation_tools(tmp_path):
     assert CONVERSATION_TOOL_NAMES <= {getattr(fn, "__name__", None) for fn in assistant._agent.tools}
 
 
-def test_only_the_introspector_reads_history_among_the_shipped_workers(tmp_path):
+def test_only_the_introspector_reads_history_among_the_declared_workers(tmp_path):
     """The rule is about conversation identity, not about workers. Reading the user's other
     conversations is meaningless to a worker that has no relationship to any of them, which is every
-    shipped worker except the one spawned to evaluate a conversation: `introspector` is handed a
+    worker in the delegating roster except the one spawned to evaluate a conversation: `introspector` is handed a
     conversation as its subject, so history is its whole subject matter. Pinning both halves is the
     point, since the interesting failure is the toolset spreading to workers that have no such
     subject."""
-    specs = _specs(_config(tmp_path))
-    assert specs  # the shipped entry agent delegates, so this is not vacuous
+    specs = _specs(_config(tmp_path, agents=delegating_agents()))
+    assert specs  # the roster's entry agent delegates, so this is not vacuous
     assert CONVERSATION_TOOL_NAMES <= {fn.__name__ for fn in specs["introspector"]["tools"]}
     for name, spec in specs.items():
         if name == "introspector":
@@ -620,7 +654,9 @@ async def test_subagent_tool_routes_approval_to_parent(tmp_path, monkeypatch):
 
     monkeypatch.setattr(agents_mod, "make_async_subagent_tool", fake_make_async_subagent_tool)
 
-    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient([]))
+    assistant = await Assistant.create(
+        _config(tmp_path, agents=delegating_agents()), FakeChannel(), client=MockAsyncModelClient([])
+    )
     await assistant.start()
     gate = captured["tool_approval"]
     # The factory-level gate is the default tier's; each worker spec carries its own, bound to its name.
@@ -837,7 +873,9 @@ async def test_spawn_subagent_is_built_with_the_activity_reporter(tmp_path, monk
     captured: list = []
     monkeypatch.setattr(agents_mod, "make_async_subagent_tool", _observer_capturing_factory(captured))
 
-    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient([]))
+    assistant = await Assistant.create(
+        _config(tmp_path, agents=delegating_agents()), FakeChannel(), client=MockAsyncModelClient([])
+    )
     await assistant.start()
 
     assert captured and captured[-1] is assistant._subagent_reporter
@@ -856,7 +894,9 @@ async def test_runtime_mcp_rebuild_keeps_the_activity_reporter(tmp_path, monkeyp
     monkeypatch.setattr(
         "kokua.mcp.servers.connect_mcp", lambda *a, **k: _await_value((_FakeMCP([_fake_mcp_tool("get_quote")]), "none"))
     )
-    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient([]))
+    assistant = await Assistant.create(
+        _config(tmp_path, agents=delegating_agents()), FakeChannel(), client=MockAsyncModelClient([])
+    )
 
     add_mcp = next(t for t in await _loaded_tools(assistant, "mcp") if getattr(t, "__name__", "") == "add_mcp_server")
     captured.clear()
