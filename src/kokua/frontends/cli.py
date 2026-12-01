@@ -56,12 +56,27 @@ async def run(config: AssistantConfig, args: argparse.Namespace) -> None:
     keys = flag_keys(args)
     # The config being served, and what the next reload diffs against: the file it was read from.
     running, running_text = config, read_text(config.config_path) or ""
+    # The file as this process first read it, which a reload never replaces: a process-level key changed
+    # since then still needs a restart, however many reloads have run.
+    process_text = running_text
 
     async def build(config: AssistantConfig, startup_text: str) -> Assistant:
         assistant = await Assistant.create(
-            config, channel, lifecycle=host, resolve=resolve, startup_text=startup_text, flag_keys=keys
+            config,
+            channel,
+            lifecycle=host,
+            resolve=resolve,
+            startup_text=startup_text,
+            process_text=process_text,
+            flag_keys=keys,
         )
-        await assistant.start()
+        try:
+            await assistant.start()
+        except Exception:
+            # Released before anything is built in its place: the fallback would otherwise open a second
+            # handle on the sessions file beside this one, with this one's MCP connections still open.
+            await assistant.aclose()
+            raise
         return assistant
 
     async def build_or_exit(config: AssistantConfig, startup_text: str) -> Assistant:
@@ -99,6 +114,7 @@ async def run(config: AssistantConfig, args: argparse.Namespace) -> None:
                 running,
                 resolve,
                 startup_text=running_text,
+                process_text=process_text,
                 flag_keys=keys,
                 pinned_toolsets=frozenset(discover_toolsets()),
             )

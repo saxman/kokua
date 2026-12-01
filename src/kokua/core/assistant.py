@@ -171,6 +171,8 @@ class Assistant:
         # Every toolset's shared live state (memory/document stores, connections, the registry, ...).
         # Assigned by create(); the ``_memory_store`` / ``_document_store`` properties read through it.
         self._state: Optional[LiveState] = None
+        # Whether `aclose` has released what this assistant opened, so a second call is a no-op.
+        self._closed = False
         # The readers-writer gate: turns on different conversations run concurrently (each is its own
         # "reader", serialized per-conversation by the registry's per-conversation lock); a config
         # mutation is the exclusive "writer" that waits for in-flight turns to drain. Constructed with
@@ -248,6 +250,7 @@ class Assistant:
         self._lifecycle: Optional[LifecycleHost] = None
         self._resolve: Optional[Callable[[], AssistantConfig]] = None
         self._startup_text = ""
+        self._process_text: Optional[str] = None
         self._flag_keys: frozenset[str] = frozenset()
         # The request waiting for the turns in flight to drain, and the task doing the waiting. Set
         # together by `request_lifecycle`; while `_pending` is set, nothing starts a new turn.
@@ -271,6 +274,7 @@ class Assistant:
         resolve: Optional[Callable[[], AssistantConfig]] = None,
         startup_text: str = "",
         flag_keys: frozenset[str] = frozenset(),
+        process_text: Optional[str] = None,
     ) -> "Assistant":
         """Build the assistant from local state: the registry validated, no agent built, no server reached.
 
@@ -286,7 +290,9 @@ class Assistant:
         ``lifecycle`` is the front end's seam for a reload or restart; without one, both are refused as
         unsupported. A front end supplying it supplies the rest of what checking config.toml takes (see
         ``lifecycle.prepare``): ``resolve``, its own path from file to config, ``startup_text``, the file
-        as this process read it, and ``flag_keys``, the keys its command-line flags override.
+        as this process read it, and ``flag_keys``, the keys its command-line flags override. A front end
+        that reloads in place also passes ``process_text``, the file as the process first read it, since
+        ``startup_text`` is then the file the last reload read (see ``lifecycle.prepare``).
         """
         if lifecycle is not None and resolve is None:
             raise ValueError("A lifecycle host needs a resolve callable to check config.toml before acting.")
@@ -327,6 +333,7 @@ class Assistant:
         assistant._lifecycle = lifecycle
         assistant._resolve = resolve
         assistant._startup_text = startup_text
+        assistant._process_text = process_text
         assistant._flag_keys = flag_keys
         initial_id = assistant._book.adopt_most_recent()
         assistant._mcp_servers = connections  # same list the MCP tools append to / remove from
@@ -1121,6 +1128,7 @@ class Assistant:
             self._config,
             self._resolve,
             startup_text=self._startup_text,
+            process_text=self._process_text,
             flag_keys=self._flag_keys,
             # Cached for the process by `discover_toolsets`, so this is the set the process started with.
             pinned_toolsets=frozenset(discover_toolsets()),
@@ -1230,18 +1238,33 @@ class Assistant:
                 task.cancel()
             if self._title_tasks:
                 await asyncio.gather(*list(self._title_tasks), return_exceptions=True)
-            await self._cancel_alerts()
-            for conn in self._mcp_servers:
-                try:
-                    await conn.client.aclose()
-                except Exception:
-                    logger.debug("Error closing MCP client", exc_info=True)
-            if self._state is not None:
-                await self._state.aclose()
-            self._store.close()
+            await self.aclose()
             # A carried-out request's hold is released last, once nothing queued on the gate (a firing,
             # a title write, a follow-up turn) is left to be let through (invariant 11).
             await self._end_carry_out()
+
+    async def aclose(self) -> None:
+        """Release what this assistant opened: its MCP connections, its toolsets' stores, and the session store.
+
+        The release half of :meth:`run`'s teardown, which calls it, and public so a front end can release
+        an assistant that never ran: one whose :meth:`start` failed holds an open session store, and
+        whatever MCP servers it reached first, and a front end falling back to another config would
+        otherwise open a second handle on the same sessions file beside it. Safe on an assistant that was
+        created but never started, and safe to call twice. Alerts still waiting to be raised are cancelled
+        first, as the teardown always did, since one must not outlive what it reports on.
+        """
+        if self._closed:
+            return
+        self._closed = True
+        await self._cancel_alerts()
+        for conn in self._mcp_servers:
+            try:
+                await conn.client.aclose()
+            except Exception:
+                logger.debug("Error closing MCP client", exc_info=True)
+        if self._state is not None:
+            await self._state.aclose()
+        self._store.close()
 
     async def _serve_channel(self) -> None:
         try:

@@ -36,7 +36,17 @@ def valid_config(**overrides):
     return AssistantConfig(agents={"assistant": AgentConfig(available=["time"])}, **overrides)
 
 
-def check(now_text, *, config=None, resolve=None, flag_keys=frozenset(), pinned=None, running=None, startup=STARTUP):
+def check(
+    now_text,
+    *,
+    config=None,
+    resolve=None,
+    flag_keys=frozenset(),
+    pinned=None,
+    running=None,
+    startup=STARTUP,
+    process_text=None,
+):
     config_path().write_text(now_text, encoding="utf-8")
     config = config or valid_config()
     return prepare(
@@ -45,6 +55,7 @@ def check(now_text, *, config=None, resolve=None, flag_keys=frozenset(), pinned=
         startup_text=startup,
         flag_keys=flag_keys,
         pinned_toolsets=lifecycle.installed_toolset_names() if pinned is None else pinned,
+        process_text=process_text,
     )
 
 
@@ -98,6 +109,15 @@ def test_keep_process_level_leaves_each_process_level_key_as_it_was(tmp_path):
         running.data_dir,
     )
     assert kept.agent_cache_cap == 3  # everything else is the new config's
+
+
+def test_prepare_diffs_process_level_keys_against_the_process_start():
+    """After a reload, `startup_text` is what that reload read; `process_text` is what the process started with."""
+    reloaded = "[web]\nport = 9000\n"
+    prepared = check(reloaded, startup=reloaded, process_text=STARTUP)
+    assert prepared.report.changed == ()
+    assert prepared.report.process_level == ("web.port",)
+    assert not prepared.report.empty
 
 
 def test_prepare_lists_flag_overridden_keys():
@@ -812,3 +832,11 @@ async def test_a_front_end_that_cannot_withdraw_still_clears_pending(tmp_path, c
     assert any("could not withdraw" in record.getMessage() for record in caplog.records)
     channel.inbox.put_nowait(None)
     await asyncio.wait_for(run, timeout=5)
+
+
+async def test_aclose_releases_an_assistant_that_never_started_and_is_safe_twice(tmp_path):
+    """A front end falling back from a failed start releases that assistant without ever running it."""
+    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient([]))
+    await assistant.aclose()
+    await assistant.aclose()
+    assert assistant._store._db._opened is False

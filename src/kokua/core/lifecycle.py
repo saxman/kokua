@@ -66,7 +66,8 @@ class ChangeReport:
 
     @property
     def empty(self) -> bool:
-        return not (self.changed or self.plugins_added or self.plugins_removed)
+        # `process_level` counts on its own: after a reload it can hold a key `changed` no longer does.
+        return not (self.changed or self.process_level or self.plugins_added or self.plugins_removed)
 
 
 @dataclass(frozen=True)
@@ -209,13 +210,20 @@ def _is_locked(dotted_key: str, patterns: list[str]) -> bool:
     return locked_by(section, key, patterns) is not None
 
 
-def _diff(running: AssistantConfig, startup_text: str, now_text: str, flag_keys: frozenset[str]) -> ChangeReport:
-    before, after = flatten_toml(startup_text), flatten_toml(now_text)
-    changed = sorted(key for key in before.keys() | after.keys() if before.get(key) != after.get(key))
+def _changed_keys(before_text: str, after_text: str) -> list[str]:
+    before, after = flatten_toml(before_text), flatten_toml(after_text)
+    return sorted(key for key in before.keys() | after.keys() if before.get(key) != after.get(key))
+
+
+def _diff(
+    running: AssistantConfig, startup_text: str, process_text: str, now_text: str, flag_keys: frozenset[str]
+) -> ChangeReport:
+    changed = _changed_keys(startup_text, now_text)
+    since_process_start = _changed_keys(process_text, now_text)
     return ChangeReport(
         changed=tuple(changed),
         locked=tuple(key for key in changed if _is_locked(key, running.locked_config_keys)),
-        process_level=tuple(key for key in changed if key in PROCESS_LEVEL_KEYS),
+        process_level=tuple(key for key in since_process_start if key in PROCESS_LEVEL_KEYS),
         flag_overridden=tuple(key for key in changed if key in flag_keys),
     )
 
@@ -252,6 +260,7 @@ def prepare(
     startup_text: str,
     flag_keys: frozenset[str],
     pinned_toolsets: frozenset[str],
+    process_text: Optional[str] = None,
 ) -> Prepared:
     """Check config.toml as it is now, opening nothing, and report how it differs from startup.
 
@@ -259,6 +268,11 @@ def prepare(
     layer on top), so the check loads exactly what a reload would. Every way the load can fail becomes an
     entry in ``errors`` rather than an exception, because the caller is a running assistant that must
     keep running.
+
+    ``startup_text`` is the file the running config was read from, which a reload replaces, and
+    ``process_text`` (``startup_text`` when omitted) the file this process started with. They differ once a
+    reload has run, and ``process_level`` is diffed against the second: a reload leaves those keys as the
+    process started, so one changed before any number of reloads still needs a restart.
     """
     # Imported here: core.agents reaches much of the package, and this module is imported by the
     # assistant that those modules sit under.
@@ -267,7 +281,7 @@ def prepare(
     # Read before resolving, so a file edited in between reads as changed on the next check.
     now_text = read_text(running.config_path) or ""
     try:
-        diff = _diff(running, startup_text, now_text, flag_keys)
+        diff = _diff(running, startup_text, startup_text if process_text is None else process_text, now_text, flag_keys)
     except tomllib.TOMLDecodeError as error:
         return Prepared(None, (f"config.toml is not valid TOML: {error}",), ChangeReport(), None)
 
