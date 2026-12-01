@@ -630,7 +630,7 @@ class WebChannel(BaseWebChannel):
         the page writes its own words for them (a header label from ``model``, the whole record in its
         tooltip), the way the sidebar words a task's status for a person.
 
-        Like ``send_settings`` and ``send_tasks``, a front-end concern rather than part of
+        Like ``send_settings``, a front-end concern rather than part of
         ``RichChannel``: the core never sends it, so there is no capability for ``ChannelUI`` to
         degrade. A terminal asks the same question with ``/diag`` and gets prose back.
         """
@@ -639,8 +639,9 @@ class WebChannel(BaseWebChannel):
     async def send_tasks(self, items: list[dict]) -> None:
         """Send the scheduled tasks so the page can populate its sidebar task section.
 
-        Like ``send_settings``, this is a front-end concern rather than part of ``RichChannel``: the
-        core never sends it, so there is no capability for ``ChannelUI`` to degrade.
+        Part of ``RichChannel``, unlike ``send_settings``: the front end sends it on connect and after
+        the page's own task controls, and the core pushes it after every task write, which is the only
+        way a task the model schedules mid-chat reaches the sidebar.
         """
         await self.send_frame({"type": "tasks", "items": items})
 
@@ -661,7 +662,7 @@ class WebChannel(BaseWebChannel):
         renders its conversation list before the remote MCP servers are connected, so until this lands
         it shows that state rather than offering rows that cannot act yet.
 
-        Like ``send_settings`` and ``send_tasks``, a front-end concern rather than part of
+        Like ``send_settings``, a front-end concern rather than part of
         ``RichChannel``: the core never sends it, so there is no capability for ``ChannelUI`` to
         degrade. A terminal has no half-loaded view to correct, so there would be nothing to degrade
         it to either.
@@ -671,7 +672,7 @@ class WebChannel(BaseWebChannel):
     async def send_download(self, name: str, url: str) -> None:
         """Point the page at a file to download.
 
-        Like ``send_settings`` and ``send_tasks``, a front-end concern rather than part of
+        Like ``send_settings``, a front-end concern rather than part of
         ``RichChannel``: the core never sends it, so there is no capability for ``ChannelUI`` to
         degrade. The file is already written under ``downloads_path``, which the front end's
         existing ``/download/{name}`` route serves with its own traversal guard, so this frame

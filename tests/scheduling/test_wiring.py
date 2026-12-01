@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import replace
 
 from kokua.config import store
@@ -148,3 +149,44 @@ async def test_the_task_service_stops_runs_through_the_assistants_tracker(tmp_pa
     assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient([]))
 
     assert assistant._tasks.stop_run.__self__ is assistant
+
+
+class _TaskCapturingChannel(FakeChannel):
+    def __init__(self):
+        super().__init__()
+        self.task_pushes: list[list] = []
+
+    async def send_tasks(self, items):
+        self.task_pushes.append(items)
+
+
+async def _settle() -> None:
+    """Let a push scheduled onto the loop run: one pass to create its task, more for the task to finish."""
+    for _ in range(3):
+        await asyncio.sleep(0)
+
+
+async def test_a_task_written_outside_the_page_reaches_its_task_list(tmp_path):
+    """A task the model schedules mid-chat never passes through the page's own task controls, so the
+    service's write has to push the list itself. Without it a first task stays invisible: the Tasks
+    section, and the refresh button inside it, are hidden while the list is empty."""
+    channel = _TaskCapturingChannel()
+    assistant = await Assistant.create(_config(tmp_path), channel, client=MockAsyncModelClient([]))
+    await assistant.start()
+    channel.task_pushes.clear()
+
+    assistant._tasks.create("summarize inbox", {"type": "interval", "seconds": 3600}, name="brief")
+    await _settle()
+
+    assert [[item["name"] for item in push] for push in channel.task_pushes] == [["brief"]]
+    assistant._state.close()
+
+
+async def test_a_channel_without_a_task_list_is_not_told(tmp_path):
+    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient([]))
+    await assistant.start()
+
+    assistant._tasks.create("p", {"type": "interval", "seconds": 3600}, name="brief")  # must not raise
+    await _settle()
+
+    assistant._state.close()

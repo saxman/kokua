@@ -55,6 +55,15 @@
   only to an agent holding them, since a worker never does.
 - Turn invariant 11 in `core/turns.py` covers the wait, including its one known gap.
 
+### Fixes
+
+- **A task the model schedules mid-chat now appears in the web sidebar.** The page used to learn about
+  tasks only on connect, from its own task controls, or from the Tasks section's refresh button. A first
+  task never appeared at all, because that section, refresh button included, is hidden while the list is
+  empty. `TaskService` now announces every write through an `on_change` hook, and the assistant pushes
+  the task list to any channel offering `send_tasks`, which has moved into `RichChannel` for this. Edits,
+  cancellations, and a one-shot retiring after its firing redraw the list the same way.
+
 ### Compatibility
 
 - A third-party workflow whose command is `reload` or `restart` now fails startup: both are in

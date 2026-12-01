@@ -664,9 +664,9 @@ function wireFoldableSection(toggle, body, storageKey) {
     if (localStorage.getItem(storageKey) === "true") setExpanded(false);
   } catch (e) {}
 }
-// A task the model schedules or cancels mid-chat does not push a new task frame, so this is how the
-// section catches up without a reload. A firing's new conversation needs no refresh: it arrives on the
-// conversations frame and nests client-side.
+// Every task write the assistant makes pushes a new task frame, the model's mid-chat ones included, so
+// this is only for a hand-edit to config.toml, which nothing watches. A firing's new conversation needs
+// no refresh either: it arrives on the conversations frame and nests client-side.
 tasksRefresh.addEventListener("click", () => {
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "get_tasks" }));
 });
