@@ -4048,3 +4048,266 @@ def test_a_malformed_approval_reply_starts_no_turn(tmp_path):
     store = TinyDBSessionStore(str(cfg.sessions_path))
     (key,) = store.list_keys()
     assert [m["content"] for m in store.get(key).messages if m.get("role") == "user"] == ["hi"]
+
+
+# --- /reload and /restart: the app-level request, the config holder, and the server exit -------------
+
+
+class _WatchedSocket(_AsgiSocket):
+    """An ``_AsgiSocket`` a test can wait on: every send wakes ``until``, so nothing polls."""
+
+    def __init__(self):
+        super().__init__([{"type": "websocket.connect"}])
+        self._sent = asyncio.Event()
+
+    async def send(self, message: dict) -> None:
+        await super().send(message)
+        self._sent.set()
+
+    async def until(self, predicate) -> None:
+        async with asyncio.timeout(_RECEIVE_DEADLINE):
+            while not predicate(self):
+                self._sent.clear()
+                await self._sent.wait()
+
+    def type(self, text: str) -> None:
+        self.feed({"type": "websocket.receive", "text": text})
+
+    def disconnect(self) -> None:
+        self.feed({"type": "websocket.disconnect", "code": 1000})
+
+    def texts(self) -> list[str]:
+        return [frame["text"] for frame in self.frames() if frame["type"] == "message"]
+
+    @property
+    def closed_by_server(self) -> bool:
+        return any(message.get("type") == "websocket.close" for message in self.sent)
+
+
+def _says(fragment: str):
+    return lambda sock: any(fragment in text for text in sock.texts())
+
+
+def _edit_shipped_config(old: str, new: str) -> None:
+    from kokua.config.paths import config_path
+
+    path = config_path()
+    text = path.read_text(encoding="utf-8")
+    assert old in text, f"the shipped config no longer has {old!r}; this edit would change nothing"
+    path.write_text(text.replace(old, new), encoding="utf-8")
+
+
+def _lifecycle_app(monkeypatch, *, fail_starts=(), client_factory=None, on_restart=None):
+    """The app as the web front end's ``run`` builds it, on the shipped config, recording every build.
+
+    The ``n``th build's ``start`` fails, the way an unresolvable model does, when ``n`` is in ``fail_starts``.
+    Returns the app, the config it started on, each build's config, and each assistant ``create`` returned.
+    """
+    import functools
+
+    from kokua.cli import build_arg_parser, resolve_config
+    from kokua.config.store import read_text
+    from kokua.core import lifecycle
+    from kokua.frontends import web as web_frontend
+
+    args = build_arg_parser().parse_args([])
+    config = resolve_config(args)
+    builds: list[AssistantConfig] = []
+    assistants: list = []
+    real_create = web_frontend.Assistant.create
+
+    def unresolvable(conversation_id):
+        raise web_frontend.ModelClientError("the new model does not resolve")
+
+    async def create(config_, channel, **kwargs):
+        builds.append(config_)
+        if len(builds) in fail_starts:
+            kwargs["client_factory"] = unresolvable
+        assistant = await real_create(config_, channel, **kwargs)
+        assistants.append(assistant)
+        return assistant
+
+    monkeypatch.setattr(web_frontend.Assistant, "create", create)
+    monkeypatch.setattr(lifecycle, "_restart_requested", False)
+    app = build_app(
+        config,
+        client_factory=client_factory or (lambda conversation_id: MockAsyncModelClient([])),
+        resolve=functools.partial(resolve_config, args),
+        startup_text=read_text(config.config_path),
+        flag_keys=frozenset(),
+        on_restart=on_restart,
+    )
+    return app, config, builds, assistants
+
+
+async def _serve(app, sock: _WatchedSocket) -> asyncio.Task:
+    """Connect ``sock`` and return the connection's task once its connect sequence has finished."""
+    serving = asyncio.create_task(app(_ws_scope(), sock.receive, sock.send))
+    await sock.until(_ready)
+    return serving
+
+
+async def _ended(serving: asyncio.Task) -> None:
+    done, _ = await asyncio.wait({serving}, timeout=_RECEIVE_DEADLINE)  # wait(), not wait_for(): never cancel it
+    assert serving in done, "the connection never ended"
+    assert serving.exception() is None
+
+
+async def _connect_once(app, *, until=_ready) -> _WatchedSocket:
+    """Make one connection, wait for ``until``, then disconnect and let its teardown finish."""
+    sock = _WatchedSocket()
+    serving = asyncio.create_task(app(_ws_scope(), sock.receive, sock.send))
+    try:
+        await sock.until(until)
+        sock.disconnect()
+        await _ended(serving)
+    finally:
+        serving.cancel()
+        await asyncio.gather(serving, return_exceptions=True)
+    return sock
+
+
+def _blocking_first_conversation() -> tuple[BlockingModelClient, object]:
+    """A client factory whose first client holds its turn until released, and every later one answers at once."""
+    blocking = BlockingModelClient()
+    clients = [blocking]
+
+    def factory(conversation_id):
+        return clients.pop(0) if clients else MockAsyncModelClient([])
+
+    return blocking, factory
+
+
+async def test_web_reload_next_connection_uses_new_config(monkeypatch):
+    app, _, builds, _ = _lifecycle_app(monkeypatch)
+    first = _WatchedSocket()
+    serving = await _serve(app, first)
+    _edit_shipped_config("agent_cache_cap = 8", "agent_cache_cap = 3")
+    first.type("/reload")
+
+    # The server ends the connection itself, and that close is what makes the page reconnect.
+    await _ended(serving)
+    assert first.closed_by_server
+    assert any(text.startswith("A reload is scheduled") for text in first.texts())
+
+    second = await _connect_once(app, until=_says("Reloaded:"))
+    assert [build.agent_cache_cap for build in builds] == [8, 3]
+    (note,) = [text for text in second.texts() if text.startswith("Reloaded:")]
+    assert "assistant.agent_cache_cap" in note
+
+
+async def test_web_reload_falls_back_when_new_config_fails_to_build(monkeypatch):
+    from kokua.core import lifecycle_commands
+
+    app, _, builds, assistants = _lifecycle_app(monkeypatch, fail_starts={2})
+    first = _WatchedSocket()
+    serving = await _serve(app, first)
+    _edit_shipped_config("agent_cache_cap = 8", "agent_cache_cap = 3")
+    first.type("/reload")
+    await _ended(serving)
+
+    failed = lifecycle_commands.reload_failed("the new model does not resolve")
+    second = await _connect_once(app, until=lambda sock: _ready(sock) and failed in sock.texts())
+    # Built on the new config, which failed to start, then on the previous one, which is what serves.
+    assert [build.agent_cache_cap for build in builds] == [8, 3, 8]
+    assert not any(text.startswith("Reloaded:") for text in second.texts())
+    # Released before the fallback opened its own handle on the same sessions file.
+    assert assistants[1]._store._db._opened is False
+
+    # The failed config is dropped: the next connection builds on the previous one directly, and the
+    # outcome is part of the conversation's history rather than a message the replay wiped.
+    third = await _connect_once(app)
+    assert [build.agent_cache_cap for build in builds] == [8, 3, 8, 8]
+    history = next(frame for frame in third.frames() if frame["type"] == "history")
+    assert {"type": "lifecycle", "text": failed} in [
+        {"type": item["type"], "text": item.get("text")} for item in history["items"]
+    ]
+
+
+async def test_web_pending_request_survives_disconnect(monkeypatch):
+    """The page closes during the drain, so the assistant's own check never ran: the app carries the request
+    out once that connection has torn down, and the next connection builds on the new config."""
+    import json
+
+    blocking, factory = _blocking_first_conversation()
+    app, _, builds, _ = _lifecycle_app(monkeypatch, client_factory=factory)
+    first = _WatchedSocket()
+    serving = await _serve(app, first)
+    try:
+        first.type("a long job")
+        await asyncio.wait_for(blocking.started.wait(), timeout=_RECEIVE_DEADLINE)
+        mark = len(first.frames())
+        first.type(json.dumps({"type": "new"}))
+        await first.until(lambda sock: any(frame["type"] == "history" for frame in sock.frames()[mark:]))
+        _edit_shipped_config("agent_cache_cap = 8", "agent_cache_cap = 3")
+        first.type("/reload")
+        await first.until(_says("Waiting for turns still running in"))
+
+        first.disconnect()
+        await _ended(serving)
+    finally:
+        blocking.release.set()
+        serving.cancel()
+        await asyncio.gather(serving, return_exceptions=True)
+
+    await _connect_once(app, until=_says("Reloaded:"))
+    assert [build.agent_cache_cap for build in builds] == [8, 3]
+
+
+async def test_web_restart_calls_on_restart_and_writes_note(monkeypatch):
+    from kokua.core import lifecycle
+
+    restarts = []
+    app, config, builds, _ = _lifecycle_app(monkeypatch, on_restart=lambda: restarts.append(None))
+    first = _WatchedSocket()
+    serving = await _serve(app, first)
+    first.type("/restart")
+
+    await _ended(serving)
+    assert restarts == [None]
+    assert lifecycle.restart_requested()
+    assert first.closed_by_server
+    # Left for the new process's first connection to deliver; this process builds nothing more.
+    note = lifecycle.consume_note(config.lifecycle_note_path)
+    assert note is not None and note.text.startswith("Restarted, and config.toml loaded.")
+    assert len(builds) == 1
+
+
+async def test_web_withdraw_clears_app_level_request(monkeypatch):
+    blocking, factory = _blocking_first_conversation()
+    app, config, builds, _ = _lifecycle_app(monkeypatch, client_factory=factory)
+    first = _WatchedSocket()
+    serving = await _serve(app, first)
+    try:
+        first.type("a long job")
+        await asyncio.wait_for(blocking.started.wait(), timeout=_RECEIVE_DEADLINE)
+        _edit_shipped_config("agent_cache_cap = 8", "agent_cache_cap = 3")
+        first.type("/reload")
+        await first.until(_says("A reload is scheduled"))
+        first.type("/reload cancel")
+        await first.until(_says("The pending reload was called off."))
+
+        first.disconnect()
+        await _ended(serving)
+    finally:
+        blocking.release.set()
+        serving.cancel()
+        await asyncio.gather(serving, return_exceptions=True)
+
+    second = await _connect_once(app)
+    # Nothing was carried out: the edit is still unapplied, and no outcome is reported.
+    assert [build.agent_cache_cap for build in builds] == [8, 8]
+    assert not any(text.startswith("Reloaded:") for text in second.texts())
+    assert not config.lifecycle_note_path.exists()
+
+
+def test_web_app_built_without_a_resolver_cannot_reload(tmp_path):
+    from starlette.testclient import TestClient
+
+    app = build_app(_config(tmp_path), client=MockAsyncModelClient([]))
+    with TestClient(app).websocket_connect("/ws") as ws:
+        _drain_until_limit(ws, "ready")
+        ws.send_text("/reload")
+        reply = _drain_until_limit(ws, "message")
+
+    assert reply["text"] == "This front end cannot reload, so nothing was scheduled."

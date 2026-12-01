@@ -10,15 +10,17 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import functools
 import hashlib
 import json
 import logging
 import re
 import sys
+from dataclasses import dataclass
 from datetime import datetime
 from importlib.resources import files
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from starlette.applications import Starlette
 from starlette.responses import FileResponse, HTMLResponse, Response
@@ -26,6 +28,7 @@ from starlette.routing import Route, WebSocketRoute
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 
 from kokua import images, payloads
+from kokua.core import lifecycle_commands
 from kokua.core.assistant import (
     Assistant,
     ImagesUnavailable,
@@ -34,9 +37,20 @@ from kokua.core.assistant import (
     WorkflowUnavailable,
 )
 from kokua.core.conversations import ID_PREFIX_MIN, ConversationNotFound, TurnInFlight, TurnNotFound
+from kokua.core.lifecycle import (
+    Action,
+    Note,
+    Request,
+    RequestHolder,
+    Restarting,
+    carry_out,
+    discard_note,
+    write_note,
+)
 from kokua.core.messages import derive_title
 from kokua.channels.web import WebChannel
 from kokua.config import AssistantConfig, ConfigError
+from kokua.config.store import read_text
 from kokua.plugins import FrontEnd
 from kokua.core.agents import validated_registry
 from kokua.transcript_export import DEFAULT_MAX_PAYLOAD_CHARS, render_markdown
@@ -276,12 +290,49 @@ async def _export_conversation(
 TEARDOWN_WAIT_SECONDS = 10.0
 
 
-def build_app(config: AssistantConfig, *, client=None, client_factory=None) -> Starlette:
+@dataclass
+class _Served:
+    """The config the next connection builds on, held by the app because a reload outlives the connection.
+
+    ``text`` is the file ``config`` was read from, which the next reload diffs against. ``fallback`` is the
+    config a reload replaced, with its text, kept until a connection has built on ``config``: a reloaded
+    config that fails to build falls back to it, rather than leaving every reconnect refused. ``note`` is
+    what the next build delivers. It is held here and written only just before that build, so a process
+    that exits before the page reconnects leaves no note about a reload the next launch never saw.
+    """
+
+    config: AssistantConfig
+    text: str
+    fallback: Optional[tuple[AssistantConfig, str]] = None
+    note: Optional[Note] = None
+
+
+def build_app(
+    config: AssistantConfig,
+    *,
+    client=None,
+    client_factory=None,
+    resolve: Optional[Callable[[], AssistantConfig]] = None,
+    startup_text: str = "",
+    flag_keys: frozenset[str] = frozenset(),
+    on_restart: Optional[Callable[[], None]] = None,
+) -> Starlette:
     """Build the Starlette app serving the chat page (``/``) and the WebSocket (``/ws``).
 
     ``client`` injects a single model client (single-conversation tests pass a mock);
     ``client_factory`` injects a per-conversation client factory (multi-conversation tests);
     production leaves both None so each conversation builds its own via ``Assistant.create``.
+
+    ``resolve`` is what makes ``/reload`` possible: the caller's own path from file to config, with
+    ``startup_text``, the file ``config`` was read from, and ``flag_keys``, the keys its command-line flags
+    override (see ``lifecycle.prepare``). ``on_restart`` makes ``/restart`` possible too: it is called once
+    a restart is carried out, and has to make the server return so ``kokua.cli`` can exec. Without
+    ``resolve`` both commands answer that this front end cannot carry them out.
+
+    A reload swaps the config every later connection builds on (and every route below reads) and ends
+    the connection, and the page's own reconnect builds the assistant afresh. The request lives here, not
+    in the connection's assistant, because a page closing during the drain ends that connection first:
+    the request is then carried out once its teardown has finished.
 
     Raises ``ConfigError`` if the agents in ``config.toml`` cannot resolve. This front end builds its
     assistant per connection, so without a check here the only report of a broken ``[agents.*]`` table
@@ -291,6 +342,14 @@ def build_app(config: AssistantConfig, *, client=None, client_factory=None) -> S
     connection's ``Assistant.create`` builds its own; this call is for its error.
     """
     validated_registry(config)
+
+    served = _Served(config, startup_text)
+    # The file as this process first read it, which a reload never replaces: a process-level key changed
+    # since then still needs a restart, however many reloads have run.
+    process_text = startup_text
+    host: Optional[RequestHolder] = None
+    if resolve is not None:
+        host = RequestHolder(frozenset(Action) if on_restart is not None else frozenset({Action.RELOAD}))
 
     # The one-active-connection guard (single user, single process). `closing` is set once the holder's
     # socket is gone and only its teardown remains; `released` fires when the guard is let go.
@@ -347,7 +406,7 @@ def build_app(config: AssistantConfig, *, client=None, client_factory=None) -> S
         name = request.path_params["name"]
         if name != Path(name).name:
             return Response(status_code=404)
-        path = config.downloads_path / name
+        path = served.config.downloads_path / name
         if not path.is_file():
             return Response(status_code=404)
         return FileResponse(path, filename=name)
@@ -358,7 +417,7 @@ def build_app(config: AssistantConfig, *, client=None, client_factory=None) -> S
         name = request.path_params["name"]
         if name != Path(name).name:
             return Response(status_code=404)
-        path = config.images_path / name
+        path = served.config.images_path / name
         if not path.is_file():
             return Response(status_code=404)
         return FileResponse(path)
@@ -371,7 +430,7 @@ def build_app(config: AssistantConfig, *, client=None, client_factory=None) -> S
         # route holding a second, separate traversal guard would be the one caller not actually using
         # it despite claiming to.
         name = request.path_params["name"]
-        path = payloads.reference_to_path(config.payloads_path, payloads.ROUTE_PREFIX + name)
+        path = payloads.reference_to_path(served.config.payloads_path, payloads.ROUTE_PREFIX + name)
         if path is None or not path.is_file():
             return Response(status_code=404)
         download = request.query_params.get("download", "")
@@ -415,30 +474,92 @@ def build_app(config: AssistantConfig, *, client=None, client_factory=None) -> S
         await channel.send(str(error))
         await websocket.close()
 
+    async def build(channel: WebChannel, config: AssistantConfig, text: str, note: Optional[Note]) -> Assistant:
+        """Build and start this connection's assistant on ``config``, whose ``start`` delivers ``note`` if given.
+
+        The note is written first, since it is that ``start`` which reads it, and removed by a failed build,
+        as the terminal front end does and for its reason: the next start on that config may be a manual
+        launch, which would deliver it falsely. A failed start releases what the assistant opened before
+        anything is built in its place, since a fallback would otherwise open a second handle on the same
+        sessions file.
+        """
+        if note is not None:
+            write_note(config.lifecycle_note_path, note)
+        try:
+            assistant = await Assistant.create(
+                config,
+                channel,
+                client=client,
+                client_factory=client_factory,
+                lifecycle=host,
+                resolve=resolve,
+                startup_text=text,
+                process_text=process_text,
+                flag_keys=flag_keys,
+            )
+            try:
+                # Sent BEFORE `start()`, which is the point of the split: the conversation list, the active
+                # conversation's history and the current settings all read the store and the config, so
+                # they are ready in well under a second, while `start()` waits on every remote MCP server's
+                # handshake. Painting them first is what turns a reload from several seconds of empty
+                # sidebar into an immediate one, with the page showing that it is still starting until
+                # `send_ready` in `serve_connection`.
+                await _sync_view(channel, assistant)
+                await channel.send_settings(assistant.current_settings())
+                await assistant.start()
+            except Exception:
+                await assistant.aclose()
+                raise
+        except BaseException:
+            discard_note(config.lifecycle_note_path)
+            raise
+        return assistant
+
+    def carry_out_held(request: Request) -> None:
+        """Carry out the request the connection's assistant left held, for the next connection to build on.
+
+        Synchronous, so a connection torn down by cancellation (as a test client does on disconnect) still
+        carries it out from its ``finally``: nothing here waits on anything.
+        """
+        outcome = carry_out(
+            request, served.config, resolve, startup_text=served.text, process_text=process_text, flag_keys=flag_keys
+        )
+        if isinstance(outcome, Restarting):
+            on_restart()
+            return
+        if outcome.reloaded:
+            served.fallback = (served.config, served.text)
+            served.config, served.text = outcome.config, outcome.text
+        served.note = outcome.note
+
     async def serve_connection(websocket: WebSocket, channel: WebChannel) -> None:
+        # Either the model client could not be built (no model resolved, or a bad model string) or
+        # config.toml no longer resolves (an [agents.*] table naming a toolset since renamed, or moved out
+        # to a skill); the latter can surface in `start()`, which builds the tools an approval gate is
+        # checked against. Both are user mistakes whose message states the fix, so they are reported rather
+        # than raised, and the page has been told nothing about being ready.
+        fallback, note = served.fallback, served.note
+        served.note = None
         try:
-            assistant = await Assistant.create(config, channel, client=client, client_factory=client_factory)
-        except (ModelClientError, ConfigError) as e:
-            # Either the model client could not be built (no model resolved, or a bad model string) or
-            # config.toml no longer resolves (an [agents.*] table naming a toolset since renamed, or moved
-            # out to a skill). Both are user mistakes whose message states the fix.
-            await refuse_connection(websocket, channel, e)
-            return
-        # Sent BEFORE `start()`, which is the point of the split: the conversation list, the active
-        # conversation's history and the current settings all read the store and the config, so they are
-        # ready in well under a second, while `start()` waits on every remote MCP server's handshake.
-        # Painting them first is what turns a reload from several seconds of empty sidebar into an
-        # immediate one, with the page showing that it is still starting until `send_ready` below.
-        await _sync_view(channel, assistant)
-        await channel.send_settings(assistant.current_settings())
-        try:
-            await assistant.start()
-        except (ModelClientError, ConfigError) as e:
-            # The same two user mistakes as above, in the half of boot that resolves a model and builds
-            # the tools an approval gate is checked against, so they surface here now. Reported the same
-            # way for the same reason, and the page has already been told nothing about being ready.
-            await refuse_connection(websocket, channel, e)
-            return
+            assistant = await build(channel, served.config, served.text, note)
+        except (ModelClientError, ConfigError) as error:
+            if fallback is None:
+                await refuse_connection(websocket, channel, error)
+                return
+            # The config a reload just installed, whose check could not open what this build needed (a
+            # model, an MCP-backed gate entry). The previous one is served again and the reload dropped.
+            logger.warning("The reloaded config did not build, so the previous one is served again: %s", error)
+            served.config, served.text = fallback
+            served.fallback = None
+            failed = Note(note.conversation_id if note else None, lifecycle_commands.reload_failed(str(error)))
+            try:
+                assistant = await build(channel, served.config, served.text, failed)
+            except (ModelClientError, ConfigError) as fallback_error:
+                await refuse_connection(websocket, channel, fallback_error)
+                return
+        served.fallback = None
+        # What this connection's controls read, which a reload carried out after it ends does not change.
+        connection_config = served.config
         # After `start()` too, and for a sharper reason than the tasks below: resolving the entry
         # agent's model asks AIMU what is locally available when no table names one, which raises when
         # the answer is nothing. `start()` has just built a client on that same answer, so by here it is
@@ -488,9 +609,9 @@ def build_app(config: AssistantConfig, *, client=None, client_factory=None) -> S
                         # same /images/<hash> reference). Undecodable data URLs are dropped.
                         paths = []
                         for data_url in data_urls:
-                            reference = images.save_data_url(config.images_path, data_url)
+                            reference = images.save_data_url(connection_config.images_path, data_url)
                             if reference:
-                                paths.append(str(images.reference_to_path(config.images_path, reference)))
+                                paths.append(str(images.reference_to_path(connection_config.images_path, reference)))
                         await channel.feed_input(text, paths, thinking=thinking, token=token)
                         continue
                     if _is_approval_reply(raw):
@@ -525,7 +646,9 @@ def build_app(config: AssistantConfig, *, client=None, client_factory=None) -> S
                     # changes nothing about what the page is showing.
                     if control["type"] == "export":
                         try:
-                            await _export_conversation(channel, assistant, config, str(control.get("id", "")))
+                            await _export_conversation(
+                                channel, assistant, connection_config, str(control.get("id", ""))
+                            )
                         except Exception:
                             logger.warning("Could not export conversation", exc_info=True)
                             await channel.send("Sorry, that conversation could not be exported.")
@@ -780,9 +903,27 @@ def build_app(config: AssistantConfig, *, client=None, client_factory=None) -> S
                 # The sentinel ends receive(), which stops the scheduler and assistant.run().
                 await channel.feed(None)
 
-        async with asyncio.TaskGroup() as tg:
-            tg.create_task(pump())
-            tg.create_task(assistant.run())
+        async def serve_assistant() -> None:
+            await assistant.run()
+            # `run` returns with the socket still open only when the assistant ended its own serve loop to
+            # carry out a request. Ending the pump is what ends the connection then: the socket is closed
+            # once this returns, and the page reconnects onto whatever the request leaves behind. When the
+            # page closed first, the pump has already returned and this does nothing.
+            pumping.cancel()
+
+        try:
+            async with asyncio.TaskGroup() as tg:
+                pumping = tg.create_task(pump())
+                tg.create_task(serve_assistant())
+        finally:
+            # Only once the group has exited has this connection's teardown finished: the turns are
+            # cancelled and the assistant closed, so nothing is left running on the config about to be
+            # replaced. In a `finally` because however the connection ended, a request left held is the
+            # app's to carry out, and leaving it held would carry it out at some later disconnect instead.
+            request = host.held if host is not None else None
+            if request is not None:
+                host.withdraw()
+                carry_out_held(request)
 
     return Starlette(
         routes=[
@@ -797,19 +938,51 @@ def build_app(config: AssistantConfig, *, client=None, client_factory=None) -> S
     )
 
 
+def _server(config: AssistantConfig, args: argparse.Namespace, **uvicorn_kwargs):
+    """The uvicorn server for ``config``, whose app can reload from ``args`` and stops the server to restart.
+
+    Both entry points build it here, because a restart needs this handle: stopping the server is what lets
+    the front end return, and ``kokua.cli`` execs once it has.
+    """
+    import uvicorn
+
+    from ..cli import flag_keys, resolve_config
+
+    def restart() -> None:
+        server.should_exit = True
+
+    app = build_app(
+        config,
+        resolve=functools.partial(resolve_config, args),
+        startup_text=read_text(config.config_path) or "",
+        flag_keys=flag_keys(args),
+        on_restart=restart,
+    )
+    server = uvicorn.Server(uvicorn.Config(app, host=config.host, port=config.port, **uvicorn_kwargs))
+    return server
+
+
 async def run(config: AssistantConfig, args: argparse.Namespace) -> None:
     """Run the web server within the current asyncio loop (for the unified `kokua --frontend web`)."""
-    import uvicorn
-
-    server = uvicorn.Server(uvicorn.Config(build_app(config), host=config.host, port=config.port))
-    await server.serve()
+    await _server(config, args).serve()
 
 
-def serve(config: AssistantConfig, **uvicorn_kwargs) -> None:
-    """Blocking server start, used by the `kokua-web` console script."""
-    import uvicorn
+def serve(config: AssistantConfig, args: argparse.Namespace, **uvicorn_kwargs) -> None:
+    """Blocking server start, used by the `kokua-web` console script.
 
-    uvicorn.run(build_app(config), host=config.host, port=config.port, **uvicorn_kwargs)
+    Runs the server itself rather than through `uvicorn.run`, which builds its own and so offers no handle
+    to stop it by. The two things `uvicorn.run` adds for an app object are kept: Ctrl-C ends quietly, and a
+    server that never started (its port already taken) exits nonzero.
+    """
+    from uvicorn.main import STARTUP_FAILURE
+
+    server = _server(config, args, **uvicorn_kwargs)
+    try:
+        server.run()
+    except KeyboardInterrupt:
+        pass
+    if not server.started:
+        raise SystemExit(STARTUP_FAILURE)
 
 
 def main() -> None:
@@ -821,7 +994,7 @@ def main() -> None:
     args = build_arg_parser("kokua-web").parse_args()
     config = resolve_config(args)
     print_access_summary(config)
-    serve(config)
+    serve(config, args)
 
 
 FRONTEND = FrontEnd(

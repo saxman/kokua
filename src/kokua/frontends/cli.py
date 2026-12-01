@@ -20,17 +20,8 @@ from kokua.config import AssistantConfig, ConfigError
 from kokua.config.store import read_text
 from kokua.core import lifecycle_commands
 from kokua.core.assistant import Assistant, ModelClientError
-from kokua.core.lifecycle import (
-    Action,
-    Note,
-    Request,
-    discard_note,
-    keep_process_level,
-    prepare,
-    request_restart,
-    write_note,
-)
-from kokua.plugins import FrontEnd, discover_toolsets
+from kokua.core.lifecycle import Note, Restarting, RequestHolder, carry_out, discard_note, write_note
+from kokua.plugins import FrontEnd
 
 logger = logging.getLogger(__name__)
 
@@ -41,26 +32,11 @@ _STARTUP_NOTICE = (
 )
 
 
-class _TerminalHost:
-    """The terminal's lifecycle seam: it holds a request until the assistant's `run` has returned."""
-
-    supports = frozenset(Action)
-
-    def __init__(self) -> None:
-        self.held: Optional[Request] = None
-
-    def hold(self, request: Request) -> None:
-        self.held = request
-
-    def withdraw(self) -> None:
-        self.held = None
-
-
 async def run(config: AssistantConfig, args: argparse.Namespace) -> None:
     print(_STARTUP_NOTICE, file=sys.stderr)
     # One channel for every assistant this loop builds, which `CLIChannel` is written to survive.
     channel = CLIChannel()
-    host = _TerminalHost()
+    host = RequestHolder()
     resolve = functools.partial(resolve_config, args)
     keys = flag_keys(args)
     # The config being served, and what the next reload diffs against: the file it was read from.
@@ -123,39 +99,16 @@ async def run(config: AssistantConfig, args: argparse.Namespace) -> None:
             logger.info("Input ended while a %s was pending, so it was not carried out.", request.action)
             return
 
-        # The assistant checked config.toml after the drain, but only if the drain completed (see
-        # `LifecycleHost`), so it is checked again here. A forced restart is the one request that skips it.
-        prepared = None
-        if not (request.force and request.action is Action.RESTART):
-            prepared = prepare(
-                running,
-                resolve,
-                startup_text=running_text,
-                process_text=process_text,
-                flag_keys=keys,
-                pinned_toolsets=frozenset(discover_toolsets()),
-            )
-            if prepared.errors:
-                note = Note(request.conversation_id, lifecycle_commands.failure_text(prepared.errors))
-                assistant = await build_or_exit(running, running_text, note)
-                continue
-
-        if request.action is Action.RESTART:
-            # Written where the new process will look, which a `data_dir` edit moves. Its conversation may
-            # then not exist in the new store; the new assistant sends the note live and records nothing.
-            # A forced restart resolved no new config, so its note goes where this process keeps it.
-            new_home = prepared.config if prepared else running
-            report = prepared.report if prepared else request.report
-            write_note(
-                new_home.lifecycle_note_path, Note(request.conversation_id, lifecycle_commands.restarted(report))
-            )
-            request_restart()
+        outcome = carry_out(
+            request, running, resolve, startup_text=running_text, process_text=process_text, flag_keys=keys
+        )
+        if isinstance(outcome, Restarting):
             return
-
-        new_config = keep_process_level(prepared.config, running)
-        note = Note(request.conversation_id, lifecycle_commands.reloaded(prepared.report))
+        if not outcome.reloaded:
+            assistant = await build_or_exit(running, running_text, outcome.note)
+            continue
         try:
-            assistant = await build(new_config, prepared.text, note)
+            assistant = await build(outcome.config, outcome.text, outcome.note)
         except (ConfigError, ModelClientError) as e:
             # The check opens nothing, so a model that does not resolve or a gate entry naming an MCP
             # toolset only fails here. The previous config is rebuilt; if even that fails now (its model
@@ -164,7 +117,7 @@ async def run(config: AssistantConfig, args: argparse.Namespace) -> None:
             note = Note(request.conversation_id, lifecycle_commands.reload_failed(str(e)))
             assistant = await build_or_exit(running, running_text, note)
             continue
-        running, running_text = new_config, prepared.text
+        running, running_text = outcome.config, outcome.text
 
 
 FRONTEND = FrontEnd(name="cli", description="Chat in the terminal (stdin/stdout).", run=run)

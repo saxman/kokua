@@ -25,7 +25,7 @@ from typing import Any, Callable, Literal, Mapping, Optional, Protocol
 from kokua.config.file import ConfigError
 from kokua.config.schema import AssistantConfig
 from kokua.config.store import locked_by, read_text
-from kokua.plugins import installed_toolset_names
+from kokua.plugins import discover_toolsets, installed_toolset_names
 from kokua.registry.registry import ToolsetError
 
 logger = logging.getLogger(__name__)
@@ -159,6 +159,20 @@ class LifecycleHost(Protocol):
     def withdraw(self) -> None: ...
 
 
+class RequestHolder:
+    """A :class:`LifecycleHost` that only holds the request, for a front end to read once ``Assistant.run`` returns."""
+
+    def __init__(self, supports: frozenset[Action] = frozenset(Action)) -> None:
+        self.supports = supports
+        self.held: Optional[Request] = None
+
+    def hold(self, request: Request) -> None:
+        self.held = request
+
+    def withdraw(self) -> None:
+        self.held = None
+
+
 def keep_process_level(config: AssistantConfig, running: AssistantConfig) -> AssistantConfig:
     """``config`` with every process-level key left at ``running``'s value, which is what a reload applies.
 
@@ -183,6 +197,72 @@ def request_restart() -> None:
 
 def restart_requested() -> bool:
     return _restart_requested
+
+
+@dataclass(frozen=True)
+class Rebuild:
+    """Build the next assistant on ``config``, read from the file text ``text``, and let it deliver ``note``.
+
+    ``reloaded`` says ``config`` is the one a reload resolved rather than the one already running. Only a
+    reloaded config can fail to build where the running one did not, so only then does a failed build fall
+    back to the running config, with :func:`lifecycle_commands.reload_failed` as its note.
+    """
+
+    config: AssistantConfig
+    text: str
+    note: Note
+    reloaded: bool
+
+
+@dataclass(frozen=True)
+class Restarting:
+    """The restart's note is written and the restart requested, so the front end has only to stop serving."""
+
+
+def carry_out(
+    request: Request,
+    running: AssistantConfig,
+    resolve: Callable[[], AssistantConfig],
+    *,
+    startup_text: str,
+    process_text: str,
+    flag_keys: frozenset[str],
+) -> Rebuild | Restarting:
+    """What a front end does with a request still held once the assistant that held it has returned.
+
+    config.toml is checked again first (see :class:`LifecycleHost` for why); a forced restart is the one
+    request that skips it. A failed check rebuilds the running config, saying why. A restart writes its note
+    where the new process will look, which a ``data_dir`` edit moves (the asking conversation may then not
+    exist in the new store, and the new assistant sends the note live and records nothing), and asks for
+    the exec; a forced one resolved no new config, so its note goes where this process keeps it. A reload
+    returns the new config with the process-level keys left as they run (:func:`keep_process_level`).
+    """
+    # Imported here: lifecycle_commands imports this module for its records.
+    from kokua.core import lifecycle_commands
+
+    prepared = None
+    if not (request.force and request.action is Action.RESTART):
+        prepared = prepare(
+            running,
+            resolve,
+            startup_text=startup_text,
+            process_text=process_text,
+            flag_keys=flag_keys,
+            pinned_toolsets=frozenset(discover_toolsets()),
+        )
+        if prepared.errors:
+            note = Note(request.conversation_id, lifecycle_commands.failure_text(prepared.errors))
+            return Rebuild(running, startup_text, note, reloaded=False)
+
+    if request.action is Action.RESTART:
+        new_home = prepared.config if prepared else running
+        report = prepared.report if prepared else request.report
+        write_note(new_home.lifecycle_note_path, Note(request.conversation_id, lifecycle_commands.restarted(report)))
+        request_restart()
+        return Restarting()
+
+    note = Note(request.conversation_id, lifecycle_commands.reloaded(prepared.report))
+    return Rebuild(keep_process_level(prepared.config, running), prepared.text, note, reloaded=True)
 
 
 def flatten_toml(text: str) -> dict[str, Any]:
