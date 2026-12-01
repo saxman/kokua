@@ -111,6 +111,40 @@ def test_an_entry_point_that_fails_to_import_is_not_swallowed(monkeypatch):
             raise ImportError("no module named nope")
 
     monkeypatch.setattr(plugins, "entry_points", lambda group: [_BoomEntryPoint()])
+    plugins.discover_toolsets.cache_clear()
 
-    with pytest.raises(ImportError, match="no module named nope"):
-        plugins.discover_toolsets()
+    try:
+        with pytest.raises(ImportError, match="no module named nope"):
+            plugins.discover_toolsets()
+    finally:
+        plugins.discover_toolsets.cache_clear()
+
+
+def test_discover_toolsets_is_pinned_for_the_process(monkeypatch):
+    """A plugin installed after startup must not be imported beside stale modules, so the second call
+    answers from the first scan."""
+    ts_a = Toolset(name="a", description="a", build=lambda ctx: [])
+    ts_b = Toolset(name="b", description="b", build=lambda ctx: [])
+    scans = iter([{"a": ts_a}, {"a": ts_a, "b": ts_b}])
+    monkeypatch.setattr(plugins, "_load_group", lambda group: next(scans))
+    plugins.discover_toolsets.cache_clear()
+    try:
+        assert set(plugins.discover_toolsets()) == {"a"}
+        assert set(plugins.discover_toolsets()) == {"a"}
+    finally:
+        plugins.discover_toolsets.cache_clear()
+
+
+def test_installed_toolset_names_scans_without_loading(monkeypatch):
+    class _NeverLoaded:
+        dist = None
+
+        def __init__(self, name):
+            self.name = name
+
+        def load(self):
+            raise AssertionError("must not load")
+
+    monkeypatch.setattr(plugins, "entry_points", lambda group: [_NeverLoaded("x"), _NeverLoaded("y")])
+
+    assert plugins.installed_toolset_names() == frozenset({"x", "y"})

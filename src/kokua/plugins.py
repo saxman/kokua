@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
+from functools import cache
 from importlib.metadata import entry_points
 from typing import Awaitable, Callable
 
@@ -47,6 +48,7 @@ __all__ = [
     "ToolsetContext",
     "discover_frontends",
     "discover_toolsets",
+    "installed_toolset_names",
     "get_frontend",
     "own_distribution_toolset_names",
 ]
@@ -101,9 +103,27 @@ def get_frontend(name: str) -> FrontEnd:
         raise KeyError(f"unknown front end {name!r}; available: {choices}") from None
 
 
+@cache
 def discover_toolsets() -> dict[str, Toolset]:
-    """Every installed toolset by name, from the ``kokua.toolsets`` entry-point group."""
+    """Every installed toolset by name, from the ``kokua.toolsets`` entry-point group.
+
+    Cached for the process, so a running process resolves against the toolsets it started with. A plugin
+    installed mid-process would otherwise be imported beside modules already loaded and stale, and a
+    reload, which rebuilds the assistant from a re-read config, must not change which code it builds from.
+    ``installed_toolset_names`` is how a caller learns the installed set has moved since startup.
+    Tests that install or remove an entry point call ``discover_toolsets.cache_clear()``.
+    """
     return {name: obj for name, obj in _load_group(TOOLSET_GROUP).items() if isinstance(obj, Toolset)}
+
+
+def installed_toolset_names() -> frozenset[str]:
+    """Names currently registered in the ``kokua.toolsets`` group, read fresh and loading nothing.
+
+    The counterpart to the pinned ``discover_toolsets``: comparing the two shows plugins added or removed
+    since startup, which only a restart can pick up. It reads entry-point metadata alone, so it imports no
+    plugin code and is safe to call on a process that must not load anything new.
+    """
+    return frozenset(ep.name for ep in entry_points(group=TOOLSET_GROUP))
 
 
 def own_distribution_toolset_names() -> set[str]:

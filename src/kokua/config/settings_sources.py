@@ -109,8 +109,9 @@ def declaring_toolsets() -> tuple:
     installed does not change over a process's life, so a cached answer is also a
     provably *consistent* one across those independently-built call sites, not just a cheaper one. A
     test that needs a fresh scan (an entry point installed or removed mid-process, which nothing in this
-    codebase currently does) should call ``declaring_toolsets.cache_clear()`` rather than monkeypatching
-    ``discover_toolsets`` and expecting this function to notice.
+    codebase currently does) should call ``discover_toolsets.cache_clear()`` as well as
+    ``declaring_toolsets.cache_clear()``, since ``discover_toolsets`` is itself pinned for the process and
+    this function reads through it.
     """
     # The *call* is what has to stay in here rather than at module scope: it loads every entry point,
     # which imports every toolset module, and toolsets/config.py imports this module at module scope for
