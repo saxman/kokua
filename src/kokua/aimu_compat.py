@@ -1,6 +1,6 @@
 """Startup preflight: confirm the installed AIMU is new enough to run Kokua.
 
-The ``aimu>=0.42.0`` requirement in ``pyproject.toml`` covers a normal install and nothing else. uv
+The ``aimu>=0.42.1`` requirement in ``pyproject.toml`` covers a normal install and nothing else. uv
 installs a ``[tool.uv.sources]`` path source *without* checking it against the version specifier -- a
 declared ``aimu>=0.99.0`` will happily install and lock a 0.13.1 sibling -- so in a development checkout
 the pin is not a constraint on the AIMU actually running. This module is what enforces the floor there.
@@ -354,9 +354,24 @@ import inspect
 from importlib.metadata import PackageNotFoundError, version
 from typing import Optional
 
-MINIMUM_AIMU = (0, 42, 0)
+MINIMUM_AIMU = (0, 42, 1)
 
-# The floor is 0.42.0, for `SemanticMemoryStore.close()`, which releases the store's share of its Chroma
+# The floor is 0.42.1, for a bug fix the probe cannot see. Kokua's embedding client builds on first use
+# (`registry.context.LazyEmbeddingClient`), so a model that cannot be built fails when the passage index
+# first asks the client what model it is. Before 0.42.1 that read sat inside the index's vectors open, so the
+# failure was classified as an unopenable vector index: the search note the model reads said deleting the
+# vectors would rebuild them (it would only throw away embeddings that can take hours to recompute), an
+# `ImportError` from the client was taken for a missing chromadb and failed the search outright, and every
+# retry opened a Chroma client to fail again. 0.42.1 reads the identity first and reports the model.
+#
+# The probe stays where 0.42.0 put it. The fix lives in a private method and a private signature
+# (`PassageIndex._record_embedder_failure`, `_open_collection`'s new argument), the internals a later
+# refactor would rename and a probe gripping them would turn into a wall in front of a newer, working AIMU:
+# the 0.20.0 trap. Nothing public changed, so a checkout claiming 0.42.1 without the fix passes the
+# preflight and hands the model the old, misleading note, which is silent. The version floor is what
+# covers it, and `tests/test_aimu_compat.py` pins the behavior, which a test may do and a preflight may not.
+#
+# Previously, from 0.42.0: the floor was 0.42.0, for `SemanticMemoryStore.close()`, which releases the store's share of its Chroma
 # system. Chroma keeps one system per path, about seventeen native threads, and stops it only when the last
 # client on it is closed. Before this release a store had no way to give its client back, so every
 # `LiveState` that built the `memory` toolset left a reference that nothing released. The web front end

@@ -93,13 +93,9 @@ class LazyEmbeddingClient:
     A build that fails is remembered and raised again on every later use without another attempt, and
     ``on_failure`` hears about it once, so the user is told once rather than per search. It is raised as a
     ``ToolsetError`` (a ``RuntimeError``) even when AIMU raised ``ImportError``, which is the usual case,
-    a missing ``[hf]`` extra: ``PassageIndex`` re-raises an ``ImportError`` from opening its vectors, which
-    fails the search, and runs keyword-only on anything else, saying why in the search's result.
-
-    That result is AIMU's note for a vector index that would not open, which ends by suggesting the index
-    be deleted. Here the index is fine and the setting is the cause, and deleting the index would throw
-    away embeddings that took hours to compute, so the raised text says so before AIMU's suggestion. It
-    also ends without a period, since AIMU's note punctuates what it quotes.
+    a missing ``[hf]`` extra, because the message is Kokua's: it names the setting and both ways to fix
+    it, where AIMU's names only the exception. AIMU 0.42.1 and later run keyword-only on either, and report
+    it in the search's result as the embedding model's problem (see ``aimu_compat`` for what came before).
     """
 
     def __init__(self, model: str, *, on_failure: Optional[Callable[[str], None]] = None):
@@ -121,9 +117,7 @@ class LazyEmbeddingClient:
                     if self._on_failure is not None:
                         self._on_failure(self._failure)
             if self._failure is not None:
-                raise ToolsetError(
-                    f"{self._failure} The cause is this setting and the index is not damaged, so do not delete it"
-                )
+                raise ToolsetError(self._failure)
             return self._client
 
     @property

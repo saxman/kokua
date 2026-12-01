@@ -107,9 +107,13 @@
   `installed_toolset_names()` is compared with to report plugins added or removed since start.
 - `kokua.frontends.web.serve` now takes the parsed command line, `serve(config, args)`, since a reload
   re-resolves the config from it.
-- **Requires [AIMU](https://github.com/saxman/aimu) 0.42.0 or newer.** Today the floor is **0.42.0**, for
-  `SemanticMemoryStore.close()`, which `LiveState.close()` now calls, so the memory store releases its share
-  of a Chroma system (about seventeen native threads, stopped only when the last client on a path closes)
+- **Requires [AIMU](https://github.com/saxman/aimu) 0.42.1 or newer.** Today the floor is **0.42.1**, for
+  the fix to how a passage index reports an embedding client that cannot load (saxman/aimu#24): before it,
+  the search note for a `documents` model that could not be built told the model that deleting the vector
+  index would help, which would only throw away embeddings. The preflight's probe stays on
+  `SemanticMemoryStore.close`, since the fix has no public name to check; `tests/test_aimu_compat.py` pins
+  it. The floor before it was 0.42.0, for `SemanticMemoryStore.close()`, which `LiveState.close()` now
+  calls, so the memory store releases its share of a Chroma system (about seventeen native threads, stopped only when the last client on a path closes)
   instead of keeping it for the life of the process. The web front end builds a `LiveState` per connection
   and per reload, so each one used to leave a client behind. The preflight probes
   `aimu.memory.SemanticMemoryStore.close`, a plain name lookup: neither the class nor its base had a `close`
