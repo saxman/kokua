@@ -316,6 +316,7 @@ def build_app(
     startup_text: str = "",
     flag_keys: frozenset[str] = frozenset(),
     on_restart: Optional[Callable[[], None]] = None,
+    stopping: Callable[[], bool] = lambda: False,
 ) -> Starlette:
     """Build the Starlette app serving the chat page (``/``) and the WebSocket (``/ws``).
 
@@ -327,7 +328,10 @@ def build_app(
     ``startup_text``, the file ``config`` was read from, and ``flag_keys``, the keys its command-line flags
     override (see ``lifecycle.prepare``). ``on_restart`` makes ``/restart`` possible too: it is called once
     a restart is carried out, and has to make the server return so ``kokua.cli`` can exec. Without
-    ``resolve`` both commands answer that this front end cannot carry them out.
+    ``resolve`` both commands answer that this front end cannot carry them out. ``stopping`` says the
+    server is already exiting (Ctrl-C, or a termination signal), in which case a pending request is
+    dropped rather than carried out: the user wants out, whatever was pending, which is the rule
+    ``kokua.cli.main`` keeps for an interrupt.
 
     A reload swaps the config every later connection builds on (and every route below reads) and ends
     the connection, and the page's own reconnect builds the assistant afresh. The request lives here, not
@@ -521,9 +525,23 @@ def build_app(
         Synchronous, so a connection torn down by cancellation (as a test client does on disconnect) still
         carries it out from its ``finally``: nothing here waits on anything.
         """
-        outcome = carry_out(
-            request, served.config, resolve, startup_text=served.text, process_text=process_text, flag_keys=flag_keys
-        )
+        try:
+            outcome = carry_out(
+                request,
+                served.config,
+                resolve,
+                startup_text=served.text,
+                process_text=process_text,
+                flag_keys=flag_keys,
+            )
+        except Exception as error:
+            # `prepare` reports a config fault as an error rather than raising, so this is a bug or the note
+            # failing to write. The running config is served on, and the next connection says why, as
+            # `Assistant._carry_out` does for the same failure in its own check.
+            logger.exception("Carrying out a %s raised, so the running config is still served", request.action)
+            failure = lifecycle_commands.failure_text((str(error) or type(error).__name__,))
+            served.note = Note(request.conversation_id, failure)
+            return
         if isinstance(outcome, Restarting):
             on_restart()
             return
@@ -541,22 +559,28 @@ def build_app(
         fallback, note = served.fallback, served.note
         served.note = None
         try:
-            assistant = await build(channel, served.config, served.text, note)
-        except (ModelClientError, ConfigError) as error:
-            if fallback is None:
-                await refuse_connection(websocket, channel, error)
-                return
-            # The config a reload just installed, whose check could not open what this build needed (a
-            # model, an MCP-backed gate entry). The previous one is served again and the reload dropped.
-            logger.warning("The reloaded config did not build, so the previous one is served again: %s", error)
-            served.config, served.text = fallback
-            served.fallback = None
-            failed = Note(note.conversation_id if note else None, lifecycle_commands.reload_failed(str(error)))
             try:
-                assistant = await build(channel, served.config, served.text, failed)
-            except (ModelClientError, ConfigError) as fallback_error:
-                await refuse_connection(websocket, channel, fallback_error)
-                return
+                assistant = await build(channel, served.config, served.text, note)
+            except (ModelClientError, ConfigError) as error:
+                if fallback is None:
+                    await refuse_connection(websocket, channel, error)
+                    return
+                # The config a reload just installed, whose check could not open what this build needed (a
+                # model, an MCP-backed gate entry). The previous one is served again and the reload dropped.
+                logger.warning("The reloaded config did not build, so the previous one is served again: %s", error)
+                served.config, served.text = fallback
+                served.fallback = None
+                note = Note(note.conversation_id if note else None, lifecycle_commands.reload_failed(str(error)))
+                try:
+                    assistant = await build(channel, served.config, served.text, note)
+                except (ModelClientError, ConfigError) as fallback_error:
+                    await refuse_connection(websocket, channel, fallback_error)
+                    return
+        except BaseException:
+            # A failure the note does not describe (the page closing mid-connect, say): the note is held again
+            # for the next connection, which `build` deleting the file on its way out would otherwise lose.
+            served.note = note
+            raise
         served.fallback = None
         # What this connection's controls read, which a reload carried out after it ends does not change.
         connection_config = served.config
@@ -935,7 +959,13 @@ def build_app(
             request = host.held if host is not None else None
             if request is not None:
                 host.withdraw()
-                carry_out_held(request)
+                if stopping():
+                    # The server is exiting (Ctrl-C, or a termination signal), which is what closed the
+                    # socket during the drain. A restart carried out now would exec a process the user just
+                    # stopped, or leave a note for a restart that never happened.
+                    logger.info("The server stopped while a %s was pending, so it was not carried out.", request.action)
+                else:
+                    carry_out_held(request)
 
     return Starlette(
         routes=[
@@ -969,6 +999,7 @@ def _server(config: AssistantConfig, args: argparse.Namespace, **uvicorn_kwargs)
         startup_text=read_text(config.config_path) or "",
         flag_keys=flag_keys(args),
         on_restart=restart,
+        stopping=lambda: server.should_exit,
     )
     server = uvicorn.Server(uvicorn.Config(app, host=config.host, port=config.port, **uvicorn_kwargs))
     return server
@@ -983,16 +1014,15 @@ def serve(config: AssistantConfig, args: argparse.Namespace, **uvicorn_kwargs) -
     """Blocking server start, used by the `kokua-web` console script.
 
     Runs the server itself rather than through `uvicorn.run`, which builds its own and so offers no handle
-    to stop it by. The two things `uvicorn.run` adds for an app object are kept: Ctrl-C ends quietly, and a
-    server that never started (its port already taken) exits nonzero.
+    to stop it by. Unlike `uvicorn.run`, an interrupt is not swallowed here: it propagates so
+    `kokua.cli.main_web` can tell it from a normal return and not exec a restart the user just stopped.
+    What `uvicorn.run` adds otherwise is kept: a server that never started (its port already taken) exits
+    nonzero.
     """
     from uvicorn.main import STARTUP_FAILURE
 
     server = _server(config, args, **uvicorn_kwargs)
-    try:
-        server.run()
-    except KeyboardInterrupt:
-        pass
+    server.run()
     if not server.started:
         raise SystemExit(STARTUP_FAILURE)
 

@@ -767,10 +767,14 @@ def main_web() -> None:
     # passing through `main`, so it needs its own handler rather than inheriting that one.
     try:
         web_main()
+    except KeyboardInterrupt:
+        pass
     except ConfigError as e:
         print(e, file=sys.stderr)
         raise SystemExit(2) from None
-    _exec_if_restart_requested()
+    else:
+        # Only on a normal return, as in `main`: an interrupt means the user wants out, whatever was pending.
+        _exec_if_restart_requested()
 
 
 if __name__ == "__main__":

@@ -4097,10 +4097,13 @@ def _edit_shipped_config(old: str, new: str) -> None:
     path.write_text(text.replace(old, new), encoding="utf-8")
 
 
-def _lifecycle_app(monkeypatch, *, fail_starts=(), client_factory=None, on_restart=None):
+def _lifecycle_app(
+    monkeypatch, *, fail_starts=(), raise_on=None, client_factory=None, on_restart=None, stopping=lambda: False
+):
     """The app as the web front end's ``run`` builds it, on the shipped config, recording every build.
 
-    The ``n``th build's ``start`` fails, the way an unresolvable model does, when ``n`` is in ``fail_starts``.
+    The ``n``th build's ``start`` fails, the way an unresolvable model does, when ``n`` is in ``fail_starts``,
+    and its ``create`` raises ``raise_on[n]``, a failure no config describes, when ``n`` is a key there.
     Returns the app, the config it started on, each build's config, and each assistant ``create`` returned.
     """
     import functools
@@ -4121,6 +4124,8 @@ def _lifecycle_app(monkeypatch, *, fail_starts=(), client_factory=None, on_resta
 
     async def create(config_, channel, **kwargs):
         builds.append(config_)
+        if len(builds) in (raise_on or {}):
+            raise raise_on[len(builds)]
         if len(builds) in fail_starts:
             kwargs["client_factory"] = unresolvable
         assistant = await real_create(config_, channel, **kwargs)
@@ -4136,6 +4141,7 @@ def _lifecycle_app(monkeypatch, *, fail_starts=(), client_factory=None, on_resta
         startup_text=read_text(config.config_path),
         flag_keys=frozenset(),
         on_restart=on_restart,
+        stopping=stopping,
     )
     return app, config, builds, assistants
 
@@ -4437,6 +4443,87 @@ async def test_web_a_control_sent_as_the_assistant_ends_is_dropped(monkeypatch):
         web_logger.setLevel(level)
     assert applied == []
     assert len(carried) == 1
+
+
+async def test_web_a_restart_pending_as_the_server_stops_is_not_carried_out(monkeypatch):
+    """Ctrl-C or a termination signal closes the socket during the drain the way a page closing does. The
+    user wants out, so the restart is dropped: no exec, and no note for a restart that never happened."""
+    from kokua.core import lifecycle
+
+    blocking, factory = _blocking_first_conversation()
+    restarts, stopping = [], []
+    app, config, _, _ = _lifecycle_app(
+        monkeypatch, client_factory=factory, on_restart=lambda: restarts.append(None), stopping=lambda: bool(stopping)
+    )
+    first = _WatchedSocket()
+    serving = await _serve(app, first)
+    try:
+        first.type("a long job")
+        await asyncio.wait_for(blocking.started.wait(), timeout=_RECEIVE_DEADLINE)
+        first.type("/restart")
+        await first.until(_says("A restart is scheduled"))
+
+        # What uvicorn does on a signal: it marks itself exiting, then closes every connection.
+        stopping.append(True)
+        first.disconnect()
+        await _ended(serving)
+    finally:
+        blocking.release.set()
+        serving.cancel()
+        await asyncio.gather(serving, return_exceptions=True)
+
+    assert restarts == []
+    assert not lifecycle.restart_requested()
+    assert not config.lifecycle_note_path.exists()
+
+
+@pytest.mark.parametrize(
+    ("fail_starts", "raise_on", "caps", "note"),
+    [
+        # The reloaded config's own build fails for a reason no config describes.
+        ((), {2: RuntimeError("the page closed mid-connect")}, [8, 3, 3], "Reloaded:"),
+        # The reloaded config fails to start, then the fallback's build fails for such a reason.
+        ({2}, {3: RuntimeError("the page closed mid-connect")}, [8, 3, 8, 8], "The reload failed"),
+    ],
+)
+async def test_web_a_note_survives_a_build_that_fails_for_another_reason(
+    monkeypatch, fail_starts, raise_on, caps, note
+):
+    """A connection that fails while connecting, for a reason the outcome does not describe, leaves the
+    outcome for the next connection to deliver rather than losing it."""
+    app, _, builds, _ = _lifecycle_app(monkeypatch, fail_starts=fail_starts, raise_on=raise_on)
+    first = _WatchedSocket()
+    serving = await _serve(app, first)
+    _edit_shipped_config("agent_cache_cap = 8", "agent_cache_cap = 3")
+    first.type("/reload")
+    await _ended(serving)
+
+    failing = _WatchedSocket()
+    failing.disconnect()
+    with pytest.raises(RuntimeError, match="mid-connect"):
+        await asyncio.wait_for(app(_ws_scope(), failing.receive, failing.send), timeout=_RECEIVE_DEADLINE)
+
+    await _connect_once(app, until=_says(note))
+    assert [build.agent_cache_cap for build in builds] == caps
+
+
+async def test_web_a_carry_out_that_raises_keeps_serving_the_running_config(monkeypatch):
+    from kokua.frontends import web as web_frontend
+
+    def carry_out(*args, **kwargs):
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(web_frontend, "carry_out", carry_out)
+    app, _, builds, _ = _lifecycle_app(monkeypatch)
+    first = _WatchedSocket()
+    serving = await _serve(app, first)
+    _edit_shipped_config("agent_cache_cap = 8", "agent_cache_cap = 3")
+    first.type("/reload")
+
+    await _ended(serving)
+    second = await _connect_once(app, until=_says("No space left on device"))
+    assert [build.agent_cache_cap for build in builds] == [8, 8]
+    assert any(text.startswith("The config check failed") for text in second.texts())
 
 
 def test_web_app_built_without_a_resolver_cannot_reload(tmp_path):

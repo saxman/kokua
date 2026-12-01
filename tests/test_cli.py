@@ -850,6 +850,32 @@ def test_main_web_execs_once_the_web_front_end_returns_asking_for_a_restart(monk
     assert calls == [(sys.executable, sys.orig_argv)]
 
 
+def test_main_web_does_not_exec_after_an_interrupt_even_with_a_restart_requested(monkeypatch):
+    """Ctrl-C while a restart was being carried out means the user wants out: `serve` lets the interrupt
+    through rather than returning, so `main_web` cannot mistake it for the server stopping to restart."""
+    import sys
+
+    from kokua import cli
+    from kokua.core import lifecycle
+
+    class _InterruptedServer:
+        started = True
+
+        def run(self):
+            lifecycle.request_restart()
+            raise KeyboardInterrupt
+
+    calls: list[tuple] = []
+    monkeypatch.setattr(cli, "execv", lambda *call: calls.append(call))
+    monkeypatch.setattr(lifecycle, "_restart_requested", False)
+    monkeypatch.setattr(sys, "argv", ["kokua-web"])
+    monkeypatch.setattr("kokua.frontends.web._server", lambda config, args, **kwargs: _InterruptedServer())
+
+    cli.main_web()
+
+    assert calls == []
+
+
 def test_flag_keys_name_the_config_file_key_each_flag_overrides():
     from kokua.cli import flag_keys
 
