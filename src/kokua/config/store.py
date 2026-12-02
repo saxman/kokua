@@ -19,6 +19,9 @@ toolset in ``toolsets/config.py`` words it for the model.
 from __future__ import annotations
 
 import logging
+import os
+import secrets
+import stat
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -95,9 +98,60 @@ def _load(path: Path) -> TOMLDocument:
         raise settings.ConfigError(f"{path} is not valid TOML: {error}") from error
 
 
-def _write(path: Path, doc: TOMLDocument) -> None:
+class TargetReadOnly(settings.ConfigError, PermissionError):
+    """The file to be replaced is not writable by this process.
+
+    Both kinds of error on purpose: a tool that answers a refused write catches ``ConfigError`` (as
+    ``update_config`` does) or ``OSError`` (as ``add_document_collection`` does), and either turns this into a
+    sentence rather than a traceback.
+    """
+
+
+def write_atomically(path: Path, text: str) -> None:
+    """Replace the file whole or not at all, so a crash mid-write cannot leave a truncated file.
+
+    A symlink is followed rather than replaced: a ``config.toml`` linked into a dotfiles repository keeps
+    being a link, and the target receives the write. The data is flushed to disk before the rename, so a
+    power loss cannot leave the new name pointing at unwritten blocks.
+
+    The temp file is created with ``os.open`` and mode 0666 rather than ``mkstemp`` (which makes 0600 and
+    would carry that over the file's own mode): the kernel applies the umask, so a new file gets what a plain
+    write would have made, with no process-wide umask flip that a concurrent thread could trip over. An
+    existing file's mode is copied onto the temp file before anything is written to it, so the content is never
+    readable under a looser mode than the file had.
+
+    A file the process cannot write is refused, as a plain write would have refused it: a rename needs only the
+    directory's permission, so without the check a read-only ``config.toml`` would be silently replaced.
+    """
+    path = Path(os.path.realpath(path))
+    if path.exists() and not os.access(path, os.W_OK):
+        raise TargetReadOnly(f"{path} is read-only, so it was not changed.")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(tomlkit.dumps(doc), encoding="utf-8")
+    while True:
+        temporary = path.parent / f".{path.name}.{secrets.token_hex(8)}.tmp"
+        try:
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+            descriptor = os.open(temporary, flags, 0o666)
+            break
+        except FileExistsError:
+            continue
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as file:
+            try:
+                os.fchmod(file.fileno(), stat.S_IMODE(path.stat().st_mode))
+            except FileNotFoundError:
+                pass
+            file.write(text)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+def _write(path: Path, doc: TOMLDocument) -> None:
+    write_atomically(path, tomlkit.dumps(doc))
 
 
 def _section_table(doc: TOMLDocument, section: str, *, create: bool):
@@ -214,7 +268,8 @@ class CollectionFolderRefused(Exception):
     """The folder cannot be a collection. ``reason`` is one of:
 
     ``missing``, ``not_a_directory``, ``not_absolute`` (neither absolute nor ``~``-relative, which the startup
-    parse refuses), ``too_broad`` (the filesystem root or the home directory), and the three overlaps startup
+    parse refuses), ``too_broad`` (the filesystem root, the home directory, or any folder holding it),
+    ``unresolvable`` (the path holds a NUL byte or the OS cannot resolve it), and the three overlaps startup
     validation refuses: ``overlaps_data`` (Kokua's own state), ``duplicate`` (a folder another collection
     already holds), and ``inside_writable`` (a read-only folder inside a hand-declared writable one, where
     read-only would protect nothing).
@@ -241,6 +296,18 @@ def _resolve_folder(folder: str) -> Path | None:
     return candidate.resolve() if candidate.is_absolute() else None
 
 
+def _resolve_held(raw: str) -> Path | None:
+    """An existing entry's path resolved the way startup reads it, or ``None`` when it does not resolve.
+
+    Unlike ``_resolve_folder`` this accepts ``~user``, since a hand-written entry may use it and startup
+    expands it; an unknown user (``RuntimeError``) or a path the OS cannot resolve claims no folder.
+    """
+    try:
+        return Path(raw).expanduser().resolve()
+    except RuntimeError, ValueError, OSError:
+        return None
+
+
 def _collection_array(doc: TOMLDocument):
     """The ``[[documents.collection]]`` array-of-tables, created (with its ``[documents]`` parent) if absent."""
     documents = doc.get("documents")
@@ -261,7 +328,7 @@ def add_document_collection(
     description: str,
     *,
     taken: Collection[str],
-    data_dir: Path | None = None,
+    data_dir: Path,
 ) -> Path:
     """Append a read-only ``[[documents.collection]]`` entry and return the folder it resolves to.
 
@@ -273,24 +340,28 @@ def add_document_collection(
     Everything startup would refuse is refused here instead, before the write: an entry the next start cannot
     parse or validate would leave Kokua unable to boot, with the tool call long over. ``taken`` is the
     caller's registry names (toolsets, parts, reserved words), which this layer cannot see; ``data_dir`` is
-    Kokua's own state folder, which a collection may not overlap. The ``path`` key is written as given, so a
+    Kokua's own state folder, which a collection may not overlap and which is required so no caller can skip
+    that check. The ``path`` key is written as given, so a
     ``~`` stays portable.
     """
     if not settings.valid_collection_name(name):
         raise CollectionNameInvalid(name)
-    resolved = _resolve_folder(folder)
+    try:
+        resolved = _resolve_folder(folder)
+    except (ValueError, OSError) as error:
+        raise CollectionFolderRefused(folder, "unresolvable") from error
     if resolved is None:
         raise CollectionFolderRefused(folder, "not_absolute")
-    if resolved == Path(resolved.anchor) or resolved == Path.home().resolve():
+    home = Path.home().resolve()
+    if resolved == Path(resolved.anchor) or resolved == home or resolved in home.parents:
         raise CollectionFolderRefused(folder, "too_broad")
     if not resolved.exists():
         raise CollectionFolderRefused(folder, "missing")
     if not resolved.is_dir():
         raise CollectionFolderRefused(folder, "not_a_directory")
-    if data_dir is not None:
-        state = data_dir.resolve()
-        if resolved == state or state in resolved.parents or resolved in state.parents:
-            raise CollectionFolderRefused(folder, "overlaps_data")
+    state = data_dir.resolve()
+    if resolved == state or state in resolved.parents or resolved in state.parents:
+        raise CollectionFolderRefused(folder, "overlaps_data")
 
     doc = _load(path)
     collections = _collection_array(doc)
@@ -300,7 +371,7 @@ def add_document_collection(
         existing = entry.get("path")
         if not isinstance(existing, str):
             continue
-        held = _resolve_folder(existing)
+        held = _resolve_held(existing)
         if held is None:
             continue
         if held == resolved:
@@ -817,3 +888,20 @@ async def apply_setting(
 
     set_value(path, section, key, coerced)
     return AppliedSetting(section, key, coerced, hot=False)
+
+
+def declares_assistant_tools(path: Path) -> bool:
+    """Whether the file at ``path`` has an ``[assistant.tools]`` table, whatever it holds.
+
+    Read from the file because the effective config cannot answer it: a ``--confirm-tools`` flag fills the
+    same field a table does, so a flag over a table-less file looks like a hand-written table. A missing or
+    unparseable file has no table.
+    """
+    try:
+        text = read_text(path)
+        if text is None:
+            return False
+        assistant = tomllib.loads(text).get("assistant", {})
+    except OSError, tomllib.TOMLDecodeError:
+        return False
+    return isinstance(assistant, dict) and "tools" in assistant

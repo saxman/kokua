@@ -30,7 +30,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from kokua.config import ConfigError
-from kokua.config.schema import DEFAULT_CONFIRM, DEFAULT_POLICY_SOURCE
+from kokua.config.schema import DEFAULT_POLICY_SOURCE
+from kokua.config.store import declares_assistant_tools
 from kokua.core.agents import (
     available_for,
     built_toolsets,
@@ -336,14 +337,11 @@ def ungated_collection_adds(config: AssistantConfig, registry: ToolsetRegistry) 
 
 
 def _on_code_default(config: AssistantConfig, source: str) -> bool:
-    """Whether ``source`` is the default tier holding the code's own entries, as a config with no
-    ``[assistant.tools]`` table has. Compared by value, so a table copied out of the default counts too,
-    and the advice for this case (write the whole list) is right for it as well."""
-    return (
-        source == DEFAULT_POLICY_SOURCE
-        and tuple(config.default_confirm) == DEFAULT_CONFIRM
-        and not config.default_review
-    )
+    """Whether ``source`` is the default tier running on the code's own entries, which is what a config
+    file with no ``[assistant.tools]`` table gets. Read from the file, not the effective config, because
+    ``--confirm-tools`` overwrites the effective list while the file still has no table: the advice for a
+    file is what gets written into it, and writing a table there replaces the code default whole."""
+    return source == DEFAULT_POLICY_SOURCE and not declares_assistant_tools(config.config_path)
 
 
 def _ungated_by_source(

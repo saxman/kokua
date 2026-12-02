@@ -112,7 +112,11 @@ _FOLDER_REFUSALS = {
     "missing": "{folder} does not exist.",
     "not_a_directory": "{folder} is a file, not a folder.",
     "not_absolute": "{folder} must be an absolute path, or ~ or start with ~/ (~user forms are not accepted).",
-    "too_broad": "{folder} is the filesystem root or the home folder, which is too broad to index. Pick a folder inside it.",
+    "too_broad": (
+        "{folder} is the filesystem root, the home folder, or a folder holding it, which is too broad to "
+        "index. Pick a folder inside it."
+    ),
+    "unresolvable": "{folder} is not a path this machine can resolve (does it hold a NUL byte?).",
     "overlaps_data": "{folder} overlaps Kokua's own data folder, which holds its sessions and index.",
     "duplicate": "{folder} is already a collection.",
     "inside_writable": "{folder} is inside a collection that is writable, so it could not be kept read-only.",
@@ -139,7 +143,7 @@ def _add_collection_tool(ctx: "ToolsetContext"):
         within one session. A user who wants it writable edits config.toml by hand.
 
         name: lowercase letters, digits, underscores and hyphens, starting with a letter, not ending in
-        _write. path: an absolute path or one starting with ~, naming an existing folder. description: one
+        _write. path: an absolute path or one starting with ~/, naming an existing folder. description: one
         line saying what the folder holds, shown beside the name when documents are listed.
 
         The collection exists only after the user runs /reload (or restarts), so do not search it in this
@@ -172,6 +176,8 @@ def _add_collection_tool(ctx: "ToolsetContext"):
             return f"Not added: {error}"
         except config_store.CollectionFolderRefused as refused:
             return "Not added: " + _FOLDER_REFUSALS[refused.reason].format(folder=refused.folder)
+        except OSError as error:
+            return f"Not added: {ctx.config.config_path} could not be written ({error})."
         embedding_model = ctx.config.toolset_settings.get(TOOLSET_NAME, {}).get(
             "embedding_model", DEFAULT_EMBEDDING_MODEL
         )

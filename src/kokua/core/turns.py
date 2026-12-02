@@ -30,9 +30,13 @@ Every rule here was learned from a bug. Read them before changing anything in th
    through ``asyncio.to_thread``, so it is not atomic with respect to the event loop. What keeps it from
    interleaving with a model call on that client is the gate: the writing turn holds this conversation's
    slot and is suspended awaiting the tool's result, a queued turn waits on the slot, and every other
-   conversation has its own client, so nothing else reads or writes this client's messages until the tool
-   returns. Dropping the agent for a rebuild instead would repeat ``truncate``'s hazard with no
-   running-turn refusal to keep it out of reach.
+   conversation has its own client, so nothing else starts a call on this client while the tool runs.
+   That holds for a turn that finishes. A ``/stop`` cancels the awaiting task and releases the slot while
+   the ``to_thread`` worker keeps running to its end, so a turn queued behind the stop can start while the
+   rewrite is still in flight. It is harmless in practice because the rewrite is a few short
+   assignments, but it is the exception to "nothing else touches the client".
+   Dropping the agent for a rebuild instead would repeat ``truncate``'s hazard with no running-turn
+   refusal to keep it out of reach.
    (Regressions: ``test_proactive_new_session_holds_at_most_one_gate_turn``,
    ``test_delete_does_not_wait_for_a_turn_on_another_conversation``,
    ``test_a_turn_queued_behind_a_profile_write_runs_on_the_new_profile_and_is_saved``.)

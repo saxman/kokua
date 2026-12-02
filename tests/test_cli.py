@@ -236,6 +236,26 @@ def test_cli_lists_packaged_setup_skills(monkeypatch, capsys):
         assert name in out
 
 
+def test_skills_list_header_does_not_name_the_checkout(monkeypatch, capsys):
+    _run_main(monkeypatch, ["skills", "list"], expect_exit=0)
+    header = capsys.readouterr().out.splitlines()[0]
+    assert header == "Skills. Install with `kokua skills install <name>`."
+
+
+def test_skills_install_works_from_the_packaged_copy_alone(monkeypatch, tmp_path, capsys):
+    """No checkout (a wheel install): the setup skills still install from `kokua/setup_skills`."""
+    from kokua.config import file as settings
+
+    monkeypatch.setattr("kokua.cli._bundled_skills_dir", lambda: None)
+    monkeypatch.setenv("KOKUA_HOME", str(tmp_path))
+    (tmp_path / "config.toml").write_text(settings.example_text(), encoding="utf-8")
+
+    _run_main(monkeypatch, ["skills", "install"], expect_exit=0)
+
+    for name in ("about-you", "daily-tasks", "kokua-tour"):
+        assert (tmp_path / "data" / "skills" / name / "SKILL.md").is_file()
+
+
 def test_skills_install_copies_into_the_configured_skills_folder(monkeypatch, tmp_path, capsys):
     from kokua.config import file as settings
 

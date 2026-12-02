@@ -565,6 +565,6 @@ def test_replay_welcome_first_and_chips_drop_after_reply():
     before = replay_items([], welcome=welcome)
     after = replay_items([{"role": "user", "content": "hi"}, {"role": "assistant", "content": "yo"}], welcome=welcome)
 
-    assert before == [{"type": "welcome", "text": "Hello.", "suggestions": ["a", "b", "c"]}]
-    assert after[0] == {"type": "welcome", "text": "Hello.", "suggestions": []}
+    assert before == [{"type": "welcome", "text": "Hello.", "suggestions": ["a", "b", "c"], "ts": welcome["ts"]}]
+    assert after[0] == {"type": "welcome", "text": "Hello.", "suggestions": [], "ts": welcome["ts"]}
     assert [item["type"] for item in after[1:]] == ["user", "message"]

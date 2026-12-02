@@ -767,6 +767,32 @@ def test_start_conversation_without_a_skill_opens_with_no_turn(tmp_path):
     assert calls == [("calling-id", "Notes", "")]
 
 
+def test_start_conversation_replies_with_the_title_the_sidebar_shows(tmp_path):
+    calls, schedule_opening = _spy()
+    tools = _tools(_book(tmp_path), schedule_opening=schedule_opening)
+    leave = _in_turn("calling-id")
+    try:
+        answer = tools["start_conversation"]("  About \n  you  ", "about-you")
+    finally:
+        leave()
+
+    assert calls == [("calling-id", "About you", "about-you")]
+    assert "'About you'" in answer
+
+
+def test_start_conversation_ignores_stray_spaces_around_the_skill(tmp_path):
+    calls, schedule_opening = _spy()
+    tools = _tools(_book(tmp_path), schedule_opening=schedule_opening)
+    leave = _in_turn("calling-id")
+    try:
+        answer = tools["start_conversation"]("About you", " about-you ")
+    finally:
+        leave()
+
+    assert calls == [("calling-id", "About you", "about-you")]
+    assert "beginning with the about-you skill" in answer
+
+
 def test_start_conversation_refuses_unknown_skill(tmp_path):
     calls, schedule_opening = _spy()
     tools = _tools(_book(tmp_path), schedule_opening=schedule_opening)
@@ -890,3 +916,15 @@ async def test_start_conversation_through_real_dispatch_opens_the_conversation(t
     assert "when this reply finishes" in holder["answer"], holder["answer"]
     assert assistant._active_id != calling
     assert assistant._store.get(assistant._active_id).metadata["title"] == "About you"
+
+
+async def test_the_shipped_policy_leaves_start_conversation_ungated(tmp_path):
+    """The dispatch test above builds its loop by hand, so the agent's own approval hook never runs there.
+    This asks that hook, as wired onto the real entry agent, and it must not prompt."""
+    channel = FakeChannel()
+    assistant = await Assistant.create(_config(tmp_path), channel, client=MockAsyncModelClient([]))
+    await assistant.start()
+
+    assert assistant._agent.tool_approval.func == assistant._human.approve
+    assert await assistant._gate_for("assistant")("start_conversation", {"title": "About you"}) is True
+    assert channel.sent == []

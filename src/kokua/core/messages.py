@@ -18,6 +18,12 @@ from kokua import images
 # (``core/titles.py``, which imports it) is bounded by it, so the two cannot disagree.
 TITLE_MAX = 40
 
+
+def normalized_title(title: str) -> str:
+    """A title as the sidebar holds one: a single line with no runs of whitespace, cut at ``TITLE_MAX``."""
+    return " ".join(title.split())[:TITLE_MAX]
+
+
 # The user-role messages the agent loop injects between tool-calling iterations. They are not
 # something a user sent, so a transcript leaves them out and a turn does not end at one.
 LOOP_INJECTED_PROVENANCE = frozenset({PROVENANCE_CONTINUATION, PROVENANCE_FINAL_ANSWER})

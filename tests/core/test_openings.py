@@ -471,3 +471,144 @@ async def test_an_opened_conversations_title_is_one_line_and_capped(tmp_path):
     title = assistant._store.get(assistant._active_id).metadata["title"]
     assert title == " ".join(long_title.split())[:TITLE_MAX]
     assert title.startswith("About you and x") and len(title) == TITLE_MAX
+
+
+async def test_selecting_an_opened_conversation_retires_its_ready_alert(tmp_path):
+    """The alert is raised under the conversation's id. Its own "Open" button retires itself, but a click on
+    the sidebar does not, so select has to."""
+    channel = AlertCapturingChannel()
+    client = _BlockingAskingClient()
+    assistant = await _build(tmp_path, client, channel)
+    calling = assistant._active_id
+    client.ask = lambda: assistant.schedule_opening(calling, "About you", "about-you")
+    elsewhere = assistant._book.new_session().key
+
+    assistant._submit_turn(ChannelMessage(text="set me up", channel="fake"), calling)
+    await asyncio.wait_for(client.started.wait(), timeout=5)
+    try:
+        await assistant.select_conversation(elsewhere)
+    finally:
+        client.release.set()
+    await _settle(assistant)
+    (opened,) = _ids(assistant) - {calling, elsewhere}
+    assert opened not in channel.retired_groups
+
+    await assistant.select_conversation(opened)
+    await _settle(assistant)
+
+    assert opened in channel.retired_groups
+
+
+async def test_shutdown_cancels_an_opening_still_to_run(tmp_path):
+    assistant = await _build(tmp_path, _AskingClient([]))
+    await assistant.start()
+    started = asyncio.Event()
+    outcome = []
+
+    async def opening():
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            outcome.append("cancelled")
+            raise
+
+    assistant._track_opening(opening())
+    await asyncio.wait_for(started.wait(), timeout=5)
+
+    await asyncio.wait_for(assistant.run(), timeout=5)
+
+    assert outcome == ["cancelled"]
+    assert not assistant._opening_tasks
+
+
+async def test_an_opening_owed_while_a_lifecycle_action_is_pending_waits_for_a_later_select(tmp_path):
+    assistant = await _build(tmp_path, _AskingClient([]))
+    owed = assistant._book.new_session(title="About you", extra={"opening_skill": "about-you"}).key
+    assistant._pending = SimpleNamespace(action="reload")
+
+    await assistant.select_conversation(owed)
+    await _settle(assistant)
+
+    session = assistant._store.get(owed)
+    assert session.metadata["opening_skill"] == "about-you"
+    assert session.messages == []
+
+    assistant._pending = None
+    await assistant.select_conversation(owed)
+    await _settle(assistant)
+
+    session = assistant._store.get(owed)
+    assert "opening_skill" not in session.metadata
+    assert [m["content"] for m in session.messages if m["role"] == "user"] == [OPENING_TEXT]
+
+
+async def test_deleting_the_calling_conversation_mid_opening_still_opens_the_new_one(tmp_path):
+    client = _AskingClient(["Opening it now."])
+    assistant = await _build(tmp_path, client)
+    calling = assistant._active_id
+    client.ask = lambda: assistant.schedule_opening(calling, "About you", "about-you")
+
+    original = assistant._open_pending
+
+    async def delete_first(calling_id, opening):
+        await assistant._delete_conversation(calling_id)
+        await original(calling_id, opening)
+
+    assistant._open_pending = delete_first
+    assistant._submit_turn(ChannelMessage(text="set me up", channel="fake"), calling)
+    await _settle(assistant)
+
+    titles = {item["title"] for item in assistant.list_conversations()}
+    assert calling not in _ids(assistant)
+    assert "About you" in titles
+
+
+async def test_deleting_the_opened_conversation_before_its_first_select_runs_nothing(tmp_path):
+    channel = AlertCapturingChannel()
+    client = _BlockingAskingClient()
+    assistant = await _build(tmp_path, client, channel)
+    calling = assistant._active_id
+    client.ask = lambda: assistant.schedule_opening(calling, "About you", "about-you")
+    elsewhere = assistant._book.new_session().key
+
+    assistant._submit_turn(ChannelMessage(text="set me up", channel="fake"), calling)
+    await asyncio.wait_for(client.started.wait(), timeout=5)
+    try:
+        await assistant.select_conversation(elsewhere)
+    finally:
+        client.release.set()
+    await _settle(assistant)
+    (opened,) = _ids(assistant) - {calling, elsewhere}
+
+    await assistant.delete_conversation(opened)
+    await _settle(assistant)
+
+    assert opened not in _ids(assistant)
+    assert not assistant._tracker.live()
+    assert assistant._active_id == elsewhere
+
+
+async def test_the_opening_that_just_minted_a_conversation_does_not_read_it_back(tmp_path):
+    client = _AskingClient(["Opening it now."])
+    assistant = await _build(tmp_path, client)
+    calling = assistant._active_id
+    client.ask = lambda: assistant.schedule_opening(calling, "About you", "about-you")
+    reads = []
+    original_get = assistant._book.get
+    original_start = assistant._start_opening
+
+    def start_opening(conversation_id, session=None):
+        assistant._book.get = lambda cid: (reads.append(cid), original_get(cid))[1]
+        try:
+            return original_start(conversation_id, session)
+        finally:
+            assistant._book.get = original_get
+
+    assistant._start_opening = start_opening
+
+    assistant._submit_turn(ChannelMessage(text="set me up", channel="fake"), calling)
+    await _settle(assistant)
+
+    assert assistant._active_id != calling
+    assert reads == []

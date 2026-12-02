@@ -4,6 +4,34 @@
 
 ### Getting started
 
+- **Startup warnings, approval docs, and invariants, follow-ups**: the ungated-profile and ungated-collection
+  notices decide "on the code default" from whether `config.toml` has an `[assistant.tools]` table, so
+  `--confirm-tools` over a table-less file still gets the full-list advice. The architecture page records
+  that legacy zero-skill conversations shift their index-keyed metadata by one on restore, turn invariant 1
+  and `update_profile` say what a `/stop` leaves running, and a dangling "it" in the configuration
+  reference names `lifecycle`.
+- **Welcome and setup skills, follow-ups**: the first-run copy no longer deletes a folder another process
+  created mid-install; the welcome logs the model and task lines it could not read, replays with its
+  timestamp, and a chip click appends to a draft in the composer on a new line instead of overwriting or
+  sending it. `kokua skills list` has a shorter header, and tests pin the tool names each setup skill calls,
+  the packaged-copy install, and reply-then-reload. The getting-started page notes the welcome is a
+  snapshot and links the skills and pages it names.
+- **Conversation openings, follow-ups**: `start_conversation` replies with the normalized title the sidebar
+  shows and ignores stray spaces around `skill`; opening a conversation from the sidebar retires its "is
+  ready" alert; a conversation just minted for an opening is not read back from the store. The "Sent by
+  Kokua" label keeps its CSS uppercase, as the "proactive" label does.
+- **`add_document_collection` hardened, and config writes made atomic**: every `config.toml` write goes
+  through a temp file and `os.replace` (the same helper `update_profile` uses), so a crash cannot leave a
+  truncated config. The tool also refuses the home folder's ancestors, resolves hand-written `~user` entries
+  when checking for duplicates, answers a NUL byte, an unreadable file, or an OS error with a sentence, and
+  takes `data_dir` as required. An unknown user in a collection `path` is now a `ConfigError` naming the
+  entry rather than a startup traceback. An atomic write keeps Windows line endings single and refuses a
+  read-only target with a sentence, where a rename would have silently replaced it.
+- **`profile` hardened**: the toolset is entry point only (a worker declaring it fails startup), a write is
+  atomic, a literal `</profile>` in the text is defused in any case or spacing, a build reads at most the
+  cap plus a margin, and the reply to `update_profile` says what is true when the write did not reach a live
+  system message (a deferred `profile`: this conversation keeps the loaded text until its agent is rebuilt).
+
 - **A first run that teaches**: the welcome, the three setup skills, `start_conversation`, the `profile`
   toolset, and `add_document_collection` (entries below) are one experience: a new user asks for setup in
   their own words and watches the model activate a skill, open a conversation, and record what matters, the

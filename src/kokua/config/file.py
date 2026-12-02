@@ -361,7 +361,12 @@ def _parse_document_collections(value: Any) -> list[DocumentCollectionConfig]:
         raw_path = entry.get("path")
         if not isinstance(raw_path, str) or not raw_path:
             raise ConfigError(f"[[documents.collection]] {label} requires a string 'path' to its folder.")
-        path = Path(raw_path).expanduser()
+        try:
+            path = Path(raw_path).expanduser()
+        except RuntimeError as error:
+            raise ConfigError(
+                f"[[documents.collection]] {label}: path {raw_path!r} cannot be expanded ({error})."
+            ) from error
         if not path.is_absolute():
             raise ConfigError(
                 f"[[documents.collection]] {label}: path {raw_path!r} must be absolute (or start with ~), "

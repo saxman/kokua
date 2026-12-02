@@ -540,6 +540,33 @@ def test_add_collection_tool_renders_a_refused_folder_as_a_sentence(tmp_path):
     state.close()
 
 
+def test_add_collection_tool_answers_a_nul_byte_and_a_broken_config_with_a_sentence(tmp_path):
+    state, folder = _addable(tmp_path)
+    tool = _granted(state, "documents")["add_document_collection"]
+
+    nul = tool("papers", str(folder) + "\0x", "d")
+    (tmp_path / "config.toml").write_text("[[documents.collection\n", encoding="utf-8")
+    broken = tool("papers", str(folder), "d")
+
+    assert nul.startswith("Not added:") and "resolve" in nul
+    assert broken.startswith("Not added:")
+    state.close()
+
+
+def test_add_collection_tool_answers_an_os_error_with_a_sentence(tmp_path, monkeypatch):
+    state, folder = _addable(tmp_path)
+    tool = _granted(state, "documents")["add_document_collection"]
+
+    def fail(*args, **kwargs):
+        raise PermissionError("read-only filesystem")
+
+    monkeypatch.setattr("kokua.config.store.write_atomically", fail)
+
+    result = tool("papers", str(folder), "d")
+    assert "read-only filesystem" in result and "config.toml could not be written" in result
+    state.close()
+
+
 def test_add_collection_tool_refuses_a_name_whose_write_twin_is_a_toolset(tmp_path):
     from kokua.registry import Toolset
 

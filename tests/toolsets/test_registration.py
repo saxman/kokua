@@ -77,15 +77,17 @@ def test_the_entry_point_key_the_module_name_and_the_toolset_name_all_agree(name
     assert discover_toolsets()[name].name == name, f"{name}: TOOLSET.name disagrees with its file name"
 
 
-def test_skills_and_lifecycle_are_the_only_entry_point_only_toolsets():
-    """`entry_point_only` is a hard constraint where it is set, not a policy: a spawned worker is a plain
-    AIMU agent, so `make_skill_script_tool` has no agent object to bind and the tool cannot be built at
-    all. Anything else carrying the flag is worth a second look, since a toolset that merely *reads
-    oddly* on a worker should say so in its own text instead of being made undeclarable. `lifecycle` is the
-    second: a reload or restart waits on the conversation that asked, which only the entry agent has."""
+def test_skills_lifecycle_and_profile_are_the_only_entry_point_only_toolsets():
+    """`entry_point_only` is a constraint for `skills`: a spawned worker is a plain AIMU agent, so
+    `make_skill_script_tool` has no agent object to bind and the tool cannot be built at all. Anything else
+    carrying the flag is worth a second look, since a toolset that merely *reads oddly* on a worker should say
+    so in its own text instead of being made undeclarable. `lifecycle` is the second: a reload or restart
+    waits on the conversation that asked, which only the entry agent has. `profile` is the third, and a
+    policy rather than a constraint: a worker could build it, but its write would never refresh the entry
+    agent's system message, so it carries its own `entry_point_only_reason`."""
     flagged = sorted(name for name, toolset in discover_toolsets().items() if toolset.entry_point_only)
 
-    assert flagged == ["lifecycle", "skills"]
+    assert flagged == ["lifecycle", "profile", "skills"]
 
 
 def test_no_toolset_registers_aimus_image_group(tmp_path):

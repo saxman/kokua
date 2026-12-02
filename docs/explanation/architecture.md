@@ -544,8 +544,11 @@ it uses on most turns are in its tools from the start, and the rest it loads whe
 supervisor, you MUST delegate" clause only to an agent that delegates and whose every toolset, resident
 or deferred, is `cross_cutting`; that is a property of the config, not a law of the code, and the
 shipped assistant is not one. The one structural
-restriction is `entry_point_only`: `skills` works solely on the entry agent, because a spawned worker is a
-plain AIMU `Agent` rather than a `SkillAgent`, so skill injection would have nothing to hook.
+restriction is `entry_point_only`, which can carry a constraint or a policy. `skills` works solely on the entry
+agent, because a spawned worker is a plain AIMU `Agent` rather than a `SkillAgent`, so skill injection would have
+nothing to hook. `lifecycle` is the entry agent's alone because a worker has no conversation to wait on. `profile`
+is a policy: a worker's write would never reach the entry agent's system message, so the toolset names that
+reason itself.
 
 ### How an agent's tools resolve
 
@@ -704,6 +707,15 @@ rather than by dropping the agent for a rebuild, which would repeat the hazard t
 for `truncate`. Guidance travelling with the capability is the point: installing a toolset brings the
 instructions that make the model use it, and removing one takes them away, with no prompt constant to
 keep in step by hand.
+
+A restored conversation sends its system message again: `restore` strips the stored system entry, and the
+client seeds one only into an empty history, so the agent builder reassigns `system_message` after
+restoring to run the setter that reinserts it (`core/build.py`). Until that landed, a conversation with
+no skill installed was persisted with no system entry, and Kokua does not migrate those. Their
+index-keyed metadata (`failure`, `subagent`, `requests`) shifts by one the next time such a conversation
+is restored and persisted, since the reinserted entry takes index zero, so a failure marker, a sub-agent
+card, or a request record from before the fix can attach to the message after the one it described. The
+messages themselves are unaffected, and a conversation started after the fix is exact.
 
 Two of those sentences exist for one failure, a model answering a question it should have looked up, and
 they are split across the two halves because the two halves reach different agents. `DELEGATION_GUIDANCE`
@@ -1150,12 +1162,14 @@ A turn can ask Kokua to open a new, titled conversation, optionally tied to a sk
 already pending in the turn, and raises `OpeningRefused` (`core/messages.py`) when no reactive turn on the
 caller is running; the tool turns the first into a note that the earlier request was replaced and the
 second into a sentence of its own, since core's reason names a raw conversation id. The title is kept to
-one line and cut at `TITLE_MAX`, as a rename's is. The tool also refuses an empty title, a skill that is not installed (naming the
-ones that are), and an unattended run (`proactive_turn`), and is ungated because it creates only Kokua's
-own state: a conversation, and at most one opening turn that runs under the same tools and gates as any
-other. A spawned worker does not hold it, since moving the user is the entry agent's act. Nothing happens while the turn runs: switching the
-view mid-turn would take the user away from the reply they are reading, and a turn started from inside a
-tool would overlap the one that asked. So the request waits in a slot belonging to that one turn, and
+one line and cut at `TITLE_MAX`, as a rename's is (`messages.normalized_title`, applied by the tool as well
+so its reply names the title the sidebar will show). The tool also refuses an empty title, a skill that is
+not installed (naming the ones that are; stray spaces around the name are ignored), and an unattended run
+(`proactive_turn`), and is ungated because it creates only Kokua's own state: a conversation, and at most
+one opening turn that runs under the same tools and gates as any other. A spawned worker does not hold it,
+since moving the user is the entry agent's act. Nothing happens while the turn runs: switching the view
+mid-turn would take the user away from the reply they are reading, and a turn started from inside a tool
+would overlap the one that asked. So the request waits in a slot belonging to that one turn, and
 `Assistant._handle` acts on it once `reactive` returns, which is after the turn's `_persist` and after any
 follow-up turn it ran. The slot is per `_handle` call, reached through a contextvar, rather than keyed by
 conversation, because two `_handle` calls on one conversation can overlap and the first to finish must not
@@ -1175,7 +1189,8 @@ page has a bubble to draw. A user who moved elsewhere is not switched (the reaso
 scheduled firing), and nor is one watching another turn on the calling conversation, such as an image
 message sent during the calling turn and run as its own turn once the caller releases the gate: switching
 would take them off its live reply and auto-deny its gated calls. Either way an alert says the conversation
-is ready, and `select_conversation` runs the opening turn the first time they open it. A start that
+is ready, and `select_conversation` runs the opening turn the first time they open it, retiring that
+alert (it shares the conversation's group) so a sidebar click leaves no stale card. A start that
 lands on such a conversation runs it too, as `_serve_channel` begins, and repaints so the page has the
 bubble: the web front end builds an assistant per connection, so a page reload lands on the newest
 conversation with no select at all. `opening_skill` is removed as the turn is submitted, so it runs once.

@@ -497,6 +497,7 @@ def replay_items(
                 "type": "welcome",
                 "text": welcome.get("text", ""),
                 "suggestions": [] if replied else list(welcome.get("suggestions", [])),
+                "ts": welcome.get("ts"),
             }
         )
     results = tool_results_by_call_id(messages)

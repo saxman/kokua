@@ -269,8 +269,8 @@ async def test_switch_away_resolves_a_pending_decision_with_its_default(tmp_path
 
 
 async def test_the_shipped_gates_all_name_tools_that_exist(tmp_path):
-    """The six entries config.example.toml ships have to pass the check that rejects a gate holding
-    nothing back, or the default install would not start.
+    """The default tier's entries (the code default plus the profile entry) have to pass the check that
+    rejects a gate holding nothing back, or the default install would not start.
 
     Pinned as an exact resolved set, not just "it started", because the entries are a mix of forms and
     what a reader wants to know is which calls actually stop. `fs_write` is the bare one: it contributes
@@ -2054,7 +2054,9 @@ async def test_on_the_code_default_the_profile_notice_names_the_whole_list_to_wr
     notice gives the whole list rather than the one entry."""
     from kokua.config.schema import DEFAULT_CONFIRM
 
-    config = _config(tmp_path, default_confirm=list(DEFAULT_CONFIRM))  # what a config with no table resolves to
+    tableless = tmp_path / "config.toml"
+    tableless.write_text("[assistant]\nmodel = 'ollama:x'\n", encoding="utf-8")
+    config = _config(tmp_path, default_confirm=list(DEFAULT_CONFIRM), config_path=tableless)
     (notice,) = await _profile_notices_after_start(config)
 
     assert "built-in default" in notice
@@ -2062,6 +2064,37 @@ async def test_on_the_code_default_the_profile_notice_names_the_whole_list_to_wr
     written = notice.split("confirm = [\n", 1)[1].split("\n]", 1)[0]
     entries = [line.strip().strip(",").strip('"') for line in written.splitlines()]
     assert entries == [*DEFAULT_CONFIRM, "profile.update_profile"]
+
+
+async def test_confirm_tools_over_a_tableless_file_still_gets_the_whole_list(tmp_path):
+    """`--confirm-tools` replaces the effective list, so the effective config no longer equals the code
+    default while the file still has no table. The advice is what gets written into the file, so it is the
+    full list, not the one entry."""
+    from kokua.config.schema import DEFAULT_CONFIRM
+
+    tableless = tmp_path / "config.toml"
+    tableless.write_text("[assistant]\nmodel = 'ollama:x'\n", encoding="utf-8")
+    config = _config(tmp_path, default_confirm=["fs_write"], config_path=tableless)
+    (notice,) = await _profile_notices_after_start(config)
+
+    assert "built-in default" in notice
+    assert [*DEFAULT_CONFIRM, "profile.update_profile"] == [
+        line.strip().strip(",").strip('"')
+        for line in notice.split("confirm = [\n", 1)[1].split("\n]", 1)[0].splitlines()
+    ]
+
+
+async def test_a_table_copied_from_the_default_gets_the_short_advice(tmp_path):
+    """With a table in the file, adding the entry to it is right, whatever the table holds."""
+    from kokua.config.schema import DEFAULT_CONFIRM
+
+    withtable = tmp_path / "config.toml"
+    withtable.write_text("[assistant.tools]\nconfirm = ['fs_write']\n", encoding="utf-8")
+    config = _config(tmp_path, default_confirm=list(DEFAULT_CONFIRM), config_path=withtable)
+    (notice,) = await _profile_notices_after_start(config)
+
+    assert "built-in default" not in notice
+    assert 'add "profile.update_profile" to [assistant.tools].confirm.' in notice
 
 
 async def test_the_shipped_example_raises_no_profile_notice(tmp_path):

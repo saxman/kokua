@@ -326,6 +326,49 @@ def test_welcome_chip_sends_suggestion(page, live_server, first_run):
     expect(page.locator(".welcome-chip")).to_have_count(0)
 
 
+def test_welcome_chip_appends_to_a_draft_without_sending(page, live_server, first_run):
+    """A chip never overwrites what the user has typed: it adds its words on a new line and leaves sending
+    to them, so the chips stay."""
+    _open(page, live_server())
+    page.fill("#msg", "my draft")
+
+    page.locator(".welcome-chip").first.click()
+
+    assert page.input_value("#msg") == "my draft\nStart a conversation to learn about me"
+    expect(page.locator(".bubble.user")).to_have_count(0)
+    expect(page.locator(".welcome-chip")).to_have_count(3)
+
+    page.click("#send")  # the user sends the combined draft: the chips go with it
+    expect(page.locator(".welcome-chip")).to_have_count(0)
+
+
+def test_welcome_chips_go_when_the_user_types_a_reply_instead(page, live_server, first_run):
+    _open(page, live_server())
+    expect(page.locator(".welcome-chip")).to_have_count(3)
+
+    page.fill("#msg", "ping")
+    page.click("#send")
+
+    expect(page.locator(".bubble.user", has_text="ping")).to_be_visible()
+    expect(page.locator(".welcome-chip")).to_have_count(0)
+
+
+def test_welcome_after_a_reply_and_a_reload_keeps_its_bubble_and_drops_its_chips(page, live_server, first_run):
+    """Once the user has written in, a reload replays the welcome as text alone: no chips."""
+    _open(page, live_server())
+    expect(page.locator(".welcome-chip")).to_have_count(3)
+    page.fill("#msg", "ping")
+    page.click("#send")
+    expect(page.locator(".bubble", has_text=REPLY)).to_be_visible(timeout=10_000)
+
+    page.reload()
+    page.wait_for_selector("body:not(.booting)")
+
+    expect(page.locator(".bubble.assistant", has_text="Welcome to Kokua")).to_be_visible()
+    expect(page.locator(".bubble.user", has_text="ping")).to_be_visible()
+    expect(page.locator(".welcome-chip")).to_have_count(0)
+
+
 def test_an_answer_stays_above_a_tool_call_that_followed_it(page, live_server):
     """A turn that writes prose, calls a tool, then writes more renders in that order. The answer bubble
     the user watched arrive first must not be relocated below the card when the second half starts
@@ -2159,6 +2202,18 @@ def test_a_replayed_opening_message_is_labelled_as_sent_by_kokua(page, live_serv
     bubble = page.locator(".bubble.user", has_text="Use the `about-you` skill to begin.")
     expect(bubble).to_be_visible()
     expect(bubble.locator(".sent-by-kokua")).to_have_text("Sent by Kokua")
+
+
+def test_an_ordinary_user_bubble_carries_no_sent_by_kokua_label(page, live_server):
+    _open(page, live_server(delay=0.0, seed=_seed_kokua_opening))
+    expect(page.locator(".bubble.user .sent-by-kokua")).to_have_count(1)
+
+    page.fill("#msg", "hello there")
+    page.click("#send")
+
+    typed = page.locator(".bubble.user", has_text="hello there")
+    expect(typed).to_be_visible()
+    expect(typed.locator(".sent-by-kokua")).to_have_count(0)
 
 
 # --- Sidebar export button ------------------------------------------------------------------------
