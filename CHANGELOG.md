@@ -114,7 +114,11 @@
   a `StartupStep` (`connecting` to the named MCP servers, then `building` the assistant's tools). In the
   terminal, both front ends print nothing for a start under about two seconds; past that they name each
   step (`Kokua is still starting: connecting to MCP servers: github, stocks...`) and end with `Kokua is
-  ready (started in N s).` The web front end also sends each step as a `starting` frame, and the page's
+  ready (started in N s).` The web front end prints those lines, and its `ERROR:` line for a connection
+  whose assistant cannot be built (formerly `[error] ...`), in uvicorn's own format (`INFO:     Kokua is
+  ready ...`), so they no longer read as a different program's beside uvicorn's `connection open`. So does
+  the agent access summary `--debug` prints, which each front end now prints itself rather than
+  `kokua.cli`, since only the front end knows how its console reads. The web front end also sends each step as a `starting` frame, and the page's
   startup notice names it (`Starting up: building the assistant's tools...`). The notice now sits on its
   own line under the sidebar's top bar, in the normal text color rather than dimmed, and announces itself
   to screen readers.

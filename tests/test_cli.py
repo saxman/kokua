@@ -736,15 +736,17 @@ def test_agents_command_builds_no_toolset(monkeypatch, tmp_path):
 
 
 def _start(monkeypatch, capsys, argv: list[str]) -> tuple[str, list]:
-    """Run startup against a stub front end; return stderr as it stood when the front end ran, and the
-    config it was handed."""
+    """Run startup against a stub front end that prints the summary as both shipped ones do; return stderr
+    as it stood once the summary was printed, and the config the front end was handed."""
     from kokua import plugins
+    from kokua.cli import print_access_summary
     from kokua.plugins import FrontEnd
 
     stderr_at_run: list[str] = []
     configs: list = []
 
     async def run(config, args):
+        print_access_summary(config)
         stderr_at_run.append(capsys.readouterr().err)
         configs.append(config)
 
