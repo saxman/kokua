@@ -1,9 +1,21 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-03)
+
+A first run that teaches: a new install opens on a welcome that explains what to watch, and the model sets
+the user up through new, general capabilities (`start_conversation`, an always-in-context `profile`, and
+read-only document collections it can add), each gated and documented. Also: a single agent by default,
+`/reload` and `/restart`, a faster startup with document collections, and AIMU 0.42.1 as the floor.
 
 ### Getting started
 
+- **A first run that teaches**: the welcome, the three setup skills, `start_conversation`, the `profile`
+  toolset, and `add_document_collection` (entries below) are one experience: a new user asks for setup in
+  their own words and watches the model activate a skill, open a conversation, and record what matters, the
+  profile when it must always be known and memory when it can be fetched. The new page
+  [Getting started](https://saxman.info/kokua/explanation/getting-started/) maps each step to its
+  mechanism. An existing `config.toml` is untouched; startup warns when an agent holds `profile` or a whole
+  `documents` grant with no gate on `update_profile` or `add_document_collection`.
 - **Startup warnings, approval docs, and invariants, follow-ups**: the ungated-profile and ungated-collection
   notices decide "on the code default" from whether `config.toml` has an `[assistant.tools]` table, so
   `--confirm-tools` over a table-less file still gets the full-list advice. The architecture page records
@@ -31,14 +43,6 @@
   atomic, a literal `</profile>` in the text is defused in any case or spacing, a build reads at most the
   cap plus a margin, and the reply to `update_profile` says what is true when the write did not reach a live
   system message (a deferred `profile`: this conversation keeps the loaded text until its agent is rebuilt).
-
-- **A first run that teaches**: the welcome, the three setup skills, `start_conversation`, the `profile`
-  toolset, and `add_document_collection` (entries below) are one experience: a new user asks for setup in
-  their own words and watches the model activate a skill, open a conversation, and record what matters, the
-  profile when it must always be known and memory when it can be fetched. The new page
-  [Getting started](https://saxman.info/kokua/explanation/getting-started/) maps each step to its mechanism. An existing
-  `config.toml` is untouched; startup warns when an agent holds `profile` or a whole `documents` grant with
-  no gate on `update_profile` or `add_document_collection`.
 
 ### A welcome on first start
 
@@ -236,7 +240,7 @@ Because there is no earlier release, this section describes what 0.1.0 *is* rath
 The pre-release development history is in the git log.
 
 Released requiring Python 3.14+ and [AIMU](https://github.com/saxman/aimu) 0.41.0; the current floor is under
-Unreleased. Apache-2.0.
+0.2.0. Apache-2.0.
 
 ### Package and entry points
 
