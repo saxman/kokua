@@ -1242,6 +1242,8 @@
       
         
       
+        
+      
     
     
     
@@ -1311,6 +1313,34 @@
     
   
     Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting started
   
 
     
@@ -1828,8 +1858,9 @@ mechanism in full.</p>
 <p><em>The entry agent gets its skills regardless.</em> The agent you talk to is an AIMU <code>SkillAgent</code>, so AIMU
 hands it the skill catalogue, <code>activate_skill</code>, and a tool per skill script whether or not the table
 names <code>skills</code>; declaring <code>skills</code> only adds <code>author_skill</code> and <code>add_skill_script</code>. A spawned worker is
-a plain <code>aio.Agent</code> and gets none of it, which is also why <code>skills</code> is the one <code>entry_point_only</code>
-toolset, pinned as such by that same test file.</p>
+a plain <code>aio.Agent</code> and gets none of it, which is also why <code>skills</code> is <code>entry_point_only</code>. <code>lifecycle</code> and <code>profile</code>
+carry the same flag, the first for want of a conversation to wait on and the second as a policy (a worker's
+write would never reach the entry agent's system message); that same test file pins all three.</p>
 <h2 id="what-it-costs">What it costs<a class="headerlink" href="#what-it-costs" title="Permanent link">&para;</a></h2>
 <p><strong>The forgotten declaration.</strong> You <code>uv add</code> a toolset, <code>kokua --list-toolsets</code> shows it, you ask
 the assistant to use it, and it says it cannot. Nothing errored. This silence is deliberate: Kokua used
@@ -1859,10 +1890,10 @@ nobody notices a prompt that never comes. Note that the gate list speaks the sam
 is about: an entry is <code>&lt;toolset&gt;</code> for a whole capability or <code>&lt;toolset&gt;.&lt;tool&gt;</code> for one of its tools, so
 a gate naming a toolset no agent declares is refused for the same reason a tool nothing provides is.
 The quiet failure is confined to exactly one case: installed, and never named.</p>
-<p><strong>The tax you keep paying.</strong> The declared list is not free either. The shipped entry agent's seventeen
-toolsets reach fifty-three tools, and it declares no <code>delegates_to</code>, so it earns no <code>spawn_subagent</code>. Its
-<code>resident</code> list keeps six of those toolsets in context, so the descriptions re-sent on every round of
-every turn are twenty of them plus the two tools that load the rest; a turn that loads a deferred toolset
+<p><strong>The tax you keep paying.</strong> The declared list is not free either. The shipped entry agent's eighteen
+toolsets reach fifty-seven tools, and it declares no <code>delegates_to</code>, so it earns no <code>spawn_subagent</code>. Its
+<code>resident</code> list keeps seven of those toolsets in context, so the descriptions re-sent on every round of
+every turn are twenty-three of them plus the two tools that load the rest; a turn that loads a deferred toolset
 pays for its descriptions from then on. Declaring a capability resident that you rarely use costs context on each
 call, which is the argument <a href="../context-and-memory/">Context and memory</a> picks up.</p>
 <h2 id="go-deeper">Go deeper<a class="headerlink" href="#go-deeper" title="Permanent link">&para;</a></h2>
@@ -1878,7 +1909,7 @@ call, which is the argument <a href="../context-and-memory/">Context and memory<
   and <a href="../../explanation/architecture/#agents-and-delegation">Architecture: agents and delegation</a> for
   how a declaration becomes a built agent.</li>
 <li><a href="../../explanation/architecture/#the-shipped-entry-agents-inventory">The shipped entry agent's
-  inventory</a>: all 53 tools and where
+  inventory</a>: all 57 tools and where
   each comes from.</li>
 <li><a href="../../reference/configuration/">Configuration reference</a>: every key in the tables above.</li>
 </ul>

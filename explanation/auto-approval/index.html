@@ -1137,6 +1137,8 @@
       
         
       
+        
+      
     
     
     
@@ -1209,6 +1211,34 @@
     
   
     Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting started
   
 
     
@@ -1838,7 +1868,7 @@ a machine is by acting competently on the wrong target, where there is no intent
 <em>acts</em>: <code>run_command</code> with a specific command, <code>write_file</code> at a specific path. It breaks for a tool
 that <em>grants</em>, because the moment such a call lands, the arguments it was reviewed for stop
 constraining anything.</p>
-<p>Three tools and one toolset are therefore floored in
+<p>Four tools and one toolset are therefore floored in
 <a href="../../reference/configuration/#never_auto_approve"><code>[security].never_auto_approve</code></a>, and no reviewer
 may ever answer for them:</p>
 <ul>
@@ -1846,6 +1876,9 @@ may ever answer for them:</p>
   itself.</li>
 <li><code>skills.add_skill_script</code> writes a script that becomes a tool the next turn can call.</li>
 <li><code>mcp.add_mcp_server</code> adds a whole source of tools.</li>
+<li><code>documents.add_document_collection</code> grants a folder: once it lands and a reload applies it, everything in
+  the folder is readable, whatever a reviewer judged about the one <code>path</code> argument it saw. The tool adds
+  read-only collections only, so it widens what is read and never what is written.</li>
 <li><code>lifecycle</code> reloads or restarts the assistant on whatever <code>config.toml</code> says when the request runs, and
   takes no argument a review could weigh (<a href="../lifecycle/#approval-is-blind">Reload and restart</a>).</li>
 </ul>

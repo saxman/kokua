@@ -1137,6 +1137,8 @@
       
         
       
+        
+      
     
     
     
@@ -1209,6 +1211,34 @@
     
   
     Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting started
   
 
     
@@ -1813,6 +1843,13 @@ than notes: Obsidian keeps canvases, attachments, and its own settings beside th
 not a document, reported as unreadable on every search, would crowd out the ones that are. Dot-files and
 dot-directories (<code>.obsidian/</code>, <code>.trash/</code>, <code>.git/</code>) are skipped, and so is a symlink leading out of the
 folder.</p>
+<p>You can also ask the assistant to add one: <code>add_document_collection</code>, which an agent holding the whole
+<code>documents</code> toolset has, appends the same entry to <code>config.toml</code> after you approve it, and it takes effect on
+<code>/reload</code>. It adds <strong>read-only</strong> collections only, by design. The entry agent can call <code>/reload</code>, so a tool
+that could declare a writable collection would let it widen its own write reach within one session; making
+a folder writable is a hand edit. A grant of one collection does not carry the tool, since declaring more
+collections is a wider reach than reading one. It is on the <code>never_auto_approve</code> floor
+(<a href="../auto-approval/">why</a>): a folder grant is a capability, which a reviewer cannot judge from one path.</p>
 <p>Collections may nest, with one exception: a read-only collection inside a writable one fails startup,
 naming both. Its files are the outer collection's files too, and the outer one can write them, so
 <code>writable = false</code> there would protect nothing while reading as though it did. A writable folder inside a
@@ -1932,13 +1969,22 @@ thousands of passages, and embed them all. A search cannot wait minutes for that
 changed files itself for about two seconds, then hands the rest to one background thread per collection,
 which also does all the embedding (<code>PassageIndex.refresh</code> in <code>aimu/memory/_index.py</code>). On a fresh install
 that first embedding is also when the default model downloads, about 440 MB.</p>
+<p>The first search is also when the embedding model's libraries load. Kokua builds no embedding client at
+startup: for an <code>hf:</code> model, building one imports torch and sentence-transformers, which takes seconds,
+and a resident <code>documents</code> toolset is built while the agent is wired, so a client built then held the
+whole server for that long on every start. <code>embedding_client_for</code> in <code>registry/context.py</code> returns a
+client that builds itself the first time the index asks it for anything, which is inside a search, on a
+tool worker thread, so the page stays responsive while it happens. Only the setting's shape is checked
+at startup: a value naming no provider still fails then.</p>
 <p>Meanwhile a search answers from what is indexed so far, which raises the design question this page cares
 most about: a half-built index that silently returns a short list reads to the model exactly like a
 search that found little. So the tool says so, in the result the model reads:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>Note: indexing in progress (412 of 1870 files embedded); results may be incomplete.
 </span></code></pre></div>
 <p>The same honesty covers failures. An embedding model that fails to load leaves keyword search working and
-says <code>semantic search is unavailable (...); these are keyword matches only</code>; a file the index could not
+says <code>semantic search is unavailable (...); these are keyword matches only</code>. One that cannot even be built
+(an unknown provider, a missing <code>[hf]</code> extra) does the same, raises one alert so the user hears it as well
+as the model, and is not retried on every search; a file the index could not
 process is named. A file that changed and has not been re-indexed yet is left out rather than returned
 with text it no longer contains. And <code>list_documents</code> names the files it could not read and why, a
 scanned PDF with no extractable text among them, so the model can tell you instead of reporting the file

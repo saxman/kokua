@@ -13,7 +13,7 @@
         <link rel="canonical" href="https://saxman.info/kokua/explanation/tool-access/">
       
       
-        <link rel="prev" href="../architecture/">
+        <link rel="prev" href="../getting-started/">
       
       
         <link rel="next" href="../retrieval/">
@@ -1137,6 +1137,8 @@
       
         
       
+        
+      
     
     
     
@@ -1209,6 +1211,34 @@
     
   
     Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting started
   
 
     
@@ -2280,12 +2310,12 @@ restored.</p>
 and the same names line, and its loads are its own: a worker is built per spawn, so what it loads ends
 with it. A composed worker has no table and so no residency; everything it is composed from is built
 when it is.</p>
-<p>The shipped entry agent keeps <code>memory</code>, <code>config</code>, <code>conversations</code>, <code>planning</code>, <code>time</code>, and <code>web</code>
+<p>The shipped entry agent keeps <code>memory</code>, <code>profile</code>, <code>config</code>, <code>conversations</code>, <code>planning</code>, <code>time</code>, and <code>web</code>
 resident, the toolsets it reaches for on most turns, and loads <code>documents</code>, <code>skills</code>, <code>mcp</code>,
 <code>scheduling</code>, <code>capabilities</code>, <code>benchmark</code>, <code>messaging</code>, <code>lifecycle</code>, <code>fs</code>, <code>fs_write</code>, and <code>compute</code> on
-demand. Measured as the JSON of every tool spec the model is sent, its tool block is 17,741 bytes for
-twenty-two tools (twenty resident, plus the two loaders), against 48,233 bytes with everything loaded:
-63.2% smaller, on every round of every turn that loads nothing. The approval gate covers the same tools whether they are
+demand. Measured as the JSON of every tool spec the model is sent, its tool block is 19,516 bytes for
+twenty-five tools (twenty-three resident, plus the two loaders), against 51,154 bytes with everything loaded:
+61.8% smaller, on every round of every turn that loads nothing. The approval gate covers the same tools whether they are
 resident or deferred. What it costs is a round: a turn that needs a deferred toolset spends one model
 call on <code>load_tools</code> before it can use it. Each model call in the web UI still shows its <code>N tools</code>
 count, which is residency as the model experienced it.</p>
@@ -2340,8 +2370,9 @@ list. It is every registered toolset, in <strong>trust order</strong>, most trus
 <p>Within each kind, toolsets keep the order they registered in. Three things are never in it:</p>
 <ul>
 <li><strong>An <code>entry_point_only</code> toolset, on any agent but the entry agent.</strong> That is <code>skills</code> (the authoring
-  tools), which a spawned worker cannot host, and <code>lifecycle</code>, which a worker has no conversation to ask
-  for. <code>"all"</code> leaves them out on a worker rather than listing them and then refusing the config for a
+  tools), which a spawned worker cannot host, <code>lifecycle</code>, which a worker has no conversation to ask
+  for, and <code>profile</code>, kept to the entry agent as a matter of policy (a worker's write would never reach the
+  entry agent's system message, and the flag can carry a policy as well as a constraint). <code>"all"</code> leaves them out on a worker rather than listing them and then refusing the config for a
   name nobody wrote. Individual skills stay in, since a worker holds a skill through the registry rather
   than through <code>SkillAgent</code>. An entry agent declaring <code>"all"</code> does get <code>lifecycle</code>, from the first start
   after an upgrade that ships it, ungated unless its <code>confirm</code> names it (<a href="../lifecycle/#an-available-all-entry-agent-gets-it-on-upgrade">Reload and

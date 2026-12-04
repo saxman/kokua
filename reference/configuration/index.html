@@ -1840,6 +1840,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-profile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The profile
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#environment-variables" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1899,6 +1910,8 @@
       
         
           
+        
+      
         
       
         
@@ -1982,6 +1995,34 @@
     
   
     Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting started
   
 
     
@@ -2916,6 +2957,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-profile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The profile
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#environment-variables" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3156,7 +3208,8 @@ no write escalates the session doing the writing, and what it moves is cost rath
 <p><code>[[mcp.server]]</code> is not in the list and is not writable by <code>update_config</code> either way; it is appended by
 <code>add_mcp_server</code>, which connects the server as well as recording it. <code>[[documents.collection]]</code> is not in
 the list either, and <code>update_config</code> refuses it whatever the list says: a collection names a folder on disk
-the assistant may read, so declaring one is a hand-edit.</p>
+the assistant may read, so declaring one is a hand-edit or a call to <code>add_document_collection</code>, which asks
+first and appends a read-only entry only (see <a href="#documentscollection"><code>[[documents.collection]]</code></a>).</p>
 <h2 id="which-keys-apply-live">Which keys apply live<a class="headerlink" href="#which-keys-apply-live" title="Permanent link">&para;</a></h2>
 <p>A <strong>hot</strong> key takes effect on the next turn, with no restart, and is written back to <code>config.toml</code>
 immediately. Everything else is <strong>startup-only</strong>: it is read when an assistant is built, so change it, then
@@ -3466,11 +3519,13 @@ worker (see <a href="#capabilities"><code>[capabilities]</code></a>) always uses
 </span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">    </span><span class="s2">"skills.add_skill_script"</span><span class="p">,</span>
 </span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">    </span><span class="s2">"mcp.add_mcp_server"</span><span class="p">,</span>
 </span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">    </span><span class="s2">"config.update_config"</span><span class="p">,</span>
-</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="w">    </span><span class="s2">"documents.save_document"</span><span class="p">,</span>
-</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="w">    </span><span class="s2">"documents.edit_document"</span><span class="p">,</span>
-</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="w">    </span><span class="s2">"lifecycle"</span><span class="p">,</span>
-</span><span id="__span-6-9"><a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="p">]</span>
-</span><span id="__span-6-10"><a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="n">review</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"compute.run_command"</span><span class="p">,</span><span class="w"> </span><span class="s2">"compute.execute_python"</span><span class="p">,</span><span class="w"> </span><span class="s2">"fs_write"</span><span class="p">]</span>
+</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="w">    </span><span class="s2">"profile.update_profile"</span><span class="p">,</span>
+</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="w">    </span><span class="s2">"documents.save_document"</span><span class="p">,</span>
+</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="w">    </span><span class="s2">"documents.edit_document"</span><span class="p">,</span>
+</span><span id="__span-6-9"><a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="w">    </span><span class="s2">"documents.add_document_collection"</span><span class="p">,</span>
+</span><span id="__span-6-10"><a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="w">    </span><span class="s2">"lifecycle"</span><span class="p">,</span>
+</span><span id="__span-6-11"><a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a><span class="p">]</span>
+</span><span id="__span-6-12"><a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a><span class="n">review</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"compute.run_command"</span><span class="p">,</span><span class="w"> </span><span class="s2">"compute.execute_python"</span><span class="p">,</span><span class="w"> </span><span class="s2">"fs_write"</span><span class="p">]</span>
 </span></code></pre></div>
 <table>
 <thead>
@@ -3485,7 +3540,7 @@ worker (see <a href="#capabilities"><code>[capabilities]</code></a>) always uses
 <tr>
 <td><code>confirm</code></td>
 <td>list of strings</td>
-<td>eight entries, see below</td>
+<td>nine entries, see below</td>
 <td>calls that ask you</td>
 </tr>
 <tr>
@@ -3497,11 +3552,15 @@ worker (see <a href="#capabilities"><code>[capabilities]</code></a>) always uses
 </tbody>
 </table>
 <p>The block above is what <code>config.example.toml</code> ships. A config that sets neither key gets the code
-default instead: eight entries, all in <code>confirm</code> (the five <code>confirm</code> entries above other than <code>lifecycle</code>,
-plus <code>compute.execute_python</code>, <code>compute.run_command</code>, and <code>fs_write</code>), and an empty <code>review</code>. The code
-default does not name <code>lifecycle</code>, because it must fit a config whose agents do not declare that toolset,
-so an entry agent holding <code>lifecycle</code> under that default reloads and restarts without asking. An entry
-agent declaring <code>available = "all"</code> holds it, so add <code>"lifecycle"</code> to <code>confirm</code> yourself (see <a href="../../explanation/lifecycle/#an-available-all-entry-agent-gets-it-on-upgrade">Reload and
+default instead: nine entries, all in <code>confirm</code> (the six <code>confirm</code> entries above other than
+<code>profile.update_profile</code> and <code>lifecycle</code>, plus <code>compute.execute_python</code>, <code>compute.run_command</code>, and
+<code>fs_write</code>), and an empty <code>review</code>. The code default names neither <code>profile</code> nor <code>lifecycle</code>, because it
+must fit a config whose agents do not declare those toolsets, so an entry agent holding one of them under
+that default calls it without asking (for <code>profile</code>, startup raises a notice saying so). Writing the table
+replaces the code default whole, never per entry, so to gate one of them, write all nine default entries
+into <code>confirm</code> along with it; a <code>confirm</code> naming only <code>"profile.update_profile"</code> would stop asking before
+<code>update_config</code>, <code>fs_write</code>, and the rest. An entry
+agent declaring <code>available = "all"</code> holds <code>lifecycle</code>, so add <code>"lifecycle"</code> to <code>confirm</code> yourself (see <a href="../../explanation/lifecycle/#an-available-all-entry-agent-gets-it-on-upgrade">Reload and
 restart</a>). Enabling auto-approval on that default is
 a startup error until you move entries into <code>review</code>, since a reviewer with nothing to answer for would
 do nothing.</p>
@@ -3520,10 +3579,13 @@ availability is declared per agent and never defaulted. The two lists must not n
 UI. Set to <code>[]</code> to clear this list; calls in <code>review</code> still prompt, so turning approval off entirely means emptying both <code>confirm</code> and <code>review</code>. Proactive turns (scheduled tasks, anything the assistant
 starts unprompted) <strong>auto-deny</strong> a gated call regardless, since there is no one at the keyboard to ask.
 <code>--confirm-tools</code> overrides this key for one run.</p>
-<p>The default entries each reach past the model: <code>config.update_config</code> rewrites this file (except the
+<p>The shipped entries each reach past the model: <code>config.update_config</code> rewrites this file (except the
 locked keys it can never change, and this table is one of them by default), <code>skills.add_skill_script</code>
 and <code>mcp.add_mcp_server</code> each install something that will run later, and <code>documents.save_document</code> and
-<code>documents.edit_document</code> change a file in a folder that may be your own vault. <code>lifecycle</code>
+<code>documents.edit_document</code> change a file in a folder that may be your own vault,
+<code>documents.add_document_collection</code> makes a folder readable, and
+<code>profile.update_profile</code> writes text into the system message of every later turn, so a poisoned page the
+assistant read could otherwise plant instructions that outlive the conversation. <code>lifecycle</code>
 applies whatever <code>config.toml</code> says when the request runs, and the prompt does not show the file. Being in
 <code>confirm</code> is also what keeps a scheduled task from reloading or restarting. The gate decides by tool
 name, so it cannot tell a write to Kokua's own <code>kokua</code> collection from one to a vault you marked
@@ -3643,19 +3705,21 @@ may not write. The approval policies themselves live in <a href="#assistanttools
 <h3 id="never_auto_approve"><code>never_auto_approve</code><a class="headerlink" href="#never_auto_approve" title="Permanent link">&para;</a></h3>
 <p>Tools no reviewer may ever approve on your behalf, whatever
 <a href="#securityauto_approval"><code>[security.auto_approval]</code></a> names. Same vocabulary as <a href="#assistanttools"><code>[assistant.tools]</code></a>.
-What <code>config.example.toml</code> ships (the code default is the first three, since it must fit a config whose
+What <code>config.example.toml</code> ships (the code default is the first four, since it must fit a config whose
 agents do not declare <code>lifecycle</code>):</p>
 <div class="language-toml highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">never_auto_approve</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span>
 </span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">    </span><span class="s2">"config.update_config"</span><span class="p">,</span>
 </span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">    </span><span class="s2">"skills.add_skill_script"</span><span class="p">,</span>
 </span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">    </span><span class="s2">"mcp.add_mcp_server"</span><span class="p">,</span>
-</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="w">    </span><span class="s2">"lifecycle"</span><span class="p">,</span>
-</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="p">]</span>
+</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="w">    </span><span class="s2">"documents.add_document_collection"</span><span class="p">,</span>
+</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="w">    </span><span class="s2">"lifecycle"</span><span class="p">,</span>
+</span><span id="__span-7-7"><a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="p">]</span>
 </span></code></pre></div>
-<p>The first three are the tools that change what may act <em>later</em> rather than acting once, so the arguments a
+<p>The first four are the tools that change what may act <em>later</em> rather than acting once, so the arguments a
 review was about stop constraining anything the moment the write lands. A waved <code>update_config</code> can
 widen this very list, a waved <code>add_skill_script</code> writes a script that becomes a tool the next turn can
-call, and a waved <code>add_mcp_server</code> adds a whole source of tools. Reviewing the arguments of a call like
+call, a waved <code>add_mcp_server</code> adds a whole source of tools, and a waved <code>add_document_collection</code> grants
+a folder. Reviewing the arguments of a call like
 that answers a question about one action, when what the call actually grants is a capability.
 <code>lifecycle</code> is here for a related reason: a waved <code>reload</code> applies whatever config.toml says at that
 moment, and the approval prompt does not show the file.</p>
@@ -4313,14 +4377,15 @@ Locked by default.</p>
 </span><span id="__span-17-2"><a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>  config.toml
 </span><span id="__span-17-3"><a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a>  data/                  &lt;- data_dir
 </span><span id="__span-17-4"><a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a>    sessions.json        conversations
-</span><span id="__span-17-5"><a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a>    memory/              the memory store
-</span><span id="__span-17-6"><a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a>    documents/           the built-in `kokua` document collection
-</span><span id="__span-17-7"><a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a>    index/&lt;collection&gt;/  each document collection's search index, a cache rebuilt from the folder
-</span><span id="__span-17-8"><a id="__codelineno-17-8" name="__codelineno-17-8" href="#__codelineno-17-8"></a>    skills/              installed skills
-</span><span id="__span-17-9"><a id="__codelineno-17-9" name="__codelineno-17-9" href="#__codelineno-17-9"></a>    images/              uploaded and generated images, served at /images
-</span><span id="__span-17-10"><a id="__codelineno-17-10" name="__codelineno-17-10" href="#__codelineno-17-10"></a>    payloads/            oversized sub-agent tool responses, served at /payloads
-</span><span id="__span-17-11"><a id="__codelineno-17-11" name="__codelineno-17-11" href="#__codelineno-17-11"></a>    downloads/           generated artifacts (PDFs, exported conversation Markdown), served at /download
-</span><span id="__span-17-12"><a id="__codelineno-17-12" name="__codelineno-17-12" href="#__codelineno-17-12"></a>    logs/kokua.log       the rotating diagnostic log
+</span><span id="__span-17-5"><a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a>    profile.md           your profile, embedded in every turn (see `profile` below)
+</span><span id="__span-17-6"><a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a>    memory/              the memory store
+</span><span id="__span-17-7"><a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a>    documents/           the built-in `kokua` document collection
+</span><span id="__span-17-8"><a id="__codelineno-17-8" name="__codelineno-17-8" href="#__codelineno-17-8"></a>    index/&lt;collection&gt;/  each document collection's search index, a cache rebuilt from the folder
+</span><span id="__span-17-9"><a id="__codelineno-17-9" name="__codelineno-17-9" href="#__codelineno-17-9"></a>    skills/              installed skills
+</span><span id="__span-17-10"><a id="__codelineno-17-10" name="__codelineno-17-10" href="#__codelineno-17-10"></a>    images/              uploaded and generated images, served at /images
+</span><span id="__span-17-11"><a id="__codelineno-17-11" name="__codelineno-17-11" href="#__codelineno-17-11"></a>    payloads/            oversized sub-agent tool responses, served at /payloads
+</span><span id="__span-17-12"><a id="__codelineno-17-12" name="__codelineno-17-12" href="#__codelineno-17-12"></a>    downloads/           generated artifacts (PDFs, exported conversation Markdown), served at /download
+</span><span id="__span-17-13"><a id="__codelineno-17-13" name="__codelineno-17-13" href="#__codelineno-17-13"></a>    logs/kokua.log       the rotating diagnostic log
 </span></code></pre></div>
 <p>Process-level: a <code>/reload</code> keeps the running value, and only <code>/restart</code> applies a new one, writing its
 outcome note to the new location.</p>
@@ -4363,8 +4428,8 @@ tools. Front it with something that authenticates if you need remote access.</p>
 <h3 id="level"><code>level</code><a class="headerlink" href="#level" title="Permanent link">&para;</a></h3>
 <p>Level for the rotating diagnostic log at <code>&lt;data_dir&gt;/logs/kokua.log</code> (5 files, 2 MB each). One of
 <code>DEBUG</code>, <code>INFO</code>, <code>WARNING</code>, <code>ERROR</code>. Default <code>"INFO"</code>. <code>--debug</code> sets <code>DEBUG</code> for one run. At <code>DEBUG</code>,
-startup also prints each agent's access summary (the lines <code>kokua agents</code> expands on) to stderr; at any
-level it is written to the log. Process-level: only <code>/restart</code> applies a change.</p>
+startup also prints each agent's access summary (the lines <code>kokua agents</code> expands on) to stderr, in
+uvicorn's <code>INFO:</code> format under the web front end; at any level it is written to the log. Process-level: only <code>/restart</code> applies a change.</p>
 <p>The log records the turn lifecycle (submitted, lock acquired, done, error), so a hung turn is visible
 after the fact. It is also where a dropped generation parameter reports itself, and where the MCP SDK's
 own failures land: a server whose OAuth client registration fails used to print an unattributed
@@ -4719,10 +4784,13 @@ parts. Both keys are startup-only: they decide how every collection's index is b
 <p><strong><code>embedding_model</code></strong> is any embedding model AIMU can build, as a <code>provider:model_id</code> string. The default
 runs locally: nothing is fetched at startup, and the first search downloads the model (about 440 MB)
 while indexing begins in the background, so early searches say their results may be incomplete. Set it to
-<code>""</code> to search by keyword alone: no model, no download, and no vectors. A string AIMU cannot build as an
-embedding model fails when the documents toolset is first built, naming the value and both fixes. One
-AIMU can build but not load (the download fails, say) leaves keyword search working, and each search says
-so in its result.
+<code>""</code> to search by keyword alone: no model, no download, and no vectors. The model's libraries load on
+the first search too, not at startup, so the first search can take noticeably longer (seconds for an
+<code>hf:</code> model). A string naming no provider fails when the documents toolset is first built. Any other
+string AIMU cannot build as an embedding model (an unknown provider, a missing <code>[hf]</code> extra) is found
+on the first search instead: search runs by keyword, one alert names the value and both fixes, and the
+build is not retried. One AIMU can build but not load (the download fails, say) also leaves keyword
+search working, and each search says so in its result.
 Changing it re-embeds every collection on the next search.</p>
 <p>A remote embedding model (AIMU accepts <code>openai:</code> ones) reads every passage of every collection while it
 indexes, not just what a search returns, which is why this key is locked by default in
@@ -4778,6 +4846,14 @@ toolset to search, read, and, where you allow it, write. An array of tables: one
 </span><span id="__span-21-8"><a id="__codelineno-21-8" name="__codelineno-21-8" href="#__codelineno-21-8"></a><span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"work"</span>
 </span><span id="__span-21-9"><a id="__codelineno-21-9" name="__codelineno-21-9" href="#__codelineno-21-9"></a><span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"~/Obsidian/Work"</span>
 </span></code></pre></div>
+<p><strong>Adding one from a conversation.</strong> An agent holding the whole <code>documents</code> toolset (not a part) also holds
+<code>add_document_collection(name, path, description)</code>, which appends an entry with <code>name</code>, <code>path</code> (as given), and
+<code>description</code>, and never <code>writable</code>. It refuses what startup would refuse (a bad or taken <code>name</code>, a
+missing, relative, root, or home <code>path</code>, a folder overlapping the data directory or another collection)
+before writing. The entry applies on <code>/reload</code>, and the first search afterwards builds the index, downloading
+the embedding model if <code>[documents].embedding_model</code> is set and not yet fetched. It is in the shipped
+<code>confirm</code> and <code>never_auto_approve</code> lists. Making a collection writable stays a hand edit, because the entry
+agent can reload, so a writable add would let it widen its own write reach within one session.</p>
 <p>Every install also has the built-in collection <code>kokua</code>, the folder at <code>data/documents</code> the assistant saves
 into, always writable. Files count as documents when they end in <code>.md</code>, <code>.markdown</code>, <code>.txt</code>, or <code>.pdf</code>;
 anything else in the folder is not listed or searched, and dot-files and dot-directories (<code>.obsidian/</code>,
@@ -4845,6 +4921,34 @@ named after a toolset is how <em>any</em> toolset ships its settings, including 
   section no installed toolset owns at all is the ordinary unknown-key error.</li>
 </ul>
 <p>Writing one is covered in <a href="../../how-to/set-up-toolsets/">set up a toolset</a>.</p>
+<h2 id="the-profile">The profile<a class="headerlink" href="#the-profile" title="Permanent link">&para;</a></h2>
+<p>The <code>profile</code> toolset keeps <code>$KOKUA_HOME/data/profile.md</code>, a short file of what the user wants the
+assistant to always know (name, timezone, how they like answers). It has no section and no keys: the file
+is the setting, and you may edit it by hand. Its contents are embedded in the system message of every
+turn of an agent that declares <code>profile</code>, in the position <code>profile</code> holds in its <code>available</code> list (guidance
+follows that order), under the heading "What the user has told you about themselves" and between
+<code>&lt;profile&gt;</code> markers. A file that is not readable is replaced in the prompt by a note saying so. It is capped at 2,000 characters, which <code>update_profile</code> enforces and which
+the system message enforces too by cutting a longer hand edit and saying so. A write rewrites the profile's part of the
+writing conversation's agent in place, so that conversation's next turn (including one already queued) sees
+it; every other conversation picks the change up only when its agent is next built (it is evicted, or Kokua
+restarts or reloads). <code>update_profile</code> refuses if you edited the file since the
+agent last read it, and asks for <code>read_profile</code> first. Name it in an agent's <code>available</code> (the shipped
+<code>[agents.assistant]</code> also keeps it <code>resident</code>) and it is gated by <code>profile.update_profile</code> in
+<code>[assistant.tools].confirm</code>. The code default does not carry that entry (a default naming a toolset no
+agent declares fails startup), so when an agent holds <code>profile</code> and its policy names none of <code>profile</code>,
+<code>profile.*</code>, or <code>profile.update_profile</code>, startup raises a notice naming the table to add the entry to.
+It is a notice, not an error: an ungated profile is a choice a policy may make.</p>
+<p><code>profile</code> is entry point only, like <code>lifecycle</code>: a worker that declares it fails startup, and
+<code>available = "all"</code> leaves it out on a worker. A worker's write would update the file but never the entry
+agent's system message. If <code>profile</code> is deferred (not <code>resident</code>), a write is saved but this conversation keeps
+the text it loaded until its agent is rebuilt (for example by <code>/reload</code>), and the reply says so; other
+conversations see the new text when their agent is next built.
+The tag marking the end of the <code>&lt;profile&gt;</code> block is a convention the model reads, not a boundary: a literal
+<code>&lt;/profile&gt;</code> in the text is rewritten as <code>&lt;/ profile&gt;</code> when it is embedded. Other tools can write the file too
+(<code>fs_write.write_file</code>, <code>compute.execute_python</code>, <code>compute.run_command</code>), and none of them goes through
+<code>profile.update_profile</code>'s gate, so a policy that gates only <code>profile.update_profile</code> does not protect it: with
+<a href="#securityauto_approval"><code>[security.auto_approval]</code></a> on, a reviewer judging one of those calls does not know the
+path is the profile.</p>
 <h2 id="environment-variables">Environment variables<a class="headerlink" href="#environment-variables" title="Permanent link">&para;</a></h2>
 <p>Kokua reads these directly; none of them has a <code>config.toml</code> key.</p>
 <table>

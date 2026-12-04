@@ -1314,6 +1314,8 @@
       
         
       
+        
+      
     
     
     
@@ -1383,6 +1385,34 @@
     
   
     Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting started
   
 
     
@@ -1845,8 +1875,12 @@ it as a trigger ("when you need to ..."), not a title.</p>
 <p>They land in the skills folder your config resolves, so <code>[paths].data_dir</code> and <code>$KOKUA_HOME</code> are
 honoured. An existing skill of the same name is left alone unless you pass <code>--force</code>, so a local edit
 survives a reinstall. <code>dice-roller</code> is the smallest complete example: copy it as a starting point.</p>
-<p>These ship with the repository rather than the wheel, so a <code>pip install kokua</code> has no copy of them and
-the command says where to get one.</p>
+<p>Those ship with the repository rather than the wheel, so a <code>pip install kokua</code> has no copy of them.</p>
+<p>Three setup skills are the exception, because they ship inside the package: <code>about-you</code> (profile, memory,
+and your document folders), <code>daily-tasks</code> (propose and schedule recurring tasks), and <code>kokua-tour</code> (a
+watched walk through how Kokua works). A first run, meaning no sessions file yet, copies them into your
+skills folder, and never over a copy that is already there. An existing install gets them with
+<code>kokua skills install</code>, which lists them beside the others and works from a wheel.</p>
 <h3 id="write-the-directory-by-hand">Write the directory by hand<a class="headerlink" href="#write-the-directory-by-hand" title="Permanent link">&para;</a></h3>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>~/.kokua/data/skills/
 </span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>└── weekly-digest/

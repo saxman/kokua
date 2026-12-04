@@ -1242,6 +1242,8 @@
       
         
       
+        
+      
     
     
     
@@ -1311,6 +1313,34 @@
     
   
     Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting started
   
 
     
@@ -1811,13 +1841,21 @@ Local, inspectable, and yours, all three of which are the point, and <code>sqlit
 <code>cat</code>. It does not mean readable in a text editor, and this page would rather say so than repeat the
 friendlier sentence.</p>
 <h2 id="what-it-costs">What it costs<a class="headerlink" href="#what-it-costs" title="Permanent link">&para;</a></h2>
+<p><strong>A profile is the other way to remember.</strong> Memory above is retrieved: the model searches it when it
+thinks to, and a fact it does not think to look for is a fact it does not have. The <code>profile</code> toolset is
+the opposite trade, a short file (at most 2,000 characters) embedded in the system message of every turn,
+so the model cannot miss it. The price is paid on every round of every turn. A write through
+<code>update_profile</code> rewrites the profile's part of the writing conversation's system message in place, so its
+next turn sees the change; another conversation's agent picks the file up when it is next built. Either
+way the prefix changes, which discards any prompt cache the provider kept for the old one. Keep the file to
+essentials and leave everything else to memory.</p>
 <p><strong>The arithmetic is not abstract, and the numbers are in this repository.</strong> A locally served model is
 commonly given a 32768-token window. Set <code>[assistant.generation] max_tokens = 4096</code> and roughly 28k
 remains for the system prompt, the tool block, and the entire conversation. The shipped entry agent can
-reach 53 tools, and the twenty-two it holds from the first turn (twenty from its resident toolsets, plus
+reach 57 tools, and the twenty-five it holds from the first turn (twenty-three from its resident toolsets, plus
 the <code>available_tools</code> / <code>load_tools</code> pair that loads the rest) each contribute a name, a description,
 and a described parameter list on <em>every</em> round of <em>every</em> turn (<a href="../tool-calling/">Tool calling</a>),
-before a single word of conversation: 17,741 bytes of JSON, against 48,233 with every toolset loaded.
+before a single word of conversation: 19,516 bytes of JSON, against 51,154 with every toolset loaded.
 That block is a fixed subtraction from the budget
 (larger by whatever a turn loads), and a long working session on a real task is how you spend what is
 left.</p>

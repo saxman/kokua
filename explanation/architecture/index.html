@@ -16,7 +16,7 @@
         <link rel="prev" href="../">
       
       
-        <link rel="next" href="../tool-access/">
+        <link rel="next" href="../getting-started/">
       
       
         
@@ -1137,6 +1137,8 @@
       
         
       
+        
+      
     
     
     
@@ -1450,6 +1452,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#opening-a-conversation-for-the-user" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Opening a conversation for the user
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#duplicating-a-conversation" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1718,6 +1731,34 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting started
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -2140,6 +2181,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#opening-a-conversation-for-the-user" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Opening a conversation for the user
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#duplicating-a-conversation" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2448,76 +2500,77 @@ questions -- which providers, which tools, which models support vision -- are an
 </span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>  logging_setup.py     rotating file log + a SIGUSR1 thread-stack dump
 </span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>  transcript_export.py render_markdown: a saved conversation as Markdown a person can read and judge,
 </span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>                        imports no channel and no front end, so the CLI export works without `web`
-</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>  config.example.toml  every key, one line each (long form: docs/reference/configuration.md)
-</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>  web_static/          the single-page web UI plus vendored marked/DOMPurify/KaTeX
-</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>
-</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>  core/          the transport-agnostic runtime
-</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    assistant.py         composition root + serve loop; delegates everything below
-</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    conversations.py     ConversationBook: store + agent cache + active pointer, and id resolution
-</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    transcripts.py       reading a stored conversation as text (flatten, truncate, search) or as full
-</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>                          replay items (replay_items), shared by the web channel's history replay and
-</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>                          the Markdown export
-</span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>    turns.py             TurnRunner: reactive and proactive turns. Concurrency invariants live here.
-</span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>    messaging.py         MessageBus: what the user types into a turn that is already running, and
-</span><span id="__span-0-20"><a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>                          what one of that turn's own agents sends another; the roster of addresses
-</span><span id="__span-0-21"><a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>                          it mints per run, and the two sources that decide who has read it
-</span><span id="__span-0-22"><a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>    interaction.py       HumanGate: tool approvals keyed by prompt id, and a workflow's own decision in one slot
-</span><span id="__span-0-23"><a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>    auto_approval.py     the optional model reviewer that may answer an approval prompt in the user's
-</span><span id="__span-0-24"><a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>                          place, and the code that decides whether it did (explanation/auto-approval.md)
-</span><span id="__span-0-25"><a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>    settings_runtime.py  SettingsApplier: read, apply live, persist
-</span><span id="__span-0-26"><a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>    commands: /stop, /diag, the three conversation commands, and /reload and /restart are parsed
-</span><span id="__span-0-27"><a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>              inline in assistant._serve_channel; a workflow's own command (e.g. /plan) dispatches
-</span><span id="__span-0-28"><a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>              through self._workflows, built from the toolset registry
-</span><span id="__span-0-29"><a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>    diagnostics.py       the /diag report
-</span><span id="__span-0-30"><a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>    conversation_commands.py  what /new, /conversations, and /switch print
-</span><span id="__span-0-31"><a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>    lifecycle.py         reload and restart: the check that opens nothing (prepare), the change report,
-</span><span id="__span-0-32"><a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>                          the front-end seam (LifecycleHost, RequestHolder), and carry_out, which both
-</span><span id="__span-0-33"><a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>                          front ends call once the assistant has drained (explanation/lifecycle.md)
-</span><span id="__span-0-34"><a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>    lifecycle_commands.py  what /reload and /restart accept, and every sentence a reload or restart reports
-</span><span id="__span-0-35"><a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>    build.py             free functions that assemble a model client and wire one declared agent
-</span><span id="__span-0-36"><a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>    agents.py            assembles the registry from every provider; resolves, validates, and
-</span><span id="__span-0-37"><a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>                         prompts one declared agent, and builds its delegation tool
-</span><span id="__span-0-38"><a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>    subagents.py         SubagentReporter: sub-agent activity as display frames + recorded events
-</span><span id="__span-0-39"><a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>    agent_registry.py    per-conversation agent cache with LRU eviction and pinning
-</span><span id="__span-0-40"><a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>    turn_gate.py         writer-preferring readers-writer gate
-</span><span id="__span-0-41"><a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>    turn_registry.py     in-flight turn bookkeeping
-</span><span id="__span-0-42"><a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>    messages.py          transcript helpers: text extraction, the placeholder title, image compaction
-</span><span id="__span-0-43"><a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a>    titles.py            the generated conversation title: one context-free model call
-</span><span id="__span-0-44"><a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a>    errors.py            describe_error: root-cause extraction for user-facing messages
-</span><span id="__span-0-45"><a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>    metrics.py           TurnMetrics + record_event: what a turn cost, accumulated from AIMU's
-</span><span id="__span-0-46"><a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a>                          ModelTurnFinished events into calls/tokens/seconds
-</span><span id="__span-0-47"><a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a>
-</span><span id="__span-0-48"><a id="__codelineno-0-48" name="__codelineno-0-48" href="#__codelineno-0-48"></a>  config/        settings: the schema, the file, the writers
-</span><span id="__span-0-49"><a id="__codelineno-0-49" name="__codelineno-0-49" href="#__codelineno-0-49"></a>    schema.py      AssistantConfig, AgentConfig, MCPServerConfig, the default prompt
-</span><span id="__span-0-50"><a id="__codelineno-0-50" name="__codelineno-0-50" href="#__codelineno-0-50"></a>    paths.py       the three locations that must resolve before config.toml can be read
-</span><span id="__span-0-51"><a id="__codelineno-0-51" name="__codelineno-0-51" href="#__codelineno-0-51"></a>    file.py        TOML discovery, parsing, schema validation
-</span><span id="__span-0-52"><a id="__codelineno-0-52" name="__codelineno-0-52" href="#__codelineno-0-52"></a>    store.py       comment-preserving tomlkit writes, the write policy, and apply_setting
-</span><span id="__span-0-53"><a id="__codelineno-0-53" name="__codelineno-0-53" href="#__codelineno-0-53"></a>    table.py       SettingsTable, built from CORE_RUNTIME_SETTINGS plus every toolset's declared hot
-</span><span id="__span-0-54"><a id="__codelineno-0-54" name="__codelineno-0-54" href="#__codelineno-0-54"></a>                   settings: the one declaration of what is changeable at runtime
-</span><span id="__span-0-55"><a id="__codelineno-0-55" name="__codelineno-0-55" href="#__codelineno-0-55"></a>    settings_sources.py  joins a toolset's declared settings into the table; the one module under
-</span><span id="__span-0-56"><a id="__codelineno-0-56" name="__codelineno-0-56" href="#__codelineno-0-56"></a>                   config/ that imports upward, so the rest of the layer stays at the bottom
-</span><span id="__span-0-57"><a id="__codelineno-0-57" name="__codelineno-0-57" href="#__codelineno-0-57"></a>
-</span><span id="__span-0-58"><a id="__codelineno-0-58" name="__codelineno-0-58" href="#__codelineno-0-58"></a>  workflows/     protocol.py (Workflow, WorkflowContext, WorkflowResult, is_rich), critics.py (the
-</span><span id="__span-0-59"><a id="__codelineno-0-59" name="__codelineno-0-59" href="#__codelineno-0-59"></a>                 shared context-free reviewer), planning/ (runner.py's PlanningWorkflow, prompts.py,
-</span><span id="__span-0-60"><a id="__codelineno-0-60" name="__codelineno-0-60" href="#__codelineno-0-60"></a>                 critics.py's thin wrappers over the shared reviewer)
-</span><span id="__span-0-61"><a id="__codelineno-0-61" name="__codelineno-0-61" href="#__codelineno-0-61"></a>  mcp/           servers.py (connect, attach, reconnect, runtime add/remove), auth.py (ChatOAuth)
-</span><span id="__span-0-62"><a id="__codelineno-0-62" name="__codelineno-0-62" href="#__codelineno-0-62"></a>  scheduling/    recurrence.py (pure schedule math), tasks.py (TaskService, over the `[scheduling.task.*]`
-</span><span id="__span-0-63"><a id="__codelineno-0-63" name="__codelineno-0-63" href="#__codelineno-0-63"></a>                 tables in config.toml)
-</span><span id="__span-0-64"><a id="__codelineno-0-64" name="__codelineno-0-64" href="#__codelineno-0-64"></a>  channels/      ui.py (ChannelUI), protocol.py (RichChannel), cli.py, web.py
-</span><span id="__span-0-65"><a id="__codelineno-0-65" name="__codelineno-0-65" href="#__codelineno-0-65"></a>  frontends/     cli.py, web.py -- registered as plugins, exactly like a third party's
-</span><span id="__span-0-66"><a id="__codelineno-0-66" name="__codelineno-0-66" href="#__codelineno-0-66"></a>  registry/      the machinery a toolset is built against, and no toolsets
-</span><span id="__span-0-67"><a id="__codelineno-0-67" name="__codelineno-0-67" href="#__codelineno-0-67"></a>    registry.py    the Toolset and Setting dataclasses, `register`, `with_parts`, `select`, `build_tools`
-</span><span id="__span-0-68"><a id="__codelineno-0-68" name="__codelineno-0-68" href="#__codelineno-0-68"></a>    context.py     LiveState (process-wide shared state) and the per-agent ToolsetContext
-</span><span id="__span-0-69"><a id="__codelineno-0-69" name="__codelineno-0-69" href="#__codelineno-0-69"></a>  toolsets/      the named capabilities themselves, and nothing else: one file per toolset, each file
-</span><span id="__span-0-70"><a id="__codelineno-0-70" name="__codelineno-0-70" href="#__codelineno-0-70"></a>                 named for the toolset it declares, each exporting a module-level TOOLSET, and each
-</span><span id="__span-0-71"><a id="__codelineno-0-71" name="__codelineno-0-71" href="#__codelineno-0-71"></a>                 listed in pyproject.toml's kokua.toolsets entry-point table, which is the only index
-</span><span id="__span-0-72"><a id="__codelineno-0-72" name="__codelineno-0-72" href="#__codelineno-0-72"></a>    audio.py, compute.py, documents.py, fs.py, fs_write.py, memory.py, misc.py, skills.py, speech.py,
-</span><span id="__span-0-73"><a id="__codelineno-0-73" name="__codelineno-0-73" href="#__codelineno-0-73"></a>                   time.py, transcription.py, web.py -- wrappers over AIMU's tool groups and stores
-</span><span id="__span-0-74"><a id="__codelineno-0-74" name="__codelineno-0-74" href="#__codelineno-0-74"></a>    capabilities.py, config.py, conversations.py, lifecycle.py, mcp.py, messaging.py, scheduling.py --
-</span><span id="__span-0-75"><a id="__codelineno-0-75" name="__codelineno-0-75" href="#__codelineno-0-75"></a>                   one Kokua subsystem's logic each, as agent tools (capabilities wraps the registry
-</span><span id="__span-0-76"><a id="__codelineno-0-76" name="__codelineno-0-76" href="#__codelineno-0-76"></a>                   itself)
-</span><span id="__span-0-77"><a id="__codelineno-0-77" name="__codelineno-0-77" href="#__codelineno-0-77"></a>    planning.py    a Workflow instead of tools: the only toolset that contributes no tool at all
-</span><span id="__span-0-78"><a id="__codelineno-0-78" name="__codelineno-0-78" href="#__codelineno-0-78"></a>    aimu_agents.py, benchmark.py, github_backup.py, image.py -- Kokua's own, needing only the config
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>  startup_notice.py    what the terminal says while the assistant starts, shared by both front ends
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>  config.example.toml  every key, one line each (long form: docs/reference/configuration.md)
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>  web_static/          the single-page web UI plus vendored marked/DOMPurify/KaTeX
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>  core/          the transport-agnostic runtime
+</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    assistant.py         composition root + serve loop; delegates everything below
+</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    conversations.py     ConversationBook: store + agent cache + active pointer, and id resolution
+</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    transcripts.py       reading a stored conversation as text (flatten, truncate, search) or as full
+</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>                          replay items (replay_items), shared by the web channel's history replay and
+</span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>                          the Markdown export
+</span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>    turns.py             TurnRunner: reactive and proactive turns. Concurrency invariants live here.
+</span><span id="__span-0-20"><a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>    messaging.py         MessageBus: what the user types into a turn that is already running, and
+</span><span id="__span-0-21"><a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>                          what one of that turn's own agents sends another; the roster of addresses
+</span><span id="__span-0-22"><a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>                          it mints per run, and the two sources that decide who has read it
+</span><span id="__span-0-23"><a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>    interaction.py       HumanGate: tool approvals keyed by prompt id, and a workflow's own decision in one slot
+</span><span id="__span-0-24"><a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>    auto_approval.py     the optional model reviewer that may answer an approval prompt in the user's
+</span><span id="__span-0-25"><a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>                          place, and the code that decides whether it did (explanation/auto-approval.md)
+</span><span id="__span-0-26"><a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>    settings_runtime.py  SettingsApplier: read, apply live, persist
+</span><span id="__span-0-27"><a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>    commands: /stop, /diag, the three conversation commands, and /reload and /restart are parsed
+</span><span id="__span-0-28"><a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>              inline in assistant._serve_channel; a workflow's own command (e.g. /plan) dispatches
+</span><span id="__span-0-29"><a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>              through self._workflows, built from the toolset registry
+</span><span id="__span-0-30"><a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>    diagnostics.py       the /diag report
+</span><span id="__span-0-31"><a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>    conversation_commands.py  what /new, /conversations, and /switch print
+</span><span id="__span-0-32"><a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>    lifecycle.py         reload and restart: the check that opens nothing (prepare), the change report,
+</span><span id="__span-0-33"><a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>                          the front-end seam (LifecycleHost, RequestHolder), and carry_out, which both
+</span><span id="__span-0-34"><a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>                          front ends call once the assistant has drained (explanation/lifecycle.md)
+</span><span id="__span-0-35"><a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>    lifecycle_commands.py  what /reload and /restart accept, and every sentence a reload or restart reports
+</span><span id="__span-0-36"><a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>    build.py             free functions that assemble a model client and wire one declared agent
+</span><span id="__span-0-37"><a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>    agents.py            assembles the registry from every provider; resolves, validates, and
+</span><span id="__span-0-38"><a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>                         prompts one declared agent, and builds its delegation tool
+</span><span id="__span-0-39"><a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>    subagents.py         SubagentReporter: sub-agent activity as display frames + recorded events
+</span><span id="__span-0-40"><a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>    agent_registry.py    per-conversation agent cache with LRU eviction and pinning
+</span><span id="__span-0-41"><a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>    turn_gate.py         writer-preferring readers-writer gate
+</span><span id="__span-0-42"><a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>    turn_registry.py     in-flight turn bookkeeping
+</span><span id="__span-0-43"><a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a>    messages.py          transcript helpers: text extraction, the placeholder title, image compaction
+</span><span id="__span-0-44"><a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a>    titles.py            the generated conversation title: one context-free model call
+</span><span id="__span-0-45"><a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>    errors.py            describe_error: root-cause extraction for user-facing messages
+</span><span id="__span-0-46"><a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a>    metrics.py           TurnMetrics + record_event: what a turn cost, accumulated from AIMU's
+</span><span id="__span-0-47"><a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a>                          ModelTurnFinished events into calls/tokens/seconds
+</span><span id="__span-0-48"><a id="__codelineno-0-48" name="__codelineno-0-48" href="#__codelineno-0-48"></a>
+</span><span id="__span-0-49"><a id="__codelineno-0-49" name="__codelineno-0-49" href="#__codelineno-0-49"></a>  config/        settings: the schema, the file, the writers
+</span><span id="__span-0-50"><a id="__codelineno-0-50" name="__codelineno-0-50" href="#__codelineno-0-50"></a>    schema.py      AssistantConfig, AgentConfig, MCPServerConfig, the default prompt
+</span><span id="__span-0-51"><a id="__codelineno-0-51" name="__codelineno-0-51" href="#__codelineno-0-51"></a>    paths.py       the three locations that must resolve before config.toml can be read
+</span><span id="__span-0-52"><a id="__codelineno-0-52" name="__codelineno-0-52" href="#__codelineno-0-52"></a>    file.py        TOML discovery, parsing, schema validation
+</span><span id="__span-0-53"><a id="__codelineno-0-53" name="__codelineno-0-53" href="#__codelineno-0-53"></a>    store.py       comment-preserving tomlkit writes, the write policy, and apply_setting
+</span><span id="__span-0-54"><a id="__codelineno-0-54" name="__codelineno-0-54" href="#__codelineno-0-54"></a>    table.py       SettingsTable, built from CORE_RUNTIME_SETTINGS plus every toolset's declared hot
+</span><span id="__span-0-55"><a id="__codelineno-0-55" name="__codelineno-0-55" href="#__codelineno-0-55"></a>                   settings: the one declaration of what is changeable at runtime
+</span><span id="__span-0-56"><a id="__codelineno-0-56" name="__codelineno-0-56" href="#__codelineno-0-56"></a>    settings_sources.py  joins a toolset's declared settings into the table; the one module under
+</span><span id="__span-0-57"><a id="__codelineno-0-57" name="__codelineno-0-57" href="#__codelineno-0-57"></a>                   config/ that imports upward, so the rest of the layer stays at the bottom
+</span><span id="__span-0-58"><a id="__codelineno-0-58" name="__codelineno-0-58" href="#__codelineno-0-58"></a>
+</span><span id="__span-0-59"><a id="__codelineno-0-59" name="__codelineno-0-59" href="#__codelineno-0-59"></a>  workflows/     protocol.py (Workflow, WorkflowContext, WorkflowResult, is_rich), critics.py (the
+</span><span id="__span-0-60"><a id="__codelineno-0-60" name="__codelineno-0-60" href="#__codelineno-0-60"></a>                 shared context-free reviewer), planning/ (runner.py's PlanningWorkflow, prompts.py,
+</span><span id="__span-0-61"><a id="__codelineno-0-61" name="__codelineno-0-61" href="#__codelineno-0-61"></a>                 critics.py's thin wrappers over the shared reviewer)
+</span><span id="__span-0-62"><a id="__codelineno-0-62" name="__codelineno-0-62" href="#__codelineno-0-62"></a>  mcp/           servers.py (connect, attach, reconnect, runtime add/remove), auth.py (ChatOAuth)
+</span><span id="__span-0-63"><a id="__codelineno-0-63" name="__codelineno-0-63" href="#__codelineno-0-63"></a>  scheduling/    recurrence.py (pure schedule math), tasks.py (TaskService, over the `[scheduling.task.*]`
+</span><span id="__span-0-64"><a id="__codelineno-0-64" name="__codelineno-0-64" href="#__codelineno-0-64"></a>                 tables in config.toml)
+</span><span id="__span-0-65"><a id="__codelineno-0-65" name="__codelineno-0-65" href="#__codelineno-0-65"></a>  channels/      ui.py (ChannelUI), protocol.py (RichChannel), cli.py, web.py
+</span><span id="__span-0-66"><a id="__codelineno-0-66" name="__codelineno-0-66" href="#__codelineno-0-66"></a>  frontends/     cli.py, web.py -- registered as plugins, exactly like a third party's
+</span><span id="__span-0-67"><a id="__codelineno-0-67" name="__codelineno-0-67" href="#__codelineno-0-67"></a>  registry/      the machinery a toolset is built against, and no toolsets
+</span><span id="__span-0-68"><a id="__codelineno-0-68" name="__codelineno-0-68" href="#__codelineno-0-68"></a>    registry.py    the Toolset and Setting dataclasses, `register`, `with_parts`, `select`, `build_tools`
+</span><span id="__span-0-69"><a id="__codelineno-0-69" name="__codelineno-0-69" href="#__codelineno-0-69"></a>    context.py     LiveState (process-wide shared state) and the per-agent ToolsetContext
+</span><span id="__span-0-70"><a id="__codelineno-0-70" name="__codelineno-0-70" href="#__codelineno-0-70"></a>  toolsets/      the named capabilities themselves, and nothing else: one file per toolset, each file
+</span><span id="__span-0-71"><a id="__codelineno-0-71" name="__codelineno-0-71" href="#__codelineno-0-71"></a>                 named for the toolset it declares, each exporting a module-level TOOLSET, and each
+</span><span id="__span-0-72"><a id="__codelineno-0-72" name="__codelineno-0-72" href="#__codelineno-0-72"></a>                 listed in pyproject.toml's kokua.toolsets entry-point table, which is the only index
+</span><span id="__span-0-73"><a id="__codelineno-0-73" name="__codelineno-0-73" href="#__codelineno-0-73"></a>    audio.py, compute.py, documents.py, fs.py, fs_write.py, memory.py, misc.py, skills.py, speech.py,
+</span><span id="__span-0-74"><a id="__codelineno-0-74" name="__codelineno-0-74" href="#__codelineno-0-74"></a>                   time.py, transcription.py, web.py -- wrappers over AIMU's tool groups and stores
+</span><span id="__span-0-75"><a id="__codelineno-0-75" name="__codelineno-0-75" href="#__codelineno-0-75"></a>    capabilities.py, config.py, conversations.py, lifecycle.py, mcp.py, messaging.py, scheduling.py --
+</span><span id="__span-0-76"><a id="__codelineno-0-76" name="__codelineno-0-76" href="#__codelineno-0-76"></a>                   one Kokua subsystem's logic each, as agent tools (capabilities wraps the registry
+</span><span id="__span-0-77"><a id="__codelineno-0-77" name="__codelineno-0-77" href="#__codelineno-0-77"></a>                   itself)
+</span><span id="__span-0-78"><a id="__codelineno-0-78" name="__codelineno-0-78" href="#__codelineno-0-78"></a>    planning.py    a Workflow instead of tools: the only toolset that contributes no tool at all
+</span><span id="__span-0-79"><a id="__codelineno-0-79" name="__codelineno-0-79" href="#__codelineno-0-79"></a>    aimu_agents.py, benchmark.py, github_backup.py, image.py -- Kokua's own, needing only the config
 </span></code></pre></div>
 <p><code>tests/</code> mirrors this layout.</p>
 <h2 id="the-core">The core<a class="headerlink" href="#the-core" title="Permanent link">&para;</a></h2>
@@ -2863,6 +2916,13 @@ end</a>). A restart ends in <code>kokua.cli</code>, which calls <code>os.execv(s
 sys.orig_argv)</code> once the event loop has returned. The outcome reaches the next assistant as a note file
 (<code>AssistantConfig.lifecycle_note_path</code>), which it records in the asking conversation as a display-only
 item, replayed like any other and never part of the model's context.</p>
+<p>The first-run welcome note travels the same way: it is kept in <code>metadata["welcome"]</code>, never as a message,
+and <code>replay_items</code> emits it first as a <code>welcome</code> item whose <code>suggestions</code> are emptied once the conversation
+has a user message. The page renders its text as sanitized Markdown with a chip per suggestion, each chip
+filling the composer and submitting its form, so a click takes exactly the path of a typed message. The
+terminal offers no history frame, so <code>ChannelUI.offer_welcome</code> prints the text and the suggestions as
+"  &gt; " lines when the serve loop starts on a conversation holding a note and no messages; on a channel
+with a history frame it does nothing, the replay having carried the note.</p>
 <h2 id="agents-and-delegation">Agents and delegation<a class="headerlink" href="#agents-and-delegation" title="Permanent link">&para;</a></h2>
 <p>Every agent is declared whole in <code>config.toml</code>, as one <code>[agents.&lt;name&gt;]</code> table carrying a
 <code>description</code>, a <code>system_message</code>, a <code>[agents.&lt;name&gt;.tools]</code> subtable (an <code>available</code> list of toolset
@@ -2920,8 +2980,11 @@ it uses on most turns are in its tools from the start, and the rest it loads whe
 supervisor, you MUST delegate" clause only to an agent that delegates and whose every toolset, resident
 or deferred, is <code>cross_cutting</code>; that is a property of the config, not a law of the code, and the
 shipped assistant is not one. The one structural
-restriction is <code>entry_point_only</code>: <code>skills</code> works solely on the entry agent, because a spawned worker is a
-plain AIMU <code>Agent</code> rather than a <code>SkillAgent</code>, so skill injection would have nothing to hook.</p>
+restriction is <code>entry_point_only</code>, which can carry a constraint or a policy. <code>skills</code> works solely on the entry
+agent, because a spawned worker is a plain AIMU <code>Agent</code> rather than a <code>SkillAgent</code>, so skill injection would have
+nothing to hook. <code>lifecycle</code> is the entry agent's alone because a worker has no conversation to wait on. <code>profile</code>
+is a policy: a worker's write would never reach the entry agent's system message, so the toolset names that
+reason itself.</p>
 <h3 id="how-an-agents-tools-resolve">How an agent's tools resolve<a class="headerlink" href="#how-an-agents-tools-resolve" title="Permanent link">&para;</a></h3>
 <p>Six steps. The first two run once at startup, before Kokua opens or connects to anything; the next
 three run once per agent, whenever one is built; the sixth runs once, after every agent is wired, and
@@ -2951,7 +3014,10 @@ and step 6 its <em>approval</em> axis:</p>
    entry rescanned from disk and every other entry kept as startup registered it, then rebuilds every live
    agent's <code>spawn_subagent</code>. That is why a skill reaches an <code>"all"</code> worker on its next spawn while a server
    <code>add_mcp_server</code> connected waits for a reload or restart. A <code>Toolset</code> is a frozen dataclass:
-   <code>name</code>, <code>description</code>, <code>build</code>, <code>guidance</code>, <code>deferred_guidance</code>, <code>cross_cutting</code>, <code>entry_point_only</code>, <code>workflow</code>,
+   <code>name</code>, <code>description</code>, <code>build</code>, <code>guidance</code>, <code>compute_guidance</code> (guidance computed from the config at
+   assembly, used instead of <code>guidance</code> when set and read through <code>guidance_for</code>, for text that depends on
+   what is true now: <code>profile</code> embeds the file's contents), <code>deferred_guidance</code>, <code>cross_cutting</code>,
+   <code>entry_point_only</code>, <code>workflow</code>,
    <code>settings</code>, and three fields for a toolset granted in narrower <em>parts</em>: <code>parts</code> (the config to the
    names it can be granted as), <code>build_parts</code> (the tools for a set of them), and <code>writable_part_remedy</code>
    (what to change when an agent names a <code>&lt;part&gt;_write</code> that does not exist). <code>registry.with_parts</code> runs
@@ -3014,7 +3080,8 @@ and step 6 its <em>approval</em> axis:</p>
    stores are opened only because some agent declared them (and, for a deferred toolset, loaded it). The
    document stores are built together on the first documents build, whatever parts that agent was
    granted, so an agent holding one collection and another holding all of them share one index per
-   folder. The
+   folder. Building them builds no embedding client, which would import torch on the event loop; it
+   builds itself on the first search (see <a href="../retrieval/#the-first-build-and-saying-when-results-are-partial">Retrieval</a>). The
    <code>SkillManager</code> and the <code>TaskService</code> are the exceptions to that
    last half, and not by accident: every agent is a <code>SkillAgent</code> and so takes the manager regardless, and
    <code>tasks.arm_all()</code> has to fire a persisted scheduled task whether or not any agent can talk about
@@ -3066,9 +3133,22 @@ whether to load a toolset from its name alone, which is what <code>deferred_guid
 when to load it (and when not to), written only while the toolset is deferred. <code>capabilities</code> carries
 one, the rule for when to compose a sub-agent. A live load does not rewrite the prompt, so the note stays
 beside the guidance the load returned for the rest of that conversation; a rebuild counts the loaded
-toolset as resident and writes its guidance instead. Guidance travelling with the capability is the point: installing a toolset brings the
+toolset as resident and writes its guidance instead. A built prompt is otherwise fixed, with one exception:
+<code>profile</code>'s <code>update_profile</code> rewrites the profile's part of the writing agent's system message in place
+(<code>toolsets/profile.py</code>), so that conversation's next turn sees the new profile, a turn already queued behind
+the write included, while another conversation's agent reads the file when it is next built. In place
+rather than by dropping the agent for a rebuild, which would repeat the hazard turn invariant 1 describes
+for <code>truncate</code>. Guidance travelling with the capability is the point: installing a toolset brings the
 instructions that make the model use it, and removing one takes them away, with no prompt constant to
 keep in step by hand.</p>
+<p>A restored conversation sends its system message again: <code>restore</code> strips the stored system entry, and the
+client seeds one only into an empty history, so the agent builder reassigns <code>system_message</code> after
+restoring to run the setter that reinserts it (<code>core/build.py</code>). Until that landed, a conversation with
+no skill installed was persisted with no system entry, and Kokua does not migrate those. Their
+index-keyed metadata (<code>failure</code>, <code>subagent</code>, <code>requests</code>) shifts by one the next time such a conversation
+is restored and persisted, since the reinserted entry takes index zero, so a failure marker, a sub-agent
+card, or a request record from before the fix can attach to the message after the one it described. The
+messages themselves are unaffected, and a conversation started after the fix is exact.</p>
 <p>Two of those sentences exist for one failure, a model answering a question it should have looked up, and
 they are split across the two halves because the two halves reach different agents. <code>DELEGATION_GUIDANCE</code>
 tells a delegating agent that a request counts as specialized whenever its answer could have moved since
@@ -3124,9 +3204,9 @@ forgets raises nothing anywhere: the script simply runs with the settings missin
 unconfigured, which is what <code>email-report</code> did on the entry agent until the second route was wired.
 <code>tests/core/test_build.py</code> pins it, because nothing else would notice.</p>
 <h4 id="the-shipped-entry-agents-inventory">The shipped entry agent's inventory<a class="headerlink" href="#the-shipped-entry-agents-inventory" title="Permanent link">&para;</a></h4>
-<p>All 53 tools the shipped <code>[agents.assistant]</code> table resolves to, and where each comes from. This is what
+<p>All 57 tools the shipped <code>[agents.assistant]</code> table resolves to, and where each comes from. This is what
 <code>config.example.toml</code> declares, not a fixed list: a different <code>available</code> list produces a different set.
-Twenty-eight of the 53 come from AIMU, more than half, and so are not greppable in this repository (more
+Twenty-eight of the 57 come from AIMU, nearly half, and so are not greppable in this repository (more
 once skills are installed, since AIMU injects a tool per skill script on top of this set), which is why
 this table exists rather than a naming convention alone. The table declares a <code>resident</code> list too, so
 only part of the inventory is in the agent's tools from its first turn; the rest arrives when the model
@@ -3148,13 +3228,19 @@ loads it:</p>
 <td>resident</td>
 </tr>
 <tr>
+<td><code>read_profile</code>, <code>update_profile</code></td>
+<td><code>toolsets/profile.py</code></td>
+<td><code>profile</code></td>
+<td>resident</td>
+</tr>
+<tr>
 <td><code>read_config</code>, <code>update_config</code></td>
 <td><code>toolsets/config.py</code></td>
 <td><code>config</code></td>
 <td>resident</td>
 </tr>
 <tr>
-<td><code>list_conversations</code>, <code>read_conversation</code>, <code>search_conversations</code>, <code>rename_conversation</code>, <code>export_conversation</code></td>
+<td><code>list_conversations</code>, <code>read_conversation</code>, <code>search_conversations</code>, <code>rename_conversation</code>, <code>export_conversation</code>, <code>start_conversation</code></td>
 <td><code>toolsets/conversations.py</code></td>
 <td><code>conversations</code></td>
 <td>resident</td>
@@ -3208,6 +3294,12 @@ loads it:</p>
 <td>deferred</td>
 </tr>
 <tr>
+<td><code>add_document_collection</code></td>
+<td><code>toolsets/documents.py</code>, on a whole <code>documents</code> grant only</td>
+<td><code>documents</code></td>
+<td>deferred</td>
+</tr>
+<tr>
 <td><code>author_skill</code>, <code>update_skill</code>, <code>add_skill_script</code></td>
 <td>AIMU <code>make_skill_authoring_tool</code> / <code>make_skill_update_tool</code> / <code>make_skill_script_tool</code>, wrapped by <code>toolsets/skills.py</code> to refresh the registry after each write and refuse a taken name</td>
 <td><code>skills</code> (entry agent only)</td>
@@ -3241,9 +3333,9 @@ loads it:</p>
 </table>
 <p><code>planning</code> is resident too and contributes no tools, only its <code>/plan</code> workflow and its guidance. Holding
 anything deferred adds AIMU's <code>available_tools</code> and <code>load_tools</code>, which no toolset provides (a gate names
-them <code>core.available_tools</code> and <code>core.load_tools</code>). So the agent starts each conversation with twenty
-of the 53 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
-17,741 bytes, against 48,233 bytes once every deferred toolset is loaded: 63.2% smaller, on every round of
+them <code>core.available_tools</code> and <code>core.load_tools</code>). So the agent starts each conversation with twenty-three
+of the 57 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
+19,516 bytes, against 51,154 bytes once every deferred toolset is loaded: 61.8% smaller, on every round of
 every turn that loads nothing. It declares no <code>delegates_to</code>, so it holds no <code>spawn_subagent</code>; an agent
 that does gets one, built by AIMU's <code>make_async_subagent_tool</code> and gated as <code>core.spawn_subagent</code>.</p>
 <p>Two conventions keep this honest. Every Kokua-side agent tool lives under <code>toolsets/</code> and nowhere else,
@@ -3544,6 +3636,53 @@ and its user item carries the turn's bubble token. The page registers a replayed
 token the way it registers one it sent, so the turn's <code>turn_saved</code> stamps its controls. The same token
 now rides the record of every tokened turn, so a bubble seen after switching into a running turn gains
 its controls on save too, where it used to stay bare until the next repaint.</p>
+<h3 id="opening-a-conversation-for-the-user">Opening a conversation for the user<a class="headerlink" href="#opening-a-conversation-for-the-user" title="Permanent link">&para;</a></h3>
+<p>A turn can ask Kokua to open a new, titled conversation, optionally tied to a skill, through
+<code>Assistant.schedule_opening(calling_id, title, skill)</code>, which the entry agent reaches as the
+<code>start_conversation</code> tool (<code>toolsets/conversations.py</code>). The call returns whether it replaced a request
+already pending in the turn, and raises <code>OpeningRefused</code> (<code>core/messages.py</code>) when no reactive turn on the
+caller is running; the tool turns the first into a note that the earlier request was replaced and the
+second into a sentence of its own, since core's reason names a raw conversation id. The title is kept to
+one line and cut at <code>TITLE_MAX</code>, as a rename's is (<code>messages.normalized_title</code>, applied by the tool as well
+so its reply names the title the sidebar will show). The tool also refuses an empty title, a skill that is
+not installed (naming the ones that are; stray spaces around the name are ignored), and an unattended run
+(<code>proactive_turn</code>), and is ungated because it creates only Kokua's own state: a conversation, and at most
+one opening turn that runs under the same tools and gates as any other. A spawned worker does not hold it,
+since moving the user is the entry agent's act. Nothing happens while the turn runs: switching the view
+mid-turn would take the user away from the reply they are reading, and a turn started from inside a tool
+would overlap the one that asked. So the request waits in a slot belonging to that one turn, and
+<code>Assistant._handle</code> acts on it once <code>reactive</code> returns, which is after the turn's <code>_persist</code> and after any
+follow-up turn it ran. The slot is per <code>_handle</code> call, reached through a contextvar, rather than keyed by
+conversation, because two <code>_handle</code> calls on one conversation can overlap and the first to finish must not
+take the other's request.</p>
+<p><code>reactive</code> returns whether the turn ended well, and a turn that failed, was stopped, or raised opens
+nothing. A follow-up turn's result is folded into that answer, since a stop of the follow-up is caught
+inside the calling turn's own call and would otherwise be invisible. A reload or restart pending when the
+opening runs discards it (turn invariant 11).</p>
+<p>The opening itself runs on a task of its own, started as the calling turn's task ends, so the sidebar and
+the switch headline see the calling conversation as idle. It mints the conversation with
+<code>metadata["opening_skill"]</code> naming the skill. A user still on the calling conversation is switched to the
+new one and its opening turn is submitted, a reactive turn whose first message Kokua wrote: "Use the
+<code>&lt;skill&gt;</code> skill to begin." The catch-up record is opened before the repaint, as <code>retry_turn</code> does, so the
+page has a bubble to draw. A user who moved elsewhere is not switched (the reason invariant 4 gives for a
+scheduled firing), and nor is one watching another turn on the calling conversation, such as an image
+message sent during the calling turn and run as its own turn once the caller releases the gate: switching
+would take them off its live reply and auto-deny its gated calls. Either way an alert says the conversation
+is ready, and <code>select_conversation</code> runs the opening turn the first time they open it, retiring that
+alert (it shares the conversation's group) so a sidebar click leaves no stale card. A start that
+lands on such a conversation runs it too, as <code>_serve_channel</code> begins, and repaints so the page has the
+bubble: the web front end builds an assistant per connection, so a page reload lands on the newest
+conversation with no select at all. <code>opening_skill</code> is removed as the turn is submitted, so it runs once.</p>
+<p>The message is tagged <code>PROVENANCE_OPENING</code> and deliberately left out of <code>INJECTED_USER_PROVENANCE</code>, on the
+<code>PROVENANCE_MIXED</code> precedent: <code>is_user_turn</code> stays true, so the opening turn keeps its turn-keyed records
+and its retry and branch controls, while a reader can still say who wrote it. Every reader does: the
+replay item carries <code>"from": "kokua"</code> and the web page labels the bubble "Sent by Kokua", the Markdown
+export heads it "Kokua (opening)" rather than "User", and <code>retry_turn</code> carries the <code>opening</code> flag forward so
+a retried opening turn is tagged again instead of being signed as the user's. While the turn is still
+running, the page's only bubble for it is the catch-up record, so <code>begin_catch_up</code> takes an <code>opening</code> flag
+(passed on only when set) that <code>record_user</code> turns into the same <code>"from": "kokua"</code>. The tool is held by the
+agent built with a live agent object, not by the agent called <code>entry_agent</code>: a composed worker's name is a
+label the model chose, so a name test would let it pick the entry agent's.</p>
 <h3 id="duplicating-a-conversation">Duplicating a conversation<a class="headerlink" href="#duplicating-a-conversation" title="Permanent link">&para;</a></h3>
 <p><code>ConversationBook.duplicate(conversation_id)</code> copies a whole conversation into a new one. It is the
 third member of the branch/truncate family and the one that asks about a <em>conversation</em> rather than a
@@ -3821,8 +3960,12 @@ name lookup, structurally a half-step deeper than its predecessors since the sym
 now: the method has a default implementation on the ABC (read everything, keep the metadata, drop the
 messages), correct anywhere and slow where a full read is expensive, so a name lookup cannot tell
 <code>TinyDBSessionStore</code>'s override from a plain inheritance of the default.</p>
-<p>The floor is now <strong><code>aimu&gt;=0.42.0</code></strong>, and the probe is a name lookup on
-<code>aimu.memory.SemanticMemoryStore.close</code>, resolved on the class. <code>LiveState.close()</code> calls it, so the memory
+<p>The floor is now <strong><code>aimu&gt;=0.42.1</code></strong>, for a fix with no public name: an embedding client that cannot load
+is reported as the model's problem rather than as an unopenable vector index whose note suggested deleting
+it (Kokua's client builds on first use, so its failure arrives exactly there). The probe stays where 0.42.0
+put it, and <code>tests/test_aimu_compat.py</code> pins the fix by behavior.</p>
+<p>Before it, the floor was <code>aimu&gt;=0.42.0</code>, for the probe's own capability, a name lookup on
+<code>aimu.memory.SemanticMemoryStore.close</code> resolved on the class. <code>LiveState.close()</code> calls it, so the memory
 store gives back its share of a Chroma system (about seventeen native threads, stopped only when the last
 client on a path closes) rather than holding it for the life of the process; the web front end builds a
 <code>LiveState</code> per connection and per reload. Neither the class nor its <code>MemoryStore</code> base had a <code>close</code> before
@@ -4043,7 +4186,10 @@ on the web, an "Image saved: <path>" line in the terminal). Because a spawned wo
 worker's image reaches the page with no plumbing through the spawn, which is what its own stream could
 not do: that stream ends at its card. The turn persists the records under
 <code>metadata["artifacts"][&lt;user index&gt;]</code>, each with the message it was published after, and replay places
-it there. The image toolset moves AIMU's timestamp-named output to its content address
+it there. A turn that published nothing stores an empty list, because a turn with no entry is one stored
+before artifacts were recorded, and replay serves those by searching the turn's tool results for an
+<code>/images/</code> reference instead. That search accepts only the two names Kokua has stored an image under, so
+the <code>/images/</code> paths a fetched web page is full of are not mistaken for one. The image toolset moves AIMU's timestamp-named output to its content address
 (<code>images.adopt_file</code>) before publishing, so generated images are stored by content like uploads.</p>
 <p>The model gets the image too, through the first audience's channel rather than the second's. The tool's
 final result is an AIMU <code>ToolResult</code> carrying the stored file, so on a vision model AIMU stores the tool
@@ -4346,9 +4492,20 @@ calls it explicitly, as both of Kokua's do, only to choose where its errors get 
 also idempotent and terminal: it records that it ran before its body does anything, so a failed start is
 not retried, since a retry would reconnect a server that a first attempt already appended to the live
 connection list.</p>
+<p><code>start(progress=...)</code> also says what it is waiting on. It reports each step as it begins, as a
+<code>StartupStep</code> record (<code>connecting</code>, naming the MCP servers, then <code>building</code>, the synchronous wiring of the
+entry agent), and leaves the words to the front ends, which share them through <code>startup_notice.describe</code>.
+Both front ends hand it a <code>StartupNotice</code>, which keeps the terminal quiet unless startup passes about two
+seconds, since the web front end starts an assistant on every page load. Past that it prints each step
+and how long startup took. Its delay runs on a thread, not the event loop, because <code>building</code> can block
+the loop for as long as it takes. The web front end also sends each step to the page as a <code>starting</code>
+frame (see below). A <code>progress</code> that raises is logged and startup carries on.</p>
 <p>The page shows that state rather than pretending to be ready: until the <code>ready</code> frame lands it marks
 itself as starting, dimming the conversation and task rows and disabling clicks on them, so a row that
-cannot act yet is visibly inert instead of silently ignoring you. The composer is left alone, since
+cannot act yet is visibly inert instead of silently ignoring you. Its notice names the step a <code>starting</code>
+frame last reported (<code>Starting up: connecting to MCP servers: github...</code>), so a slow start reads as
+waiting on something in particular, and every connect resets it, so a reconnect never opens on the
+previous connection's step. The composer is left alone, since
 neither typing nor sending a message ever depended on the assistant having finished starting.</p>
 <p>What a reconnect does <em>not</em> restore is a turn that was in flight when the socket dropped. <code>build_app</code>
 constructs an <code>Assistant</code> per connection and <code>serve_connection</code> ties its serve loop to that connection's
@@ -4794,8 +4951,11 @@ card would need the same treatment per answer block to match.</p>
 <p>Tests are mock-only. <code>tests/helpers.py</code> provides <code>MockAsyncModelClient</code>; <code>tests/channels.py</code> and
 <code>tests/fakes.py</code> hold the shared channel and MCP/client doubles; <code>tests/conftest.py</code> redirects
 <code>KOKUA_HOME</code> to a temp dir so tests never touch real state. The mock <strong>fakes tool-call rounds</strong> rather
-than running AIMU's real dispatch, so features that hook dispatch (the tool-approval gate) are tested
-by calling <code>agent._prepare_run()</code> then <code>agent.model_client._handle_tool_calls([...])</code> directly.</p>
+than running AIMU's real dispatch, so features that hook dispatch are tested one of two ways. The
+approval gate is asked directly with <code>assistant._gate_for("assistant")(tool_name, arguments)</code>. A tool that
+must run under AIMU's own dispatch is called through
+<code>aimu.aio._tool_loop._AsyncToolLoop(client, [tool], agent_name=...)._call_plain_tool(call, call_id)</code> from
+a client's <code>_chat</code> override. Both reach into private AIMU names.</p>
 <p>Client-side page JS is covered by an <strong>opt-in</strong> end-to-end suite
 (<code>tests/frontends/test_web_e2e.py</code>, marked <code>e2e</code>, deselected by default): it drives the real
 <code>index.html</code> in headless Chromium against a live server backed by a mock client. Run it with

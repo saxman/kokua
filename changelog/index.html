@@ -1135,6 +1135,8 @@
       
         
       
+        
+      
     
     
     
@@ -1204,6 +1206,34 @@
     
   
     Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../explanation/getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting started
   
 
     
@@ -1441,6 +1471,83 @@
   
     <nav class="md-nav" aria-label="Unreleased">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#getting-started" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Getting started
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-welcome-on-first-start" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A welcome on first start
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#setup-skills" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Setup skills
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#opening-a-conversation-for-you" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Opening a conversation for you
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#adding-a-document-collection" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Adding a document collection
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-profile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The profile
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#startup-with-document-collections" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Startup with document collections
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#a-single-agent-by-default" class="md-nav__link">
@@ -1769,6 +1876,83 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#getting-started" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Getting started
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-welcome-on-first-start" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A welcome on first start
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#setup-skills" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Setup skills
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#opening-a-conversation-for-you" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Opening a conversation for you
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#adding-a-document-collection" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Adding a document collection
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-profile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The profile
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#startup-with-document-collections" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Startup with document collections
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#a-single-agent-by-default" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2048,6 +2232,130 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 
 <h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
+<h3 id="getting-started">Getting started<a class="headerlink" href="#getting-started" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Startup warnings, approval docs, and invariants, follow-ups</strong>: the ungated-profile and ungated-collection
+  notices decide "on the code default" from whether <code>config.toml</code> has an <code>[assistant.tools]</code> table, so
+  <code>--confirm-tools</code> over a table-less file still gets the full-list advice. The architecture page records
+  that legacy zero-skill conversations shift their index-keyed metadata by one on restore, turn invariant 1
+  and <code>update_profile</code> say what a <code>/stop</code> leaves running, and a dangling "it" in the configuration
+  reference names <code>lifecycle</code>.</li>
+<li><strong>Welcome and setup skills, follow-ups</strong>: the first-run copy no longer deletes a folder another process
+  created mid-install; the welcome logs the model and task lines it could not read, replays with its
+  timestamp, and a chip click appends to a draft in the composer on a new line instead of overwriting or
+  sending it. <code>kokua skills list</code> has a shorter header, and tests pin the tool names each setup skill calls,
+  the packaged-copy install, and reply-then-reload. The getting-started page notes the welcome is a
+  snapshot and links the skills and pages it names.</li>
+<li><strong>Conversation openings, follow-ups</strong>: <code>start_conversation</code> replies with the normalized title the sidebar
+  shows and ignores stray spaces around <code>skill</code>; opening a conversation from the sidebar retires its "is
+  ready" alert; a conversation just minted for an opening is not read back from the store. The "Sent by
+  Kokua" label keeps its CSS uppercase, as the "proactive" label does.</li>
+<li><strong><code>add_document_collection</code> hardened, and config writes made atomic</strong>: every <code>config.toml</code> write goes
+  through a temp file and <code>os.replace</code> (the same helper <code>update_profile</code> uses), so a crash cannot leave a
+  truncated config. The tool also refuses the home folder's ancestors, resolves hand-written <code>~user</code> entries
+  when checking for duplicates, answers a NUL byte, an unreadable file, or an OS error with a sentence, and
+  takes <code>data_dir</code> as required. An unknown user in a collection <code>path</code> is now a <code>ConfigError</code> naming the
+  entry rather than a startup traceback. An atomic write keeps Windows line endings single and refuses a
+  read-only target with a sentence, where a rename would have silently replaced it.</li>
+<li>
+<p><strong><code>profile</code> hardened</strong>: the toolset is entry point only (a worker declaring it fails startup), a write is
+  atomic, a literal <code>&lt;/profile&gt;</code> in the text is defused in any case or spacing, a build reads at most the
+  cap plus a margin, and the reply to <code>update_profile</code> says what is true when the write did not reach a live
+  system message (a deferred <code>profile</code>: this conversation keeps the loaded text until its agent is rebuilt).</p>
+</li>
+<li>
+<p><strong>A first run that teaches</strong>: the welcome, the three setup skills, <code>start_conversation</code>, the <code>profile</code>
+  toolset, and <code>add_document_collection</code> (entries below) are one experience: a new user asks for setup in
+  their own words and watches the model activate a skill, open a conversation, and record what matters, the
+  profile when it must always be known and memory when it can be fetched. The new page
+  <a href="https://saxman.info/kokua/explanation/getting-started/">Getting started</a> maps each step to its mechanism. An existing
+  <code>config.toml</code> is untouched; startup warns when an agent holds <code>profile</code> or a whole <code>documents</code> grant with
+  no gate on <code>update_profile</code> or <code>add_document_collection</code>.</p>
+</li>
+</ul>
+<h3 id="a-welcome-on-first-start">A welcome on first start<a class="headerlink" href="#a-welcome-on-first-start" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>"Welcome to Kokua"</strong>: a start with no saved conversations opens on a conversation holding a written note
+  rather than a blank one. It says what Kokua is, what this install has (the model, toolset counts, document
+  collections, scheduled tasks, memory, and whether you have a profile), what to watch for on screen with links
+  to the pages that explain each, and three requests to try. It is made without a model call, so it appears even
+  when the model is misconfigured, and a first start that failed leaves it to be rebuilt on the next one. It is
+  display-only, kept beside the conversation and never sent to the model, and <code>kokua export</code> heads it
+  "Kokua". An existing install never sees it. The web page draws it as a Markdown bubble with one chip per
+  request; a chip puts its words in the composer and sends them like a message you typed, so the model
+  answers it as yours, and the chips are gone once you have written in. The terminal prints the text and the
+  requests as "  &gt; " lines to type.</li>
+</ul>
+<h3 id="setup-skills">Setup skills<a class="headerlink" href="#setup-skills" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong><code>about-you</code>, <code>daily-tasks</code>, <code>kokua-tour</code></strong>: three short skills that guide the conversations a new user
+  starts with. They ship inside the package (an exception to <code>skills/</code> living outside it) and are copied into
+  your skills folder on a first run only, never over an existing copy. A copy that fails is logged and
+  skipped, so a full or read-only disk costs a skill rather than the first start. <code>about-you</code> and
+  <code>daily-tasks</code> send a request to start a conversation for them to <code>start_conversation</code>, and begin their
+  steps only inside the conversation that opens. An existing install gets them with
+  <code>kokua skills install</code>, which now works from a wheel for these three.</li>
+</ul>
+<h3 id="opening-a-conversation-for-you">Opening a conversation for you<a class="headerlink" href="#opening-a-conversation-for-you" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong><code>start_conversation</code></strong>: the entry agent can open a new, titled conversation for you, optionally
+  beginning with an installed skill, once its current reply finishes. You are moved into it if you are
+  still on the conversation that asked; otherwise it is left ready and an alert says so, and its opening
+  runs when you first open it, or when Kokua next starts on it (a web page reload counts). Its title is
+  kept to one line and cut to the sidebar's length, as a rename's is. It refuses an
+  empty title, an unknown skill (naming the installed ones), and an unattended run such as a scheduled
+  task, which never moves your view. It is ungated because it creates only Kokua's own state. A spawned
+  worker does not hold it.</li>
+<li><strong>"Sent by Kokua"</strong>: the opening turn's first message is Kokua's words, not yours. The web page labels it
+  "Sent by Kokua", and the Markdown export heads it "Kokua (opening)" instead of "User". Retrying that turn
+  keeps the mark.</li>
+</ul>
+<h3 id="adding-a-document-collection">Adding a document collection<a class="headerlink" href="#adding-a-document-collection" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong><code>add_document_collection</code></strong>: on a whole <code>documents</code> grant, the assistant can append a read-only
+  <code>[[documents.collection]]</code> for a folder you name; it applies on <code>/reload</code>. It refuses every name and folder
+  startup would refuse before writing, so it cannot leave a config that fails to boot. There is no
+  <code>writable</code> argument: the entry agent holds <code>/reload</code>, so a writable add would let it widen its own write
+  reach within one session. It is in the shipped <code>confirm</code> and <code>never_auto_approve</code> lists (the code
+  defaults gain it too). A config written before this change needs both entries added by hand to gate it, and
+  startup raises a notice, like the profile one, for any agent holding <code>documents</code> whole whose policy names
+  none of <code>documents</code>, <code>documents.*</code>, or <code>documents.add_document_collection</code>.</li>
+</ul>
+<h3 id="the-profile">The profile<a class="headerlink" href="#the-profile" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong><code>profile</code> toolset</strong>: a short file, <code>$KOKUA_HOME/data/profile.md</code> (at most 2,000 characters), embedded in
+  every turn's system message, for what the user wants the assistant to always know. Memory is retrieved
+  when the model thinks to search it; the profile is always in context, at the price of being paid for on
+  every turn. <code>read_profile</code> and <code>update_profile</code> are shipped resident on the entry agent, and
+  <code>profile.update_profile</code> is in the shipped <code>[assistant.tools].confirm</code> because its text lands in every
+  later system message. <code>update_profile</code> refuses over the cap and after a hand edit it has not read.
+  An existing <code>config.toml</code> is untouched: to opt in, add <code>profile</code> to an agent's <code>available</code> (and
+  <code>resident</code>), and <code>"profile.update_profile"</code> to <code>[assistant.tools].confirm</code>. A config with no
+  <code>[assistant.tools]</code> table runs on the code default, and a table naming only that entry would replace the
+  default whole, so write the default's nine entries in with it; the startup notice lists them.</li>
+</ul>
+<h3 id="startup-with-document-collections">Startup with document collections<a class="headerlink" href="#startup-with-document-collections" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>A resident <code>documents</code> toolset no longer stalls startup</strong> (#48). Building <code>[documents].embedding_model</code>'s
+  client imports torch and sentence-transformers for an <code>hf:</code> model, which took 12 to 44 seconds, and it
+  happened while the entry agent was wired, on the event loop, so the page rendered and then answered
+  nothing until it finished. The client now builds itself on the first search, on a tool worker thread.
+  Only the setting's shape (<code>provider:model_id</code>) is checked at startup. A model that cannot be built is
+  reported on first use instead: search runs keyword-only and says why, one alert tells the user, and
+  later searches do not retry the build.</li>
+<li><strong>A slow startup says what it is waiting on</strong> (#49). <code>Assistant.start(progress=...)</code> reports each step as
+  a <code>StartupStep</code> (<code>connecting</code> to the named MCP servers, then <code>building</code> the assistant's tools). In the
+  terminal, both front ends print nothing for a start under about two seconds; past that they name each
+  step (<code>Kokua is still starting: connecting to MCP servers: github, stocks...</code>) and end with <code>Kokua is
+  ready (started in N s).</code> The web front end prints those lines, and its <code>ERROR:</code> line for a connection
+  whose assistant cannot be built (formerly <code>[error] ...</code>), in uvicorn's own format (<code>INFO:     Kokua is
+  ready ...</code>), so they no longer read as a different program's beside uvicorn's <code>connection open</code>. So does
+  the agent access summary <code>--debug</code> prints, which each front end now prints itself rather than
+  <code>kokua.cli</code>, since only the front end knows how its console reads. The web front end also sends each step as a <code>starting</code> frame, and the page's
+  startup notice names it (<code>Starting up: building the assistant's tools...</code>). The notice now sits on its
+  own line under the sidebar's top bar, in the normal text color rather than dimmed, and announces itself
+  to screen readers.</li>
+</ul>
 <h3 id="a-single-agent-by-default">A single agent by default<a class="headerlink" href="#a-single-agent-by-default" title="Permanent link">&para;</a></h3>
 <ul>
 <li><strong><code>kokua config init</code> writes one agent.</strong> The shipped <code>[agents.assistant]</code> now holds <code>web</code> (resident)
@@ -2103,6 +2411,11 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 </ul>
 <h3 id="fixes">Fixes<a class="headerlink" href="#fixes" title="Permanent link">&para;</a></h3>
 <ul>
+<li><strong>A restored conversation sends its system message again when no skill is installed.</strong> AIMU's <code>restore</code>
+  drops the stored system entry and a client seeds one only into an empty history; the skill catalogue's
+  reinjection put it back, but does nothing with no skill installed. So a conversation reopened from the
+  store, after a restart or a switch back, ran on no system prompt at all, profile and toolset guidance
+  included. The agent builder now reinserts it after restoring.</li>
 <li><strong>A task the model schedules mid-chat now appears in the web sidebar.</strong> The page used to learn about
   tasks only on connect, from its own task controls, or from the Tasks section's refresh button. A first
   task never appeared at all, because that section, refresh button included, is hidden while the list is
@@ -2114,6 +2427,16 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
   its reasoning, tool calls, or answer. It now runs streamed, as a reactive turn does: muted while nobody
   views it, recorded for a switch-in, and live once the user is there. In the terminal, where a firing runs
   in the conversation being read, it still prints only its reply.</li>
+<li><strong>A conversation that read web pages no longer reloads with broken "image" bubbles.</strong> Replay searched
+  every tool result for <code>/images/&lt;name&gt;</code> and drew each match as an image, so an image path inside a
+  fetched page (<code>.../highwire/images/twitter.png</code>, a site-relative <code>/images/logo.png</code>) became a bubble
+  pointing at Kokua's own <code>/images/</code> route, which 404ed and showed its alt text, "image". The search is
+  meant only for turns stored before artifacts were recorded, but it ran on every turn that published no
+  file, since those wrote no record. Now such a turn records an empty list, and the search accepts only
+  the names Kokua stores images under (a sha256, or the timestamp name of an older generated image) where
+  they are not the tail of a longer URL. The Markdown export had the same false <code>_[image: ...]_</code> lines.
+  Turns already stored without a record still go through the search, which the stricter match now keeps
+  from misfiring.</li>
 </ul>
 <h3 id="compatibility">Compatibility<a class="headerlink" href="#compatibility" title="Permanent link">&para;</a></h3>
 <ul>
@@ -2125,9 +2448,13 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
   <code>installed_toolset_names()</code> is compared with to report plugins added or removed since start.</li>
 <li><code>kokua.frontends.web.serve</code> now takes the parsed command line, <code>serve(config, args)</code>, since a reload
   re-resolves the config from it.</li>
-<li><strong>Requires <a href="https://github.com/saxman/aimu">AIMU</a> 0.42.0 or newer.</strong> Today the floor is <strong>0.42.0</strong>, for
-  <code>SemanticMemoryStore.close()</code>, which <code>LiveState.close()</code> now calls, so the memory store releases its share
-  of a Chroma system (about seventeen native threads, stopped only when the last client on a path closes)
+<li><strong>Requires <a href="https://github.com/saxman/aimu">AIMU</a> 0.42.1 or newer.</strong> Today the floor is <strong>0.42.1</strong>, for
+  the fix to how a passage index reports an embedding client that cannot load (saxman/aimu#24): before it,
+  the search note for a <code>documents</code> model that could not be built told the model that deleting the vector
+  index would help, which would only throw away embeddings. The preflight's probe stays on
+  <code>SemanticMemoryStore.close</code>, since the fix has no public name to check; <code>tests/test_aimu_compat.py</code> pins
+  it. The floor before it was 0.42.0, for <code>SemanticMemoryStore.close()</code>, which <code>LiveState.close()</code> now
+  calls, so the memory store releases its share of a Chroma system (about seventeen native threads, stopped only when the last client on a path closes)
   instead of keeping it for the life of the process. The web front end builds a <code>LiveState</code> per connection
   and per reload, so each one used to leave a client behind. The preflight probes
   <code>aimu.memory.SemanticMemoryStore.close</code>, a plain name lookup: neither the class nor its base had a <code>close</code>
