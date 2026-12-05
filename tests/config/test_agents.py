@@ -144,10 +144,10 @@ def test_a_removed_per_agent_key_fails(tmp_path):
 
 def test_an_agent_declares_its_own_model(tmp_path):
     body = MINIMAL.replace(
-        'tools = { available = ["web"] }', 'tools = { available = ["web"] }\nmodel = "ollama:qwen3:32b"'
+        'tools = { available = ["web"] }', 'tools = { available = ["web"] }\nmodel = "ollama:qwen4:35b-a3b"'
     )
     config = _load(tmp_path, body)
-    assert config.agents["researcher"].model == "ollama:qwen3:32b"
+    assert config.agents["researcher"].model == "ollama:qwen4:35b-a3b"
     assert config.agents["assistant"].model is None
 
 
@@ -160,11 +160,11 @@ def test_an_agents_model_must_be_a_string(tmp_path):
 
 def test_model_for_falls_back_to_the_default_when_an_agent_declares_none(tmp_path):
     body = MINIMAL.replace(
-        'tools = { available = ["web"] }', 'tools = { available = ["web"] }\nmodel = "ollama:qwen3:32b"'
+        'tools = { available = ["web"] }', 'tools = { available = ["web"] }\nmodel = "ollama:qwen4:35b-a3b"'
     )
     config = _load(tmp_path, body)
     config.model = "ollama:qwen3:8b"
-    assert config.model_for("researcher") == "ollama:qwen3:32b"
+    assert config.model_for("researcher") == "ollama:qwen4:35b-a3b"
     assert config.model_for("assistant") == "ollama:qwen3:8b"
 
 

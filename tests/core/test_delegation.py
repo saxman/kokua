@@ -98,17 +98,17 @@ def test_a_nested_spawn_tool_offers_only_the_childs_own_targets(tmp_path):
 def test_a_spec_carries_the_model_its_agent_declares(tmp_path):
     agents = {
         "assistant": AgentConfig(delegates_to=["researcher"]),
-        "researcher": AgentConfig(available=["web"], model="ollama:qwen3:32b"),
+        "researcher": AgentConfig(available=["web"], model="ollama:qwen4:35b-a3b"),
     }
     config, state = _state(tmp_path, agents)
-    assert build_agent_specs(config, state, "assistant")["researcher"]["model"] == "ollama:qwen3:32b"
+    assert build_agent_specs(config, state, "assistant")["researcher"]["model"] == "ollama:qwen4:35b-a3b"
 
 
 def test_a_spec_declaring_no_model_carries_none_so_the_spawn_default_applies(tmp_path):
     """AIMU reads a missing spec ``model`` as "use the tool's own model", which is the default one the
     delegate was built with. A worker therefore inherits the default rather than its delegator's pin."""
     agents = {
-        "assistant": AgentConfig(delegates_to=["researcher"], model="ollama:qwen3:32b"),
+        "assistant": AgentConfig(delegates_to=["researcher"], model="ollama:qwen4:35b-a3b"),
         "researcher": AgentConfig(available=["web"]),
     }
     config, state = _state(tmp_path, agents)
@@ -185,12 +185,12 @@ def _captured_spawn_kwargs(monkeypatch, config, state, agent) -> dict:
 
 def test_the_delegate_is_built_with_the_default_model_not_the_delegators_pin(tmp_path, monkeypatch):
     agents = {
-        "assistant": AgentConfig(delegates_to=["researcher"], model="ollama:qwen3:32b"),
+        "assistant": AgentConfig(delegates_to=["researcher"], model="ollama:qwen4:35b-a3b"),
         "researcher": AgentConfig(available=["web"]),
     }
     config, state = _state(tmp_path, agents)
     config.model = "ollama:qwen3:8b"
-    agent = _FakeAgent("assistant", "ollama:qwen3:32b")
+    agent = _FakeAgent("assistant", "ollama:qwen4:35b-a3b")
     assert _captured_spawn_model(monkeypatch, config, state, agent) == "ollama:qwen3:8b"
 
 
@@ -529,7 +529,7 @@ def test_the_delegate_is_built_with_the_metrics_forwarder(tmp_path, monkeypatch)
         "researcher": AgentConfig(),
     }
     config, state = _state(tmp_path, agents)
-    captured = _captured_spawn_kwargs(monkeypatch, config, state, _FakeAgent("assistant", "ollama:qwen3:32b"))
+    captured = _captured_spawn_kwargs(monkeypatch, config, state, _FakeAgent("assistant", "ollama:qwen4:35b-a3b"))
     assert captured["events"] is record_event
 
 

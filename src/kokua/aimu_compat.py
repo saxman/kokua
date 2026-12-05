@@ -1,6 +1,6 @@
 """Startup preflight: confirm the installed AIMU is new enough to run Kokua.
 
-The ``aimu>=0.42.1`` requirement in ``pyproject.toml`` covers a normal install and nothing else. uv
+The ``aimu>=0.44.0`` requirement in ``pyproject.toml`` covers a normal install and nothing else. uv
 installs a ``[tool.uv.sources]`` path source *without* checking it against the version specifier -- a
 declared ``aimu>=0.99.0`` will happily install and lock a 0.13.1 sibling -- so in a development checkout
 the pin is not a constraint on the AIMU actually running. This module is what enforces the floor there.
@@ -354,9 +354,22 @@ import inspect
 from importlib.metadata import PackageNotFoundError, version
 from typing import Optional
 
-MINIMUM_AIMU = (0, 42, 1)
+MINIMUM_AIMU = (0, 44, 0)
 
-# The floor is 0.42.1, for a bug fix the probe cannot see. Kokua's embedding client builds on first use
+# The floor is 0.44.0, for model catalogs rather than for anything Kokua's code calls. 0.43.0 added Qwen 4
+# 35B-A3B (`ollama:qwen4:35b-a3b`, `omlx:Qwen4-35B-A3B`) and mapped the portable `thinking` levels into each
+# model's own effort vocabulary, which Qwen 4 needs because its chat template raises on `"medium"`. 0.44.0
+# retired shut-down cloud models and trimmed superseded local ones, among them `ollama:qwen3:32b`, the
+# model Kokua's examples named for a bigger worker, so the examples moved to Qwen 4 in the same change.
+#
+# The probe stays where 0.42.0 put it, on the 0.28.0 reasoning: every one of these fails loudly on an older
+# checkout. A catalog entry it lacks is an unknown-model `ValueError` when the client is built, and a level
+# it does not map reaches Qwen 4's template on an OpenAI-compatible server, which raises on the turn. A
+# membership check on `OllamaModel.__members__` for `QWEN_4_35B` could date a checkout, but a probe slot buys
+# the most on a capability that fails silently, and neither does; the mapping itself
+# (`effort_for_level`) is private, the 0.20.0 trap if gripped. The version floor covers both.
+#
+# Previously, from 0.42.1: the floor was 0.42.1, for a bug fix the probe cannot see. Kokua's embedding client builds on first use
 # (`registry.context.LazyEmbeddingClient`), so a model that cannot be built fails when the passage index
 # first asks the client what model it is. Before 0.42.1 that read sat inside the index's vectors open, so the
 # failure was classified as an unopenable vector index: the search note the model reads said deleting the
@@ -364,7 +377,7 @@ MINIMUM_AIMU = (0, 42, 1)
 # `ImportError` from the client was taken for a missing chromadb and failed the search outright, and every
 # retry opened a Chroma client to fail again. 0.42.1 reads the identity first and reports the model.
 #
-# The probe stays where 0.42.0 put it. The fix lives in a private method and a private signature
+# The probe stayed where 0.42.0 put it. The fix lives in a private method and a private signature
 # (`PassageIndex._record_embedder_failure`, `_open_collection`'s new argument), the internals a later
 # refactor would rename and a probe gripping them would turn into a wall in front of a newer, working AIMU:
 # the 0.20.0 trap. Nothing public changed, so a checkout claiming 0.42.1 without the fix passes the

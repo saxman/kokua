@@ -1521,9 +1521,15 @@ now: the method has a default implementation on the ABC (read everything, keep t
 messages), correct anywhere and slow where a full read is expensive, so a name lookup cannot tell
 `TinyDBSessionStore`'s override from a plain inheritance of the default.
 
-The floor is now **`aimu>=0.42.1`**, for a fix with no public name: an embedding client that cannot load
+The floor is now **`aimu>=0.44.0`**, for model catalogs rather than for anything Kokua's code calls: 0.43.0
+added Qwen 4 35B-A3B and maps the portable `thinking` levels into each model's own effort vocabulary, and
+0.44.0 retired shut-down cloud models and removed superseded local ones, including the `ollama:qwen3:32b`
+that Kokua's examples used to name. Both fail loudly on an older checkout (an unknown model is a
+`ValueError` when its client is built), so the probe stays where 0.42.0 put it.
+
+Before it, the floor was `aimu>=0.42.1`, for a fix with no public name: an embedding client that cannot load
 is reported as the model's problem rather than as an unopenable vector index whose note suggested deleting
-it (Kokua's client builds on first use, so its failure arrives exactly there). The probe stays where 0.42.0
+it (Kokua's client builds on first use, so its failure arrives exactly there). The probe stayed where 0.42.0
 put it, and `tests/test_aimu_compat.py` pins the fix by behavior.
 
 Before it, the floor was `aimu>=0.42.0`, for the probe's own capability, a name lookup on

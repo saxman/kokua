@@ -210,7 +210,9 @@ model = "ollama:qwen3:8b"
 
 Unset, Kokua resolves `$AIMU_LANGUAGE_MODEL`, and failing that the first already-running local model it
 finds: a running Ollama server first, then a local OpenAI-compatible server. **A cloud model is never
-auto-selected.** If nothing resolves, startup fails with an actionable message.
+auto-selected.** If nothing resolves, startup fails with an actionable message. On a server with several
+models, the pick is the first installed, tool-capable one in AIMU's catalog order, so pulling a newer model
+can change it (`qwen4:35b-a3b` is first in the Ollama catalog); set `model` to keep a choice.
 
 The string has two optional suffixes for servers AIMU does not know about:
 
@@ -265,10 +267,12 @@ instead.
 | `true` | reason, at the model's own default effort |
 | `"low"`, `"medium"`, `"high"` | reason at this effort |
 
-Two caveats. A level is **advisory** on a model whose card does not declare effort-level support: AIMU
-warns once, and reasoning is still on, just not at the level asked for. And `false` additionally selects
-the model card's instruct-mode sampling profile where the card specifies one (the Qwen 3.5, 3.6, and 3.8
-cards do; most models have a single profile and are unaffected), because a model's thinking-mode and
+Three caveats. A level is **advisory** on a model whose card does not declare effort-level support: AIMU
+warns once, and reasoning is still on, just not at the level asked for. A level is mapped into the model's
+own effort vocabulary where the card declares one, so it is not always sent as written: Qwen 4 accepts
+`low`, `high`, and `xhigh`, so `"medium"` reaches it as `high` and `"high"` as `xhigh`. And `false`
+additionally selects the model card's instruct-mode sampling profile where the card specifies one (the
+Qwen 3.5, 3.8, and 4 cards do; most models have a single profile and are unaffected), because a model's thinking-mode and
 non-thinking-mode sampling defaults are usually different.
 
 An agent's declaration is resolved on "is it unset", not on truthiness, so `thinking = false` on an agent
@@ -791,8 +795,8 @@ keeps the default's context length.
 ```toml
 [agents.researcher]
 description = "Research specialist: gather and verify information from the web."
-model = "ollama:qwen3:32b"     # this worker alone runs on a bigger model
-thinking = "high"              # ...and reasons harder than the rest
+model = "ollama:qwen4:35b-a3b"         # this worker alone runs on a bigger model
+thinking = "high"                      # ...and reasons harder than the rest
 system_message = "You are a research sub-agent. ..."
 
 [agents.researcher.tools]
@@ -1054,7 +1058,7 @@ See [who may change which key](#who-may-change-which-key).
 [reviewers.plan]
 description = "Reviews a plan against the request."
 thinking = "high"
-model = "ollama:qwen3:32b"
+model = "ollama:qwen4:35b-a3b"
 system_message = """\
 Reject a plan that solves a different problem than the one asked, that cannot be checked when it is \
 done, or that spends a tool call it does not need."""

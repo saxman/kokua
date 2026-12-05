@@ -84,11 +84,11 @@ async def test_diag_reports_the_model_each_agent_runs_on(tmp_path):
     from tests.channels import FakeChannel
 
     agents = delegating_agents()
-    agents["researcher"].model = "ollama:qwen3:32b"
+    agents["researcher"].model = "ollama:qwen4:35b-a3b"
     config = _config(tmp_path, model="ollama:qwen3:8b", agents=agents)
     assistant = await Assistant.create(config, FakeChannel(), client=MockAsyncModelClient([]))
 
-    assert "- model: ollama:qwen3:8b | researcher: ollama:qwen3:32b" in assistant._diag_report()
+    assert "- model: ollama:qwen3:8b | researcher: ollama:qwen4:35b-a3b" in assistant._diag_report()
 
 
 async def test_diag_names_the_model_aimu_resolved_when_the_config_declares_none(tmp_path):

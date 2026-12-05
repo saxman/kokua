@@ -729,10 +729,37 @@ def test_the_floor_covers_the_skill_agent_parameter_the_probe_no_longer_grips():
     assert "steering" not in inspect.signature(SkillAgent.run).parameters
 
 
-def test_the_floor_is_0_42_1():
+def test_the_floor_is_0_44_0():
     from kokua.aimu_compat import MINIMUM_AIMU
 
-    assert MINIMUM_AIMU == (0, 42, 1)
+    assert MINIMUM_AIMU == (0, 44, 0)
+
+
+def test_the_floor_catalogs_qwen_4_and_maps_its_thinking_levels():
+    """0.43.0's half of the floor. The probe does not check it (both halves fail loudly on an older AIMU), so
+    this pins it. Qwen 4's chat template raises on ``medium``, which is why the mapping matters at all; the
+    mapping is private in AIMU, which this test may reach into and the preflight may not."""
+    from aimu.models._internal.thinking import effort_for_level
+    from aimu.models.model_client import resolve_model
+
+    for name in ("ollama:qwen4:35b-a3b", "omlx:Qwen4-35B-A3B"):
+        levels = resolve_model(name).model.spec.effort_levels
+        assert (effort_for_level("medium", levels), effort_for_level("high", levels)) == ("high", "xhigh")
+
+
+def test_every_model_the_shipped_example_names_resolves():
+    """0.44.0 removed models from AIMU's catalogs, and the example config named one of them as the bigger
+    model a worker or reviewer could run on, so uncommenting it would have failed startup. Commented lines
+    are read too, because they are the ones a user uncomments."""
+    import re
+
+    from aimu.models.model_client import resolve_model
+
+    example = (Path(aimu_compat.__file__).parent / "config.example.toml").read_text()
+    models = re.findall(r'^#?\s*model = "([^"]+)"', example, flags=re.MULTILINE)
+    assert models, "the pattern matched nothing, so nothing is checked"
+    for name in models:
+        resolve_model(name)
 
 
 def test_the_floor_covers_an_embedder_that_cannot_load_being_the_models_problem(tmp_path):

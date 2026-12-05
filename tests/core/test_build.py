@@ -130,13 +130,13 @@ def test_model_record_names_the_entry_agent_and_only_the_agents_that_override_it
     from kokua.core.build import model_record
 
     agents = delegating_agents()
-    agents["researcher"].model = "ollama:qwen3:32b"
+    agents["researcher"].model = "ollama:qwen4:35b-a3b"
     config = _config(tmp_path, model="ollama:qwen3:8b", agents=agents)
 
     assert model_record(config) == {
         "agent": "assistant",
         "model": "ollama:qwen3:8b",
-        "overrides": {"researcher": "ollama:qwen3:32b"},
+        "overrides": {"researcher": "ollama:qwen4:35b-a3b"},
     }
 
 
@@ -210,7 +210,7 @@ async def test_an_unresolvable_approval_reviewer_model_refuses_to_start_with_the
 
 
 async def test_a_valid_declared_reviewer_model_passes(tmp_path):
-    cfg = _config(tmp_path, reviewers={"plan": ReviewerConfig(model="ollama:qwen3:32b")})
+    cfg = _config(tmp_path, reviewers={"plan": ReviewerConfig(model="ollama:qwen4:35b-a3b")})
     assistant = await Assistant.create(cfg, FakeChannel(), client=MockAsyncModelClient([]))
     assert assistant is not None
 
@@ -1017,11 +1017,11 @@ def test_an_agents_client_is_built_with_the_model_it_declares(tmp_path, monkeypa
     from kokua.core.build import wire_agent
 
     agents = example_agents()
-    agents["assistant"].model = "ollama:qwen3:32b"
+    agents["assistant"].model = "ollama:qwen4:35b-a3b"
     config = _config(tmp_path, agents=agents, model="ollama:qwen3:8b")
     state = _live_state(config)
     model = _captured_client_model(monkeypatch, config, lambda: wire_agent(config, state, "assistant"))
-    assert model == "ollama:qwen3:32b"
+    assert model == "ollama:qwen4:35b-a3b"
 
 
 def test_an_agent_declaring_no_model_is_built_with_the_default(tmp_path, monkeypatch):

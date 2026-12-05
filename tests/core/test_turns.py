@@ -1162,7 +1162,7 @@ async def test_a_spawn_card_records_the_workers_own_model(tmp_path):
     """The card is what the stored JSON replays, and a worker need not run on the model that answered
     the turn: this is the only record of which model produced its part."""
     agents = delegating_agents()
-    agents["researcher"].model = "ollama:qwen3:32b"
+    agents["researcher"].model = "ollama:qwen4:35b-a3b"
     client = _SpawningClient()
     config = _config(tmp_path, model="ollama:qwen3:8b", agents=agents)
     assistant = await Assistant.create(config, FakeChannel(), client=client)
@@ -1171,7 +1171,7 @@ async def test_a_spawn_card_records_the_workers_own_model(tmp_path):
     await assistant._handle(ChannelMessage(text="delegate this", channel="fake"), conversation_id=assistant._active_id)
 
     card = assistant._store.get(assistant._active_id).metadata["subagent"]["0"][0]
-    assert card["model"] == "ollama:qwen3:32b"
+    assert card["model"] == "ollama:qwen4:35b-a3b"
 
 
 async def test_turn_records_the_model_that_answered_it_under_its_user_index(tmp_path):
@@ -1206,13 +1206,13 @@ async def test_a_turn_records_the_toolset_behind_each_tool_call_under_its_user_i
 
 async def test_a_turn_records_the_entry_agents_own_model_over_the_default(tmp_path):
     agents = example_agents()
-    agents["assistant"].model = "ollama:qwen3:32b"
+    agents["assistant"].model = "ollama:qwen4:35b-a3b"
     config = _config(tmp_path, model="ollama:qwen3:8b", agents=agents)
     assistant = await Assistant.create(config, FakeChannel(), client=MockAsyncModelClient(["hi"]))
 
     await assistant._handle(ChannelMessage(text="hello", channel="fake"), conversation_id=assistant._active_id)
 
-    assert assistant._store.get(assistant._active_id).metadata["model"]["0"] == "ollama:qwen3:32b"
+    assert assistant._store.get(assistant._active_id).metadata["model"]["0"] == "ollama:qwen4:35b-a3b"
 
 
 async def test_a_turn_on_a_conversation_not_being_viewed_still_records(tmp_path):
