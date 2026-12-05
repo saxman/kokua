@@ -16,7 +16,7 @@ resident = ["memory", "config", "conversations", "planning", "capabilities", "ti
 
 [agents.researcher]
 description = "Research specialist: gather and verify information from the web."
-# model = "ollama:qwen3:32b"
+# model = "ollama:qwen4:35b-a3b"
 # thinking = "high"
 # max_iterations = 25
 system_message = """\

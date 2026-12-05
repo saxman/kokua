@@ -109,8 +109,8 @@ description = "Research specialist: gather and verify information from the web."
 system_message = """\
 You are a research sub-agent. Verify claims against sources rather than memory, and return a concise \
 findings summary that names its sources."""
-# model = "ollama:qwen3:32b"   # a bigger model for this role alone
-# max_iterations = 25          # search-heavy work needs rounds
+# model = "ollama:qwen4:35b-a3b" # a bigger model for this role alone
+# max_iterations = 25            # search-heavy work needs rounds
 [agents.researcher.tools]
 available = ["web", "misc", "time", "messaging"]
 ```

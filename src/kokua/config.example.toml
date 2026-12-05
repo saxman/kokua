@@ -157,7 +157,7 @@ cost them their data."""
 # [reviewers.plan]
 # description = "Reviews a plan against the request."
 # thinking = "high"
-# model = "ollama:qwen3:32b"
+# model = "ollama:qwen4:35b-a3b"
 # system_message = "..."
 
 # Remote MCP servers. An agent reaches one only by naming it in `available` (or declaring "all").

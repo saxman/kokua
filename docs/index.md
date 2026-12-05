@@ -16,7 +16,7 @@ its own proactive work, and remembers facts and documents across conversations.
 A toy cannot teach what real work costs, so Kokua does real work. And the machinery is meant to be
 followed rather than taken on faith, so every mechanism above is there to be read, run, and extended.
 
-Install from PyPI (Python 3.14+; [AIMU](https://saxman.info/aimu/) 0.42.1 or newer comes with it):
+Install from PyPI (Python 3.14+; [AIMU](https://saxman.info/aimu/) 0.44.0 or newer comes with it):
 
 ```bash
 uv tool install 'kokua[web]'       # or: pip install 'kokua[web]'

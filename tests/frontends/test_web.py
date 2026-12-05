@@ -380,7 +380,7 @@ async def test_web_channel_send_models_emits_frame():
     model while the tooltip carries every agent that declares its own."""
     ws = _FakeWS()
     channel = WebChannel(ws)
-    record = {"agent": "assistant", "model": "ollama:qwen3:8b", "overrides": {"researcher": "ollama:qwen3:32b"}}
+    record = {"agent": "assistant", "model": "ollama:qwen3:8b", "overrides": {"researcher": "ollama:qwen4:35b-a3b"}}
     await channel.send_models(record)
     assert ws.frames == [{"type": "models", **record}]
 

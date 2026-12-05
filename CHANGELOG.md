@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- **Requires [AIMU](https://github.com/saxman/aimu) 0.44.0 or newer.** Today the floor is **0.44.0**, so
+  Kokua can run Qwen 4 35B-A3B (`ollama:qwen4:35b-a3b`, `omlx:Qwen4-35B-A3B`), which AIMU 0.43.0 added
+  along with mapping `thinking` levels into each model's own effort vocabulary: on Qwen 4, `"medium"` is
+  sent as `high` and `"high"` as `xhigh`, since its template rejects `medium`. AIMU 0.44.0 removes
+  superseded local models and retired cloud ones; a config naming one (`ollama:qwen3:32b`, `gemini-2.5-*`,
+  `o3`) now fails when its client is built, naming the model. An MLX bf16 build is no longer catalogued
+  either, but it does not fail: it resolves as an ad-hoc model with no declared capabilities, so name them
+  in the string (`omlx:Qwen3.8-27B-bf16;tools,thinking,vision`) or the model gets no tools. The examples in
+  `config.example.toml` and the docs that named `ollama:qwen3:32b` name `ollama:qwen4:35b-a3b` instead.
+  With no `[assistant].model` set, a pulled `qwen4:35b-a3b` becomes the auto-selected default, because it
+  is first in AIMU's Ollama catalog; set `model` to keep another. The preflight's probe stays on
+  `SemanticMemoryStore.close`, since both releases fail loudly on an older checkout.
+
 ## 0.2.0 (2026-12-03)
 
 A first run that teaches: a new install opens on a welcome that explains what to watch, and the model sets
@@ -219,7 +234,7 @@ read-only document collections it can add), each gated and documented. Also: a s
   `installed_toolset_names()` is compared with to report plugins added or removed since start.
 - `kokua.frontends.web.serve` now takes the parsed command line, `serve(config, args)`, since a reload
   re-resolves the config from it.
-- **Requires [AIMU](https://github.com/saxman/aimu) 0.42.1 or newer.** Today the floor is **0.42.1**, for
+- **The AIMU floor was 0.42.1 at this release**, for
   the fix to how a passage index reports an embedding client that cannot load (saxman/aimu#24): before it,
   the search note for a `documents` model that could not be built told the model that deleting the vector
   index would help, which would only throw away embeddings. The preflight's probe stays on
