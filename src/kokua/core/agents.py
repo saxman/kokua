@@ -28,6 +28,7 @@ from kokua.core.metrics import record_event
 from kokua.core.transcripts import SPAWN_SUBAGENT_TOOL_NAME
 from kokua.plugins import discover_toolsets, own_distribution_toolset_names
 from kokua.registry.context import LiveState, ToolsetContext
+from kokua.toolsets.documents import TOOLSET_NAME as DOCUMENTS_TOOLSET
 from kokua.registry.registry import (
     RESERVED_GATE_NAMESPACE,
     Toolset,
@@ -182,6 +183,32 @@ def available_for(config: AssistantConfig, registry: ToolsetRegistry, agent_name
         (name for name, toolset in registry.items() if is_entry or not toolset.entry_point_only),
         key=functools.partial(_trust_rank, registry),
     )
+
+
+def collections_held(config: AssistantConfig, registry: ToolsetRegistry, agent_name: str) -> dict[str, bool]:
+    """Each document collection ``agent_name`` holds, mapped to whether it may write it.
+
+    Read off the agent's availability rather than ``[[documents.collection]]``, because what a front end
+    shows as available has to be what the agent can actually reach: a writable collection granted as
+    ``<name>`` alone is read-only to that agent, and a declared collection it was never granted is absent.
+    A whole ``documents`` grant holds every part, so it is resolved as every part rather than by re-reading
+    the config, which keeps the parts (``toolsets/documents.py``'s ``_parts``) the one place that says which
+    collections are writable.
+    """
+    parts = registry.parts
+    documents_parts = [name for name, (toolset, _) in parts.items() if toolset == DOCUMENTS_TOOLSET]
+    held: dict[str, bool] = {}
+    for name in available_for(config, registry, agent_name):
+        if name == DOCUMENTS_TOOLSET:
+            granted = documents_parts
+        elif name in documents_parts:
+            granted = [name]
+        else:
+            continue
+        for part in granted:
+            collection, writable = parts[part][1]
+            held[collection] = held.get(collection, False) or writable
+    return held
 
 
 def _trust_rank(registry: ToolsetRegistry, name: str) -> int:
