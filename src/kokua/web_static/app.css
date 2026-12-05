@@ -67,6 +67,7 @@ body {
 :root[data-sidebar-collapsed="true"] #wordmark,
 :root[data-sidebar-collapsed="true"] #booting-notice,
 :root[data-sidebar-collapsed="true"] #tasks,
+:root[data-sidebar-collapsed="true"] #collections,
 :root[data-sidebar-collapsed="true"] #conversations { display: none; }
 body.resizing { user-select: none; }
 /* `flex: 0 1 auto`, not `1 1 auto`: the section takes the height it needs and no more, so the tasks
@@ -156,17 +157,42 @@ body.booting #conv-list, body.booting #task-list { opacity: 0.55; pointer-events
 .section-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; background: none;
   border: none; cursor: pointer; padding: 4px 6px; border-radius: 6px; color: var(--fg-faint);
   font-size: 0.8em; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
-.section-toggle:hover, #tasks-refresh:hover { background: var(--surface); color: var(--fg); }
+.section-toggle:hover, #tasks-refresh:hover, #collections-refresh:hover { background: var(--surface); color: var(--fg); }
 .section-toggle .caret { font-size: 0.9em; transition: transform 0.12s ease; }
 .section-toggle[aria-expanded="false"] .caret { transform: rotate(-90deg); }
 .section-count { color: var(--fg-faint); font-weight: 400; }
+
+/* --- Document collections section ---------------------------------------------------------- */
+/* Below the tasks and capped smaller: it is something to check now and then, not something to work in. */
+#collections { flex: none; max-height: 40%; display: flex; flex-direction: column; min-height: 0;
+  border-top: 1px solid var(--border); padding-top: 8px; }
+#collections.hidden { display: none; }
+#collection-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column;
+  gap: 2px; overflow-y: auto; min-height: 0; }
+#collection-list[hidden] { display: none; }
+.collection-row { display: flex; flex-direction: column; padding: 4px 8px; border-radius: 6px; min-width: 0; }
+.collection-row:hover { background: var(--surface); }
+/* Declared but not granted to the assistant: still listed, so the config and what the assistant can read
+   cannot quietly differ, but dimmed so it does not read as available. */
+.collection-row.unavailable { opacity: 0.55; }
+.collection-head { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.collection-name { font-size: 0.88em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.collection-badge { flex: none; font-size: 0.68em; color: var(--fg-faint); border: 1px solid var(--border);
+  border-radius: 4px; padding: 0 4px; }
+/* The long "not available" badge gives up its width long before the name does: the name says which
+   collection this is, and the dimming already says it is unavailable. */
+.collection-row.unavailable .collection-badge { flex: 0 100 auto; min-width: 0; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+.collection-description, .collection-folder, .collection-meta { font-size: 0.72em; color: var(--fg-faint);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.collection-meta.error { color: var(--danger); }
 
 /* --- Scheduled tasks section ---------------------------------------------------------------- */
 /* Capped at 45% of the sidebar and scrolling internally: the conversation list keeps the rest. */
 #tasks { flex: none; max-height: 45%; display: flex; flex-direction: column; min-height: 0;
   border-top: 1px solid var(--border); padding-top: 8px; }
 #tasks.hidden { display: none; }
-#tasks-refresh { flex: none; background: none; border: none; color: var(--fg-faint); cursor: pointer;
+#tasks-refresh, #collections-refresh { flex: none; background: none; border: none; color: var(--fg-faint); cursor: pointer;
   font-size: 1.1em; line-height: 1; padding: 4px 7px; border-radius: 6px; }
 #task-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column;
   gap: 2px; overflow-y: auto; min-height: 0; }

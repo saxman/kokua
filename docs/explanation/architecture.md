@@ -2102,7 +2102,7 @@ genuinely down.
 Almost none of the work is on the client, because the server was already written for this: it resyncs its
 entire view on every connection (`_sync_view` sends the conversation list and the active conversation's
 history, followed by the settings, then the models, the tasks, and a closing `ready` once the assistant
-has started), and the page's `history` handler clears the transcript before replaying it. So a reconnected
+has started, with only the document collections after it), and the page's `history` handler clears the transcript before replaying it. So a reconnected
 page repaints rather than appending a second copy of what it already showed, and the retry notice goes
 out with the rest of the old log.
 
@@ -2325,6 +2325,26 @@ per-browser `localStorage` preference that never reaches the server, and the run
 are changed through `update_config`, which hot-applies them by the same `SettingsApplier` path. The
 `settings` / `get_settings` control frames remain part of the web transport's contract for a front end
 that wants them, and `tests/frontends/test_web.py` keeps covering the server half.
+
+The collections section (`collections` / `get_collections`) is the `models` shape again, a front-end pair
+the core never sends: it shows what the assistant can read, and nothing during a session changes that
+except `/reload`, which reconnects the page anyway. `Assistant.list_collections` answers with one record
+per collection, worded by the page, and it reports what the *entry agent* holds
+(`core.agents.collections_held`) rather than what `[[documents.collection]]` declares, so a declared
+collection the agent was never granted reads as unavailable and a writable one granted read-only reads as
+read-only. It counts with `DocumentStore.listing`, a walk that opens no file, never `index_status`,
+which would start the passage index and load the embedding model just because a page opened; the price is
+that its unreadable count is only what some earlier read has found. And it never builds the shared stores
+itself, because building one creates its folder: a collection deleted since startup has to read as missing,
+not as empty. Nor can it trust the walk to report a folder it could not open: `os.walk` skips one in
+silence, so a locked folder would read as empty, and the folder is opened once first to tell "missing" from
+"unlistable".
+
+It is the one frame sent after `ready`, and the one the connection never waits for, because it walks every
+folder and a large vault, a slow drive, or a stale network mount can take as long as it likes. Sent before
+`ready`, it would hold the page in its starting state; awaited after it, it would hold the reader the pump
+exists for, so a page that looked ready would answer nothing and a closed tab would go unnoticed. So the
+walk runs as a task beside the pump, on connect and on each refresh, and teardown cancels what is left.
 
 ### Exporting a conversation from the sidebar
 

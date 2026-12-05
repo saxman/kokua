@@ -825,3 +825,42 @@ def test_a_write_grant_on_a_read_only_collection_is_refused_at_startup_naming_th
     )
     with pytest.raises(ConfigError, match=r"set writable = true on the \[\[documents.collection\]\] named 'work'"):
         validated_registry(config)
+
+
+def _held_by_assistant(tmp_path, available, resident=None) -> dict[str, bool]:
+    """What an entry agent granted ``available`` holds of a writable ``notes`` and a read-only ``papers``."""
+    from kokua.config.schema import DocumentCollectionConfig
+    from kokua.core.agents import collections_held, validated_registry
+
+    collections = []
+    for name, writable in (("notes", True), ("papers", False)):
+        folder = tmp_path / name
+        folder.mkdir()
+        collections.append(DocumentCollectionConfig(name, folder, writable=writable))
+    config = AssistantConfig(
+        data_dir=tmp_path / "data",
+        agents={"assistant": AgentConfig(available=available, resident=resident)},
+        document_collections=collections,
+    )
+    return collections_held(config, validated_registry(config), "assistant")
+
+
+def test_collections_held_whole_grant_holds_every_collection_writable_as_declared(tmp_path):
+    assert _held_by_assistant(tmp_path, ["documents"]) == {"kokua": True, "notes": True, "papers": False}
+
+
+def test_collections_held_read_part_of_a_writable_collection_is_read_only(tmp_path):
+    assert _held_by_assistant(tmp_path, ["notes"]) == {"notes": False}
+
+
+def test_collections_held_write_part_grants_write(tmp_path):
+    assert _held_by_assistant(tmp_path, ["notes", "notes_write"]) == {"notes": True}
+
+
+def test_collections_held_all_grants_every_collection(tmp_path):
+    held = _held_by_assistant(tmp_path, ALL_TOOLSETS, resident=["time"])
+    assert held == {"kokua": True, "notes": True, "papers": False}
+
+
+def test_collections_held_nothing_without_documents(tmp_path):
+    assert _held_by_assistant(tmp_path, ["time"]) == {}

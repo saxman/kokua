@@ -158,6 +158,7 @@ _CONTROL_TYPES = (
     "get_settings",
     "get_tasks",
     "task",
+    "get_collections",
     "export",
 )
 
@@ -653,9 +654,42 @@ def build_app(
         # arms, so a list sent before it can be wrong with nothing to correct it. Unguarded, because
         # `arm_all` just read the same file successfully.
         await channel.send_tasks(assistant.list_tasks())
-        # Last, so the page can treat it as "everything the connect sequence was going to send has
-        # arrived" and stop showing itself as starting.
+        # Last of what the page needs before it is usable, so it can treat it as "everything a working page
+        # depends on has arrived" and stop showing itself as starting. Only the collection list follows it.
         await channel.send_ready()
+
+        async def send_collections() -> None:
+            """Send the collection list, or say it could not be loaded. Never raises: the list is something
+            to look at and nothing waits on it, so neither a failed walk nor a page gone mid-walk may end the
+            connection's task group."""
+            try:
+                items = await assistant.list_collections()
+            except Exception:
+                logger.warning("Could not list document collections", exc_info=True)
+                items = None
+            try:
+                if items is None:
+                    await channel.send("Sorry, the collection list could not be loaded.")
+                else:
+                    await channel.send_collections(items)
+            except Exception:
+                # The page closed during the walk; the pump is the task that notices and ends the connection.
+                logger.debug("The collection list had no page to go to", exc_info=True)
+
+        # The walk visits every collection's folder, and a large vault, a slow drive, or a stale network mount
+        # can make that take as long as it likes. So it runs beside the connection rather than in its way:
+        # after `ready`, so the page never waits in its starting state for it, and as a task of its own rather
+        # than awaited, so the socket is read and controls are answered meanwhile (awaited, it would hold the
+        # reader the pump below exists for). A refresh starts one the same way, for the same reason. Teardown
+        # cancels any still running; the thread under a hung walk cannot be stopped, but nothing waits on it.
+        listings: set[asyncio.Task] = set()
+
+        def refresh_collections() -> None:
+            listing = asyncio.create_task(send_collections())
+            listings.add(listing)
+            listing.add_done_callback(listings.discard)
+
+        refresh_collections()
 
         async def pump() -> None:
             """Read the socket in this task and apply what arrives in another, in arrival order.
@@ -816,6 +850,9 @@ def build_app(
                         except Exception:
                             logger.warning("Could not list tasks", exc_info=True)
                             await channel.send("Sorry, the task list could not be loaded.")
+                        continue
+                    if control["type"] == "get_collections":
+                        refresh_collections()
                         continue
                     if control["type"] == "task":
                         action = str(control.get("action", ""))
@@ -1012,6 +1049,8 @@ def build_app(
                 pumping = tg.create_task(pump())
                 tg.create_task(serve_assistant())
         finally:
+            for listing in listings:
+                listing.cancel()
             # Only once the group has exited has this connection's teardown finished: the turns are
             # cancelled and the assistant closed, so nothing is left running on the config about to be
             # replaced. In a `finally` because however the connection ended, a request left held is the

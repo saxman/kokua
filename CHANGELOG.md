@@ -14,6 +14,18 @@
   With no `[assistant].model` set, a pulled `qwen4:35b-a3b` becomes the auto-selected default, because it
   is first in AIMU's Ollama catalog; set `model` to keep another. The preflight's probe stays on
   `SemanticMemoryStore.close`, since both releases fail loudly on an older checkout.
+- **The web sidebar shows the document collections the assistant can read.** A new Collections section,
+  below Tasks, lists Kokua's own collection and every `[[documents.collection]]`: name, description,
+  folder, whether the assistant may write it, and how many documents it holds. It reflects the entry
+  agent's actual grant, so a writable collection granted read-only reads as read-only, and a declared one
+  it was never granted is listed but marked not available. Counts come from a folder walk that opens no
+  file and never starts the search index, so files found unreadable are counted only once something has
+  tried to read them ("unreadable so far"); a folder deleted since startup reads "Folder not found", and one
+  Kokua cannot open reads "Folder could not be read" rather than as empty. The list arrives just after the
+  page's `ready` and never holds up the connection, however slow the folder, and the section's refresh
+  button recounts. New:
+  `Assistant.list_collections`, `core.agents.collections_held`, and the web front end's `collections` /
+  `get_collections` frames.
 
 ## 0.2.0 (2026-12-03)
 

@@ -145,7 +145,7 @@ None of these is a mode. Each is the same declared machinery pointed at a differ
 
 ### In the browser
 
-- A conversation sidebar with model-written titles, rename, duplicate, and export, and your scheduled tasks below it with their runs.
+- A conversation sidebar with model-written titles, rename, duplicate, and export, your scheduled tasks below it with their runs, and the document collections the assistant can read, with what it may write and how many documents each holds.
 - Each turn can be branched into a new conversation, retried, or deleted along with everything after it.
 - Replies render as Markdown while they stream, and LaTeX once the turn completes. The page reconnects on its own when the server restarts.
 

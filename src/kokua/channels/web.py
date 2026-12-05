@@ -651,6 +651,17 @@ class WebChannel(BaseWebChannel):
         """
         await self.send_frame({"type": "models", **models})
 
+    async def send_collections(self, items: list[dict]) -> None:
+        """Send the document collections so the page can show what the assistant can read.
+
+        ``items`` are ``Assistant.list_collections`` records, worded by the page. Like ``send_models``, a
+        front-end concern rather than part of ``RichChannel``: the core never sends it, since nothing it
+        does changes a collection mid-session (a new one waits for ``/reload``, which reconnects the page,
+        and a count drifting as the assistant saves a document is what the section's refresh is for). A
+        terminal has no sidebar to put it in.
+        """
+        await self.send_frame({"type": "collections", "items": items})
+
     async def send_tasks(self, items: list[dict]) -> None:
         """Send the scheduled tasks so the page can populate its sidebar task section.
 

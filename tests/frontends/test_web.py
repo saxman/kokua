@@ -385,6 +385,14 @@ async def test_web_channel_send_models_emits_frame():
     assert ws.frames == [{"type": "models", **record}]
 
 
+async def test_web_channel_send_collections_emits_frame():
+    ws = _FakeWS()
+    channel = WebChannel(ws)
+    items = [{"name": "kokua", "documents": 3}]
+    await channel.send_collections(items)
+    assert ws.frames == [{"type": "collections", "items": items}]
+
+
 async def test_web_channel_send_ready_emits_frame():
     ws = _FakeWS()
     channel = WebChannel(ws)
@@ -1772,7 +1780,8 @@ def test_the_duplicate_control_refreshes_the_sidebar_but_not_the_history(tmp_pat
     with TestClient(app).websocket_connect("/ws") as ws:
         convs = _drain_until(ws, "conversations")
         active_id = next(i["id"] for i in convs["items"] if i["active"])
-        _drain_until(ws, "ready")  # the rest of the connect-time push: history, settings, tasks, ready
+        # The rest of the connect-time push: history, settings, tasks, ready, and the collections after it.
+        _drain_until(ws, "collections")
         ws.send_text(json.dumps({"type": "duplicate", "id": active_id}))
         ws.send_text(json.dumps({"type": "get_tasks"}))
         frames = []
@@ -1833,7 +1842,8 @@ def test_the_rename_control_refreshes_the_sidebar_but_not_the_history(tmp_path):
     with TestClient(app).websocket_connect("/ws") as ws:
         convs = _drain_until(ws, "conversations")
         active_id = next(i["id"] for i in convs["items"] if i["active"])
-        _drain_until(ws, "ready")  # the rest of the connect-time push: history, settings, tasks, ready
+        # The rest of the connect-time push: history, settings, tasks, ready, and the collections after it.
+        _drain_until(ws, "collections")
         ws.send_text(json.dumps({"type": "rename", "id": active_id, "title": "Kauai", "replacing": ""}))
         ws.send_text(json.dumps({"type": "get_tasks"}))
         frames = []
@@ -2282,6 +2292,98 @@ def test_ws_get_tasks_reports_a_broken_config_without_dropping_the_connection(tm
         # The connection survives: an unrelated control still gets its normal answer afterward.
         ws.send_text(json.dumps({"type": "get_settings"}))
         _drain_until(ws, "settings")
+
+
+def test_ws_sends_collections_after_ready(tmp_path):
+    """After `ready`, so a large or slow folder never holds the page in its starting state."""
+    from starlette.testclient import TestClient
+
+    app = build_app(_config(tmp_path), client=MockAsyncModelClient([]))
+    seen = []
+    with TestClient(app).websocket_connect("/ws") as ws:
+        for _ in range(_FRAME_LIMIT):
+            frame = _receive_json(ws, "collections")
+            seen.append(frame["type"])
+            if frame["type"] == "collections":
+                break
+    assert "ready" in seen and seen.index("ready") < seen.index("collections")
+    assert frame["items"][0]["name"] == "kokua"
+
+
+def test_ws_get_collections_returns_a_fresh_list(tmp_path):
+    import json
+
+    from starlette.testclient import TestClient
+
+    config = _config(tmp_path)
+    app = build_app(config, client=MockAsyncModelClient([]))
+    with TestClient(app).websocket_connect("/ws") as ws:
+        before = _drain_until_limit(ws, "collections")["items"][0]["documents"]
+        config.documents_path.mkdir(parents=True, exist_ok=True)
+        (config.documents_path / "new.md").write_text("fresh", encoding="utf-8")
+        ws.send_text(json.dumps({"type": "get_collections"}))
+        after = _drain_until_limit(ws, "collections")["items"][0]["documents"]
+    assert after == before + 1
+
+
+def test_ws_get_collections_failure_keeps_the_connection(tmp_path, monkeypatch):
+    import json
+
+    from starlette.testclient import TestClient
+
+    from kokua.core.assistant import Assistant
+
+    app = build_app(_config(tmp_path), client=MockAsyncModelClient([]))
+    with TestClient(app).websocket_connect("/ws") as ws:
+        _drain_until_limit(ws, "collections")
+
+        async def broken(self):
+            raise RuntimeError("walk failed")
+
+        monkeypatch.setattr(Assistant, "list_collections", broken)
+        ws.send_text(json.dumps({"type": "get_collections"}))
+        message = _drain_until_limit(ws, "message")
+        assert "could not" in message["text"].lower()
+        ws.send_text(json.dumps({"type": "get_tasks"}))
+        _drain_until_limit(ws, "tasks")
+
+
+def _hang_listing(monkeypatch) -> None:
+    """Make every collection walk hang, as one over a stale network mount would."""
+    from kokua.core.assistant import Assistant
+
+    async def hang(self):
+        await asyncio.sleep(3600)
+
+    monkeypatch.setattr(Assistant, "list_collections", hang)
+
+
+def test_a_hung_collection_walk_on_connect_does_not_hold_up_the_connection(tmp_path, monkeypatch):
+    """The page shows itself ready before the walk, so the controls it then sends have to be answered."""
+    import json
+
+    from starlette.testclient import TestClient
+
+    _hang_listing(monkeypatch)
+    app = build_app(_config(tmp_path), client=MockAsyncModelClient([]))
+    with TestClient(app).websocket_connect("/ws") as ws:
+        _drain_until_limit(ws, "ready")
+        ws.send_text(json.dumps({"type": "get_tasks"}))
+        _drain_until_limit(ws, "tasks")
+
+
+def test_a_hung_collection_refresh_does_not_hold_up_the_frames_behind_it(tmp_path, monkeypatch):
+    import json
+
+    from starlette.testclient import TestClient
+
+    app = build_app(_config(tmp_path), client=MockAsyncModelClient([]))
+    with TestClient(app).websocket_connect("/ws") as ws:
+        _drain_until_limit(ws, "collections")
+        _hang_listing(monkeypatch)
+        ws.send_text(json.dumps({"type": "get_collections"}))
+        ws.send_text(json.dumps({"type": "get_tasks"}))
+        _drain_until_limit(ws, "tasks")
 
 
 def test_ws_task_disable_applies_and_echoes_fresh_tasks(tmp_path):

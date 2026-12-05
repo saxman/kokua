@@ -309,6 +309,49 @@ def test_send_message_renders_reply(page, live_server):
     expect(page.locator(".bubble", has_text=REPLY)).to_be_visible(timeout=10_000)
 
 
+def test_collections_section_lists_held_and_unavailable_collections(page, live_server, tmp_path):
+    """The section shows what the assistant can read: a collection it holds read-only, one it was never
+    granted, and Kokua's own, each worded by the page."""
+    import dataclasses
+
+    from kokua.config.schema import DocumentCollectionConfig
+
+    notes, papers = tmp_path / "notes", tmp_path / "papers"
+    notes.mkdir()
+    papers.mkdir()
+    (notes / "a.md").write_text("alpha", encoding="utf-8")
+
+    def seed(config):
+        config.document_collections = [
+            DocumentCollectionConfig("notes", notes, writable=True, description="My notes"),
+            DocumentCollectionConfig("papers", papers),
+        ]
+        # The shipped agent with `notes` in place of the whole `documents` grant, so `papers` is declared but
+        # not held. A part grant builds no write tools, so the shipped gates on them would gate nothing, which
+        # startup refuses; they go too.
+        assistant = config.agents["assistant"]
+        available = [name for name in assistant.available if name != "documents"] + ["notes"]
+        config.agents["assistant"] = dataclasses.replace(assistant, available=available)
+        config.default_confirm = [entry for entry in config.default_confirm if not entry.startswith("documents.")]
+
+    _open(page, live_server(seed=seed))
+
+    section = page.locator("#collections")
+    expect(section).to_be_visible()
+    notes_row = section.locator(".collection-row", has_text="notes")
+    expect(notes_row).to_contain_text("read-only")
+    expect(notes_row).to_contain_text("My notes")
+    expect(notes_row).to_contain_text("1 document")
+    # The folder is on the row, not only in a tooltip: its tail is what tells two vaults apart.
+    folder = notes_row.locator(".collection-folder")
+    expect(folder).to_have_text(f"…/{tmp_path.name}/notes")
+    expect(folder).to_have_attribute("title", str(notes))
+    papers_row = section.locator(".collection-row", has_text="papers")
+    expect(papers_row).to_have_class(re.compile(r"\bunavailable\b"))
+    expect(papers_row).to_contain_text("not available to this assistant")
+    expect(section.locator(".collection-row", has_text="kokua")).to_contain_text("Documents the assistant saves")
+
+
 def test_welcome_chip_sends_suggestion(page, live_server, first_run):
     """A fresh store opens on the welcome bubble with one chip per suggestion. Clicking one sends it
     through the composer's own submit, so the user bubble is theirs and the chips go away."""
