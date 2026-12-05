@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import functools
 import logging
+import os
 import threading
 import time
 from contextvars import ContextVar
@@ -219,11 +220,22 @@ def _folder_counts(path: Path, store: Optional[DocumentStore], *, missing_is_emp
     ``store`` is the shared one when a documents toolset has built it, for exactly that knowledge.
 
     Kokua's own folder is created by its first save, so ``missing_is_empty`` reads its absence as empty.
+
+    The folder is opened once before the walk because the walk cannot report failing to: ``os.walk`` skips a
+    folder it cannot open without raising, so a locked folder would count as empty. ``Path.is_dir`` cannot
+    stand in either, since it answers False for a folder behind an unsearchable parent, which exists but
+    cannot be reached. A locked *subfolder* is still skipped in silence, so a count can run low.
     """
-    if not path.is_dir():
+    try:
+        with os.scandir(path):
+            pass
+    except FileNotFoundError:
         if missing_is_empty:
             return {"documents": 0, "unreadable": 0, "error": None}
         return {"documents": None, "unreadable": None, "error": "missing"}
+    except OSError:
+        logger.warning("Could not open the document folder %s.", path, exc_info=True)
+        return {"documents": None, "unreadable": None, "error": "unlistable"}
     try:
         listing = (store or DocumentStore(persist_path=str(path), extensions=DOCUMENT_EXTENSIONS)).listing()
     except OSError:

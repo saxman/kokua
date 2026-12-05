@@ -702,11 +702,17 @@ function collectionMeta(collection) {
   return collection.unreadable > 0 ? `${documents} · ${collection.unreadable} unreadable so far` : documents;
 }
 
+// A folder by its last two segments, since a sidebar row cut off at its end would show only the part every
+// path shares (/Users/name/...) and hide the part that tells two vaults apart. The whole path is the tooltip.
+function shortFolder(path) {
+  const segments = path.split(/[\\/]/).filter(Boolean);
+  return segments.length > 2 ? "…/" + segments.slice(-2).join("/") : path;
+}
+
 // Built with textContent throughout: a description and a folder path are the user's own text.
 function collectionRow(collection) {
   const li = document.createElement("li");
   li.className = "collection-row" + (collection.held ? "" : " unavailable");
-  li.title = collection.path;
 
   const head = document.createElement("span");
   head.className = "collection-head";
@@ -728,6 +734,12 @@ function collectionRow(collection) {
     line.textContent = description;
     li.appendChild(line);
   }
+
+  const folder = document.createElement("span");
+  folder.className = "collection-folder";
+  folder.textContent = shortFolder(collection.path);
+  folder.title = collection.path;
+  li.appendChild(folder);
 
   const meta = document.createElement("span");
   meta.className = "collection-meta" + (collection.error ? " error" : "");

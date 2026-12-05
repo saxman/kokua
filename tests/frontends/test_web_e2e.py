@@ -342,6 +342,10 @@ def test_collections_section_lists_held_and_unavailable_collections(page, live_s
     expect(notes_row).to_contain_text("read-only")
     expect(notes_row).to_contain_text("My notes")
     expect(notes_row).to_contain_text("1 document")
+    # The folder is on the row, not only in a tooltip: its tail is what tells two vaults apart.
+    folder = notes_row.locator(".collection-folder")
+    expect(folder).to_have_text(f"…/{tmp_path.name}/notes")
+    expect(folder).to_have_attribute("title", str(notes))
     papers_row = section.locator(".collection-row", has_text="papers")
     expect(papers_row).to_have_class(re.compile(r"\bunavailable\b"))
     expect(papers_row).to_contain_text("not available to this assistant")

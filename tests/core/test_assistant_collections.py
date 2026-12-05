@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import dataclasses
+import os
 import shutil
+
+import pytest
 
 from aimu.memory import DocumentStore
 
@@ -91,22 +94,35 @@ async def test_list_collections_reads_kokuas_own_missing_folder_as_empty(tmp_pat
     assert kokua["error"] is None and kokua["documents"] == 0 and kokua["unreadable"] == 0
 
 
-async def test_list_collections_reports_an_unlistable_folder(tmp_path, monkeypatch):
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads a folder whatever its permissions")
+async def test_list_collections_reports_a_folder_it_cannot_read_as_unlistable(tmp_path):
+    """`os.walk` skips a folder it cannot open without raising, so this must not read as an empty folder."""
     folder = _notes(tmp_path)
     assistant = await _assistant(tmp_path, folder)
-    listing = DocumentStore.listing
-
-    def refuse_notes(store, *args, **kwargs):
-        if store._persist_path == str(folder):
-            raise PermissionError("denied")
-        return listing(store, *args, **kwargs)
-
-    monkeypatch.setattr(DocumentStore, "listing", refuse_notes)
-
-    records = _by_name(await assistant.list_collections())
+    folder.chmod(0)
+    try:
+        records = _by_name(await assistant.list_collections())
+    finally:
+        folder.chmod(0o755)
 
     assert records["notes"]["error"] == "unlistable" and records["notes"]["documents"] is None
     assert records["kokua"]["error"] is None and records["kokua"]["documents"] is not None
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root searches a folder whatever its permissions")
+async def test_list_collections_reports_a_folder_behind_an_unsearchable_parent_as_unlistable(tmp_path):
+    """The folder may well exist; what is known is that it cannot be reached, which is not "not found"."""
+    parent = tmp_path / "locked"
+    parent.mkdir()
+    folder = _notes(parent)
+    assistant = await _assistant(tmp_path, folder)
+    parent.chmod(0)
+    try:
+        notes = _by_name(await assistant.list_collections())["notes"]
+    finally:
+        parent.chmod(0o755)
+
+    assert notes["error"] == "unlistable"
 
 
 async def test_list_collections_never_touches_the_index(tmp_path, monkeypatch):

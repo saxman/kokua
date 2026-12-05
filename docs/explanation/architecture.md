@@ -2336,8 +2336,15 @@ read-only. It counts with `DocumentStore.listing`, a walk that opens no file, ne
 which would start the passage index and load the embedding model just because a page opened; the price is
 that its unreadable count is only what some earlier read has found. And it never builds the shared stores
 itself, because building one creates its folder: a collection deleted since startup has to read as missing,
-not as empty. It is the one frame sent after `ready`, because it walks every folder, and a large vault or a
-slow drive should not hold the page in its starting state for a list nothing on the page waits on.
+not as empty. Nor can it trust the walk to report a folder it could not open: `os.walk` skips one in
+silence, so a locked folder would read as empty, and the folder is opened once first to tell "missing" from
+"unlistable".
+
+It is the one frame sent after `ready`, and the one the connection never waits for, because it walks every
+folder and a large vault, a slow drive, or a stale network mount can take as long as it likes. Sent before
+`ready`, it would hold the page in its starting state; awaited after it, it would hold the reader the pump
+exists for, so a page that looked ready would answer nothing and a closed tab would go unnoticed. So the
+walk runs as a task beside the pump, on connect and on each refresh, and teardown cancels what is left.
 
 ### Exporting a conversation from the sidebar
 

@@ -183,8 +183,8 @@ body.booting #conv-list, body.booting #task-list { opacity: 0.55; pointer-events
    collection this is, and the dimming already says it is unavailable. */
 .collection-row.unavailable .collection-badge { flex: 0 100 auto; min-width: 0; white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis; }
-.collection-description, .collection-meta { font-size: 0.72em; color: var(--fg-faint); white-space: nowrap;
-  overflow: hidden; text-overflow: ellipsis; }
+.collection-description, .collection-folder, .collection-meta { font-size: 0.72em; color: var(--fg-faint);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .collection-meta.error { color: var(--danger); }
 
 /* --- Scheduled tasks section ---------------------------------------------------------------- */

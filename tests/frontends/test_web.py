@@ -2348,6 +2348,44 @@ def test_ws_get_collections_failure_keeps_the_connection(tmp_path, monkeypatch):
         _drain_until_limit(ws, "tasks")
 
 
+def _hang_listing(monkeypatch) -> None:
+    """Make every collection walk hang, as one over a stale network mount would."""
+    from kokua.core.assistant import Assistant
+
+    async def hang(self):
+        await asyncio.sleep(3600)
+
+    monkeypatch.setattr(Assistant, "list_collections", hang)
+
+
+def test_a_hung_collection_walk_on_connect_does_not_hold_up_the_connection(tmp_path, monkeypatch):
+    """The page shows itself ready before the walk, so the controls it then sends have to be answered."""
+    import json
+
+    from starlette.testclient import TestClient
+
+    _hang_listing(monkeypatch)
+    app = build_app(_config(tmp_path), client=MockAsyncModelClient([]))
+    with TestClient(app).websocket_connect("/ws") as ws:
+        _drain_until_limit(ws, "ready")
+        ws.send_text(json.dumps({"type": "get_tasks"}))
+        _drain_until_limit(ws, "tasks")
+
+
+def test_a_hung_collection_refresh_does_not_hold_up_the_frames_behind_it(tmp_path, monkeypatch):
+    import json
+
+    from starlette.testclient import TestClient
+
+    app = build_app(_config(tmp_path), client=MockAsyncModelClient([]))
+    with TestClient(app).websocket_connect("/ws") as ws:
+        _drain_until_limit(ws, "collections")
+        _hang_listing(monkeypatch)
+        ws.send_text(json.dumps({"type": "get_collections"}))
+        ws.send_text(json.dumps({"type": "get_tasks"}))
+        _drain_until_limit(ws, "tasks")
+
+
 def test_ws_task_disable_applies_and_echoes_fresh_tasks(tmp_path):
     import json
 
