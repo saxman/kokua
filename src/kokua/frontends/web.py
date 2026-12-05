@@ -158,6 +158,7 @@ _CONTROL_TYPES = (
     "get_settings",
     "get_tasks",
     "task",
+    "get_collections",
     "export",
 )
 
@@ -653,9 +654,22 @@ def build_app(
         # arms, so a list sent before it can be wrong with nothing to correct it. Unguarded, because
         # `arm_all` just read the same file successfully.
         await channel.send_tasks(assistant.list_tasks())
-        # Last, so the page can treat it as "everything the connect sequence was going to send has
-        # arrived" and stop showing itself as starting.
+        # Last of what the page needs before it is usable, so it can treat it as "everything a working page
+        # depends on has arrived" and stop showing itself as starting. Only the collection list follows it.
         await channel.send_ready()
+
+        async def send_collections() -> None:
+            """Send the collection list, or say it could not be loaded; a folder walk failing never ends the
+            connection, since the list is something to look at and nothing waits on it."""
+            try:
+                await channel.send_collections(await assistant.list_collections())
+            except Exception:
+                logger.warning("Could not list document collections", exc_info=True)
+                await channel.send("Sorry, the collection list could not be loaded.")
+
+        # After `ready` rather than before it, because this one walks every collection's folder: a large vault
+        # or a slow drive would otherwise hold the page in its starting state for a list nothing depends on.
+        await send_collections()
 
         async def pump() -> None:
             """Read the socket in this task and apply what arrives in another, in arrival order.
@@ -816,6 +830,9 @@ def build_app(
                         except Exception:
                             logger.warning("Could not list tasks", exc_info=True)
                             await channel.send("Sorry, the task list could not be loaded.")
+                        continue
+                    if control["type"] == "get_collections":
+                        await send_collections()
                         continue
                     if control["type"] == "task":
                         action = str(control.get("action", ""))
