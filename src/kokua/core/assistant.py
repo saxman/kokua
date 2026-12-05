@@ -20,11 +20,13 @@ import threading
 import time
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Awaitable, Callable, Literal, Optional
 
 from aimu import aio
 from aimu.aio import Channel, ModelConnectionError, ModelRefusalError, RunHandle, Scheduler
 from aimu.aio.channels.base import ChannelMessage
+from aimu.memory import DocumentStore
 from aimu.models import PROVENANCE_KEY
 from aimu.sessions import Session, TinyDBSessionStore
 
@@ -79,7 +81,7 @@ from kokua.core.settings_runtime import SettingsApplier
 from kokua.core.turn_gate import TurnGate
 from kokua.core.turns import TurnRunner
 from kokua.core.turn_registry import TurnInfo, TurnTracker
-from kokua.registry.context import LiveState
+from kokua.registry.context import DOCUMENT_EXTENSIONS, LiveState
 from kokua.registry.registry import RESERVED_GATE_NAMESPACE
 
 logger = logging.getLogger(__name__)
@@ -206,6 +208,28 @@ def _slash_command(raw: str) -> tuple[str, str]:
     if not parts:
         return "", ""
     return parts[0].lower(), parts[1].strip() if len(parts) > 1 else ""
+
+
+def _folder_counts(path: Path, store: Optional[DocumentStore], *, missing_is_empty: bool) -> dict:
+    """A collection folder's document and unreadable counts, or the reason there are none.
+
+    Counted with ``DocumentStore.listing``, which walks the folder and opens no file, rather than
+    ``index_status``, which would start building the passage index and load the embedding model. The cost is
+    that ``unreadable`` counts only files some earlier read found unreadable, and a fresh store has made none.
+    ``store`` is the shared one when a documents toolset has built it, for exactly that knowledge.
+
+    Kokua's own folder is created by its first save, so ``missing_is_empty`` reads its absence as empty.
+    """
+    if not path.is_dir():
+        if missing_is_empty:
+            return {"documents": 0, "unreadable": 0, "error": None}
+        return {"documents": None, "unreadable": None, "error": "missing"}
+    try:
+        listing = (store or DocumentStore(persist_path=str(path), extensions=DOCUMENT_EXTENSIONS)).listing()
+    except OSError:
+        logger.warning("Could not list the document folder %s.", path, exc_info=True)
+        return {"documents": None, "unreadable": None, "error": "unlistable"}
+    return {"documents": len(listing.paths), "unreadable": len(listing.unreadable), "error": None}
 
 
 class Assistant:
@@ -1211,6 +1235,39 @@ class Assistant:
     def list_tasks(self) -> list[dict]:
         """The scheduled tasks as fields, for a front end that renders its own task rows."""
         return self._tasks.list()
+
+    async def list_collections(self) -> list[dict]:
+        """Every document collection as fields, Kokua's own first, for a front end that renders its own rows.
+
+        Answers "what can the assistant read?", so ``held`` and ``writable`` are the entry agent's actual
+        reach (:func:`~kokua.core.agents.collections_held`), not what ``[[documents.collection]]`` declares.
+        Counted in a worker thread, since it walks every folder. ``error`` is ``"missing"`` or
+        ``"unlistable"``, and the counts are None exactly when it is set.
+        """
+        return await asyncio.to_thread(self._collection_records)
+
+    def _collection_records(self) -> list[dict]:
+        from kokua.core.agents import collections_held
+
+        config = self._config
+        held = collections_held(config, self._state.registry, config.entry_agent)
+        # Shared stores only if a documents toolset already built them, never built here: building one creates
+        # its folder, which would turn a collection deleted since startup into an empty one.
+        shared = self._state.built_document_stores or {}
+        folders = [(BUILTIN_COLLECTION, config.documents_path, "")]
+        folders += [(entry.name, entry.path, entry.description or "") for entry in config.document_collections]
+        return [
+            {
+                "name": name,
+                "description": description,
+                "path": str(path),
+                "builtin": name == BUILTIN_COLLECTION,
+                "held": name in held,
+                "writable": held.get(name, False),
+                **_folder_counts(path, shared.get(name), missing_is_empty=name == BUILTIN_COLLECTION),
+            }
+            for name, path, description in folders
+        ]
 
     def task_action(self, action: str, name: str) -> None:
         """Run one task lifecycle action on behalf of a front end.
