@@ -3960,9 +3960,14 @@ name lookup, structurally a half-step deeper than its predecessors since the sym
 now: the method has a default implementation on the ABC (read everything, keep the metadata, drop the
 messages), correct anywhere and slow where a full read is expensive, so a name lookup cannot tell
 <code>TinyDBSessionStore</code>'s override from a plain inheritance of the default.</p>
-<p>The floor is now <strong><code>aimu&gt;=0.42.1</code></strong>, for a fix with no public name: an embedding client that cannot load
+<p>The floor is now <strong><code>aimu&gt;=0.44.0</code></strong>, for model catalogs rather than for anything Kokua's code calls: 0.43.0
+added Qwen 4 35B-A3B and maps the portable <code>thinking</code> levels into each model's own effort vocabulary, and
+0.44.0 retired shut-down cloud models and removed superseded local ones, including the <code>ollama:qwen3:32b</code>
+that Kokua's examples used to name. Both fail loudly on an older checkout (an unknown model is a
+<code>ValueError</code> when its client is built), so the probe stays where 0.42.0 put it.</p>
+<p>Before it, the floor was <code>aimu&gt;=0.42.1</code>, for a fix with no public name: an embedding client that cannot load
 is reported as the model's problem rather than as an unopenable vector index whose note suggested deleting
-it (Kokua's client builds on first use, so its failure arrives exactly there). The probe stays where 0.42.0
+it (Kokua's client builds on first use, so its failure arrives exactly there). The probe stayed where 0.42.0
 put it, and <code>tests/test_aimu_compat.py</code> pins the fix by behavior.</p>
 <p>Before it, the floor was <code>aimu&gt;=0.42.0</code>, for the probe's own capability, a name lookup on
 <code>aimu.memory.SemanticMemoryStore.close</code> resolved on the class. <code>LiveState.close()</code> calls it, so the memory

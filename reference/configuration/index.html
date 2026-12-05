@@ -3269,7 +3269,9 @@ hot.</p>
 </span></code></pre></div>
 <p>Unset, Kokua resolves <code>$AIMU_LANGUAGE_MODEL</code>, and failing that the first already-running local model it
 finds: a running Ollama server first, then a local OpenAI-compatible server. <strong>A cloud model is never
-auto-selected.</strong> If nothing resolves, startup fails with an actionable message.</p>
+auto-selected.</strong> If nothing resolves, startup fails with an actionable message. On a server with several
+models, the pick is the first installed, tool-capable one in AIMU's catalog order, so pulling a newer model
+can change it (<code>qwen4:35b-a3b</code> is first in the Ollama catalog); set <code>model</code> to keep a choice.</p>
 <p>The string has two optional suffixes for servers AIMU does not know about:</p>
 <table>
 <thead>
@@ -3346,10 +3348,12 @@ instead.</p>
 </tr>
 </tbody>
 </table>
-<p>Two caveats. A level is <strong>advisory</strong> on a model whose card does not declare effort-level support: AIMU
-warns once, and reasoning is still on, just not at the level asked for. And <code>false</code> additionally selects
-the model card's instruct-mode sampling profile where the card specifies one (the Qwen 3.5, 3.6, and 3.8
-cards do; most models have a single profile and are unaffected), because a model's thinking-mode and
+<p>Three caveats. A level is <strong>advisory</strong> on a model whose card does not declare effort-level support: AIMU
+warns once, and reasoning is still on, just not at the level asked for. A level is mapped into the model's
+own effort vocabulary where the card declares one, so it is not always sent as written: Qwen 4 accepts
+<code>low</code>, <code>high</code>, and <code>xhigh</code>, so <code>"medium"</code> reaches it as <code>high</code> and <code>"high"</code> as <code>xhigh</code>. And <code>false</code>
+additionally selects the model card's instruct-mode sampling profile where the card specifies one (the
+Qwen 3.5, 3.8, and 4 cards do; most models have a single profile and are unaffected), because a model's thinking-mode and
 non-thinking-mode sampling defaults are usually different.</p>
 <p>An agent's declaration is resolved on "is it unset", not on truthiness, so <code>thinking = false</code> on an agent
 genuinely overrides a <code>"high"</code> default rather than being swallowed by it.</p>
@@ -3929,8 +3933,8 @@ throwaway client), so a reader has no way to tell from the code alone that they 
 keeps the default's context length.</p>
 <div class="language-toml highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="k">[agents.researcher]</span>
 </span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="n">description</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Research specialist: gather and verify information from the web."</span>
-</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ollama:qwen3:32b"</span><span class="w">     </span><span class="c1"># this worker alone runs on a bigger model</span>
-</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="n">thinking</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"high"</span><span class="w">              </span><span class="c1"># ...and reasons harder than the rest</span>
+</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ollama:qwen4:35b-a3b"</span><span class="w">         </span><span class="c1"># this worker alone runs on a bigger model</span>
+</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="n">thinking</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"high"</span><span class="w">                      </span><span class="c1"># ...and reasons harder than the rest</span>
 </span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="n">system_message</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"You are a research sub-agent. ..."</span>
 </span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>
 </span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="k">[agents.researcher.tools]</span>
@@ -4262,7 +4266,7 @@ See <a href="#who-may-change-which-key">who may change which key</a>.</p>
 <div class="language-toml highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="k">[reviewers.plan]</span>
 </span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="n">description</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Reviews a plan against the request."</span>
 </span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="n">thinking</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"high"</span>
-</span><span id="__span-13-4"><a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ollama:qwen3:32b"</span>
+</span><span id="__span-13-4"><a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ollama:qwen4:35b-a3b"</span>
 </span><span id="__span-13-5"><a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="n">system_message</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"""</span><span class="se">\</span>
 </span><span id="__span-13-6"><a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a><span class="s2">Reject a plan that solves a different problem than the one asked, that cannot be checked when it is </span><span class="se">\</span>
 </span><span id="__span-13-7"><a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a><span class="s2">done, or that spends a tool call it does not need."""</span>
