@@ -2267,6 +2267,18 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
   With no <code>[assistant].model</code> set, a pulled <code>qwen4:35b-a3b</code> becomes the auto-selected default, because it
   is first in AIMU's Ollama catalog; set <code>model</code> to keep another. The preflight's probe stays on
   <code>SemanticMemoryStore.close</code>, since both releases fail loudly on an older checkout.</li>
+<li><strong>The web sidebar shows the document collections the assistant can read.</strong> A new Collections section,
+  below Tasks, lists Kokua's own collection and every <code>[[documents.collection]]</code>: name, description,
+  folder, whether the assistant may write it, and how many documents it holds. It reflects the entry
+  agent's actual grant, so a writable collection granted read-only reads as read-only, and a declared one
+  it was never granted is listed but marked not available. Counts come from a folder walk that opens no
+  file and never starts the search index, so files found unreadable are counted only once something has
+  tried to read them ("unreadable so far"); a folder deleted since startup reads "Folder not found", and one
+  Kokua cannot open reads "Folder could not be read" rather than as empty. The list arrives just after the
+  page's <code>ready</code> and never holds up the connection, however slow the folder, and the section's refresh
+  button recounts. New:
+  <code>Assistant.list_collections</code>, <code>core.agents.collections_held</code>, and the web front end's <code>collections</code> /
+  <code>get_collections</code> frames.</li>
 </ul>
 <h2 id="020-2026-12-03">0.2.0 (2026-12-03)<a class="headerlink" href="#020-2026-12-03" title="Permanent link">&para;</a></h2>
 <p>A first run that teaches: a new install opens on a welcome that explains what to watch, and the model sets

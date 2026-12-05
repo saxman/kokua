@@ -4479,7 +4479,7 @@ genuinely down.</p>
 <p>Almost none of the work is on the client, because the server was already written for this: it resyncs its
 entire view on every connection (<code>_sync_view</code> sends the conversation list and the active conversation's
 history, followed by the settings, then the models, the tasks, and a closing <code>ready</code> once the assistant
-has started), and the page's <code>history</code> handler clears the transcript before replaying it. So a reconnected
+has started, with only the document collections after it), and the page's <code>history</code> handler clears the transcript before replaying it. So a reconnected
 page repaints rather than appending a second copy of what it already showed, and the retry notice goes
 out with the rest of the old log.</p>
 <p>Where that resync sits in the connection's own startup is the reason the sidebar is not empty while you
@@ -4676,6 +4676,24 @@ per-browser <code>localStorage</code> preference that never reaches the server, 
 are changed through <code>update_config</code>, which hot-applies them by the same <code>SettingsApplier</code> path. The
 <code>settings</code> / <code>get_settings</code> control frames remain part of the web transport's contract for a front end
 that wants them, and <code>tests/frontends/test_web.py</code> keeps covering the server half.</p>
+<p>The collections section (<code>collections</code> / <code>get_collections</code>) is the <code>models</code> shape again, a front-end pair
+the core never sends: it shows what the assistant can read, and nothing during a session changes that
+except <code>/reload</code>, which reconnects the page anyway. <code>Assistant.list_collections</code> answers with one record
+per collection, worded by the page, and it reports what the <em>entry agent</em> holds
+(<code>core.agents.collections_held</code>) rather than what <code>[[documents.collection]]</code> declares, so a declared
+collection the agent was never granted reads as unavailable and a writable one granted read-only reads as
+read-only. It counts with <code>DocumentStore.listing</code>, a walk that opens no file, never <code>index_status</code>,
+which would start the passage index and load the embedding model just because a page opened; the price is
+that its unreadable count is only what some earlier read has found. And it never builds the shared stores
+itself, because building one creates its folder: a collection deleted since startup has to read as missing,
+not as empty. Nor can it trust the walk to report a folder it could not open: <code>os.walk</code> skips one in
+silence, so a locked folder would read as empty, and the folder is opened once first to tell "missing" from
+"unlistable".</p>
+<p>It is the one frame sent after <code>ready</code>, and the one the connection never waits for, because it walks every
+folder and a large vault, a slow drive, or a stale network mount can take as long as it likes. Sent before
+<code>ready</code>, it would hold the page in its starting state; awaited after it, it would hold the reader the pump
+exists for, so a page that looked ready would answer nothing and a closed tab would go unnoticed. So the
+walk runs as a task beside the pump, on connect and on each refresh, and teardown cancels what is left.</p>
 <h3 id="exporting-a-conversation-from-the-sidebar">Exporting a conversation from the sidebar<a class="headerlink" href="#exporting-a-conversation-from-the-sidebar" title="Permanent link">&para;</a></h3>
 <p>The sidebar's export button is a third control (<code>export</code>), for the same reason the tasks and settings
 controls exist outside <code>RichChannel</code>: exporting reads a conversation, it is not part of the assistant

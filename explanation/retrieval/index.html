@@ -1850,6 +1850,13 @@ that could declare a writable collection would let it widen its own write reach 
 a folder writable is a hand edit. A grant of one collection does not carry the tool, since declaring more
 collections is a wider reach than reading one. It is on the <code>never_auto_approve</code> floor
 (<a href="../auto-approval/">why</a>): a folder grant is a capability, which a reviewer cannot judge from one path.</p>
+<p>To see what the assistant can read, open the <strong>Collections</strong> section of the web sidebar. It lists every
+collection with its description, folder, and document count, as the assistant actually holds it: a
+collection granted as <code>&lt;name&gt;</code> alone reads as read-only even where it is declared <code>writable</code>, and a
+declared one the assistant was never granted is listed but dimmed, as not available. The counts come from
+a walk of each folder that opens no file, so opening the page never starts the index below; the price is
+that "unreadable so far" counts only files some earlier read (a search, say) found it could not use. The
+counts do not update as the assistant saves documents; the section's refresh button recounts.</p>
 <p>Collections may nest, with one exception: a read-only collection inside a writable one fails startup,
 naming both. Its files are the outer collection's files too, and the outer one can write them, so
 <code>writable = false</code> there would protect nothing while reading as though it did. A writable folder inside a
