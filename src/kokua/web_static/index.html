@@ -77,6 +77,18 @@
         </div>
         <ul id="task-list"></ul>
       </section>
+      <!-- Document collections: what the assistant can read, as it actually holds them. Read-only. -->
+      <section id="collections" class="hidden">
+        <div class="section-head">
+          <button id="collections-toggle" class="section-toggle" type="button" aria-expanded="true"
+                  aria-controls="collection-list">
+            <span class="caret" aria-hidden="true">▾</span><span class="section-label">Collections</span>
+            <span id="collections-count" class="section-count"></span>
+          </button>
+          <button id="collections-refresh" type="button" title="Refresh collections">⟳</button>
+        </div>
+        <ul id="collection-list"></ul>
+      </section>
     </aside>
     <div id="sidebar-resize" role="separator" aria-orientation="vertical"
          aria-label="Resize sidebar" tabindex="0"></div>

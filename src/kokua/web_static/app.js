@@ -21,6 +21,11 @@ const tasksToggle = document.getElementById("tasks-toggle");
 const tasksRefresh = document.getElementById("tasks-refresh");
 const tasksCount = document.getElementById("tasks-count");
 const taskList = document.getElementById("task-list");
+const collectionsSection = document.getElementById("collections");
+const collectionsToggle = document.getElementById("collections-toggle");
+const collectionsRefresh = document.getElementById("collections-refresh");
+const collectionsCount = document.getElementById("collections-count");
+const collectionList = document.getElementById("collection-list");
 const alertLayer = document.getElementById("alerts");
 const convHeading = document.getElementById("conv-heading");
 const modelLabel = document.getElementById("model-label");
@@ -676,6 +681,74 @@ tasksRefresh.addEventListener("click", () => {
 
 wireFoldableSection(conversationsToggle, convList, "conversations-collapsed");
 wireFoldableSection(tasksToggle, taskList, "tasks-collapsed");
+
+// --- Document collections section ---------------------------------------------------------------
+
+// The server sends a collection as fields (`Assistant.list_collections`), and these are the page's
+// words for them. `held` and `writable` are what the assistant can actually reach, not what the config
+// declares, which is why a declared collection can be listed and still be unavailable.
+const COLLECTION_ERROR_TEXT = { missing: "Folder not found", unlistable: "Folder could not be read" };
+
+function collectionBadge(collection) {
+  if (!collection.held) return "not available to this assistant";
+  return collection.writable ? "writable" : "read-only";
+}
+
+function collectionMeta(collection) {
+  if (collection.error) return COLLECTION_ERROR_TEXT[collection.error] || "Folder could not be read";
+  const documents = collection.documents === 1 ? "1 document" : `${collection.documents} documents`;
+  // "So far" because the server counts unreadable files without opening any: only a file something has
+  // already tried to read (a search, say) is known to be unreadable.
+  return collection.unreadable > 0 ? `${documents} · ${collection.unreadable} unreadable so far` : documents;
+}
+
+// Built with textContent throughout: a description and a folder path are the user's own text.
+function collectionRow(collection) {
+  const li = document.createElement("li");
+  li.className = "collection-row" + (collection.held ? "" : " unavailable");
+  li.title = collection.path;
+
+  const head = document.createElement("span");
+  head.className = "collection-head";
+  const name = document.createElement("span");
+  name.className = "collection-name";
+  name.textContent = collection.name;
+  const badge = document.createElement("span");
+  badge.className = "collection-badge";
+  badge.textContent = collectionBadge(collection);
+  badge.title = badge.textContent;  // the unavailable badge is the one that truncates in a narrow sidebar
+  head.appendChild(name);
+  head.appendChild(badge);
+  li.appendChild(head);
+
+  const description = collection.builtin ? "Documents the assistant saves" : collection.description;
+  if (description) {
+    const line = document.createElement("span");
+    line.className = "collection-description";
+    line.textContent = description;
+    li.appendChild(line);
+  }
+
+  const meta = document.createElement("span");
+  meta.className = "collection-meta" + (collection.error ? " error" : "");
+  meta.textContent = collectionMeta(collection);
+  li.appendChild(meta);
+  return li;
+}
+
+function renderCollections(items) {
+  collectionsSection.classList.toggle("hidden", items.length === 0);
+  collectionsCount.textContent = items.length ? String(items.length) : "";
+  collectionList.replaceChildren(...items.map(collectionRow));
+}
+
+// Counts drift as the assistant saves documents and nothing pushes them, so this is how to see the
+// latest. A new collection needs no refresh: it takes a reload, which reconnects the page.
+collectionsRefresh.addEventListener("click", () => {
+  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "get_collections" }));
+});
+
+wireFoldableSection(collectionsToggle, collectionList, "collections-collapsed");
 
 // --- Theme -------------------------------------------------------------------------------
 // Theme is a per-browser preference (localStorage), applied pre-paint by the head script; the
@@ -2427,6 +2500,8 @@ function handleFrame(event) {
   } else if (frame.type === "tasks") {
     lastTasks = frame.items;
     renderSidebar();
+  } else if (frame.type === "collections") {
+    renderCollections(frame.items);
   } else if (frame.type === "models") {
     renderModels(frame);
   } else if (frame.type === "download") {
