@@ -4559,8 +4559,13 @@ key</a>.</p>
 </span></code></pre></div>
 <p>A fired one-shot is <strong>not</strong> deleted. It is left in the file with <code>enabled = false</code> and a <code>fired_at</code>
 stamp, so the run stays on the record and re-running it is a one-character edit.</p>
-<p>A task's turn is proactive, which means gated tools auto-deny inside it. Give a task work its agent can
-finish unattended.</p>
+<p>A task has no grant of its own: it runs as the entry agent, with everything that agent declares (its
+toolsets, its skills, its delegates, and, if it holds <code>capabilities</code>, any sub-agent it composes from the
+installed toolsets). Its turn is unattended, so every call the calling agent's approval policy gates (a
+<code>confirm</code> or <code>review</code> entry, in <code>[assistant.tools]</code> or the agent's own tools table) is denied rather than
+prompted, in the entry agent and in any worker it delegates to or composes. Give a task
+work its agent can finish unattended. The assistant's <code>get_scheduled_task</code> reports what a task can reach,
+read from the configuration as it stands, so ask it rather than guess.</p>
 <div class="language-toml highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="k">[scheduling.task.morning-brief]</span>
 </span><span id="__span-19-2"><a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="n">prompt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Summarize my calendar and any unread mail, and flag anything that needs a reply today."</span>
 </span><span id="__span-19-3"><a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a><span class="n">schedule</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">type</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"daily"</span><span class="p">,</span><span class="w"> </span><span class="n">at</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"09:00"</span><span class="w"> </span><span class="p">}</span>

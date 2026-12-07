@@ -2255,6 +2255,19 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 <h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong><code>get_scheduled_task</code> reports what a task can reach unattended.</strong> A model asked whether a scheduled
+  task could read memory said it could not, then said it depended on a per-task grant; neither is true,
+  and it had nothing to check against. A firing runs as the entry agent with its whole declaration, and
+  the one difference is that every gated call (<code>confirm</code> or <code>review</code>) is denied. <code>get_scheduled_task</code> now
+  appends that reach, read from the live configuration: what each agent holds and loads on demand, the
+  entry agent's skills, each agent's denied gate entries as written, who it delegates to, and, when the
+  entry agent can compose sub-agents, every installed toolset one may hold and what it is denied. The
+  <code>schedule_task</code>, <code>get_scheduled_task</code>, and <code>run_scheduled_task</code> docstrings say so, and the <code>scheduling</code>
+  toolset carries guidance telling the model to check rather than reason about it, and to offer a run
+  rather than start one, since a run makes every ungated call for real. <code>capabilities</code>' <code>max_depth</code>
+  helper is public now, so the reach can tell a disabled composition apart. New:
+  <code>core.approval.unattended_reach</code>, <code>Assistant.unattended_reach</code>, and <code>LiveState.unattended_reach</code>.
+  (<a href="https://github.com/saxman/kokua/issues/57">#57</a>)</li>
 <li><strong>Requires <a href="https://github.com/saxman/aimu">AIMU</a> 0.44.0 or newer.</strong> Today the floor is <strong>0.44.0</strong>, so
   Kokua can run Qwen 4 35B-A3B (<code>ollama:qwen4:35b-a3b</code>, <code>omlx:Qwen4-35B-A3B</code>), which AIMU 0.43.0 added
   along with mapping <code>thinking</code> levels into each model's own effort vocabulary: on Qwen 4, <code>"medium"</code> is
