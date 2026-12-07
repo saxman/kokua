@@ -193,30 +193,54 @@ def _add_collection_tool(ctx: "ToolsetContext"):
 def _build(ctx: "ToolsetContext") -> list:
     """Every collection, each writable where it is declared so: the parts a full grant would name.
 
+    A whole grant reads its collections live, once per tool call, because "every collection" includes one
+    ``add_document_collection`` adds after these tools were built: the model can add a folder and search it
+    in the same reply. Only what is read grows. Which collections are writable is fixed here, and an added
+    collection is always read-only.
+
     Only a whole grant adds ``add_document_collection``: a grant of one collection is a narrower reach than
     the ability to declare more of them.
     """
-    return [*_build_parts(ctx, frozenset(_collections(ctx.config))), _add_collection_tool(ctx)]
+    state = ctx.state
+    writable = {name for name, can_write in _collections(ctx.config) if can_write}
+    tools = make_collection_tools(
+        lambda: dict(state.document_stores()),
+        writable=writable,
+        rerank=_rerank(ctx),
+        descriptions=lambda: _descriptions(state.config),
+    )
+    return [*tools, _add_collection_tool(ctx)]
 
 
 def _build_parts(ctx: "ToolsetContext", parts: frozenset[tuple[str, bool]]) -> list:
     """The collections ``parts`` names, writable only where a writable part was named.
 
-    With no collection writable, AIMU builds no write tool at all, so a read-only grant holds nothing that
-    could write rather than tools that refuse.
+    A fixed set, unlike a whole grant: a grant naming collections is exactly those, so a collection added
+    later never reaches it. With no collection writable, AIMU builds no write tool at all, so a read-only
+    grant holds nothing that could write rather than tools that refuse.
     """
     held = {name for name, _ in parts}
     writable = {name for name, can_write in parts if can_write}
     stores = {name: store for name, store in ctx.state.document_stores().items() if name in held}
-    rerank = ctx.config.toolset_settings.get(TOOLSET_NAME, {}).get("rerank", False)
-    # What a collection is for is the user's to say, and `list_documents` shows it beside the collection's
-    # name, which is where the model tells which collection a question belongs to. It rides on the listing
-    # rather than the guidance because the guidance is the same text for every agent, while the collections
-    # an agent holds differ by grant. Only held collections are passed: AIMU refuses any other.
+    # Only held collections are passed: AIMU refuses any other.
+    descriptions = {name: text for name, text in _descriptions(ctx.config).items() if name in held}
+    return make_collection_tools(stores, writable=writable, rerank=_rerank(ctx), descriptions=descriptions)
+
+
+def _rerank(ctx: "ToolsetContext") -> bool:
+    return ctx.config.toolset_settings.get(TOOLSET_NAME, {}).get("rerank", False)
+
+
+def _descriptions(config: AssistantConfig) -> dict[str, str]:
+    """What each collection is for, by name.
+
+    The user's to say, and ``list_documents`` shows it beside the collection's name, which is where the model
+    tells which collection a question belongs to. It rides on the listing rather than the guidance because
+    the guidance is the same text for every agent, while the collections an agent holds differ by grant.
+    """
     described = {BUILTIN_COLLECTION: BUILTIN_DESCRIPTION}
-    described |= {c.name: c.description for c in ctx.config.document_collections if c.description}
-    descriptions = {name: text for name, text in described.items() if name in held}
-    return make_collection_tools(stores, writable=writable, rerank=rerank, descriptions=descriptions)
+    described |= {c.name: c.description for c in config.document_collections if c.description}
+    return described
 
 
 TOOLSET = Toolset(

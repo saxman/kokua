@@ -729,10 +729,27 @@ def test_the_floor_covers_the_skill_agent_parameter_the_probe_no_longer_grips():
     assert "steering" not in inspect.signature(SkillAgent.run).parameters
 
 
-def test_the_floor_is_0_44_0():
+def test_the_floor_is_0_45_0():
     from kokua.aimu_compat import MINIMUM_AIMU
 
-    assert MINIMUM_AIMU == (0, 44, 0)
+    assert MINIMUM_AIMU == (0, 45, 0)
+
+
+def test_the_floor_reads_a_callable_collection_source_on_every_call():
+    """0.45.0's capability, which the probe does not grip because an older AIMU fails loudly on it. A whole
+    ``documents`` grant passes its collections as a callable so a collection added mid-run reaches tools
+    already built; an older ``make_collection_tools`` raises ``TypeError`` building them."""
+    from aimu.memory import DocumentStore
+    from aimu.tools.builtin import make_collection_tools
+
+    first = DocumentStore()
+    stores = {"kokua": first}
+    tools = {tool.__name__: tool for tool in make_collection_tools(lambda: dict(stores))}
+    later = DocumentStore()
+    later.write("/a.md", "added later")
+    stores["papers"] = later
+
+    assert tools["read_document"]("/a.md", collection="papers") == "added later"
 
 
 def test_the_floor_catalogs_qwen_4_and_maps_its_thinking_levels():

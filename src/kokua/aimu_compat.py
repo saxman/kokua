@@ -1,6 +1,6 @@
 """Startup preflight: confirm the installed AIMU is new enough to run Kokua.
 
-The ``aimu>=0.44.0`` requirement in ``pyproject.toml`` covers a normal install and nothing else. uv
+The ``aimu>=0.45.0`` requirement in ``pyproject.toml`` covers a normal install and nothing else. uv
 installs a ``[tool.uv.sources]`` path source *without* checking it against the version specifier -- a
 declared ``aimu>=0.99.0`` will happily install and lock a 0.13.1 sibling -- so in a development checkout
 the pin is not a constraint on the AIMU actually running. This module is what enforces the floor there.
@@ -354,9 +354,16 @@ import inspect
 from importlib.metadata import PackageNotFoundError, version
 from typing import Optional
 
-MINIMUM_AIMU = (0, 44, 0)
+MINIMUM_AIMU = (0, 45, 0)
 
-# The floor is 0.44.0, for model catalogs rather than for anything Kokua's code calls. 0.43.0 added Qwen 4
+# The floor is 0.45.0, for collections that grow while agents run. `make_collection_tools` accepts its
+# `stores` and `descriptions` as callables read once per tool call, which is what lets a collection
+# `add_document_collection` adds reach the tools a whole `documents` grant already holds, mid-run included
+# (`toolsets/documents.py`'s `_build`). The probe stays on `SemanticMemoryStore.close`, on the 0.28.0
+# reasoning: an older AIMU `dict()`s the callable and raises `TypeError` the moment a whole grant's tools are
+# built, which is loud, and a probe slot buys the most on a capability that fails silently.
+#
+# Previously, from 0.44.0: the floor was 0.44.0, for model catalogs rather than for anything Kokua's code calls. 0.43.0 added Qwen 4
 # 35B-A3B (`ollama:qwen4:35b-a3b`, `omlx:Qwen4-35B-A3B`) and mapped the portable `thinking` levels into each
 # model's own effort vocabulary, which Qwen 4 needs because its chat template raises on `"medium"`. 0.44.0
 # retired shut-down cloud models and trimmed superseded local ones, among them `ollama:qwen3:32b`, the

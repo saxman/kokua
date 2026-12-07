@@ -51,7 +51,7 @@ Line length is 120 (configured in `pyproject.toml`). Run lint + tests before com
 
 ## AIMU dependency (important)
 
-Kokua is built on the [AIMU](https://github.com/saxman/aimu) library and requires `aimu>=0.44.0`. That
+Kokua is built on the [AIMU](https://github.com/saxman/aimu) library and requires `aimu>=0.45.0`. That
 floor is the requirement that ships in the wheel. Separately, `[tool.uv.sources]` points AIMU at
 `{ path = "../aimu", editable = true }`, so `uv sync` here installs the sibling checkout live: the two
 projects are developed together and architectural changes move code across the boundary.
@@ -60,7 +60,7 @@ Consequences for working in this repo:
 
 - **The version floor does not constrain your sibling checkout.** uv installs a path source without
   checking it against the specifier (a declared `aimu>=0.99.0` installs a 0.13.1 sibling and locks it
-  without complaint), so `>=0.44.0` governs an installed Kokua and nothing about your working copy.
+  without complaint), so `>=0.45.0` governs an installed Kokua and nothing about your working copy.
   Do not read the pin as a guarantee about the AIMU you are running.
 - **So a sibling on an older branch is the failure mode to expect, and the startup preflight is what
   catches it.** `kokua.aimu_compat` checks the version floor plus one capability probe, and prints the
@@ -468,14 +468,21 @@ Consequences for working in this repo:
   is a private method and a private signature, the 0.20.0 trap if gripped, so this is the rule's
   no-handle branch again, as 0.38.0 was: a checkout claiming 0.42.1 without the fix passes the preflight,
   and `tests/test_aimu_compat.py` pins the behavior instead.
-  **AIMU 0.44.0 is the current floor, for model catalogs, and the probe still stays on
+  **AIMU 0.44.0 was the floor until 0.45.0, for model catalogs, and the probe stayed on
   `SemanticMemoryStore.close`.** 0.43.0 added Qwen 4 35B-A3B (`ollama:qwen4:35b-a3b`) and maps the portable
   `thinking` levels into each model's own effort vocabulary (Qwen 4's template raises on `"medium"`);
   0.44.0 retired shut-down cloud models and removed superseded local ones, `ollama:qwen3:32b` among them,
   which Kokua's examples named, so they name Qwen 4 now. Nothing in Kokua's code calls either change, and
   both are loud on an older checkout (an unknown-model `ValueError`, a template error on the turn), so the
   0.28.0 reasoning keeps the probe slot on a silent capability. The mapping is private in AIMU anyway.
-  `make_collection_tools` is the floor's job now.
+  `make_collection_tools` became the floor's job then.
+  **AIMU 0.45.0 is the current floor, for collections that grow while agents run, and the probe still stays
+  on `SemanticMemoryStore.close`.** `make_collection_tools` takes its `stores` and `descriptions` as
+  callables, each read once per tool call, so a collection `add_document_collection` adds reaches the tools a
+  whole `documents` grant already holds, in the same run (`toolsets/documents.py`'s `_build`); a part grant
+  still passes a fixed mapping, so it never grows. It is the 0.28.0 case: an older AIMU `dict()`s the
+  callable and raises `TypeError` the moment a whole grant's tools are built, which is loud, so the probe
+  slot stays on a silent capability. `tests/test_aimu_compat.py` pins the per-call read.
 - **Without `../aimu`** (CI, a fresh clone, or just running Kokua), `uv sync --no-sources` resolves AIMU
   from PyPI. Nothing in `pyproject.toml` needs editing for that any more.
 - **Both console scripts route through `kokua.cli`** so they share that preflight. `kokua-web` is

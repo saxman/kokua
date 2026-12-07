@@ -37,7 +37,7 @@ Six principles keep it that way: a transport-agnostic core, growth by plugin rat
 uv tool install 'kokua[web]'      # or: pip install 'kokua[web]'
 ```
 
-Kokua needs Python 3.14+ and [AIMU](https://github.com/saxman/aimu) 0.44.0 or newer, which installs with it. The `web` extra adds the browser front end; without it the CLI works alone.
+Kokua needs Python 3.14+ and [AIMU](https://github.com/saxman/aimu) 0.45.0 or newer, which installs with it. The `web` extra adds the browser front end; without it the CLI works alone.
 
 The bundled skills that `kokua skills install` copies ship with the repository, not the package. To get them, or to read and change the code while you run it, install from a checkout:
 

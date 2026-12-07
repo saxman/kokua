@@ -158,6 +158,50 @@ def test_whole_documents_holds_every_collection(tmp_path):
     state.close()
 
 
+def _added_papers(tmp_path) -> DocumentCollectionConfig:
+    folder = tmp_path / "papers"
+    folder.mkdir()
+    (folder / "zebra.md").write_text("A zebra is striped.\n")
+    return DocumentCollectionConfig("papers", folder, description="Papers.")
+
+
+def test_whole_grant_tools_built_before_an_add_see_it(tmp_path):
+    """The model may add a collection and search it in the same reply, with the tools it already holds."""
+    state = _state(_collections_config(tmp_path))
+    tools = _granted(state, "documents")
+
+    state.add_document_collection(_added_papers(tmp_path))
+
+    assert "- papers (read-only): Papers." in tools["list_documents"]()
+    assert "[papers] /zebra.md" in tools["search_documents"]("zebra")
+    assert tools["read_document"]("/zebra.md", collection="papers") == "A zebra is striped."
+    state.close()
+
+
+@pytest.mark.parametrize("grant", [("work",), ("personal_write",), ("personal_write", "work")])
+def test_part_grant_tools_never_see_an_added_collection(tmp_path, grant):
+    """A grant naming collections is exactly those collections; only a whole grant means every one."""
+    state = _state(_collections_config(tmp_path))
+    tools = _granted(state, *grant)
+
+    state.add_document_collection(_added_papers(tmp_path))
+
+    assert "papers" not in tools["list_documents"]()
+    assert "papers" not in tools["search_documents"]("zebra")
+    state.close()
+
+
+def test_an_added_collection_is_read_only_to_a_whole_grant(tmp_path):
+    state = _state(_collections_config(tmp_path))
+    tools = _granted(state, "documents")
+
+    state.add_document_collection(_added_papers(tmp_path))
+
+    assert tools["save_document"]("/new.md", "x", collection="papers").startswith("Refusing")
+    assert not (tmp_path / "papers" / "new.md").exists()
+    state.close()
+
+
 def test_the_model_sees_collection_names_never_their_folders(tmp_path):
     """A folder path says where the user keeps things on their machine, which the model has no use for: it
     addresses a document by collection and path within it."""
