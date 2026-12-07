@@ -18,6 +18,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from functools import cached_property
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Awaitable, Callable, Mapping, Optional
 
 from aimu.aio import Scheduler
@@ -25,7 +26,7 @@ from aimu.memory import DocumentStore, SemanticMemoryStore
 from aimu.models import EmbeddingClient
 from aimu.skills import SkillManager
 
-from kokua.config.schema import ALL_TOOLSETS, BUILTIN_COLLECTION, AssistantConfig
+from kokua.config.schema import ALL_TOOLSETS, BUILTIN_COLLECTION, AssistantConfig, DocumentCollectionConfig
 from kokua.mcp.auth import OAuthSettings
 from kokua.config.table import SettingsTable
 from kokua.registry.registry import ToolsetError, ToolsetRegistry
@@ -241,6 +242,7 @@ class LiveState:
     # deferred documents toolset builds in a worker thread, and two first builds racing would open two
     # stores over one folder, each with an index writer of its own.
     _documents_lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
+    _embedding_client: Optional[LazyEmbeddingClient] = field(default=None, init=False, repr=False)
 
     @cached_property
     def memory_store(self) -> SemanticMemoryStore:
@@ -263,22 +265,46 @@ class LiveState:
                 # The fallback covers a config built without ``resolve_config``, the only thing that seeds a
                 # section for every declared toolset, as `tasks` does for its own.
                 settings = self.config.toolset_settings.get(TOOLSET_NAME, {})
-                # One client shared by every collection's index, so one model is loaded however many there are.
-                embedding_client = embedding_client_for(
+                # One client shared by every collection's index, so one model is loaded however many there are,
+                # including a collection added later (`add_document_collection`).
+                self._embedding_client = embedding_client_for(
                     settings.get("embedding_model", DEFAULT_EMBEDDING_MODEL), on_failure=self._alert_embedding_failure
                 )
                 folders = [(BUILTIN_COLLECTION, self.config.documents_path)]
                 folders += [(collection.name, collection.path) for collection in self.config.document_collections]
-                self._document_stores = {
-                    name: DocumentStore(
-                        persist_path=str(path),
-                        index_path=str(self.config.index_dir / name),
-                        embedding_client=embedding_client,
-                        extensions=DOCUMENT_EXTENSIONS,
-                    )
-                    for name, path in folders
-                }
+                self._document_stores = {name: self._document_store_for(name, path) for name, path in folders}
             return self._document_stores
+
+    def _document_store_for(self, name: str, path: Path) -> DocumentStore:
+        return DocumentStore(
+            persist_path=str(path),
+            index_path=str(self.config.index_dir / name),
+            embedding_client=self._embedding_client,
+            extensions=DOCUMENT_EXTENSIONS,
+        )
+
+    def add_document_collection(self, entry: DocumentCollectionConfig) -> None:
+        """Add one collection to the running state: its store, if the stores are built, and its config entry.
+
+        Both under ``_documents_lock``, so a first build racing this in a worker thread sees neither or both,
+        never a config entry without its store or a store built twice. The store goes last, which is where a
+        restart would list it. The stores mapping is replaced rather than changed in place, so a reader
+        holding the old one keeps a mapping that does not move under it.
+
+        Checks only the name. Whether the folder may be a collection at all is the caller's to settle first
+        (``core.build.add_collection``), because that needs the disk and the registry, and this lock must not
+        wait on either.
+        """
+        with self._documents_lock:
+            held = {BUILTIN_COLLECTION, *(collection.name for collection in self.config.document_collections)}
+            if entry.name in held:
+                raise ValueError(f"A collection named {entry.name!r} is already held.")
+            if self._document_stores is not None:
+                self._document_stores = {
+                    **self._document_stores,
+                    entry.name: self._document_store_for(entry.name, entry.path),
+                }
+            self.config.document_collections.append(entry)
 
     def _alert_embedding_failure(self, text: str) -> None:
         """Tell the user the embedding model could not be built, from the search thread that found out.
