@@ -1996,6 +1996,9 @@ def test_ws_truncate_at_an_unknown_turn_says_so_and_changes_nothing(tmp_path):
     with TestClient(app).websocket_connect("/ws") as ws:
         convs = _drain_until(ws, "conversations")
         active_id = next(i["id"] for i in convs["items"] if i["active"])
+        # The rest of the connect-time push, through the collections sent after `ready`, so it cannot land
+        # among the frames this test collects.
+        _drain_until(ws, "collections")
         request = json.dumps({"type": "truncate", "id": active_id, "message_index": 42})
         # Sent twice, and everything between the two replies is collected: draining only to the first
         # `message` frame would pass whether or not a `_sync_view` followed it, which is the half that
@@ -2027,6 +2030,9 @@ def test_ws_truncate_in_a_conversation_that_is_gone_says_so_and_changes_nothing(
     app = build_app(_config(tmp_path), client_factory=lambda cid: MockAsyncModelClient(["reply one"]))
     with TestClient(app).websocket_connect("/ws") as ws:
         _drain_until(ws, "conversations")
+        # The rest of the connect-time push, through the collections sent after `ready`, so it cannot land
+        # among the frames this test collects.
+        _drain_until(ws, "collections")
         request = json.dumps({"type": "truncate", "id": "deadbeefdeadbeef", "message_index": 1})
         ws.send_text(request)
         refusal = _drain_until(ws, "message")
@@ -2088,6 +2094,9 @@ def test_ws_retry_at_an_unknown_turn_says_so_and_changes_nothing(tmp_path):
     with TestClient(app).websocket_connect("/ws") as ws:
         convs = _drain_until_limit(ws, "conversations")
         active_id = next(i["id"] for i in convs["items"] if i["active"])
+        # The rest of the connect-time push, through the collections sent after `ready`, so it cannot land
+        # among the frames this test collects.
+        _drain_until_limit(ws, "collections")
         request = json.dumps({"type": "retry", "id": active_id, "message_index": 42, "token": "t-1"})
         # Sent twice, with everything between the two replies collected, so a repaint behind the first
         # refusal (the front end agreeing something changed) would show up.
@@ -3275,6 +3284,19 @@ class _AsgiSocket:
         return [json.loads(m["text"]) for m in self.sent if m.get("type") == "websocket.send" and "text" in m]
 
 
+async def _collections_sent(sock: _AsgiSocket) -> None:
+    """Wait for the connect-time collections frame, which a task of its own sends after ``ready``.
+
+    A test that marks the frames so far and then asserts exactly which ones follow has to wait it out first,
+    or it can land among them.
+    """
+    for _ in range(500):
+        if any(frame["type"] == "collections" for frame in sock.frames()):
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("no collections frame after connecting")
+
+
 def _ws_scope() -> dict:
     return {
         "type": "websocket",
@@ -3495,6 +3517,7 @@ async def test_ws_truncate_while_a_turn_runs_says_so_and_changes_nothing(tmp_pat
     serving = asyncio.create_task(app(_ws_scope(), sock.receive, sock.send))
     try:
         await asyncio.wait_for(blocking.started.wait(), timeout=5)  # the turn is now really in flight
+        await _collections_sent(sock)
         conversation_id = next(
             item["id"]
             for frame in sock.frames()
@@ -3532,6 +3555,7 @@ async def test_ws_retry_while_a_turn_runs_says_so_and_changes_nothing(tmp_path):
     serving = asyncio.create_task(app(_ws_scope(), sock.receive, sock.send))
     try:
         await asyncio.wait_for(blocking.started.wait(), timeout=5)
+        await _collections_sent(sock)
         conversation_id = next(
             item["id"]
             for frame in sock.frames()
@@ -3684,6 +3708,9 @@ def test_the_export_control_does_not_refresh_the_sidebar_or_history(tmp_path):
     app = build_app(_config(tmp_path), client_factory=lambda cid: MockAsyncModelClient(["ok"]))
     with TestClient(app).websocket_connect("/ws") as ws:
         _drain_until(ws, "conversations")
+        # The rest of the connect-time push, through the collections sent after `ready`, so it cannot land
+        # among the frames this test collects.
+        _drain_until(ws, "collections")
         ws.send_text("a question")
         _drain_until(ws, "done")
         convs = _drain_until(ws, "conversations")
