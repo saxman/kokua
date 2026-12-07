@@ -2172,3 +2172,123 @@ async def test_no_collection_notice_when_no_agent_holds_documents_whole(tmp_path
     agents = {"assistant": AgentConfig(available=["time"])}
     config = _config(tmp_path, agents=agents, default_confirm=[], default_review=[])
     assert await _collection_notices_after_start(config) == []
+
+
+# -- what an unattended run can reach -------------------------------------------------------------
+
+
+async def _started(config) -> Assistant:
+    assistant = await Assistant.create(config, FakeChannel(), client_factory=lambda cid: MockAsyncModelClient([]))
+    await assistant.start()
+    return assistant
+
+
+def _reach_of(reach, name):
+    return next(agent for agent in reach.agents if agent.name == name)
+
+
+async def test_unattended_reach_reports_the_entry_agent_first_with_its_residency(tmp_path):
+    from kokua.core.agents import deferred_for, resident_for
+
+    config = _config(tmp_path, agents=delegating_agents())
+    assistant = await _started(config)
+    try:
+        reach = assistant.unattended_reach()
+        entry = reach.agents[0]
+        registry = assistant._state.registry
+        assert entry.name == "assistant"
+        assert entry.resident == tuple(resident_for(config, registry, "assistant"))
+        assert entry.deferred == tuple(deferred_for(config, registry, "assistant"))
+        assert "memory" in entry.resident
+    finally:
+        assistant._state.close()
+
+
+async def test_unattended_reach_reports_entries_as_written(tmp_path):
+    """A bare entry for a deferred toolset nobody has built yet is still denied, so it must be reported
+    as the entry itself rather than as tool names that do not exist yet."""
+    config = _config(tmp_path, agents=delegating_agents())
+    config = dataclasses.replace(config, default_confirm=[*config.default_confirm, "lifecycle"])
+    assistant = await _started(config)
+    try:
+        entry = assistant.unattended_reach().agents[0]
+        assert "lifecycle" in entry.deferred
+        assert set(entry.denied) == set(config.default_confirm) | set(config.default_review)
+        assert list(entry.denied) == sorted(entry.denied)
+    finally:
+        assistant._state.close()
+
+
+async def test_unattended_reach_follows_delegates_with_each_agents_own_policy(tmp_path):
+    config = _declaring(_config(tmp_path, agents=delegating_agents()), coder=(["compute.run_command"], []))
+    assistant = await _started(config)
+    try:
+        reach = assistant.unattended_reach()
+        names = [agent.name for agent in reach.agents]
+        assert names == ["assistant", "researcher", "coder", "introspector"]
+        assert reach.agents[0].delegates == ("researcher", "coder", "introspector")
+        assert _reach_of(reach, "coder").denied == ("compute.run_command",)
+        assert _reach_of(reach, "researcher").denied == reach.agents[0].denied
+    finally:
+        assistant._state.close()
+
+
+async def test_unattended_reach_lists_a_shared_worker_once(tmp_path):
+    agents = delegating_agents()
+    agents["researcher"] = dataclasses.replace(agents["researcher"], delegates_to=["coder"])
+    assistant = await _started(_config(tmp_path, agents=agents))
+    try:
+        names = [agent.name for agent in assistant.unattended_reach().agents]
+        assert names.count("coder") == 1
+    finally:
+        assistant._state.close()
+
+
+async def test_unattended_reach_expands_available_all(tmp_path):
+    from kokua.config.schema import ALL_TOOLSETS
+
+    agents = delegating_agents()
+    agents["assistant"] = dataclasses.replace(agents["assistant"], available=ALL_TOOLSETS, resident=["memory"])
+    assistant = await _started(_config(tmp_path, agents=agents))
+    try:
+        entry = assistant.unattended_reach().agents[0]
+        assert entry.resident == ("memory",)
+        assert "scheduling" in entry.deferred
+    finally:
+        assistant._state.close()
+
+
+async def test_unattended_reach_reports_composed_sub_agents_only_when_capabilities_is_held(tmp_path):
+    with_capabilities = await _started(_config(tmp_path / "with", agents=delegating_agents()))
+    agents = delegating_agents()
+    agents["assistant"] = dataclasses.replace(
+        agents["assistant"],
+        available=[name for name in agents["assistant"].available if name != "capabilities"],
+        resident=[name for name in agents["assistant"].resident if name != "capabilities"],
+    )
+    without = await _started(_config(tmp_path / "without", agents=agents))
+    try:
+        reach = with_capabilities.unattended_reach()
+        assert reach.composed_denied == reach.agents[0].denied
+        assert without.unattended_reach().composed_denied is None
+    finally:
+        with_capabilities._state.close()
+        without._state.close()
+
+
+async def test_unattended_reach_refuses_before_policies_resolve(tmp_path):
+    assistant = await Assistant.create(
+        _config(tmp_path, agents=delegating_agents()),
+        FakeChannel(),
+        client_factory=lambda cid: MockAsyncModelClient([]),
+    )
+    with pytest.raises(RuntimeError):
+        assistant.unattended_reach()
+
+
+async def test_live_state_carries_unattended_reach(tmp_path):
+    assistant = await _started(_config(tmp_path, agents=delegating_agents()))
+    try:
+        assert assistant._state.unattended_reach() == assistant.unattended_reach()
+    finally:
+        assistant._state.close()

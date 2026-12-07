@@ -22,7 +22,7 @@ import time
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Awaitable, Callable, Literal, Optional
+from typing import TYPE_CHECKING, Awaitable, Callable, Literal, Optional
 
 from aimu import aio
 from aimu.aio import Channel, ModelConnectionError, ModelRefusalError, RunHandle, Scheduler
@@ -84,6 +84,9 @@ from kokua.core.turns import TurnRunner
 from kokua.core.turn_registry import TurnInfo, TurnTracker
 from kokua.registry.context import DOCUMENT_EXTENSIONS, LiveState
 from kokua.registry.registry import RESERVED_GATE_NAMESPACE
+
+if TYPE_CHECKING:
+    from kokua.core.approval import UnattendedReach
 
 logger = logging.getLogger(__name__)
 
@@ -500,6 +503,7 @@ class Assistant:
             schedule_rename=assistant.schedule_rename,
             schedule_opening=assistant.schedule_opening,
             stop_task_runs=assistant.stop_task_runs,
+            unattended_reach=assistant.unattended_reach,
             gate_for=assistant._gate_for,
             reapply_config=assistant._settings.apply_one,
             observer=assistant._subagent_reporter,
@@ -1191,6 +1195,21 @@ class Assistant:
             await self._rename_conversation(conversation_id, title, replacing=None)
         except Exception:
             logger.warning("Could not rename a conversation; keeping its current title", exc_info=True)
+
+    def unattended_reach(self) -> UnattendedReach:
+        """What a scheduled task's run can reach right now; see ``core.approval.unattended_reach``.
+
+        Refuses before ``start`` resolves the policies rather than reporting every agent as ungated,
+        which is the one wrong answer this exists to prevent.
+        """
+        with self._policies_lock:
+            policies = self._human.policies
+        if policies is None:
+            raise RuntimeError("the approval policies are not resolved until Assistant.start has finished wiring.")
+        # Imported here, not at module level, for the cycle `create` documents.
+        from kokua.core.approval import unattended_reach
+
+        return unattended_reach(self._state.config, self._state.registry, policies)
 
     def stop_task_runs(self, task_id: str) -> tuple[int, bool]:
         """Cancel every in-flight firing of ``task_id``; returns (how many were cancelled, whether one

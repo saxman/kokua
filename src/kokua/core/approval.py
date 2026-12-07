@@ -39,10 +39,12 @@ from kokua.core.agents import (
     deferred_for,
     gateable_tools,
     pending_gate_entries,
+    resident_for,
     resolve_built_entries,
     resolve_gate_entries,
 )
 from kokua.registry.registry import RESERVED_GATE_NAMESPACE, canonical_names
+from kokua.toolsets.capabilities import TOOLSET_NAME as CAPABILITIES_TOOLSET
 
 if TYPE_CHECKING:
     from kokua.config.schema import AssistantConfig
@@ -115,6 +117,60 @@ class ApprovalPolicies:
         """
         policies = {name: _with_built(policy, toolset, tool_names) for name, policy in self.by_agent.items()}
         return ApprovalPolicies(by_agent=policies, default=_with_built(self.default, toolset, tool_names))
+
+
+@dataclass(frozen=True)
+class AgentReach:
+    """One agent's reach in an unattended run, as configured now. ``denied`` holds the agent's gate entries
+    as written (``config.update_config``, ``lifecycle``), not the tool names they resolve to: an entry
+    for a deferred toolset nobody has built yet denies just the same, and has no tool names to show."""
+
+    name: str
+    resident: tuple[str, ...]
+    deferred: tuple[str, ...]
+    denied: tuple[str, ...]
+    delegates: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class UnattendedReach:
+    """What a scheduled task's run can reach: the entry agent first, then every agent reachable from it
+    through ``delegates_to``, each once. ``composed_denied`` is the default tier's entries when one of
+    those agents can compose a sub-agent (which takes that tier), and None when none can."""
+
+    agents: tuple[AgentReach, ...]
+    composed_denied: tuple[str, ...] | None
+
+
+def unattended_reach(config: AssistantConfig, registry: ToolsetRegistry, policies: ApprovalPolicies) -> UnattendedReach:
+    """What a scheduled task can reach when it fires.
+
+    A firing has no grant of its own: it runs as the entry agent, with that agent's whole declaration,
+    and the one difference from a reactive turn is that ``HumanGate.approve`` denies every call the
+    calling agent's policy gates, since nobody is there to answer. Workers are judged by their own
+    policies the same way. So the reach is the declarations plus the policies, and nothing else.
+    """
+    order = [config.entry_agent]
+    for name in order:
+        for delegate in config.agents[name].delegates_to:
+            if delegate not in order:
+                order.append(delegate)
+
+    def denied(policy: ApprovalPolicy) -> tuple[str, ...]:
+        return tuple(sorted(policy.confirm_entries | policy.review_entries))
+
+    agents = tuple(
+        AgentReach(
+            name=name,
+            resident=tuple(resident_for(config, registry, name)),
+            deferred=tuple(deferred_for(config, registry, name)),
+            denied=denied(policies.for_agent(name)),
+            delegates=tuple(config.agents[name].delegates_to),
+        )
+        for name in order
+    )
+    composes = any(CAPABILITIES_TOOLSET in available_for(config, registry, name) for name in order)
+    return UnattendedReach(agents=agents, composed_denied=denied(policies.default) if composes else None)
 
 
 def _with_built(policy: ApprovalPolicy, toolset: str, tool_names: frozenset[str]) -> ApprovalPolicy:
