@@ -2255,7 +2255,15 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 <h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong><code>get_scheduled_task</code> reports what a task can reach unattended.</strong> A model asked whether a scheduled
+<li>
+<p><strong>Python 3.15 is not supported yet, and the install commands say so.</strong> Kokua installs AIMU's <code>memory</code>
+  extra, whose ChromaDB dependency needs <code>onnxruntime</code>, and onnxruntime publishes no Python 3.15 wheels,
+  so an install on 3.15 fails. The README and docs now say Python 3.14 rather than 3.14+, and the install
+  commands pass <code>--python 3.14</code> so <code>uv</code> uses 3.14 even where 3.15 is the default. The lock moves to torch
+  2.15.0 and torchvision 0.29.2: torch 2.14, which it pinned, also had no 3.15 wheels.</p>
+</li>
+<li>
+<p><strong><code>get_scheduled_task</code> reports what a task can reach unattended.</strong> A model asked whether a scheduled
   task could read memory said it could not, then said it depended on a per-task grant; neither is true,
   and it had nothing to check against. A firing runs as the entry agent with its whole declaration, and
   the one difference is that every gated call (<code>confirm</code> or <code>review</code>) is denied. <code>get_scheduled_task</code> now
@@ -2267,7 +2275,8 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
   rather than start one, since a run makes every ungated call for real. <code>capabilities</code>' <code>max_depth</code>
   helper is public now, so the reach can tell a disabled composition apart. New:
   <code>core.approval.unattended_reach</code>, <code>Assistant.unattended_reach</code>, and <code>LiveState.unattended_reach</code>.
-  (<a href="https://github.com/saxman/kokua/issues/57">#57</a>)</li>
+  (<a href="https://github.com/saxman/kokua/issues/57">#57</a>)</p>
+</li>
 <li><strong>Requires <a href="https://github.com/saxman/aimu">AIMU</a> 0.45.0 or newer.</strong> Today the floor is <strong>0.45.0</strong>, whose
   <code>make_collection_tools</code> reads its collections once per tool call, which is what lets a collection added
   through chat be searched at once (below). An older AIMU fails loudly, so the preflight's probe stays on

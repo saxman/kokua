@@ -1673,8 +1673,10 @@ connects to remote tool services, delegates independent subtasks to isolated sub
 its own proactive work, and remembers facts and documents across conversations.</p>
 <p>A toy cannot teach what real work costs, so Kokua does real work. And the machinery is meant to be
 followed rather than taken on faith, so every mechanism above is there to be read, run, and extended.</p>
-<p>Install from PyPI (Python 3.14+; <a href="https://saxman.info/aimu/">AIMU</a> 0.45.0 or newer comes with it):</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>uv<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </span><span class="s1">'kokua[web]'</span><span class="w">       </span><span class="c1"># or: pip install 'kokua[web]'</span>
+<p>Install from PyPI (Python 3.14; <a href="https://saxman.info/aimu/">AIMU</a> 0.45.0 or newer comes with it). Python 3.15
+is not supported yet: AIMU's <code>memory</code> extra, which Kokua installs, needs <code>onnxruntime</code>, and onnxruntime
+publishes no 3.15 wheels so far. <code>--python 3.14</code> makes <code>uv</code> use 3.14 even when 3.15 is your default:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>uv<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </span>--python<span class="w"> </span><span class="m">3</span>.14<span class="w"> </span><span class="s1">'kokua[web]'</span><span class="w">       </span><span class="c1"># or: pip install 'kokua[web]' from Python 3.14</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>kokua<span class="w"> </span>config<span class="w"> </span>init<span class="w">                  </span><span class="c1"># scaffold ~/.kokua/config.toml, every key documented</span>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>kokua<span class="w">                              </span><span class="c1"># chat in the terminal</span>
 </span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>kokua<span class="w"> </span>--frontend<span class="w"> </span>web<span class="w">               </span><span class="c1"># or a browser UI at http://127.0.0.1:8000</span>
