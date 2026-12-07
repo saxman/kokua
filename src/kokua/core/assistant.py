@@ -1209,7 +1209,8 @@ class Assistant:
         # Imported here, not at module level, for the cycle `create` documents.
         from kokua.core.approval import unattended_reach
 
-        return unattended_reach(self._state.config, self._state.registry, policies)
+        state = self._state
+        return unattended_reach(state.config, state.registry, policies, state.skill_manager.skills)
 
     def stop_task_runs(self, task_id: str) -> tuple[int, bool]:
         """Cancel every in-flight firing of ``task_id``; returns (how many were cancelled, whether one

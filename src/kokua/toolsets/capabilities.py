@@ -182,7 +182,7 @@ def _catalogue(registry: Mapping[str, Toolset], filter_text: str) -> str:
     return "\n".join(lines)
 
 
-def _max_depth(config: "AssistantConfig") -> int:
+def max_depth(config: "AssistantConfig") -> int:
     """The configured composition cap, floored at zero.
 
     Read from ``toolset_settings`` at call time rather than closed over at build time: ``build`` runs
@@ -258,7 +258,7 @@ def _make_compose_tool(state: "LiveState", *, remaining_depth: int | None, model
                 f"No capabilities named for {label!r}. Call list_capabilities to see what is installed, "
                 "then pass the names this task needs."
             )
-        depth = _max_depth(state.config) if remaining_depth is None else remaining_depth
+        depth = max_depth(state.config) if remaining_depth is None else remaining_depth
         if depth <= 0:
             return "Composing a sub-agent is switched off: [capabilities].max_depth is 0. Ask the user to raise it."
         # A call spends one, so the sub-agent gets discovery and a composition tool of its own only

@@ -42,8 +42,9 @@ PROMPT_PREVIEW_CHARS = 60
 # tends to invent a sandbox: a per-task grant, or memory being off limits, neither of which exists.
 SCHEDULING_GUIDANCE = (
     " Before telling the user what a scheduled task can or cannot do, read its reach from "
-    "`get_scheduled_task` rather than reasoning about it. To see what a task actually does, start it with "
-    "`run_scheduled_task` and read its conversation, and never describe a run you did not start."
+    "`get_scheduled_task` rather than reasoning about it. To show what a task produces, offer to run it with "
+    "`run_scheduled_task` (a run makes every ungated call for real), and never report the output of a run "
+    "you did not observe."
 )
 
 _STATUS_TEXT = {
@@ -165,11 +166,15 @@ def _reach_lines(reach: UnattendedReach) -> list[str]:
     ]
     for agent in reach.agents:
         lines.append(f"{agent.name} holds: {_names(agent.resident)}")
+        if agent.skills:
+            lines.append(f"{agent.name} skills: {_names(agent.skills)}")
         if agent.deferred:
             lines.append(f"{agent.name} loads on demand: {_names(agent.deferred)}")
         lines.append(f"{agent.name} denied: {_names(agent.denied)}")
         if agent.delegates:
             lines.append(f"{agent.name} delegates to: {_names(agent.delegates)}")
+    if reach.composable is not None:
+        lines.append(f"composed sub-agents may hold: {_names(reach.composable)}")
     if reach.composed_denied is not None:
         lines.append(f"composed sub-agents denied: {_names(reach.composed_denied)}")
     lines.append("(reach as of now; a firing reads the config when it runs)")
@@ -194,11 +199,11 @@ def make_scheduling_tools(tasks: TaskService, reach: Optional[Callable[[], Unatt
         name: Optional[str] = None,
         max_conversations: Optional[int] = None,
     ) -> str:
-        """Schedule a task that runs a turn as you, unattended, with the given prompt when it is due.
+        """Schedule a task that runs an unattended turn with the given prompt when it is due.
 
-        A firing holds everything you hold (your tools, profile, memory, and delegates); the one
-        difference is that any call that would ask the user first is denied. ``get_scheduled_task``
-        shows exactly what a task can reach.
+        A firing runs as the entry agent, with everything that agent declares; the one difference is
+        that any call that would ask the user first is denied. ``get_scheduled_task`` shows exactly what
+        a task can reach.
 
         Args:
             prompt: The instruction to run when the task fires.

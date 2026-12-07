@@ -2292,3 +2292,59 @@ async def test_live_state_carries_unattended_reach(tmp_path):
         assert assistant._state.unattended_reach() == assistant.unattended_reach()
     finally:
         assistant._state.close()
+
+
+async def test_unattended_reach_lists_every_installed_toolset_a_composed_sub_agent_may_hold(tmp_path):
+    """compose_subagent draws from the whole registry, so an undeclared toolset is reachable too."""
+    assistant = await _started(_config(tmp_path, agents=delegating_agents()))
+    try:
+        reach = assistant.unattended_reach()
+        declared = {name for agent in reach.agents for name in (*agent.resident, *agent.deferred)}
+        assert set(reach.composable) - declared, "the registry should hold a toolset no agent declares"
+        assert "capabilities" not in reach.composable
+        assert not {"skills", "lifecycle", "profile"} & set(reach.composable)  # entry-point-only
+    finally:
+        assistant._state.close()
+
+
+async def test_unattended_reach_reports_no_composition_when_max_depth_is_zero(tmp_path):
+    settings = {**_config(tmp_path).toolset_settings, "capabilities": {"max_depth": 0}}
+    assistant = await _started(_config(tmp_path, agents=delegating_agents(), toolset_settings=settings))
+    try:
+        reach = assistant.unattended_reach()
+        assert reach.composable is None and reach.composed_denied is None
+    finally:
+        assistant._state.close()
+
+
+async def test_unattended_reach_reports_the_entry_agents_skills_as_held(tmp_path):
+    """The entry agent is a SkillAgent, so a skill is held from the first turn, never loaded on demand."""
+    from kokua.config.schema import ALL_TOOLSETS
+
+    config = _config(tmp_path, agents=delegating_agents())
+    _write_skill(config)
+    agents = dict(config.agents)
+    agents["assistant"] = dataclasses.replace(agents["assistant"], available=ALL_TOOLSETS, resident=["memory"])
+    assistant = await _started(dataclasses.replace(config, agents=agents))
+    try:
+        entry = assistant.unattended_reach().agents[0]
+        assert entry.skills == ("weekly-digest",)
+        assert "weekly-digest" not in entry.deferred and "weekly-digest" not in entry.resident
+    finally:
+        assistant._state.close()
+
+
+async def test_get_scheduled_task_reports_reach_through_the_real_toolset_build(tmp_path):
+    from kokua.registry.context import ToolsetContext
+    from kokua.toolsets.scheduling import TOOLSET
+
+    assistant = await _started(_config(tmp_path, agents=delegating_agents()))
+    try:
+        context = ToolsetContext(state=assistant._state, agent=None, agent_name="assistant")
+        tools = {fn.__name__: fn for fn in TOOLSET.build(context)}
+        await tools["schedule_task"]("ping", "interval", interval_seconds=60, name="t")
+        out = await tools["get_scheduled_task"]("t")
+        assert "runs as: assistant, unattended" in out
+        assert "assistant holds: memory" in out
+    finally:
+        assistant._state.close()
