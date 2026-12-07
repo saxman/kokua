@@ -3,7 +3,7 @@ pinning directly: shared across agents when declared, never constructed when not
 
 import pytest
 
-from kokua.config.schema import AssistantConfig
+from kokua.config.schema import BUILTIN_COLLECTION, AssistantConfig, DocumentCollectionConfig
 from kokua.registry.context import LiveState, ToolsetContext
 from kokua.mcp.auth import OAuthSettings
 
@@ -191,3 +191,64 @@ def test_tasks_reads_lifecycle_pending_when_a_run_is_asked_for(tmp_path):
     assert tasks.run_refused() is True
     pending.clear()
     assert tasks.run_refused() is False
+
+
+def _collection_state(tmp_path, monkeypatch) -> tuple[LiveState, list]:
+    """A state with keyword-only collections, counting how many embedding clients it builds."""
+    built: list = []
+
+    def counting(model, *, on_failure=None):
+        built.append(model)
+        return None
+
+    monkeypatch.setattr("kokua.registry.context.embedding_client_for", counting)
+    state = _state(tmp_path)
+    state.config.data_dir = tmp_path / "data"
+    return state, built
+
+
+def _papers(tmp_path):
+    folder = tmp_path / "papers"
+    folder.mkdir()
+    return DocumentCollectionConfig("papers", folder, description="Papers.")
+
+
+def test_an_added_collection_joins_built_stores_with_the_shared_client(tmp_path, monkeypatch):
+    state, built = _collection_state(tmp_path, monkeypatch)
+    state.document_stores()
+
+    state.add_document_collection(_papers(tmp_path))
+
+    assert list(state.document_stores()) == [BUILTIN_COLLECTION, "papers"]
+    assert len(built) == 1
+    assert [collection.name for collection in state.config.document_collections] == ["papers"]
+    state.close()
+
+
+def test_an_added_collection_is_built_once_when_the_stores_were_not_built_yet(tmp_path, monkeypatch):
+    state, _ = _collection_state(tmp_path, monkeypatch)
+
+    state.add_document_collection(_papers(tmp_path))
+
+    assert state.built_document_stores is None
+    assert list(state.document_stores()) == [BUILTIN_COLLECTION, "papers"]
+    assert [collection.name for collection in state.config.document_collections] == ["papers"]
+    state.close()
+
+
+@pytest.mark.parametrize("built_first", [True, False])
+def test_adding_a_held_name_raises_and_changes_nothing(tmp_path, monkeypatch, built_first):
+    state, _ = _collection_state(tmp_path, monkeypatch)
+    if built_first:
+        state.document_stores()
+    state.add_document_collection(_papers(tmp_path))
+    other = tmp_path / "other"
+    other.mkdir()
+
+    for name in ("papers", BUILTIN_COLLECTION):
+        with pytest.raises(ValueError, match=name):
+            state.add_document_collection(DocumentCollectionConfig(name, other))
+
+    assert list(state.document_stores()) == [BUILTIN_COLLECTION, "papers"]
+    assert len(state.config.document_collections) == 1
+    state.close()

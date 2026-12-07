@@ -28,8 +28,8 @@ Work one question at a time. Wait for each answer before asking the next. Say up
 4. Ask which folders hold documents they want Kokua to search. For each one, load the `documents` toolset
    with `load_tools`, then call `add_document_collection` with a short name, the folder path, and a one-line
    description of what the folder holds. This asks the user first.
-   Collections are read-only: Kokua will never change those files. Tell the user to run `/reload` so the new
-   collection takes effect.
+   Collections are read-only: Kokua will never change those files. A collection is searchable as soon as the
+   call says so; only if the result says it is not searchable yet, tell the user to run `/reload`.
 
 5. If they want a setting changed, call `read_config` first and check whether the key is locked. Call
    `update_config` only for a key that is not locked. Never try to change a locked key.

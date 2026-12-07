@@ -33,6 +33,11 @@ class RichChannel(Protocol):
         returns. The core pushes it after every task write, so a task the model schedules mid-chat
         appears without the user asking for a refresh."""
 
+    async def send_collections(self, items: list[dict]) -> None:
+        """Render the document collections (a sidebar section), each as the fields
+        ``Assistant.list_collections`` returns. The core pushes it after the assistant adds a collection,
+        so one added mid-chat appears without the user asking for a refresh."""
+
     async def send_history(self, messages: list[dict], metadata: Optional[dict] = None) -> None:
         """Replay one whole conversation, replacing whatever is displayed. Offering this is what lets a
         conversation command typed at the composer repaint the view the core just moved."""

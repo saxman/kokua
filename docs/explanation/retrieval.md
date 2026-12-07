@@ -40,8 +40,20 @@ dot-directories (`.obsidian/`, `.trash/`, `.git/`) are skipped, and so is a syml
 folder.
 
 You can also ask the assistant to add one: `add_document_collection`, which an agent holding the whole
-`documents` toolset has, appends the same entry to `config.toml` after you approve it, and it takes effect on
-`/reload`. It adds **read-only** collections only, by design. The entry agent can call `/reload`, so a tool
+`documents` toolset has, appends the same entry to `config.toml` after you approve it and applies it to the
+running assistant, the way scheduling a task arms it at once. The new collection is searchable in the same
+conversation, even later in the same reply, with no `/reload`. That works because a whole `documents`
+grant passes AIMU's collection tools a function rather than a fixed set of collections, which they read
+once per tool call (AIMU 0.45.0), so tools built before the add see it on their next call. A grant naming
+collections (`work`, `work_write`) holds exactly those and never gains one this way: only a grant meaning
+"every collection" grows. Before applying it, Kokua runs the startup checks against the *running*
+collections, since a hand edit waiting for a reload can make the file and the running assistant disagree;
+if they refuse it, the entry stays in `config.toml` and the tool says it takes effect on `/reload`. A
+`/reload` afterwards still lists `documents.collection` as changed, as it does for a task the scheduler
+wrote, because it compares the file with the one the assistant was started from. A collection you add by
+editing `config.toml` yourself still needs `/reload`.
+
+It adds **read-only** collections only, by design. The entry agent can call `/reload`, so a tool
 that could declare a writable collection would let it widen its own write reach within one session; making
 a folder writable is a hand edit. A grant of one collection does not carry the tool, since declaring more
 collections is a wider reach than reading one. It is on the `never_auto_approve` floor

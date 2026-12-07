@@ -66,6 +66,7 @@ class ChannelUI:
         self._toolset_of = toolset_of
         self._conversations = getattr(channel, "send_conversations", None)
         self._tasks = getattr(channel, "send_tasks", None)
+        self._collections = getattr(channel, "send_collections", None)
         self._notification = getattr(channel, "send_notification", None)
         self._alert_retired = getattr(channel, "send_alert_retired", None)
         self._approval_request = getattr(channel, "send_approval_request", None)
@@ -160,6 +161,12 @@ class ChannelUI:
         asks for its tasks with a tool call, and the answer is current when it is given."""
         if self._tasks is not None:
             await self._tasks(items)
+
+    async def push_collections(self, items: list[dict]) -> None:
+        """Refresh the document-collection list. Silently skipped by a channel with no sidebar: a terminal
+        asks for its collections with a tool call, and the answer is current when it is given."""
+        if self._collections is not None:
+            await self._collections(items)
 
     async def show_history(self, messages: list[dict], metadata: Optional[dict] = None) -> None:
         """Replace what the channel is displaying with one whole conversation.

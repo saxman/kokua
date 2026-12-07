@@ -80,8 +80,8 @@ may ever answer for them:
   itself.
 - `skills.add_skill_script` writes a script that becomes a tool the next turn can call.
 - `mcp.add_mcp_server` adds a whole source of tools.
-- `documents.add_document_collection` grants a folder: once it lands and a reload applies it, everything in
-  the folder is readable, whatever a reviewer judged about the one `path` argument it saw. The tool adds
+- `documents.add_document_collection` grants a folder: once it lands, everything in the folder is readable
+  at once, whatever a reviewer judged about the one `path` argument it saw. The tool adds
   read-only collections only, so it widens what is read and never what is written.
 - `lifecycle` reloads or restarts the assistant on whatever `config.toml` says when the request runs, and
   takes no argument a review could weigh ([Reload and restart](lifecycle.md#approval-is-blind)).

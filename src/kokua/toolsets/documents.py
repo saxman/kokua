@@ -15,6 +15,9 @@ gate written as ``documents.edit_document`` holds for an agent that holds only `
 
 from __future__ import annotations
 
+import asyncio
+import logging
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from aimu.tools import tool
@@ -22,12 +25,14 @@ from aimu.tools.builtin import make_collection_tools
 
 from kokua.config import store as config_store
 from kokua.config.file import ConfigError
-from kokua.config.schema import BUILTIN_COLLECTION, AssistantConfig
+from kokua.config.schema import BUILTIN_COLLECTION, AssistantConfig, DocumentCollectionConfig
 from kokua.registry import Toolset
-from kokua.registry.registry import Setting, claimed_names
+from kokua.registry.registry import Setting, ToolsetError, claimed_names
 
 if TYPE_CHECKING:
     from kokua.registry.context import ToolsetContext
+
+logger = logging.getLogger(__name__)
 
 TOOLSET_NAME = "documents"
 
@@ -122,7 +127,7 @@ _FOLDER_REFUSALS = {
     "inside_writable": "{folder} is inside a collection that is writable, so it could not be kept read-only.",
 }
 
-#: The size of the default embedding model, which downloads on the first search after a reload.
+#: The size of the default embedding model, which downloads on the first search of a collection.
 _DOWNLOAD_NOTE = " The first search downloads the search model (roughly 440 MB), so it will be slow once."
 
 
@@ -134,8 +139,8 @@ def _add_collection_tool(ctx: "ToolsetContext"):
     """
 
     @tool
-    def add_document_collection(name: str, path: str, description: str) -> str:
-        """Add a folder of the user's documents as a read-only collection, searchable after a reload.
+    async def add_document_collection(name: str, path: str, description: str) -> str:
+        """Add a folder of the user's documents as a read-only collection you can search right away.
 
         Use this when the user asks you to search or read a folder of notes or papers you do not yet hold,
         such as an Obsidian vault. It asks the user first. The collection is always read-only: you cannot
@@ -146,77 +151,123 @@ def _add_collection_tool(ctx: "ToolsetContext"):
         _write. path: an absolute path or one starting with ~/, naming an existing folder. description: one
         line saying what the folder holds, shown beside the name when documents are listed.
 
-        The collection exists only after the user runs /reload (or restarts), so do not search it in this
-        conversation. Say so.
+        Once this returns saying so, the collection is searchable in this conversation, including in this
+        reply. If the result says it is not searchable yet, tell the user to run /reload.
         """
-        taken = claimed_names(ctx.state.registry) | {BUILTIN_COLLECTION}
-        try:
-            # A server `add_mcp_server` recorded this session is on file and not in the registry yet, and
-            # the next start would refuse a collection of the same name.
-            taken |= set(config_store.mcp_server_names(ctx.config.config_path))
-        except (ConfigError, OSError, ValueError) as error:
-            return f"Not added: {ctx.config.config_path} could not be read ({error}). Fix it first."
-        try:
-            folder = config_store.add_document_collection(
-                ctx.config.config_path,
-                name,
-                path,
-                description,
-                taken=taken,
-                data_dir=ctx.config.data_dir,
+        # Held across the whole add, file write included. The write is load, change, write, so two adds
+        # overlapping there would keep only the last one's entry while both applied live: a collection
+        # searchable now and gone at the next reload. The model may well call this once per folder in parallel.
+        async with ctx.state.collection_add_lock:
+            taken = claimed_names(ctx.state.registry) | {BUILTIN_COLLECTION}
+            try:
+                # A server `add_mcp_server` recorded this session is on file and not in the registry yet, and
+                # the next start would refuse a collection of the same name.
+                taken |= set(await asyncio.to_thread(config_store.mcp_server_names, ctx.config.config_path))
+            except (ConfigError, OSError, ValueError) as error:
+                return f"Not added: {ctx.config.config_path} could not be read ({error}). Fix it first."
+            try:
+                # Resolves the folder, which a slow drive or a stale network mount can make take as long as it likes.
+                folder = await asyncio.to_thread(
+                    config_store.add_document_collection,
+                    ctx.config.config_path,
+                    name,
+                    path,
+                    description,
+                    taken=taken,
+                    data_dir=ctx.config.data_dir,
+                )
+            except config_store.CollectionNameInvalid:
+                return (
+                    f"{name!r} is not a usable collection name. Use lowercase letters, digits, underscores and "
+                    "hyphens, starting with a letter and not ending in _write."
+                )
+            except config_store.CollectionNameTaken:
+                return f"The name {name!r} is already in use. Choose a different collection name."
+            except ConfigError as error:
+                return f"Not added: {error}"
+            except config_store.CollectionFolderRefused as refused:
+                return "Not added: " + _FOLDER_REFUSALS[refused.reason].format(folder=refused.folder)
+            except OSError as error:
+                return f"Not added: {ctx.config.config_path} could not be written ({error})."
+            # The path as written, expanded as startup expands it, so the running entry is the one a reload reads.
+            entry = DocumentCollectionConfig(name, Path(path).expanduser(), description=description)
+            if ctx.state.add_collection is None:
+                return _on_file_only(folder, name, "this assistant cannot apply it live")
+            try:
+                await ctx.state.add_collection(entry)
+            except (ConfigError, ToolsetError, ValueError, OSError) as error:
+                return _on_file_only(folder, name, str(error))
+            except Exception as error:
+                # The entry is on file either way, so the result must say so rather than surface a bare error.
+                logger.warning("Could not apply the collection %r live", name, exc_info=True)
+                return _on_file_only(folder, name, f"{type(error).__name__}: {error}")
+            embedding_model = ctx.config.toolset_settings.get(TOOLSET_NAME, {}).get(
+                "embedding_model", DEFAULT_EMBEDDING_MODEL
             )
-        except config_store.CollectionNameInvalid:
-            return (
-                f"{name!r} is not a usable collection name. Use lowercase letters, digits, underscores and "
-                "hyphens, starting with a letter and not ending in _write."
-            )
-        except config_store.CollectionNameTaken:
-            return f"The name {name!r} is already in use. Choose a different collection name."
-        except ConfigError as error:
-            return f"Not added: {error}"
-        except config_store.CollectionFolderRefused as refused:
-            return "Not added: " + _FOLDER_REFUSALS[refused.reason].format(folder=refused.folder)
-        except OSError as error:
-            return f"Not added: {ctx.config.config_path} could not be written ({error})."
-        embedding_model = ctx.config.toolset_settings.get(TOOLSET_NAME, {}).get(
-            "embedding_model", DEFAULT_EMBEDDING_MODEL
-        )
-        download = _DOWNLOAD_NOTE if embedding_model else ""
-        return (
-            f"Added {folder} as the read-only collection {name!r}. It takes effect after the user runs /reload; "
-            f"it cannot be searched in this conversation.{download}"
-        )
+            download = _DOWNLOAD_NOTE if embedding_model else ""
+            return f"Added {folder} as the read-only collection {name!r}. It is searchable now.{download}"
 
     return add_document_collection
+
+
+def _on_file_only(folder: Path, name: str, reason: str) -> str:
+    return (
+        f"Added {folder} to config.toml as the read-only collection {name!r}, but it is not searchable yet "
+        f"({reason}). It takes effect after the user runs /reload."
+    )
 
 
 def _build(ctx: "ToolsetContext") -> list:
     """Every collection, each writable where it is declared so: the parts a full grant would name.
 
+    A whole grant reads its collections live, once per tool call, because "every collection" includes one
+    ``add_document_collection`` adds after these tools were built: the model can add a folder and search it
+    in the same reply. Only what is read grows. Which collections are writable is fixed here, and an added
+    collection is always read-only.
+
     Only a whole grant adds ``add_document_collection``: a grant of one collection is a narrower reach than
     the ability to declare more of them.
     """
-    return [*_build_parts(ctx, frozenset(_collections(ctx.config))), _add_collection_tool(ctx)]
+    state = ctx.state
+    writable = {name for name, can_write in _collections(ctx.config) if can_write}
+    tools = make_collection_tools(
+        lambda: dict(state.document_stores()),
+        writable=writable,
+        rerank=_rerank(ctx),
+        descriptions=lambda: _descriptions(state.config),
+    )
+    return [*tools, _add_collection_tool(ctx)]
 
 
 def _build_parts(ctx: "ToolsetContext", parts: frozenset[tuple[str, bool]]) -> list:
     """The collections ``parts`` names, writable only where a writable part was named.
 
-    With no collection writable, AIMU builds no write tool at all, so a read-only grant holds nothing that
-    could write rather than tools that refuse.
+    A fixed set, unlike a whole grant: a grant naming collections is exactly those, so a collection added
+    later never reaches it. With no collection writable, AIMU builds no write tool at all, so a read-only
+    grant holds nothing that could write rather than tools that refuse.
     """
     held = {name for name, _ in parts}
     writable = {name for name, can_write in parts if can_write}
     stores = {name: store for name, store in ctx.state.document_stores().items() if name in held}
-    rerank = ctx.config.toolset_settings.get(TOOLSET_NAME, {}).get("rerank", False)
-    # What a collection is for is the user's to say, and `list_documents` shows it beside the collection's
-    # name, which is where the model tells which collection a question belongs to. It rides on the listing
-    # rather than the guidance because the guidance is the same text for every agent, while the collections
-    # an agent holds differ by grant. Only held collections are passed: AIMU refuses any other.
+    # Only held collections are passed: AIMU refuses any other.
+    descriptions = {name: text for name, text in _descriptions(ctx.config).items() if name in held}
+    return make_collection_tools(stores, writable=writable, rerank=_rerank(ctx), descriptions=descriptions)
+
+
+def _rerank(ctx: "ToolsetContext") -> bool:
+    return ctx.config.toolset_settings.get(TOOLSET_NAME, {}).get("rerank", False)
+
+
+def _descriptions(config: AssistantConfig) -> dict[str, str]:
+    """What each collection is for, by name.
+
+    The user's to say, and ``list_documents`` shows it beside the collection's name, which is where the model
+    tells which collection a question belongs to. It rides on the listing rather than the guidance because
+    the guidance is the same text for every agent, while the collections an agent holds differ by grant.
+    """
     described = {BUILTIN_COLLECTION: BUILTIN_DESCRIPTION}
-    described |= {c.name: c.description for c in ctx.config.document_collections if c.description}
-    descriptions = {name: text for name, text in described.items() if name in held}
-    return make_collection_tools(stores, writable=writable, rerank=rerank, descriptions=descriptions)
+    described |= {c.name: c.description for c in config.document_collections if c.description}
+    return described
 
 
 TOOLSET = Toolset(

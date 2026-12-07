@@ -1521,7 +1521,12 @@ now: the method has a default implementation on the ABC (read everything, keep t
 messages), correct anywhere and slow where a full read is expensive, so a name lookup cannot tell
 `TinyDBSessionStore`'s override from a plain inheritance of the default.
 
-The floor is now **`aimu>=0.44.0`**, for model catalogs rather than for anything Kokua's code calls: 0.43.0
+The floor is now **`aimu>=0.45.0`**, for collections that grow while agents run: `make_collection_tools`
+reads its collections from a callable once per tool call, so a collection `add_document_collection` adds
+reaches a whole `documents` grant's tools already built. An older AIMU raises `TypeError` building those
+tools, which is loud, so the probe stays where 0.42.0 put it.
+
+Before it, the floor was `aimu>=0.44.0`, for model catalogs rather than for anything Kokua's code calls: 0.43.0
 added Qwen 4 35B-A3B and maps the portable `thinking` levels into each model's own effort vocabulary, and
 0.44.0 retired shut-down cloud models and removed superseded local ones, including the `ollama:qwen3:32b`
 that Kokua's examples used to name. Both fail loudly on an older checkout (an unknown model is a
@@ -2326,9 +2331,10 @@ are changed through `update_config`, which hot-applies them by the same `Setting
 `settings` / `get_settings` control frames remain part of the web transport's contract for a front end
 that wants them, and `tests/frontends/test_web.py` keeps covering the server half.
 
-The collections section (`collections` / `get_collections`) is the `models` shape again, a front-end pair
-the core never sends: it shows what the assistant can read, and nothing during a session changes that
-except `/reload`, which reconnects the page anyway. `Assistant.list_collections` answers with one record
+The collections section (`collections` / `get_collections`) is the `tasks` shape: the page asks for the
+list on connect and on its refresh button, and the core pushes it (`ChannelUI.push_collections`) when the
+assistant adds a collection mid-chat, outside the page's own controls (`LiveState.collections_changed`,
+fired by `core.build.add_collection`). A `/reload` reconnects the page, which asks again. `Assistant.list_collections` answers with one record
 per collection, worded by the page, and it reports what the *entry agent* holds
 (`core.agents.collections_held`) rather than what `[[documents.collection]]` declares, so a declared
 collection the agent was never granted reads as unavailable and a writable one granted read-only reads as

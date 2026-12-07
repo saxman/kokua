@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import os
 import shutil
@@ -158,3 +159,52 @@ async def test_list_collections_reads_the_shared_stores_once_built(tmp_path, mon
     notes = _by_name(await assistant.list_collections())["notes"]
 
     assert notes["documents"] == 2 and notes["unreadable"] == 1
+
+
+class _CollectionCapturingChannel(FakeChannel):
+    def __init__(self):
+        super().__init__()
+        self.collection_pushes: list[list] = []
+
+    async def send_collections(self, items):
+        self.collection_pushes.append(items)
+
+
+async def _until(condition) -> None:
+    """Wait for a push that counts folders in a worker thread, which a few loop passes do not cover."""
+    for _ in range(200):
+        if condition():
+            return
+        await asyncio.sleep(0.01)
+
+
+async def _added(tmp_path, channel) -> Assistant:
+    assistant = await Assistant.create(
+        _config(tmp_path, data_dir=tmp_path / "data"), channel, client=MockAsyncModelClient([])
+    )
+    await assistant.start()
+    folder = tmp_path / "papers"
+    folder.mkdir()
+    (folder / "a.md").write_text("alpha")
+    await assistant._state.add_collection(DocumentCollectionConfig("papers", folder, description="Papers."))
+    return assistant
+
+
+async def test_a_collection_added_through_chat_reaches_the_sidebar_held_and_read_only(tmp_path):
+    """The model adds collections mid-chat, outside the page's own controls, so the add pushes the list."""
+    channel = _CollectionCapturingChannel()
+    assistant = await _added(tmp_path, channel)
+    await _until(lambda: channel.collection_pushes)
+
+    papers = _by_name(channel.collection_pushes[-1])["papers"]
+    assert papers["held"] and not papers["writable"] and papers["description"] == "Papers."
+    assert papers["documents"] == 1
+    assistant._state.close()
+
+
+async def test_a_channel_without_a_collection_list_is_not_told(tmp_path):
+    assistant = await _added(tmp_path, FakeChannel())  # must not raise
+    await asyncio.sleep(0.05)
+
+    assert "papers" in _by_name(await assistant.list_collections())
+    assistant._state.close()

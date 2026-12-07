@@ -158,6 +158,50 @@ def test_whole_documents_holds_every_collection(tmp_path):
     state.close()
 
 
+def _added_papers(tmp_path) -> DocumentCollectionConfig:
+    folder = tmp_path / "papers"
+    folder.mkdir()
+    (folder / "zebra.md").write_text("A zebra is striped.\n")
+    return DocumentCollectionConfig("papers", folder, description="Papers.")
+
+
+def test_whole_grant_tools_built_before_an_add_see_it(tmp_path):
+    """The model may add a collection and search it in the same reply, with the tools it already holds."""
+    state = _state(_collections_config(tmp_path))
+    tools = _granted(state, "documents")
+
+    state.add_document_collection(_added_papers(tmp_path))
+
+    assert "- papers (read-only): Papers." in tools["list_documents"]()
+    assert "[papers] /zebra.md" in tools["search_documents"]("zebra")
+    assert tools["read_document"]("/zebra.md", collection="papers") == "A zebra is striped."
+    state.close()
+
+
+@pytest.mark.parametrize("grant", [("work",), ("personal_write",), ("personal_write", "work")])
+def test_part_grant_tools_never_see_an_added_collection(tmp_path, grant):
+    """A grant naming collections is exactly those collections; only a whole grant means every one."""
+    state = _state(_collections_config(tmp_path))
+    tools = _granted(state, *grant)
+
+    state.add_document_collection(_added_papers(tmp_path))
+
+    assert "papers" not in tools["list_documents"]()
+    assert "papers" not in tools["search_documents"]("zebra")
+    state.close()
+
+
+def test_an_added_collection_is_read_only_to_a_whole_grant(tmp_path):
+    state = _state(_collections_config(tmp_path))
+    tools = _granted(state, "documents")
+
+    state.add_document_collection(_added_papers(tmp_path))
+
+    assert tools["save_document"]("/new.md", "x", collection="papers").startswith("Refusing")
+    assert not (tmp_path / "papers" / "new.md").exists()
+    state.close()
+
+
 def test_the_model_sees_collection_names_never_their_folders(tmp_path):
     """A folder path says where the user keeps things on their machine, which the model has no use for: it
     addresses a document by collection and path within it."""
@@ -503,57 +547,133 @@ def test_part_grant_lacks_add_collection(tmp_path):
     state.close()
 
 
-def test_add_collection_tool_says_reload_and_download(tmp_path):
+def _live(state: LiveState) -> LiveState:
+    """``state`` with the composition root's live-add hook, which a bare ``LiveState`` lacks."""
+    from kokua.core.build import add_collection
+
+    state.add_collection = lambda entry: add_collection(state, entry)
+    return state
+
+
+async def test_add_collection_tool_makes_the_collection_searchable_now(tmp_path):
     state, folder = _addable(tmp_path)
-    tool = _granted(state, "documents")["add_document_collection"]
+    _live(state)
+    (folder / "zebra.md").write_text("A zebra is striped.\n")
+    tools = _granted(state, "documents")
 
-    result = tool("papers", str(folder), "My papers.")
+    result = await tools["add_document_collection"]("papers", str(folder), "My papers.")
 
-    assert "/reload" in result and "440 MB" in result and "read-only" in result
+    assert "searchable now" in result and "/reload" not in result
+    assert "440 MB" in result and "read-only" in result
     assert 'name = "papers"' in (tmp_path / "config.toml").read_text()
+    assert "[papers] /zebra.md" in tools["search_documents"]("zebra")
+    assert "- papers (read-only): My papers." in tools["list_documents"]()
+    assert "papers" in state.registry.parts
     state.close()
 
 
-def test_add_collection_tool_gives_no_download_note_for_keyword_only_search(tmp_path):
+async def test_add_collection_tool_gives_no_download_note_for_keyword_only_search(tmp_path):
     state, folder = _addable(tmp_path, embedding_model="")
-    result = _granted(state, "documents")["add_document_collection"]("papers", str(folder), "My papers.")
+    _live(state)
+    result = await _granted(state, "documents")["add_document_collection"]("papers", str(folder), "My papers.")
 
-    assert "/reload" in result and "download" not in result
+    assert "searchable now" in result and "download" not in result
+    state.close()
+
+
+async def test_add_collection_tool_without_a_live_hook_says_reload(tmp_path):
+    state, folder = _addable(tmp_path)
+
+    result = await _granted(state, "documents")["add_document_collection"]("papers", str(folder), "My papers.")
+
+    assert "not searchable yet" in result and "/reload" in result
+    assert 'name = "papers"' in (tmp_path / "config.toml").read_text()
+    assert [collection.name for collection in state.config.document_collections] == []
+    state.close()
+
+
+async def test_add_collection_tool_falls_back_to_reload_when_running_state_disagrees(tmp_path):
+    """A writable collection hand-removed from config.toml is still live until a reload, and a read-only
+    folder inside it would be writable through it: the file accepts the add, the running state must not."""
+    vault = tmp_path / "vault"
+    inner = vault / "inner"
+    inner.mkdir(parents=True)
+    config = AssistantConfig(
+        data_dir=tmp_path / "data",
+        config_path=tmp_path / "config.toml",
+        document_collections=[DocumentCollectionConfig("vault", vault, writable=True)],
+    )
+    state = _live(_state(config))
+    changed: list = []
+    state.collections_changed = lambda: changed.append(True)
+
+    result = await _granted(state, "documents")["add_document_collection"]("inner", str(inner), "d")
+
+    assert "not searchable yet" in result and "/reload" in result and "writable" in result
+    assert 'name = "inner"' in (tmp_path / "config.toml").read_text()
+    assert "inner" not in state.document_stores()
+    assert [collection.name for collection in state.config.document_collections] == ["vault"]
+    assert "inner" not in state.registry.parts and not changed
+    state.close()
+
+
+async def test_a_refused_config_write_changes_nothing_live(tmp_path):
+    state, folder = _addable(tmp_path)
+    _live(state)
+    changed: list = []
+    state.collections_changed = lambda: changed.append(True)
+
+    result = await _granted(state, "documents")["add_document_collection"]("Bad Name", str(folder), "d")
+
+    assert "not a usable collection name" in result
+    assert list(state.document_stores()) == ["kokua"] and not state.config.document_collections and not changed
+    state.close()
+
+
+async def test_a_live_add_announces_the_collection_list_changed(tmp_path):
+    state, folder = _addable(tmp_path)
+    _live(state)
+    changed: list = []
+    state.collections_changed = lambda: changed.append(True)
+
+    await _granted(state, "documents")["add_document_collection"]("papers", str(folder), "My papers.")
+
+    assert changed == [True]
     state.close()
 
 
 @pytest.mark.parametrize("name", ["kokua", "documents", "core", "all", "kokua_write"])
-def test_add_collection_tool_refuses_names_that_would_fail_startup(tmp_path, name):
+async def test_add_collection_tool_refuses_names_that_would_fail_startup(tmp_path, name):
     state, folder = _addable(tmp_path)
-    result = _granted(state, "documents")["add_document_collection"](name, str(folder), "d")
+    result = await _granted(state, "documents")["add_document_collection"](name, str(folder), "d")
 
     assert "name" in result.lower()
     assert not (tmp_path / "config.toml").exists()
     state.close()
 
 
-def test_add_collection_tool_renders_a_refused_folder_as_a_sentence(tmp_path):
+async def test_add_collection_tool_renders_a_refused_folder_as_a_sentence(tmp_path):
     state, _ = _addable(tmp_path)
-    result = _granted(state, "documents")["add_document_collection"]("papers", str(tmp_path / "nope"), "d")
+    result = await _granted(state, "documents")["add_document_collection"]("papers", str(tmp_path / "nope"), "d")
 
     assert result.startswith("Not added:") and "does not exist" in result
     state.close()
 
 
-def test_add_collection_tool_answers_a_nul_byte_and_a_broken_config_with_a_sentence(tmp_path):
+async def test_add_collection_tool_answers_a_nul_byte_and_a_broken_config_with_a_sentence(tmp_path):
     state, folder = _addable(tmp_path)
     tool = _granted(state, "documents")["add_document_collection"]
 
-    nul = tool("papers", str(folder) + "\0x", "d")
+    nul = await tool("papers", str(folder) + "\0x", "d")
     (tmp_path / "config.toml").write_text("[[documents.collection\n", encoding="utf-8")
-    broken = tool("papers", str(folder), "d")
+    broken = await tool("papers", str(folder), "d")
 
     assert nul.startswith("Not added:") and "resolve" in nul
     assert broken.startswith("Not added:")
     state.close()
 
 
-def test_add_collection_tool_answers_an_os_error_with_a_sentence(tmp_path, monkeypatch):
+async def test_add_collection_tool_answers_an_os_error_with_a_sentence(tmp_path, monkeypatch):
     state, folder = _addable(tmp_path)
     tool = _granted(state, "documents")["add_document_collection"]
 
@@ -562,12 +682,12 @@ def test_add_collection_tool_answers_an_os_error_with_a_sentence(tmp_path, monke
 
     monkeypatch.setattr("kokua.config.store.write_atomically", fail)
 
-    result = tool("papers", str(folder), "d")
+    result = await tool("papers", str(folder), "d")
     assert "read-only filesystem" in result and "config.toml could not be written" in result
     state.close()
 
 
-def test_add_collection_tool_refuses_a_name_whose_write_twin_is_a_toolset(tmp_path):
+async def test_add_collection_tool_refuses_a_name_whose_write_twin_is_a_toolset(tmp_path):
     from kokua.registry import Toolset
 
     twin = Toolset(name="shelf_write", description="d", build=lambda ctx: [])
@@ -575,20 +695,74 @@ def test_add_collection_tool_refuses_a_name_whose_write_twin_is_a_toolset(tmp_pa
     folder.mkdir()
     config = AssistantConfig(data_dir=tmp_path / "data", config_path=tmp_path / "config.toml")
     state = LiveState(config=config, registry=with_parts(register([("kokua", [DOCUMENTS, twin])]), config))
-    result = _granted(state, "documents")["add_document_collection"]("shelf", str(folder), "d")
+    result = await _granted(state, "documents")["add_document_collection"]("shelf", str(folder), "d")
 
     assert "already in use" in result
     assert not (tmp_path / "config.toml").exists()
     state.close()
 
 
-def test_add_collection_tool_refuses_the_name_of_a_server_added_this_session(tmp_path):
+async def test_add_collection_tool_refuses_the_name_of_a_server_added_this_session(tmp_path):
     state, folder = _addable(tmp_path)
     (tmp_path / "config.toml").write_text('[[mcp.server]]\nurl = "https://x/mcp"\nname = "broker"\n', encoding="utf-8")
     before = (tmp_path / "config.toml").read_bytes()
 
-    result = _granted(state, "documents")["add_document_collection"]("broker", str(folder), "d")
+    result = await _granted(state, "documents")["add_document_collection"]("broker", str(folder), "d")
 
     assert "already in use" in result
     assert (tmp_path / "config.toml").read_bytes() == before
+    state.close()
+
+
+async def test_two_adds_at_once_keep_the_file_and_the_running_state_in_step(tmp_path):
+    """The model may call the add once per folder in parallel. The file write is load, change, write, so two
+    overlapping writes keep only the last one's entry, which would leave a collection searchable now and gone
+    at the next reload. Adds therefore run whole, one at a time."""
+    import asyncio
+    import tomllib
+
+    for trial in range(10):
+        base = tmp_path / f"t{trial}"
+        alpha, beta = base / "alpha", base / "beta"
+        alpha.mkdir(parents=True)
+        beta.mkdir(parents=True)
+        state = _live(_state(AssistantConfig(data_dir=base / "data", config_path=base / "config.toml")))
+        tool = _granted(state, "documents")["add_document_collection"]
+
+        results = await asyncio.gather(tool("alpha", str(alpha), "A"), tool("beta", str(beta), "B"))
+
+        on_file = {
+            entry["name"] for entry in tomllib.loads((base / "config.toml").read_text())["documents"]["collection"]
+        }
+        assert on_file == {collection.name for collection in state.config.document_collections} == {"alpha", "beta"}
+        assert all("searchable now" in result for result in results)
+        state.close()
+
+
+async def test_two_adds_of_one_folder_at_once_open_one_store(tmp_path):
+    import asyncio
+
+    state, folder = _addable(tmp_path)
+    _live(state)
+    tool = _granted(state, "documents")["add_document_collection"]
+
+    results = await asyncio.gather(tool("one", str(folder), "d"), tool("two", str(folder), "d"))
+
+    assert sum("searchable now" in result for result in results) == 1
+    assert len(state.config.document_collections) == 1
+    state.close()
+
+
+async def test_an_unexpected_failure_applying_live_still_says_it_is_on_file(tmp_path):
+    state, folder = _addable(tmp_path)
+
+    async def broken(entry):
+        raise RuntimeError("something nobody expected")
+
+    state.add_collection = broken
+
+    result = await _granted(state, "documents")["add_document_collection"]("papers", str(folder), "d")
+
+    assert "not searchable yet" in result and "/reload" in result
+    assert 'name = "papers"' in (tmp_path / "config.toml").read_text()
     state.close()

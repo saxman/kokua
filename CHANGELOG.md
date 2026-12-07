@@ -15,8 +15,19 @@
   helper is public now, so the reach can tell a disabled composition apart. New:
   `core.approval.unattended_reach`, `Assistant.unattended_reach`, and `LiveState.unattended_reach`.
   ([#57](https://github.com/saxman/kokua/issues/57))
-- **Requires [AIMU](https://github.com/saxman/aimu) 0.44.0 or newer.** Today the floor is **0.44.0**, so
-  Kokua can run Qwen 4 35B-A3B (`ollama:qwen4:35b-a3b`, `omlx:Qwen4-35B-A3B`), which AIMU 0.43.0 added
+- **Requires [AIMU](https://github.com/saxman/aimu) 0.45.0 or newer.** Today the floor is **0.45.0**, whose
+  `make_collection_tools` reads its collections once per tool call, which is what lets a collection added
+  through chat be searched at once (below). An older AIMU fails loudly, so the preflight's probe stays on
+  `SemanticMemoryStore.close`.
+- **A collection the assistant adds is searchable at once, with no `/reload`.** Approving
+  `add_document_collection` now applies the new read-only collection to the running assistant as well as to
+  `config.toml`, the way scheduling a task arms it, so it can be searched in the same conversation, even
+  later in the same reply, and the web sidebar's Collections list redraws on its own. An agent holding the
+  whole `documents` toolset sees it on its next tool call; one granted named collections keeps exactly
+  those. If the running assistant would refuse it (a hand edit waiting for a reload can make it disagree
+  with the file), it stays in `config.toml` and the tool says to run `/reload`. A hand-added collection
+  still needs `/reload`. The `about-you` setup skill no longer tells the user to reload.
+- **AIMU 0.44.0 was the floor before it,** so Kokua can run Qwen 4 35B-A3B (`ollama:qwen4:35b-a3b`, `omlx:Qwen4-35B-A3B`), which AIMU 0.43.0 added
   along with mapping `thinking` levels into each model's own effort vocabulary: on Qwen 4, `"medium"` is
   sent as `high` and `"high"` as `xhigh`, since its template rejects `medium`. AIMU 0.44.0 removes
   superseded local models and retired cloud ones; a config naming one (`ollama:qwen3:32b`, `gemini-2.5-*`,

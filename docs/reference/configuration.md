@@ -1496,8 +1496,11 @@ path = "~/Obsidian/Work"
 `add_document_collection(name, path, description)`, which appends an entry with `name`, `path` (as given), and
 `description`, and never `writable`. It refuses what startup would refuse (a bad or taken `name`, a
 missing, relative, root, or home `path`, a folder overlapping the data directory or another collection)
-before writing. The entry applies on `/reload`, and the first search afterwards builds the index, downloading
-the embedding model if `[documents].embedding_model` is set and not yet fetched. It is in the shipped
+before writing. The running assistant then applies it too, so it is searchable at once, without `/reload`,
+by every agent holding the whole `documents` toolset; an agent granted named collections never gains it. If
+the running assistant would refuse it (a hand edit waiting for a reload can make it disagree with the file),
+the entry stays on file and applies on `/reload`. The first search of it builds the index, downloading the
+embedding model if `[documents].embedding_model` is set and not yet fetched. It is in the shipped
 `confirm` and `never_auto_approve` lists. Making a collection writable stays a hand edit, because the entry
 agent can reload, so a writable add would let it widen its own write reach within one session.
 

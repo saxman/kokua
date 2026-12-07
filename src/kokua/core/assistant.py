@@ -515,6 +515,7 @@ class Assistant:
         state.toolset_built = assistant._on_toolset_built
         state.alert_soon = assistant._alert_soon
         state.tasks_changed = assistant._push_tasks_soon
+        state.collections_changed = assistant._push_collections_soon
         state.request_lifecycle = assistant.request_lifecycle
         state.lifecycle_pending = lambda: assistant._pending is not None
         assistant._state = state
@@ -1972,6 +1973,19 @@ class Assistant:
             logger.warning("Could not list tasks for the task list", exc_info=True)
             return
         await self._ui.push_tasks(items)
+
+    def _push_collections_soon(self) -> None:
+        """Redraw the collection list after an add the model made mid-chat, outside the page's own controls."""
+        self._frame_soon(self._push_collections, "collection list")
+
+    async def _push_collections(self) -> None:
+        try:
+            items = await self.list_collections()
+        except Exception:
+            # Leaves the last list on screen, with its refresh button, rather than ending the frame task loudly.
+            logger.warning("Could not list document collections for the collection list", exc_info=True)
+            return
+        await self._ui.push_collections(items)
 
     async def _cancel_frames(self) -> None:
         """Cancel frames still waiting to be sent: one must not outlive the channel it would write to."""
