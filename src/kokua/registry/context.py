@@ -251,8 +251,9 @@ class LiveState:
     # stores over one folder, each with an index writer of its own.
     _documents_lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
     _embedding_client: Optional[LazyEmbeddingClient] = field(default=None, init=False, repr=False)
-    # Runs `core.build.add_collection` one add at a time. Each checks the running collections in a worker
-    # thread before applying, so two in flight together could both pass and open two stores over one folder.
+    # Held by the add tool across its config.toml write and `core.build.add_collection`, so adds run whole and
+    # one at a time: two overlapping would lose one's entry from the file, or both pass the running-state
+    # check and open two stores over one folder.
     collection_add_lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False, repr=False)
 
     @cached_property

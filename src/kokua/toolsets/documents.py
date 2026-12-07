@@ -16,6 +16,7 @@ gate written as ``documents.edit_document`` holds for an agent that holds only `
 from __future__ import annotations
 
 import asyncio
+import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -30,6 +31,8 @@ from kokua.registry.registry import Setting, ToolsetError, claimed_names
 
 if TYPE_CHECKING:
     from kokua.registry.context import ToolsetContext
+
+logger = logging.getLogger(__name__)
 
 TOOLSET_NAME = "documents"
 
@@ -151,50 +154,58 @@ def _add_collection_tool(ctx: "ToolsetContext"):
         Once this returns saying so, the collection is searchable in this conversation, including in this
         reply. If the result says it is not searchable yet, tell the user to run /reload.
         """
-        taken = claimed_names(ctx.state.registry) | {BUILTIN_COLLECTION}
-        try:
-            # A server `add_mcp_server` recorded this session is on file and not in the registry yet, and
-            # the next start would refuse a collection of the same name.
-            taken |= set(config_store.mcp_server_names(ctx.config.config_path))
-        except (ConfigError, OSError, ValueError) as error:
-            return f"Not added: {ctx.config.config_path} could not be read ({error}). Fix it first."
-        try:
-            # Resolves the folder, which a slow drive or a stale network mount can make take as long as it likes.
-            folder = await asyncio.to_thread(
-                config_store.add_document_collection,
-                ctx.config.config_path,
-                name,
-                path,
-                description,
-                taken=taken,
-                data_dir=ctx.config.data_dir,
+        # Held across the whole add, file write included. The write is load, change, write, so two adds
+        # overlapping there would keep only the last one's entry while both applied live: a collection
+        # searchable now and gone at the next reload. The model may well call this once per folder in parallel.
+        async with ctx.state.collection_add_lock:
+            taken = claimed_names(ctx.state.registry) | {BUILTIN_COLLECTION}
+            try:
+                # A server `add_mcp_server` recorded this session is on file and not in the registry yet, and
+                # the next start would refuse a collection of the same name.
+                taken |= set(await asyncio.to_thread(config_store.mcp_server_names, ctx.config.config_path))
+            except (ConfigError, OSError, ValueError) as error:
+                return f"Not added: {ctx.config.config_path} could not be read ({error}). Fix it first."
+            try:
+                # Resolves the folder, which a slow drive or a stale network mount can make take as long as it likes.
+                folder = await asyncio.to_thread(
+                    config_store.add_document_collection,
+                    ctx.config.config_path,
+                    name,
+                    path,
+                    description,
+                    taken=taken,
+                    data_dir=ctx.config.data_dir,
+                )
+            except config_store.CollectionNameInvalid:
+                return (
+                    f"{name!r} is not a usable collection name. Use lowercase letters, digits, underscores and "
+                    "hyphens, starting with a letter and not ending in _write."
+                )
+            except config_store.CollectionNameTaken:
+                return f"The name {name!r} is already in use. Choose a different collection name."
+            except ConfigError as error:
+                return f"Not added: {error}"
+            except config_store.CollectionFolderRefused as refused:
+                return "Not added: " + _FOLDER_REFUSALS[refused.reason].format(folder=refused.folder)
+            except OSError as error:
+                return f"Not added: {ctx.config.config_path} could not be written ({error})."
+            # The path as written, expanded as startup expands it, so the running entry is the one a reload reads.
+            entry = DocumentCollectionConfig(name, Path(path).expanduser(), description=description)
+            if ctx.state.add_collection is None:
+                return _on_file_only(folder, name, "this assistant cannot apply it live")
+            try:
+                await ctx.state.add_collection(entry)
+            except (ConfigError, ToolsetError, ValueError, OSError) as error:
+                return _on_file_only(folder, name, str(error))
+            except Exception as error:
+                # The entry is on file either way, so the result must say so rather than surface a bare error.
+                logger.warning("Could not apply the collection %r live", name, exc_info=True)
+                return _on_file_only(folder, name, f"{type(error).__name__}: {error}")
+            embedding_model = ctx.config.toolset_settings.get(TOOLSET_NAME, {}).get(
+                "embedding_model", DEFAULT_EMBEDDING_MODEL
             )
-        except config_store.CollectionNameInvalid:
-            return (
-                f"{name!r} is not a usable collection name. Use lowercase letters, digits, underscores and "
-                "hyphens, starting with a letter and not ending in _write."
-            )
-        except config_store.CollectionNameTaken:
-            return f"The name {name!r} is already in use. Choose a different collection name."
-        except ConfigError as error:
-            return f"Not added: {error}"
-        except config_store.CollectionFolderRefused as refused:
-            return "Not added: " + _FOLDER_REFUSALS[refused.reason].format(folder=refused.folder)
-        except OSError as error:
-            return f"Not added: {ctx.config.config_path} could not be written ({error})."
-        # The path as written, expanded as startup expands it, so the running entry is the one a reload reads.
-        entry = DocumentCollectionConfig(name, Path(path).expanduser(), description=description)
-        if ctx.state.add_collection is None:
-            return _on_file_only(folder, name, "this assistant cannot apply it live")
-        try:
-            await ctx.state.add_collection(entry)
-        except (ConfigError, ToolsetError, ValueError, OSError) as error:
-            return _on_file_only(folder, name, str(error))
-        embedding_model = ctx.config.toolset_settings.get(TOOLSET_NAME, {}).get(
-            "embedding_model", DEFAULT_EMBEDDING_MODEL
-        )
-        download = _DOWNLOAD_NOTE if embedding_model else ""
-        return f"Added {folder} as the read-only collection {name!r}. It is searchable now.{download}"
+            download = _DOWNLOAD_NOTE if embedding_model else ""
+            return f"Added {folder} as the read-only collection {name!r}. It is searchable now.{download}"
 
     return add_document_collection
 

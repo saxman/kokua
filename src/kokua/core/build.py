@@ -550,18 +550,21 @@ async def add_collection(state: LiveState, entry: DocumentCollectionConfig) -> N
     computed, before anything changes. Any of those raising (``ConfigError``, ``ToolsetError``, or
     ``ValueError`` for a name already held) leaves the running state as it was, and the collection waits on
     file for a reload.
+
+    The caller holds ``state.collection_add_lock`` across its file write and this call, as the add tool does,
+    so adds run whole and one at a time: two checking the running collections at once could both pass and
+    open two stores over one folder, and two writing the file at once would keep only one entry.
     """
     # Imported here, not at module level: see the comment in resolve_system_message.
     from kokua.core.agents import validate_document_collections
 
-    async with state.collection_add_lock:
-        grown = replace(state.config, document_collections=[*state.config.document_collections, entry])
-        # Stats every collection's folder, which a slow drive or a stale network mount can make take as long
-        # as it likes, so not on the event loop.
-        await asyncio.to_thread(validate_document_collections, grown)
-        registry = with_parts(state.registry, grown)
-        state.add_document_collection(entry)
-        # Swapped on the event loop, for refresh_skills' reason: everything that looks a name up runs there.
-        state.registry = registry
+    grown = replace(state.config, document_collections=[*state.config.document_collections, entry])
+    # Stats every collection's folder, which a slow drive or a stale network mount can make take as long as
+    # it likes, so not on the event loop.
+    await asyncio.to_thread(validate_document_collections, grown)
+    registry = with_parts(state.registry, grown)
+    state.add_document_collection(entry)
+    # Swapped on the event loop, for refresh_skills' reason: everything that looks a name up runs there too.
+    state.registry = registry
     if state.collections_changed is not None:
         state.collections_changed()

@@ -714,22 +714,55 @@ async def test_add_collection_tool_refuses_the_name_of_a_server_added_this_sessi
     state.close()
 
 
+async def test_two_adds_at_once_keep_the_file_and_the_running_state_in_step(tmp_path):
+    """The model may call the add once per folder in parallel. The file write is load, change, write, so two
+    overlapping writes keep only the last one's entry, which would leave a collection searchable now and gone
+    at the next reload. Adds therefore run whole, one at a time."""
+    import asyncio
+    import tomllib
+
+    for trial in range(10):
+        base = tmp_path / f"t{trial}"
+        alpha, beta = base / "alpha", base / "beta"
+        alpha.mkdir(parents=True)
+        beta.mkdir(parents=True)
+        state = _live(_state(AssistantConfig(data_dir=base / "data", config_path=base / "config.toml")))
+        tool = _granted(state, "documents")["add_document_collection"]
+
+        results = await asyncio.gather(tool("alpha", str(alpha), "A"), tool("beta", str(beta), "B"))
+
+        on_file = {
+            entry["name"] for entry in tomllib.loads((base / "config.toml").read_text())["documents"]["collection"]
+        }
+        assert on_file == {collection.name for collection in state.config.document_collections} == {"alpha", "beta"}
+        assert all("searchable now" in result for result in results)
+        state.close()
+
+
 async def test_two_adds_of_one_folder_at_once_open_one_store(tmp_path):
-    """Each add checks the running collections in a worker thread before applying, so two in flight together
-    must not both pass the check: that would open two stores, and two indexes, over one folder."""
     import asyncio
 
-    from kokua.config.file import ConfigError
-    from kokua.core.build import add_collection
+    state, folder = _addable(tmp_path)
+    _live(state)
+    tool = _granted(state, "documents")["add_document_collection"]
 
+    results = await asyncio.gather(tool("one", str(folder), "d"), tool("two", str(folder), "d"))
+
+    assert sum("searchable now" in result for result in results) == 1
+    assert len(state.config.document_collections) == 1
+    state.close()
+
+
+async def test_an_unexpected_failure_applying_live_still_says_it_is_on_file(tmp_path):
     state, folder = _addable(tmp_path)
 
-    results = await asyncio.gather(
-        add_collection(state, DocumentCollectionConfig("one", folder)),
-        add_collection(state, DocumentCollectionConfig("two", folder)),
-        return_exceptions=True,
-    )
+    async def broken(entry):
+        raise RuntimeError("something nobody expected")
 
-    assert sum(isinstance(result, ConfigError) for result in results) == 1
-    assert len(state.config.document_collections) == 1
+    state.add_collection = broken
+
+    result = await _granted(state, "documents")["add_document_collection"]("papers", str(folder), "d")
+
+    assert "not searchable yet" in result and "/reload" in result
+    assert 'name = "papers"' in (tmp_path / "config.toml").read_text()
     state.close()
