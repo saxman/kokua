@@ -378,3 +378,77 @@ async def test_update_scheduled_task_renames_with_new_name(tmp_path):
 
     assert "new" in out
     assert [r["name"] for r in store.load_tasks(path)] == ["new"]
+
+
+# -- what a task can reach unattended -----------------------------------------------------------------
+
+
+def _reach(composed_denied=None):
+    from kokua.core.approval import AgentReach, UnattendedReach
+
+    return UnattendedReach(
+        agents=(
+            AgentReach(
+                name="assistant",
+                resident=("memory", "config"),
+                deferred=("documents",),
+                denied=("config.update_config", "lifecycle"),
+                delegates=("researcher",),
+            ),
+            AgentReach(name="researcher", resident=("web",), deferred=(), denied=(), delegates=()),
+        ),
+        composed_denied=composed_denied,
+    )
+
+
+def _make_with_reach(tmp_path, reach):
+    scheduler, path, tasks, _ = _make(tmp_path)
+    return tasks, {fn.__name__: fn for fn in make_scheduling_tools(tasks, lambda: reach)}
+
+
+async def test_get_scheduled_task_reports_what_an_unattended_run_reaches(tmp_path):
+    tasks, tools = _make_with_reach(tmp_path, _reach())
+    await tools["schedule_task"]("ping", "interval", interval_seconds=60, name="t")
+
+    out = await tools["get_scheduled_task"]("t")
+
+    assert "runs as: assistant, unattended" in out
+    assert "assistant holds: memory, config" in out
+    assert "assistant loads on demand: documents" in out
+    assert "assistant denied: config.update_config, lifecycle" in out
+    assert "assistant delegates to: researcher" in out
+    assert "researcher holds: web" in out
+    assert "researcher loads on demand" not in out
+    assert "researcher delegates to" not in out
+
+
+async def test_get_scheduled_task_says_nothing_is_denied_rather_than_leaving_it_blank(tmp_path):
+    tasks, tools = _make_with_reach(tmp_path, _reach())
+    await tools["schedule_task"]("ping", "interval", interval_seconds=60, name="t")
+
+    assert "researcher denied: nothing" in await tools["get_scheduled_task"]("t")
+
+
+async def test_get_scheduled_task_reports_composed_sub_agents_when_possible(tmp_path):
+    tasks, tools = _make_with_reach(tmp_path, _reach(composed_denied=("lifecycle",)))
+    await tools["schedule_task"]("ping", "interval", interval_seconds=60, name="t")
+    assert "composed sub-agents denied: lifecycle" in await tools["get_scheduled_task"]("t")
+
+    (tmp_path / "none").mkdir()
+    tasks, tools = _make_with_reach(tmp_path / "none", _reach())
+    await tools["schedule_task"]("ping", "interval", interval_seconds=60, name="t")
+    assert "composed sub-agents" not in await tools["get_scheduled_task"]("t")
+
+
+async def test_get_scheduled_task_without_a_reach_omits_the_section(tmp_path):
+    scheduler, path, tasks, tools = _make(tmp_path)
+    await tools["schedule_task"]("ping", "interval", interval_seconds=60, name="t")
+
+    assert "runs as:" not in await tools["get_scheduled_task"]("t")
+
+
+def test_schedule_task_docstring_says_a_task_runs_as_the_agent(tmp_path):
+    scheduler, path, tasks, tools = _make(tmp_path)
+    doc = tools["schedule_task"].__doc__
+
+    assert "get_scheduled_task" in doc and "memory" in doc

@@ -14,7 +14,7 @@ was filled wrongly. So ``_build_schedule`` and ``_flatten_schedule`` belong to t
 from __future__ import annotations
 
 import re
-from typing import Callable, Literal, Optional
+from typing import TYPE_CHECKING, Callable, Literal, Optional
 
 from aimu.tools import tool
 
@@ -33,7 +33,18 @@ from kokua.scheduling.tasks import (
 )
 from kokua.registry.registry import Setting, Toolset
 
+if TYPE_CHECKING:
+    from kokua.core.approval import UnattendedReach
+
 PROMPT_PREVIEW_CHARS = 60
+
+# Without this, a model asked whether a task can use some tool reasons from the word "unattended" and
+# tends to invent a sandbox: a per-task grant, or memory being off limits, neither of which exists.
+SCHEDULING_GUIDANCE = (
+    " Before telling the user what a scheduled task can or cannot do, read its reach from "
+    "`get_scheduled_task` rather than reasoning about it. To see what a task actually does, start it with "
+    "`run_scheduled_task` and read its conversation, and never describe a run you did not start."
+)
 
 _STATUS_TEXT = {
     STATUS_DISABLED: "disabled",
@@ -140,8 +151,37 @@ def _bad_retention(exc: InvalidRetention) -> str:
     return f"max_conversations must be 0 (unlimited) or more; got {exc.value!r}."
 
 
-def make_scheduling_tools(tasks: TaskService) -> list[Callable]:
-    """Build the schedule/read/edit/cancel agent tools over a live :class:`TaskService`."""
+def _names(names: tuple[str, ...]) -> str:
+    return ", ".join(names) if names else "nothing"
+
+
+def _reach_lines(reach: UnattendedReach) -> list[str]:
+    """``get_scheduled_task``'s account of what a firing can reach. Empty denials read "nothing" rather
+    than a blank a model could take for missing data; an empty load-on-demand or delegate list is left
+    out, since there is nothing there to reach."""
+    entry = reach.agents[0].name
+    lines = [
+        f"runs as: {entry}, unattended. A call that would ask the user first is denied; everything else below runs."
+    ]
+    for agent in reach.agents:
+        lines.append(f"{agent.name} holds: {_names(agent.resident)}")
+        if agent.deferred:
+            lines.append(f"{agent.name} loads on demand: {_names(agent.deferred)}")
+        lines.append(f"{agent.name} denied: {_names(agent.denied)}")
+        if agent.delegates:
+            lines.append(f"{agent.name} delegates to: {_names(agent.delegates)}")
+    if reach.composed_denied is not None:
+        lines.append(f"composed sub-agents denied: {_names(reach.composed_denied)}")
+    lines.append("(reach as of now; a firing reads the config when it runs)")
+    return lines
+
+
+def make_scheduling_tools(tasks: TaskService, reach: Optional[Callable[[], UnattendedReach]] = None) -> list[Callable]:
+    """Build the schedule/read/edit/cancel agent tools over a live :class:`TaskService`.
+
+    ``reach`` is ``LiveState.unattended_reach``; without it ``get_scheduled_task`` leaves out what a task
+    can reach rather than guessing.
+    """
 
     @tool
     async def schedule_task(
@@ -154,7 +194,11 @@ def make_scheduling_tools(tasks: TaskService) -> list[Callable]:
         name: Optional[str] = None,
         max_conversations: Optional[int] = None,
     ) -> str:
-        """Schedule a task that runs an unprompted assistant turn with the given prompt when it is due.
+        """Schedule a task that runs a turn as you, unattended, with the given prompt when it is due.
+
+        A firing holds everything you hold (your tools, profile, memory, and delegates); the one
+        difference is that any call that would ask the user first is denied. ``get_scheduled_task``
+        shows exactly what a task can reach.
 
         Args:
             prompt: The instruction to run when the task fires.
@@ -217,7 +261,8 @@ def make_scheduling_tools(tasks: TaskService) -> list[Callable]:
         """Show one scheduled task in full, including its complete prompt, by name.
 
         Read a task with this before editing it, so ``update_scheduled_task`` can revise the existing
-        prompt rather than replace it with a guess.
+        prompt rather than replace it with a guess. It also shows what an unattended run of the task can
+        reach, read from the live configuration.
         """
         try:
             record = tasks.get(name)
@@ -235,6 +280,8 @@ def make_scheduling_tools(tasks: TaskService) -> list[Callable]:
         if record.get("fired_at"):
             lines.append(f"fired_at: {record['fired_at']}")
         lines.append(f"prompt: {record['prompt']}")
+        if reach is not None:
+            lines.extend(_reach_lines(reach()))
         return "\n".join(lines)
 
     @tool
@@ -351,6 +398,7 @@ def make_scheduling_tools(tasks: TaskService) -> list[Callable]:
         its retention cap applied afterwards, and gated tools auto-denied as they would be for an
         unattended firing), so you can verify how the task behaves. The task's output arrives as a
         separate message shortly after, not as this tool's return value. Works on a disabled task too.
+        To see what a task can reach without running it, use ``get_scheduled_task``.
         """
         try:
             record = tasks.run_now(name)
@@ -413,7 +461,8 @@ SCHEDULING_SETTINGS: tuple[Setting, ...] = (
 TOOLSET = Toolset(
     name="scheduling",
     description="Schedule, list, edit, and cancel recurring or one-off proactive tasks.",
-    build=lambda ctx: make_scheduling_tools(ctx.state.tasks),
+    build=lambda ctx: make_scheduling_tools(ctx.state.tasks, ctx.state.unattended_reach),
+    guidance=SCHEDULING_GUIDANCE,
     settings=SCHEDULING_SETTINGS,
     cross_cutting=True,
 )

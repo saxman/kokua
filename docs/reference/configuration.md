@@ -1283,8 +1283,12 @@ schedule = { type = "weekly",   day = "fri", at = "16:00" }    # mon/tue/wed/thu
 A fired one-shot is **not** deleted. It is left in the file with `enabled = false` and a `fired_at`
 stamp, so the run stays on the record and re-running it is a one-character edit.
 
-A task's turn is proactive, which means gated tools auto-deny inside it. Give a task work its agent can
-finish unattended.
+A task has no grant of its own: it runs as the entry agent, with that agent's whole declaration (its
+toolsets, profile, memory, and delegates). Its turn is unattended, so every call the calling agent's
+approval policy gates (a `confirm` or `review` entry, in `[assistant.tools]` or the agent's own tools
+table) is denied rather than prompted, in the entry agent and in any worker it delegates to. Give a task
+work its agent can finish unattended. The assistant's `get_scheduled_task` reports what a task can reach,
+read from the configuration as it stands, so ask it rather than guess.
 
 ```toml
 [scheduling.task.morning-brief]

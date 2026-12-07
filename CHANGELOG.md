@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **`get_scheduled_task` reports what a task can reach unattended.** A model asked whether a scheduled
+  task could read memory said it could not, then said it depended on a per-task grant; neither is true,
+  and it had nothing to check against. A firing runs as the entry agent with its whole declaration, and
+  the one difference is that every gated call (`confirm` or `review`) is denied. `get_scheduled_task` now
+  appends that reach, read from the live configuration: what each agent holds and loads on demand, its
+  denied gate entries as written, who it delegates to, and what a composed sub-agent is denied. The
+  `schedule_task`, `get_scheduled_task`, and `run_scheduled_task` docstrings say so, and the `scheduling`
+  toolset carries guidance telling the model to check rather than reason about it. New:
+  `core.approval.unattended_reach`, `Assistant.unattended_reach`, and `LiveState.unattended_reach`.
+  ([#57](https://github.com/saxman/kokua/issues/57))
 - **Requires [AIMU](https://github.com/saxman/aimu) 0.44.0 or newer.** Today the floor is **0.44.0**, so
   Kokua can run Qwen 4 35B-A3B (`ollama:qwen4:35b-a3b`, `omlx:Qwen4-35B-A3B`), which AIMU 0.43.0 added
   along with mapping `thinking` levels into each model's own effort vocabulary: on Qwen 4, `"medium"` is
