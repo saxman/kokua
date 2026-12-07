@@ -79,7 +79,8 @@ Local folders you mention become document collections through `add_document_coll
 read-only by design. The entry agent also holds `/reload`, so a collection it could add as writable would
 let it widen its own write reach within one session. It asks first, and it sits on the never-auto-approve
 floor: it grants a capability rather than taking one action, so a reviewer reasoning about one call's
-arguments cannot judge it. It takes effect on `/reload`. See [Retrieval](retrieval.md) and
+arguments cannot judge it. Once approved, the collection is searchable at once, in the same conversation,
+with no `/reload`. See [Retrieval](retrieval.md) and
 [Auto-approval](auto-approval.md).
 
 ## Existing installs

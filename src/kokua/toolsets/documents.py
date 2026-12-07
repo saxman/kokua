@@ -15,6 +15,8 @@ gate written as ``documents.edit_document`` holds for an agent that holds only `
 
 from __future__ import annotations
 
+import asyncio
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from aimu.tools import tool
@@ -22,9 +24,9 @@ from aimu.tools.builtin import make_collection_tools
 
 from kokua.config import store as config_store
 from kokua.config.file import ConfigError
-from kokua.config.schema import BUILTIN_COLLECTION, AssistantConfig
+from kokua.config.schema import BUILTIN_COLLECTION, AssistantConfig, DocumentCollectionConfig
 from kokua.registry import Toolset
-from kokua.registry.registry import Setting, claimed_names
+from kokua.registry.registry import Setting, ToolsetError, claimed_names
 
 if TYPE_CHECKING:
     from kokua.registry.context import ToolsetContext
@@ -122,7 +124,7 @@ _FOLDER_REFUSALS = {
     "inside_writable": "{folder} is inside a collection that is writable, so it could not be kept read-only.",
 }
 
-#: The size of the default embedding model, which downloads on the first search after a reload.
+#: The size of the default embedding model, which downloads on the first search of a collection.
 _DOWNLOAD_NOTE = " The first search downloads the search model (roughly 440 MB), so it will be slow once."
 
 
@@ -134,8 +136,8 @@ def _add_collection_tool(ctx: "ToolsetContext"):
     """
 
     @tool
-    def add_document_collection(name: str, path: str, description: str) -> str:
-        """Add a folder of the user's documents as a read-only collection, searchable after a reload.
+    async def add_document_collection(name: str, path: str, description: str) -> str:
+        """Add a folder of the user's documents as a read-only collection you can search right away.
 
         Use this when the user asks you to search or read a folder of notes or papers you do not yet hold,
         such as an Obsidian vault. It asks the user first. The collection is always read-only: you cannot
@@ -146,8 +148,8 @@ def _add_collection_tool(ctx: "ToolsetContext"):
         _write. path: an absolute path or one starting with ~/, naming an existing folder. description: one
         line saying what the folder holds, shown beside the name when documents are listed.
 
-        The collection exists only after the user runs /reload (or restarts), so do not search it in this
-        conversation. Say so.
+        Once this returns saying so, the collection is searchable in this conversation, including in this
+        reply. If the result says it is not searchable yet, tell the user to run /reload.
         """
         taken = claimed_names(ctx.state.registry) | {BUILTIN_COLLECTION}
         try:
@@ -157,7 +159,9 @@ def _add_collection_tool(ctx: "ToolsetContext"):
         except (ConfigError, OSError, ValueError) as error:
             return f"Not added: {ctx.config.config_path} could not be read ({error}). Fix it first."
         try:
-            folder = config_store.add_document_collection(
+            # Resolves the folder, which a slow drive or a stale network mount can make take as long as it likes.
+            folder = await asyncio.to_thread(
+                config_store.add_document_collection,
                 ctx.config.config_path,
                 name,
                 path,
@@ -178,16 +182,28 @@ def _add_collection_tool(ctx: "ToolsetContext"):
             return "Not added: " + _FOLDER_REFUSALS[refused.reason].format(folder=refused.folder)
         except OSError as error:
             return f"Not added: {ctx.config.config_path} could not be written ({error})."
+        # The path as written, expanded as startup expands it, so the running entry is the one a reload reads.
+        entry = DocumentCollectionConfig(name, Path(path).expanduser(), description=description)
+        if ctx.state.add_collection is None:
+            return _on_file_only(folder, name, "this assistant cannot apply it live")
+        try:
+            await ctx.state.add_collection(entry)
+        except (ConfigError, ToolsetError, ValueError, OSError) as error:
+            return _on_file_only(folder, name, str(error))
         embedding_model = ctx.config.toolset_settings.get(TOOLSET_NAME, {}).get(
             "embedding_model", DEFAULT_EMBEDDING_MODEL
         )
         download = _DOWNLOAD_NOTE if embedding_model else ""
-        return (
-            f"Added {folder} as the read-only collection {name!r}. It takes effect after the user runs /reload; "
-            f"it cannot be searched in this conversation.{download}"
-        )
+        return f"Added {folder} as the read-only collection {name!r}. It is searchable now.{download}"
 
     return add_document_collection
+
+
+def _on_file_only(folder: Path, name: str, reason: str) -> str:
+    return (
+        f"Added {folder} to config.toml as the read-only collection {name!r}, but it is not searchable yet "
+        f"({reason}). It takes effect after the user runs /reload."
+    )
 
 
 def _build(ctx: "ToolsetContext") -> list:

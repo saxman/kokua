@@ -2331,9 +2331,10 @@ are changed through `update_config`, which hot-applies them by the same `Setting
 `settings` / `get_settings` control frames remain part of the web transport's contract for a front end
 that wants them, and `tests/frontends/test_web.py` keeps covering the server half.
 
-The collections section (`collections` / `get_collections`) is the `models` shape again, a front-end pair
-the core never sends: it shows what the assistant can read, and nothing during a session changes that
-except `/reload`, which reconnects the page anyway. `Assistant.list_collections` answers with one record
+The collections section (`collections` / `get_collections`) is the `tasks` shape: the page asks for the
+list on connect and on its refresh button, and the core pushes it (`ChannelUI.push_collections`) when the
+assistant adds a collection mid-chat, outside the page's own controls (`LiveState.collections_changed`,
+fired by `core.build.add_collection`). A `/reload` reconnects the page, which asks again. `Assistant.list_collections` answers with one record
 per collection, worded by the page, and it reports what the *entry agent* holds
 (`core.agents.collections_held`) rather than what `[[documents.collection]]` declares, so a declared
 collection the agent was never granted reads as unavailable and a writable one granted read-only reads as

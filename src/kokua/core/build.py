@@ -8,8 +8,10 @@ with ``apply_settings``).
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+from dataclasses import replace
 from pathlib import Path
 from typing import Callable, Collection, Sequence
 
@@ -17,10 +19,10 @@ from aimu import aio
 from aimu.tools import ToolGroup
 from aimu.tools.groups import CORE_TOOL_NAMES
 
-from kokua.config.schema import AssistantConfig
+from kokua.config.schema import AssistantConfig, DocumentCollectionConfig
 from kokua.core.transcripts import SPAWN_SUBAGENT_TOOL_NAME, tool_results_by_call_id
 from kokua.registry.context import LiveState, ToolsetContext
-from kokua.registry.registry import Toolset, build_tools, select
+from kokua.registry.registry import Toolset, build_tools, select, with_parts
 
 
 logger = logging.getLogger(__name__)
@@ -452,6 +454,7 @@ def make_agent_builder(
     # share the one callback.
     state.refresh_workers = lambda agent: rebuild_delegation_tool(agent, state)
     state.refresh_skills = lambda *, tools_changed: refresh_skills(state, tools_changed=tools_changed)
+    state.add_collection = lambda entry: add_collection(state, entry)
 
     def build(conversation_id: str) -> aio.SkillAgent:
         session = store.get(conversation_id)
@@ -531,3 +534,34 @@ def refresh_skills(state: LiveState, *, tools_changed: bool) -> None:
                 state.toolset_built(skill.name, frozenset(skill.script_tool_names()))
     if state.for_each_agent is not None and state.refresh_workers is not None:
         state.for_each_agent(state.refresh_workers)
+
+
+async def add_collection(state: LiveState, entry: DocumentCollectionConfig) -> None:
+    """Make ``entry``, already written to config.toml, a collection the running assistant holds.
+
+    The live half of ``add_document_collection``, which is to collections what ``TaskService`` is to tasks:
+    the file write and the running state change together, so an added folder is searchable in the same
+    conversation, and the same reply, without a reload. Who sees it follows from how each grant was built
+    (``toolsets/documents.py``): a whole ``documents`` grant reads the stores on every tool call, so it sees
+    the new one on its next call; a grant naming collections holds a fixed set and never does.
+
+    The file and the running config can differ while a hand edit waits for a reload, so the entry is checked
+    against the *running* collections with the same checks startup runs, and the registry's parts are
+    computed, before anything changes. Any of those raising (``ConfigError``, ``ToolsetError``, or
+    ``ValueError`` for a name already held) leaves the running state as it was, and the collection waits on
+    file for a reload.
+    """
+    # Imported here, not at module level: see the comment in resolve_system_message.
+    from kokua.core.agents import validate_document_collections
+
+    async with state.collection_add_lock:
+        grown = replace(state.config, document_collections=[*state.config.document_collections, entry])
+        # Stats every collection's folder, which a slow drive or a stale network mount can make take as long
+        # as it likes, so not on the event loop.
+        await asyncio.to_thread(validate_document_collections, grown)
+        registry = with_parts(state.registry, grown)
+        state.add_document_collection(entry)
+        # Swapped on the event loop, for refresh_skills' reason: everything that looks a name up runs there.
+        state.registry = registry
+    if state.collections_changed is not None:
+        state.collections_changed()

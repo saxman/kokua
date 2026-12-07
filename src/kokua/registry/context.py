@@ -201,6 +201,14 @@ class LiveState:
     # each write; assigned by the composition root for the reason `refresh_workers` is. Raises
     # ToolsetError when a skill on disk now collides with another toolset's name.
     refresh_skills: Optional[Callable[..., None]] = None
+    # Makes a collection `add_document_collection` just wrote to config.toml one the running assistant holds
+    # (``core.build.add_collection``), so it is searchable without a reload. Assigned by the composition root
+    # for the reason `refresh_workers` is; unset, the collection waits for a reload. Raises, leaving the
+    # running state unchanged, when the running config would refuse it.
+    add_collection: Optional[Callable[[DocumentCollectionConfig], Awaitable[None]]] = None
+    # Announces that the running collections changed, so a front end showing a collection list redraws it.
+    # Synchronous, as `tasks_changed` is; the composition root schedules the push onto its loop.
+    collections_changed: Optional[Callable[[], None]] = None
     # Every runtime-mutable setting this process knows, so the config toolset's update_config resolves a
     # key against the same declarations the applier uses. Assigned by the composition root,
     # which builds one table and shares it with the applier.
@@ -243,6 +251,9 @@ class LiveState:
     # stores over one folder, each with an index writer of its own.
     _documents_lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
     _embedding_client: Optional[LazyEmbeddingClient] = field(default=None, init=False, repr=False)
+    # Runs `core.build.add_collection` one add at a time. Each checks the running collections in a worker
+    # thread before applying, so two in flight together could both pass and open two stores over one folder.
+    collection_add_lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False, repr=False)
 
     @cached_property
     def memory_store(self) -> SemanticMemoryStore:

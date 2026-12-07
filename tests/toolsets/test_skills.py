@@ -216,8 +216,9 @@ async def test_any_failed_refresh_reaches_the_model_after_the_write(tmp_path, ca
 
 
 async def test_author_skill_refuses_the_name_of_a_collection_added_this_session(tmp_path):
-    """`add_document_collection` persists a collection the live registry never learns, and the next start
-    would refuse a skill of the same name, or one named like its `_write` twin."""
+    """A collection `add_document_collection` wrote but could not apply live waits on file for a reload, unknown
+    to the running registry, and the next start would refuse a skill of the same name, or one named like its
+    `_write` twin."""
     config = _skills_config(tmp_path)
     folder = tmp_path / "papers"
     folder.mkdir()

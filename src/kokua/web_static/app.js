@@ -755,7 +755,7 @@ function renderCollections(items) {
 }
 
 // Counts drift as the assistant saves documents and nothing pushes them, so this is how to see the
-// latest. A new collection needs no refresh: it takes a reload, which reconnects the page.
+// latest. A new collection needs no refresh: the core pushes the list when the assistant adds one.
 collectionsRefresh.addEventListener("click", () => {
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "get_collections" }));
 });
