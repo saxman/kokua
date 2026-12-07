@@ -1,4 +1,4 @@
-"""Kokua (Hawaiian: help, assistance): a personal AI assistant.
+"""Kokua: a personal AI assistant.
 
 A hackable, modular personal-assistant application built on the AIMU library. Front ends
 (CLI, web, ...) and toolsets are discovered as plugins via Python entry points, so the
