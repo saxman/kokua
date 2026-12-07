@@ -14,7 +14,7 @@
 
 </div>
 
-**Kokua** (Hawaiian: *help, assistance*) is a real, always-on personal assistant, built so people can learn how agentic assistants work from one they actually use. It runs on the [AIMU](https://saxman.info/aimu/) library: it chats with you, writes and runs its own skills, connects to remote MCP services, delegates subtasks to isolated sub-agents, schedules its own work, and remembers facts and documents across conversations. Every one of those mechanisms is meant to be read, run, and extended.
+**[Kokua](https://en.wiktionary.org/wiki/k%C5%8Dkua#Hawaiian)** is a real, always-on personal assistant, built so people can learn how agentic assistants work from one they actually use. It runs on the [AIMU](https://saxman.info/aimu/) library: it chats with you, writes and runs its own skills, connects to remote MCP services, delegates subtasks to isolated sub-agents, schedules its own work, and remembers facts and documents across conversations. Every one of those mechanisms is meant to be read, run, and extended.
 
 ```bash
 kokua                      # chat in the terminal
