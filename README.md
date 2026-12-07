@@ -34,16 +34,18 @@ Six principles keep it that way: a transport-agnostic core, growth by plugin rat
 ## Install
 
 ```bash
-uv tool install 'kokua[web]'      # or: pip install 'kokua[web]'
+uv tool install --python 3.14 'kokua[web]'      # or: pip install 'kokua[web]'
 ```
 
-Kokua needs Python 3.14+ and [AIMU](https://github.com/saxman/aimu) 0.45.0 or newer, which installs with it. The `web` extra adds the browser front end; without it the CLI works alone.
+Kokua needs Python 3.14 and [AIMU](https://github.com/saxman/aimu) 0.45.0 or newer, which installs with it. The `web` extra adds the browser front end; without it the CLI works alone.
+
+Python 3.15 is not supported yet: Kokua installs AIMU's `memory` extra, whose ChromaDB dependency needs `onnxruntime`, and onnxruntime publishes no Python 3.15 wheels so far. `--python 3.14` makes `uv` use 3.14 (downloading it if needed) even when 3.15 is your default; with pip, run it from a Python 3.14 environment.
 
 The bundled skills that `kokua skills install` copies ship with the repository, not the package. To get them, or to read and change the code while you run it, install from a checkout:
 
 ```bash
 git clone https://github.com/saxman/kokua && cd kokua
-uv sync --all-extras --no-sources   # AIMU from PyPI; see CONTRIBUTING to develop both together
+uv sync --python 3.14 --all-extras --no-sources   # AIMU from PyPI; see CONTRIBUTING to develop both together
 ```
 
 ## Quick start

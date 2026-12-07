@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Python 3.15 is not supported yet, and the install commands say so.** Kokua installs AIMU's `memory`
+  extra, whose ChromaDB dependency needs `onnxruntime`, and onnxruntime publishes no Python 3.15 wheels,
+  so an install on 3.15 fails. The README and docs now say Python 3.14 rather than 3.14+, and the install
+  commands pass `--python 3.14` so `uv` uses 3.14 even where 3.15 is the default. The lock moves to torch
+  2.15.0 and torchvision 0.29.2: torch 2.14, which it pinned, also had no 3.15 wheels.
+
 - **`get_scheduled_task` reports what a task can reach unattended.** A model asked whether a scheduled
   task could read memory said it could not, then said it depended on a per-task grant; neither is true,
   and it had nothing to check against. A firing runs as the entry agent with its whole declaration, and
