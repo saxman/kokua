@@ -4859,8 +4859,11 @@ toolset to search, read, and, where you allow it, write. An array of tables: one
 <code>add_document_collection(name, path, description)</code>, which appends an entry with <code>name</code>, <code>path</code> (as given), and
 <code>description</code>, and never <code>writable</code>. It refuses what startup would refuse (a bad or taken <code>name</code>, a
 missing, relative, root, or home <code>path</code>, a folder overlapping the data directory or another collection)
-before writing. The entry applies on <code>/reload</code>, and the first search afterwards builds the index, downloading
-the embedding model if <code>[documents].embedding_model</code> is set and not yet fetched. It is in the shipped
+before writing. The running assistant then applies it too, so it is searchable at once, without <code>/reload</code>,
+by every agent holding the whole <code>documents</code> toolset; an agent granted named collections never gains it. If
+the running assistant would refuse it (a hand edit waiting for a reload can make it disagree with the file),
+the entry stays on file and applies on <code>/reload</code>. The first search of it builds the index, downloading the
+embedding model if <code>[documents].embedding_model</code> is set and not yet fetched. It is in the shipped
 <code>confirm</code> and <code>never_auto_approve</code> lists. Making a collection writable stays a hand edit, because the entry
 agent can reload, so a writable add would let it widen its own write reach within one session.</p>
 <p>Every install also has the built-in collection <code>kokua</code>, the folder at <code>data/documents</code> the assistant saves

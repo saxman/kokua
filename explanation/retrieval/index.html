@@ -1844,8 +1844,19 @@ not a document, reported as unreadable on every search, would crowd out the ones
 dot-directories (<code>.obsidian/</code>, <code>.trash/</code>, <code>.git/</code>) are skipped, and so is a symlink leading out of the
 folder.</p>
 <p>You can also ask the assistant to add one: <code>add_document_collection</code>, which an agent holding the whole
-<code>documents</code> toolset has, appends the same entry to <code>config.toml</code> after you approve it, and it takes effect on
-<code>/reload</code>. It adds <strong>read-only</strong> collections only, by design. The entry agent can call <code>/reload</code>, so a tool
+<code>documents</code> toolset has, appends the same entry to <code>config.toml</code> after you approve it and applies it to the
+running assistant, the way scheduling a task arms it at once. The new collection is searchable in the same
+conversation, even later in the same reply, with no <code>/reload</code>. That works because a whole <code>documents</code>
+grant passes AIMU's collection tools a function rather than a fixed set of collections, which they read
+once per tool call (AIMU 0.45.0), so tools built before the add see it on their next call. A grant naming
+collections (<code>work</code>, <code>work_write</code>) holds exactly those and never gains one this way: only a grant meaning
+"every collection" grows. Before applying it, Kokua runs the startup checks against the <em>running</em>
+collections, since a hand edit waiting for a reload can make the file and the running assistant disagree;
+if they refuse it, the entry stays in <code>config.toml</code> and the tool says it takes effect on <code>/reload</code>. A
+<code>/reload</code> afterwards still lists <code>documents.collection</code> as changed, as it does for a task the scheduler
+wrote, because it compares the file with the one the assistant was started from. A collection you add by
+editing <code>config.toml</code> yourself still needs <code>/reload</code>.</p>
+<p>It adds <strong>read-only</strong> collections only, by design. The entry agent can call <code>/reload</code>, so a tool
 that could declare a writable collection would let it widen its own write reach within one session; making
 a folder writable is a hand edit. A grant of one collection does not carry the tool, since declaring more
 collections is a wider reach than reading one. It is on the <code>never_auto_approve</code> floor

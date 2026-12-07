@@ -1745,7 +1745,8 @@ built.</p>
 read-only by design. The entry agent also holds <code>/reload</code>, so a collection it could add as writable would
 let it widen its own write reach within one session. It asks first, and it sits on the never-auto-approve
 floor: it grants a capability rather than taking one action, so a reviewer reasoning about one call's
-arguments cannot judge it. It takes effect on <code>/reload</code>. See <a href="../retrieval/">Retrieval</a> and
+arguments cannot judge it. Once approved, the collection is searchable at once, in the same conversation,
+with no <code>/reload</code>. See <a href="../retrieval/">Retrieval</a> and
 <a href="../auto-approval/">Auto-approval</a>.</p>
 <h2 id="existing-installs">Existing installs<a class="headerlink" href="#existing-installs" title="Permanent link">&para;</a></h2>
 <p>An existing <code>config.toml</code> is never rewritten. If its policy lacks the new gates, an agent holding <code>profile</code>

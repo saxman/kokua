@@ -3960,7 +3960,11 @@ name lookup, structurally a half-step deeper than its predecessors since the sym
 now: the method has a default implementation on the ABC (read everything, keep the metadata, drop the
 messages), correct anywhere and slow where a full read is expensive, so a name lookup cannot tell
 <code>TinyDBSessionStore</code>'s override from a plain inheritance of the default.</p>
-<p>The floor is now <strong><code>aimu&gt;=0.44.0</code></strong>, for model catalogs rather than for anything Kokua's code calls: 0.43.0
+<p>The floor is now <strong><code>aimu&gt;=0.45.0</code></strong>, for collections that grow while agents run: <code>make_collection_tools</code>
+reads its collections from a callable once per tool call, so a collection <code>add_document_collection</code> adds
+reaches a whole <code>documents</code> grant's tools already built. An older AIMU raises <code>TypeError</code> building those
+tools, which is loud, so the probe stays where 0.42.0 put it.</p>
+<p>Before it, the floor was <code>aimu&gt;=0.44.0</code>, for model catalogs rather than for anything Kokua's code calls: 0.43.0
 added Qwen 4 35B-A3B and maps the portable <code>thinking</code> levels into each model's own effort vocabulary, and
 0.44.0 retired shut-down cloud models and removed superseded local ones, including the <code>ollama:qwen3:32b</code>
 that Kokua's examples used to name. Both fail loudly on an older checkout (an unknown model is a
@@ -4676,9 +4680,10 @@ per-browser <code>localStorage</code> preference that never reaches the server, 
 are changed through <code>update_config</code>, which hot-applies them by the same <code>SettingsApplier</code> path. The
 <code>settings</code> / <code>get_settings</code> control frames remain part of the web transport's contract for a front end
 that wants them, and <code>tests/frontends/test_web.py</code> keeps covering the server half.</p>
-<p>The collections section (<code>collections</code> / <code>get_collections</code>) is the <code>models</code> shape again, a front-end pair
-the core never sends: it shows what the assistant can read, and nothing during a session changes that
-except <code>/reload</code>, which reconnects the page anyway. <code>Assistant.list_collections</code> answers with one record
+<p>The collections section (<code>collections</code> / <code>get_collections</code>) is the <code>tasks</code> shape: the page asks for the
+list on connect and on its refresh button, and the core pushes it (<code>ChannelUI.push_collections</code>) when the
+assistant adds a collection mid-chat, outside the page's own controls (<code>LiveState.collections_changed</code>,
+fired by <code>core.build.add_collection</code>). A <code>/reload</code> reconnects the page, which asks again. <code>Assistant.list_collections</code> answers with one record
 per collection, worded by the page, and it reports what the <em>entry agent</em> holds
 (<code>core.agents.collections_held</code>) rather than what <code>[[documents.collection]]</code> declares, so a declared
 collection the agent was never granted reads as unavailable and a writable one granted read-only reads as
