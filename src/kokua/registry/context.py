@@ -47,6 +47,7 @@ if TYPE_CHECKING:
     from aimu.aio.tools.builtin import SubagentObserver
 
     # Under TYPE_CHECKING for the cycle `conversation_book` describes: kokua.core imports this module.
+    from kokua.core.approval import UnattendedReach
     from kokua.core.lifecycle import Answer
 
 
@@ -172,6 +173,9 @@ class LiveState:
     # Cancels a scheduled task's in-flight firings, returning (how many, whether one was the run the call
     # came from). Assigned by the composition root, which owns the turn bookkeeping this reads.
     stop_task_runs: Optional[Callable[[str], tuple[int, bool]]] = None
+    # What a scheduled task's run can reach, from the live declarations and approval policies. Assigned by
+    # the composition root, which holds the policies (on its HumanGate) this reads.
+    unattended_reach: Optional[Callable[[], "UnattendedReach"]] = None
     # A gate per agent name, so each agent's calls are judged by its own approval policy. Called with the
     # name and returning the hook AIMU runs before that agent's tool calls. A callable rather than a
     # fixed gate because the policies it consults exist only after every agent is wired, and the gate

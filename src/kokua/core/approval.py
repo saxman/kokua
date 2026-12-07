@@ -38,11 +38,15 @@ from kokua.core.agents import (
     certain_overlap,
     deferred_for,
     gateable_tools,
+    loadable_toolsets,
     pending_gate_entries,
+    resident_for,
     resolve_built_entries,
     resolve_gate_entries,
+    without_skill_names,
 )
 from kokua.registry.registry import RESERVED_GATE_NAMESPACE, canonical_names
+from kokua.toolsets.capabilities import TOOLSET_NAME as CAPABILITIES_TOOLSET, max_depth
 
 if TYPE_CHECKING:
     from kokua.config.schema import AssistantConfig
@@ -115,6 +119,86 @@ class ApprovalPolicies:
         """
         policies = {name: _with_built(policy, toolset, tool_names) for name, policy in self.by_agent.items()}
         return ApprovalPolicies(by_agent=policies, default=_with_built(self.default, toolset, tool_names))
+
+
+@dataclass(frozen=True)
+class AgentReach:
+    """One agent's reach in an unattended run, as configured now. ``denied`` holds the agent's gate entries
+    as written (``config.update_config``, ``lifecycle``), not the tool names they resolve to: an entry
+    for a deferred toolset nobody has built yet denies just the same, and has no tool names to show."""
+
+    name: str
+    resident: tuple[str, ...]
+    deferred: tuple[str, ...]
+    denied: tuple[str, ...]
+    delegates: tuple[str, ...]
+    # The entry agent is a SkillAgent, so every skill its catalogue holds is in reach from the first turn
+    # whatever `resident` says; empty for a worker, whose skills arrive as ordinary toolsets.
+    skills: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class UnattendedReach:
+    """What a scheduled task's run can reach: the entry agent first, then every agent reachable from it
+    through ``delegates_to``, each once.
+
+    ``composable`` is every toolset a composed sub-agent may be built from (``compose_subagent`` draws
+    from the whole registry, not from any declaration), and ``composed_denied`` the default tier's entries
+    it runs under. Both are None when no agent here can compose, or ``[capabilities].max_depth`` is 0."""
+
+    agents: tuple[AgentReach, ...]
+    composable: tuple[str, ...] | None
+    composed_denied: tuple[str, ...] | None
+
+
+def unattended_reach(
+    config: AssistantConfig, registry: ToolsetRegistry, policies: ApprovalPolicies, skills: Iterable[str]
+) -> UnattendedReach:
+    """What a scheduled task can reach when it fires. ``skills`` is the entry agent's skill catalogue.
+
+    A firing has no grant of its own: it runs as the entry agent, with that agent's whole declaration,
+    and the one difference from a reactive turn is that ``HumanGate.approve`` denies every call the
+    calling agent's policy gates, since nobody is there to answer. Workers and composed sub-agents are
+    judged by their own policies the same way. So the reach is the declarations plus the policies.
+    """
+    order = [config.entry_agent]
+    for name in order:
+        for delegate in config.agents[name].delegates_to:
+            if delegate not in order:
+                order.append(delegate)
+
+    def denied(policy: ApprovalPolicy) -> tuple[str, ...]:
+        return tuple(sorted(policy.confirm_entries | policy.review_entries))
+
+    def reach_of(name: str) -> AgentReach:
+        resident = resident_for(config, registry, name)
+        deferred = deferred_for(config, registry, name)
+        held_skills: tuple[str, ...] = ()
+        if name == config.entry_agent:
+            # Wiring holds skill names back from the entry agent's residency split (`loadable_toolsets`),
+            # since its SkillAgent already holds them; report them where they actually are.
+            resident = without_skill_names(resident, registry)
+            deferred = loadable_toolsets(config, registry, name)
+            held_skills = tuple(sorted(skills))
+        return AgentReach(
+            name=name,
+            resident=tuple(resident),
+            deferred=tuple(deferred),
+            denied=denied(policies.for_agent(name)),
+            delegates=tuple(config.agents[name].delegates_to),
+            skills=held_skills,
+        )
+
+    agents = tuple(reach_of(name) for name in order)
+    composes = max_depth(config) > 0 and any(
+        CAPABILITIES_TOOLSET in available_for(config, registry, name) for name in order
+    )
+    if not composes:
+        return UnattendedReach(agents=agents, composable=None, composed_denied=None)
+    composable = tuple(
+        name for name, toolset in registry.items() if name != CAPABILITIES_TOOLSET and not toolset.entry_point_only
+    )
+    return UnattendedReach(agents=agents, composable=composable, composed_denied=denied(policies.default))
 
 
 def _with_built(policy: ApprovalPolicy, toolset: str, tool_names: frozenset[str]) -> ApprovalPolicy:

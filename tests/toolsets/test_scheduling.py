@@ -378,3 +378,104 @@ async def test_update_scheduled_task_renames_with_new_name(tmp_path):
 
     assert "new" in out
     assert [r["name"] for r in store.load_tasks(path)] == ["new"]
+
+
+# -- what a task can reach unattended -----------------------------------------------------------------
+
+
+def _reach(composable=None, composed_denied=None, skills=()):
+    from kokua.core.approval import AgentReach, UnattendedReach
+
+    return UnattendedReach(
+        agents=(
+            AgentReach(
+                name="assistant",
+                resident=("memory", "config"),
+                deferred=("documents",),
+                denied=("config.update_config", "lifecycle"),
+                delegates=("researcher",),
+                skills=skills,
+            ),
+            AgentReach(name="researcher", resident=("web",), deferred=(), denied=(), delegates=()),
+        ),
+        composable=composable,
+        composed_denied=composed_denied,
+    )
+
+
+def _make_with_reach(tmp_path, reach):
+    scheduler, path, tasks, _ = _make(tmp_path)
+    return tasks, {fn.__name__: fn for fn in make_scheduling_tools(tasks, lambda: reach)}
+
+
+async def test_get_scheduled_task_reports_what_an_unattended_run_reaches(tmp_path):
+    tasks, tools = _make_with_reach(tmp_path, _reach())
+    await tools["schedule_task"]("ping", "interval", interval_seconds=60, name="t")
+
+    out = await tools["get_scheduled_task"]("t")
+
+    assert "runs as: assistant, unattended" in out
+    assert "assistant holds: memory, config" in out
+    assert "assistant loads on demand: documents" in out
+    assert "assistant denied: config.update_config, lifecycle" in out
+    assert "assistant delegates to: researcher" in out
+    assert "researcher holds: web" in out
+    assert "researcher loads on demand" not in out
+    assert "researcher delegates to" not in out
+
+
+async def test_get_scheduled_task_says_nothing_is_denied_rather_than_leaving_it_blank(tmp_path):
+    tasks, tools = _make_with_reach(tmp_path, _reach())
+    await tools["schedule_task"]("ping", "interval", interval_seconds=60, name="t")
+
+    assert "researcher denied: nothing" in await tools["get_scheduled_task"]("t")
+
+
+async def test_get_scheduled_task_reports_composed_sub_agents_when_possible(tmp_path):
+    tasks, tools = _make_with_reach(
+        tmp_path, _reach(composable=("web", "github_backup"), composed_denied=("lifecycle",))
+    )
+    await tools["schedule_task"]("ping", "interval", interval_seconds=60, name="t")
+    out = await tools["get_scheduled_task"]("t")
+    assert "composed sub-agents may hold: web, github_backup" in out
+    assert "composed sub-agents denied: lifecycle" in out
+
+    (tmp_path / "none").mkdir()
+    tasks, tools = _make_with_reach(tmp_path / "none", _reach())
+    await tools["schedule_task"]("ping", "interval", interval_seconds=60, name="t")
+    assert "composed sub-agents" not in await tools["get_scheduled_task"]("t")
+
+
+async def test_get_scheduled_task_without_a_reach_omits_the_section(tmp_path):
+    scheduler, path, tasks, tools = _make(tmp_path)
+    await tools["schedule_task"]("ping", "interval", interval_seconds=60, name="t")
+
+    assert "runs as:" not in await tools["get_scheduled_task"]("t")
+
+
+async def test_get_scheduled_task_reports_the_entry_agents_skills(tmp_path):
+    tasks, tools = _make_with_reach(tmp_path, _reach(skills=("weekly-digest",)))
+    await tools["schedule_task"]("ping", "interval", interval_seconds=60, name="t")
+    out = await tools["get_scheduled_task"]("t")
+
+    assert "assistant skills: weekly-digest" in out
+    assert "researcher skills" not in out
+
+
+def test_schedule_task_docstring_says_a_task_runs_as_the_entry_agent(tmp_path):
+    """Not "as you": the holder may be a worker, and a firing always runs as the entry agent. And no
+    named toolset such as profile, which an entry agent need not declare."""
+    scheduler, path, tasks, tools = _make(tmp_path)
+    doc = tools["schedule_task"].__doc__
+
+    assert "entry agent" in doc and "get_scheduled_task" in doc
+    assert "profile" not in doc
+
+
+def test_the_guidance_offers_a_run_rather_than_starting_one():
+    """A run makes every ungated call for real (an email, a push), so learning what a task does is not
+    a reason to fire it unasked."""
+    from kokua.toolsets.scheduling import SCHEDULING_GUIDANCE
+
+    assert "offer" in SCHEDULING_GUIDANCE
+    assert "did not observe" in SCHEDULING_GUIDANCE
