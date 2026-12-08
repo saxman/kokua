@@ -6,7 +6,7 @@
   stdio rather than services at a URL, and Kokua could only reach the second kind. An entry now takes
   `command` (with optional `args`, and `env`, a list of variable names passed through from Kokua's
   environment) in place of `url`; Kokua starts the process at boot and stops it on reload, restart, and
-  shutdown. A command server comes from `config.toml` alone: `add_mcp_server` and `--mcp` still take only
+  shutdown, and skips one that does not answer the MCP handshake within 30 seconds. A command server comes from `config.toml` alone: `add_mcp_server` and `--mcp` still take only
   a URL, because a server the assistant could add as a command would let it run any program with no gate.
   Claude Code's `claude mcp serve` is the worked example in
   [Add an MCP service](https://saxman.info/kokua/how-to/add-mcp-services/#local-command-servers). New:

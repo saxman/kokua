@@ -37,6 +37,11 @@ logger = logging.getLogger(__name__)
 # config.toml); persist that via a hand-authored [[mcp.server]] with a token_env instead.
 RECONNECTABLE = ("none", "oauth")
 
+#: Seconds a command server has to answer the MCP handshake. Every startup server is awaited together, so
+#: a command that launches but never speaks MCP (a wrong program, or one waiting on stdin) would otherwise
+#: hold the whole assistant at "starting" forever.
+COMMAND_CONNECT_TIMEOUT = 30.0
+
 
 class BearerTokenRequired(Exception):
     """A server needs authentication that the automatic OAuth flow can't obtain (no dynamic client
@@ -184,7 +189,21 @@ async def connect_command(server: MCPServerConfig) -> Any:
         # the context, so without this every reload and shutdown would leave the process running.
         "keep_alive": False,
     }
-    return await aio.MCPClient.connect(config={"mcpServers": {server.name: stdio}})
+    try:
+        return await asyncio.wait_for(
+            aio.MCPClient.connect(config={"mcpServers": {server.name: stdio}}), COMMAND_CONNECT_TIMEOUT
+        )
+    except TimeoutError:
+        raise ConnectionError(
+            f"{server.source} did not answer the MCP handshake within {COMMAND_CONNECT_TIMEOUT:g} seconds"
+        ) from None
+    except Exception as exc:
+        # AIMU's error message repeats the whole transport config, resolved env values included, and the
+        # boot log prints it with its traceback. Re-raise from the underlying cause so a secret passed
+        # through `env` never reaches the log file.
+        raise ConnectionError(f"{server.source} could not be started: {exc.__cause__ or type(exc).__name__}") from (
+            exc.__cause__
+        )
 
 
 def _resolve_server_env(server: MCPServerConfig) -> dict[str, str]:
@@ -456,25 +475,54 @@ async def reconnect_mcp_servers(
     # what a boot with two remote servers spends its time on, while `connections` still ends up in
     # config.toml's order, so which server wins a duplicate tool name at build time does not depend on
     # which endpoint answered first.
-    results = await asyncio.gather(*(connect_one(server) for server in config.mcp_servers))
-    for server, result in zip(config.mcp_servers, results):
-        if result is None:
-            continue
-        client, mode = result
-        try:
-            added = await attach_server(connections, server.url, client, mode, name=server.name)
-        except Exception:
-            failed(server.source)
-            continue
-        # The names, not just the count: a remote server's tool list is the one part of an agent's
-        # capability this repository cannot show you: it is not in config.toml, not in
-        # `--list-toolsets` (which runs before any connection), and no tool reports it, since
-        # `add_mcp_server` announces its own tools only on a runtime add. Without this line, an
-        # agent that answered from its own knowledge instead of calling a server's tool leaves no
-        # way to tell whether the tool it needed was missing or merely unused.
-        logger.info(
-            "MCP server %s connected (%s): %s",
-            server.source,
-            mode,
-            ", ".join(added) if added else "no tools",
-        )
+    #
+    # A client that connected but was never attached is closed in the `finally`, which matters most for a
+    # command server: its child process would otherwise outlive a startup that was cancelled (a page
+    # reloaded mid-boot) or whose tool fetch failed, with nothing left holding it.
+    tasks = [asyncio.ensure_future(connect_one(server)) for server in config.mcp_servers]
+    attached: list = []
+    try:
+        await asyncio.gather(*tasks)
+        for server, task in zip(config.mcp_servers, tasks):
+            result = task.result()
+            if result is None:
+                continue
+            client, mode = result
+            try:
+                added = await attach_server(connections, server.url, client, mode, name=server.name)
+            except Exception:
+                failed(server.source)
+                continue
+            attached.append(client)
+            _log_connected(server, mode, added)
+    finally:
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+            elif not task.cancelled() and task.result() is not None and task.result()[0] not in attached:
+                await _close_quietly(task.result()[0])
+
+
+async def _close_quietly(client: Any) -> None:
+    """Close a client nothing will use, logging rather than raising: it runs on a path already failing."""
+    try:
+        await client.aclose()
+    except Exception:
+        logger.debug("Error closing an unattached MCP client", exc_info=True)
+
+
+def _log_connected(server: MCPServerConfig, mode: str, added: list[str]) -> None:
+    """Log a startup server's tool names, not just their count.
+
+    A server's tool list is the one part of an agent's capability this repository cannot show you: it is
+    not in config.toml, not in `--list-toolsets` (which runs before any connection), and no tool reports
+    it, since `add_mcp_server` announces its own tools only on a runtime add. Without this line, an agent
+    that answered from its own knowledge instead of calling a server's tool leaves no way to tell whether
+    the tool it needed was missing or merely unused.
+    """
+    logger.info(
+        "MCP server %s connected (%s): %s",
+        server.source,
+        mode,
+        ", ".join(added) if added else "no tools",
+    )

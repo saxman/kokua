@@ -76,8 +76,13 @@ args = ["mcp", "serve"]
 `command` is found on Kokua's `PATH`, and `args` is a list of strings. The process gets the MCP SDK's
 minimal environment (`HOME`, `PATH`, `USER`, `SHELL`, `TERM`, `LOGNAME`); to pass more, list the variable
 *names* in `env` (`env = ["ANTHROPIC_API_KEY"]`), whose values are read from Kokua's own environment, so
-no secret enters `config.toml`. A command that is missing or exits at once is logged as
-`Could not connect MCP server <command line>; continuing without it`, and Kokua starts without it.
+no secret enters `config.toml`. A command that is missing, exits at once, or does not answer the MCP
+handshake within 30 seconds is logged as `Could not connect MCP server <command line>; continuing without
+it`, and Kokua starts without it, with one exception: a server that an approval list gates *and* an agent
+holds resident. That gate would hold back nothing, and Kokua treats a gate holding back nothing as a
+mistake rather than a no-op, so it refuses to start until the command works or the entry goes. Leave a
+gated command server out of the agent's `resident` list, so it loads on demand, and a missing command
+costs only that server.
 
 **A command server can only come from this file.** `add_mcp_server` and the `--mcp` flag take a URL and
 nothing else, because a server the assistant could add as a command would let it run any program it
