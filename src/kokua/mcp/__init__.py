@@ -1,4 +1,4 @@
-"""Remote MCP servers: connecting them, authenticating them, and adding them at runtime.
+"""MCP servers, remote and local: connecting them, authenticating them, and adding them at runtime.
 
 The agent tools that drive this live in ``kokua.toolsets.mcp``; nothing here formats a sentence.
 """
@@ -14,7 +14,9 @@ from .servers import (
     ServerRemoved,
     add_server,
     attach_server,
+    connect_command,
     connect_mcp,
+    connection_for,
     reconnect_mcp_servers,
     remove_server,
 )
@@ -28,6 +30,8 @@ __all__ = [
     "NotConnected",
     "ConnectFailed",
     "connect_mcp",
+    "connect_command",
+    "connection_for",
     "attach_server",
     "add_server",
     "remove_server",

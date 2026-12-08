@@ -1,4 +1,8 @@
-"""Remote-MCP connection management: connect, attach, the runtime add/remove, and the boot reconnect.
+"""MCP connection management: connect, attach, the runtime add/remove, and the boot reconnect.
+
+Two kinds of server: remote ones reached by URL, and local commands Kokua launches and talks to over
+stdio. Only a remote server can be added at runtime; a command server comes from config.toml alone (see
+:class:`~kokua.config.MCPServerConfig` for why).
 
 Split out of the assistant core (which only orchestrates); these functions touch the passed-in
 connections list, not `Assistant` state. Lives alongside `auth.py` (the OAuth flow). A runtime-added
@@ -17,7 +21,7 @@ import logging
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Collection, Optional
+from typing import Any, Callable, Collection, Iterable, Optional
 
 from aimu import aio
 
@@ -102,13 +106,14 @@ _OAUTH_CONNECT_LOCK = asyncio.Lock()
 
 @dataclass
 class ServerConnection:
-    """A live remote-MCP connection and the tools it contributed (for teardown and removal)."""
+    """A live MCP connection and the tools it contributed (for teardown and removal)."""
 
-    url: str
+    url: Optional[str]  # None for a command server
     client: Any  # aio.MCPClient
     tools: list[str]  # __name__ of each tool this server added to agent.tools
-    auth_mode: str  # "none" | "oauth" | "bearer"
+    auth_mode: str  # "none" | "oauth" | "bearer" | "stdio"
     callables: list = field(default_factory=list)  # the tool callables, so a new agent can reattach without re-fetch
+    name: Optional[str] = None  # the configured server's name, set at boot; a runtime add has none yet
 
 
 async def connect_mcp(
@@ -165,7 +170,62 @@ async def connect_mcp(
                 raise
 
 
-async def attach_server(connections: list, url: str, client: Any, auth_mode: str) -> list[str]:
+async def connect_command(server: MCPServerConfig) -> Any:
+    """Launch a command server as a child process and connect to it over stdio.
+
+    A one-server FastMCP config is connected without a name prefix, so the tools keep the names the
+    server declares, exactly as a remote server's do.
+    """
+    stdio = {
+        "command": server.command,
+        "args": list(server.args),
+        "env": _resolve_server_env(server),
+        # FastMCP keeps a stdio child alive across client contexts by default, and aclose() only exits
+        # the context, so without this every reload and shutdown would leave the process running.
+        "keep_alive": False,
+    }
+    return await aio.MCPClient.connect(config={"mcpServers": {server.name: stdio}})
+
+
+def _resolve_server_env(server: MCPServerConfig) -> dict[str, str]:
+    """The values of the variables a command server's ``env`` names, read from Kokua's own environment.
+
+    An unset variable is logged and left out rather than failing the server, the same tolerance
+    ``_resolve_server_token`` gives a missing token. The MCP SDK lays this over its own minimal default
+    environment, so the child still gets ``HOME``, ``PATH``, and the like.
+    """
+    values = {}
+    for variable in server.env:
+        value = os.environ.get(variable)
+        if value is None:
+            logger.warning(
+                "MCP server %s: environment variable %s is unset; starting it without that variable.",
+                server.name,
+                variable,
+            )
+            continue
+        values[variable] = value
+    return values
+
+
+def connection_for(server: MCPServerConfig, connections: Iterable) -> Optional[Any]:
+    """The live connection for a configured server, or None when it is not connected.
+
+    Two keys, because neither works for both kinds: a remote connection is matched by URL, since a
+    server added at runtime has no name until config.toml gives it one, and a command server has no URL.
+    """
+    for connection in connections:
+        if server.command is not None:
+            if getattr(connection, "name", None) == server.name:
+                return connection
+        elif getattr(connection, "url", None) == server.url:
+            return connection
+    return None
+
+
+async def attach_server(
+    connections: list, url: Optional[str], client: Any, auth_mode: str, *, name: Optional[str] = None
+) -> list[str]:
     """Record a connected server and return the names of the tools it makes usable.
 
     This mounts nothing on any agent; it only records the connection. An agent reaches the server by
@@ -182,6 +242,7 @@ async def attach_server(connections: list, url: str, client: Any, auth_mode: str
             tools=[fn.__name__ for fn in new_tools],
             auth_mode=auth_mode,
             callables=list(new_tools),
+            name=name,
         )
     )
     return added_names
@@ -365,10 +426,10 @@ async def reconnect_mcp_servers(
     comment on that line.
     """
 
-    def failed(url: str) -> None:
+    def failed(source: str) -> None:
         """One message for both halves of a per-server failure, the connect and the tool fetch: from
         the user's side they are the same event, this server is not available this run."""
-        logger.warning("Could not connect MCP server %s; continuing without it.", url, exc_info=True)
+        logger.warning("Could not connect MCP server %s; continuing without it.", source, exc_info=True)
 
     async def connect_one(server: MCPServerConfig):
         """Connect one server, or return None having logged why.
@@ -378,6 +439,8 @@ async def reconnect_mcp_servers(
         recorded as an unreachable endpoint.
         """
         try:
+            if server.command is not None:
+                return await connect_command(server), "stdio"
             return await connect_mcp(
                 server.url,
                 bearer_token=_resolve_server_token(server),
@@ -386,7 +449,7 @@ async def reconnect_mcp_servers(
                 oauth=oauth,
             )
         except Exception:
-            failed(server.url)
+            failed(server.source)
             return None
 
     # Connected concurrently, attached in declaration order. The handshakes overlap, which is most of
@@ -399,9 +462,9 @@ async def reconnect_mcp_servers(
             continue
         client, mode = result
         try:
-            added = await attach_server(connections, server.url, client, mode)
+            added = await attach_server(connections, server.url, client, mode, name=server.name)
         except Exception:
-            failed(server.url)
+            failed(server.source)
             continue
         # The names, not just the count: a remote server's tool list is the one part of an agent's
         # capability this repository cannot show you: it is not in config.toml, not in
@@ -411,7 +474,7 @@ async def reconnect_mcp_servers(
         # way to tell whether the tool it needed was missing or merely unused.
         logger.info(
             "MCP server %s connected (%s): %s",
-            server.url,
+            server.source,
             mode,
             ", ".join(added) if added else "no tools",
         )

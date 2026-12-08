@@ -1090,7 +1090,7 @@ an auth challenge. The token stays in the environment, never in this file.
 `description` is the server's line in the catalogue: what an agent deferring the server reads in
 `available_tools` when deciding whether to load it (see [`resident`](#resident)), and what
 `list_capabilities` and `kokua --list-toolsets` print. Unset, it reads `Tools from the MCP server at
-<url>.`, which says where the server is and nothing about what it does, so it is worth writing for any
+<url>.` (or `Tools from the local MCP server` and the command line), which says where the server is and nothing about what it does, so it is worth writing for any
 server an agent defers. It must be a string.
 
 ```toml

@@ -14,7 +14,7 @@
 
 </div>
 
-**[Kokua](https://en.wiktionary.org/wiki/k%C5%8Dkua#Hawaiian)** is a real, always-on personal assistant, built so people can learn how agentic assistants work from one they actually use. It runs on the [AIMU](https://saxman.info/aimu/) library: it chats with you, writes and runs its own skills, connects to remote MCP services, delegates subtasks to isolated sub-agents, schedules its own work, and remembers facts and documents across conversations. Every one of those mechanisms is meant to be read, run, and extended.
+**[Kokua](https://en.wiktionary.org/wiki/k%C5%8Dkua#Hawaiian)** is a real, always-on personal assistant, built so people can learn how agentic assistants work from one they actually use. It runs on the [AIMU](https://saxman.info/aimu/) library: it chats with you, writes and runs its own skills, connects to MCP servers, delegates subtasks to isolated sub-agents, schedules its own work, and remembers facts and documents across conversations. Every one of those mechanisms is meant to be read, run, and extended.
 
 ```bash
 kokua                      # chat in the terminal
@@ -104,7 +104,7 @@ None of these is a mode. Each is the same declared machinery pointed at a differ
 - **A capability is declared, never defaulted.** Every capability is a named toolset in one namespace (AIMU's tool groups, Kokua's own, plugins, skills, and MCP servers), and an agent holds exactly what its `available` list names. Even `available = "all"` is written down. [Tool access](https://saxman.info/kokua/explanation/tool-access/) explains why.
 - **Load on demand.** An agent's `resident` list says which toolsets are in context from the first turn, and it loads the rest with `load_tools` when a turn needs them. That cuts the shipped entry agent's tool block by 46.8%.
 - **[Self-authored skills](https://saxman.info/aimu/how-to/use-skills/).** The assistant writes and revises `SKILL.md` skills with runnable scripts, so it takes on capabilities it did not ship with.
-- **[Remote MCP services](https://saxman.info/kokua/how-to/add-mcp-services/).** Connect a server by flag, by config, or with the assistant's own `add_mcp_server` tool. OAuth links arrive in the chat, and bearer tokens come from an environment variable, never the config file.
+- **[MCP services](https://saxman.info/kokua/how-to/add-mcp-services/).** Connect a remote server by flag, by config, or with the assistant's own `add_mcp_server` tool, or launch a local stdio server (Claude Code's `claude mcp serve`, say) from config. OAuth links arrive in the chat, and bearer tokens come from an environment variable, never the config file.
 
 ### Agents and delegation
 
