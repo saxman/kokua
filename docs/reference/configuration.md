@@ -1068,13 +1068,18 @@ Startup-only: a reviewer's client is built per call from the values this file ha
 
 ## `[[mcp.server]]`
 
-Remote MCP servers to connect at startup. An array of tables: one `[[mcp.server]]` header per server.
+MCP servers to connect at startup: remote ones by `url`, or local programs Kokua launches and talks to over
+stdio by `command`. An array of tables: one `[[mcp.server]]` header per server, each with exactly one of
+`url` and `command`.
 
 | Key | Required | Meaning |
 | --- | --- | --- |
-| `url` | yes | the server's endpoint |
+| `url` | one of `url` / `command` | a remote server's endpoint |
+| `command` | one of `url` / `command` | the program to launch for a local server, found on Kokua's `PATH` |
+| `args` | no (command only) | a list of strings passed to `command` |
+| `env` | no (command only) | a list of environment variable *names* passed through to the process |
 | `name` | yes | how the server enters the toolset namespace |
-| `token_env` | no | environment variable holding a bearer token, read at startup |
+| `token_env` | no (url only) | environment variable holding a bearer token, read at startup |
 | `description` | no | one line saying what the server's tools do |
 
 `name` is what an agent lists in its `available`, so a server no agent names (and no agent declaring
@@ -1098,7 +1103,20 @@ token_env = "GITHUB_MCP_TOKEN"
 url = "https://broker.example.com/mcp"
 name = "stocks"
 description = "Stock quotes and fundamentals, and placing trades."
+
+[[mcp.server]]
+command = "claude"
+args = ["mcp", "serve"]
+name = "claude_code"
 ```
+
+A command server starts when Kokua does and stops on reload, restart, and shutdown. Without `env`, it
+gets the MCP SDK's minimal environment (`HOME`, `PATH`, `USER`, `SHELL`, `TERM`, `LOGNAME`); `env` names
+more variables to pass through, and like `token_env` it holds names, never values. **A command server can
+only be added by editing this file.** The `add_mcp_server` tool and the `--mcp` flag take a URL and nothing
+else, because a server the assistant could add as a command would let it run any program with no gate in
+front of it. A local server's tools reach the shell as surely as `run_command` does, so name the server in
+an approval list (see [`[assistant.tools]`](#assistanttools)) unless you mean its tools to run unasked.
 
 Servers added at runtime with the `add_mcp_server` tool are appended here automatically, with a `name`
 derived from the host and a numeric suffix if that name is taken (by another server, or by any toolset,

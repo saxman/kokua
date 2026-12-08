@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import fields
 
 from pathlib import Path
@@ -362,6 +363,35 @@ def test_mcp_server_unknown_key_raises(tmp_path):
     path.write_text('[[mcp.server]]\nurl = "https://x/mcp"\nname = "x"\nbearer = "nope"\n', encoding="utf-8")
     with pytest.raises(settings.ConfigError, match="bearer"):
         settings.load(str(path), table=core_table())
+
+
+@pytest.mark.parametrize(
+    "body, error",
+    [
+        ('url = "https://x/mcp"\n', None),
+        ('command = "claude"\nargs = ["mcp", "serve"]\nenv = ["ANTHROPIC_API_KEY"]\n', None),
+        ('url = "https://x/mcp"\ncommand = "claude"\n', "exactly one of 'url' or 'command'"),
+        ("", "exactly one of 'url' or 'command'"),
+        ('url = "https://x/mcp"\nargs = ["a"]\n', "'args' applies only to a command server"),
+        ('url = "https://x/mcp"\nenv = ["A"]\n', "'env' applies only to a command server"),
+        ('command = "claude"\ntoken_env = "T"\n', "'token_env' applies only to a url server"),
+        ('command = "claude"\nargs = "mcp serve"\n', "'args' must be a list of strings"),
+        ('command = "claude"\nenv = [1]\n', "'env' must be a list of strings"),
+    ],
+)
+def test_mcp_server_shape_is_validated(tmp_path, body, error):
+    path = tmp_path / "config.toml"
+    path.write_text('[[mcp.server]]\nname = "s"\n' + body, encoding="utf-8")
+    if error is not None:
+        with pytest.raises(settings.ConfigError, match=re.escape(error)):
+            settings.load(str(path), table=core_table())
+        return
+    server = settings.load(str(path), table=core_table())["mcp_servers"][0]
+    if server.url is not None:
+        assert (server.url, server.command) == ("https://x/mcp", None)
+    else:
+        assert (server.command, server.args, server.env) == ("claude", ("mcp", "serve"), ("ANTHROPIC_API_KEY",))
+        assert server.source == "claude mcp serve"
 
 
 def test_mcp_oauth_callback_keys_parse(tmp_path):

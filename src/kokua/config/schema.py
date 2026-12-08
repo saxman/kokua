@@ -7,6 +7,7 @@ The CLI builds one of these from flags; tests build them directly.
 
 from __future__ import annotations
 
+import shlex
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional, Union
@@ -209,24 +210,40 @@ class DocumentCollectionConfig:
 
 @dataclass
 class MCPServerConfig:
-    """A remote MCP server to connect at startup.
+    """An MCP server to connect at startup: remote (``url``) or a local process (``command``).
+
+    Exactly one of ``url`` and ``command`` is set. A command server is one Kokua launches as a child
+    process speaking MCP over stdio, with ``args`` as its arguments. It can only come from a hand edit to
+    config.toml, never from ``add_mcp_server``: a server the model could add would let it run any
+    program it liked with no gate in front of it.
 
     ``name`` is how the server enters the toolset namespace, so an agent declares it exactly as it
     declares any other capability. It is required: a server no agent can name reaches no agent, not even
     one declaring ``available = "all"``, which holds every server registered by name at startup.
 
-    ``token_env`` names an environment variable holding a bearer token, resolved at connect time so
-    the secret stays out of the config file. It is unset for an unauthenticated server, or one using
-    the OAuth flow that triggers on an auth challenge.
+    ``token_env`` (remote only) names an environment variable holding a bearer token, and ``env``
+    (command only) names variables passed through to the child process. Both are names resolved at
+    connect time, so no secret is ever written to the config file. ``token_env`` is unset for an
+    unauthenticated server, or one using the OAuth flow that triggers on an auth challenge.
 
     ``description`` is the catalogue line for the server's toolset, which an agent reads to decide
     whether to load it; unset, the catalogue says only where the server is.
     """
 
-    url: str
     name: str
+    url: Optional[str] = None
+    command: Optional[str] = None
+    args: tuple[str, ...] = ()
+    env: tuple[str, ...] = ()
     token_env: Optional[str] = None
     description: Optional[str] = None
+
+    @property
+    def source(self) -> str:
+        """Where the server's tools come from, for logs and the catalogue: its URL, or its command line."""
+        if self.command is not None:
+            return shlex.join((self.command, *self.args))
+        return self.url or ""
 
 
 @dataclass

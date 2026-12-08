@@ -160,7 +160,8 @@ cost them their data."""
 # model = "ollama:qwen4:35b-a3b"
 # system_message = "..."
 
-# Remote MCP servers. An agent reaches one only by naming it in `available` (or declaring "all").
+# MCP servers, remote (url) or a local command (command + args). An agent reaches one only by naming it in
+# `available` (or declaring "all"). A command server is config-only; gate it in [assistant.tools].
 # token_env names an env var holding a bearer token; omit it for an open or OAuth server.
 # [[mcp.server]]
 # url = "https://api.githubcopilot.com/mcp/"
@@ -171,6 +172,11 @@ cost them their data."""
 # url = "https://broker.example.com/mcp"
 # name = "stocks"
 # description = "Stock quotes and fundamentals, and placing trades."
+#
+# [[mcp.server]]
+# command = "claude"            # local stdio server; env = ["NAME"] passes variables through
+# args = ["mcp", "serve"]
+# name = "claude_code"
 
 # [mcp]
 # oauth_callback_host = "localhost"
