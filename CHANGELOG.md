@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-10)
+
+Approvals that wait for you: switch conversations while a turn runs and its gated tool calls wait for your
+answer instead of being denied, the auto-approval reviewer can approve them while you are elsewhere, and
+every approval decision is saved with the conversation and shown beside its call afterwards. Also: a
+settings save is refused while anything waits, and AIMU 0.46.0 as the floor.
 
 - **A turn you switch away from keeps its tools: a gated call waits for you instead of being denied.**
   Leaving a conversation while its turn ran used to deny every gated call the turn made, on arrival and

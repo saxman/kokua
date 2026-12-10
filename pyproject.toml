@@ -1,6 +1,6 @@
 [project]
 name = "kokua"
-version = "0.3.0"
+version = "0.4.0"
 description = "Kokua: a hackable, modular personal-assistant application built on AIMU."
 readme = "README.md"
 requires-python = ">=3.14"
