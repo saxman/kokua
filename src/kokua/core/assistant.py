@@ -31,7 +31,7 @@ from aimu.memory import DocumentStore
 from aimu.models import PROVENANCE_KEY
 from aimu.sessions import Session, TinyDBSessionStore
 
-from kokua import images
+from kokua import attachments, images
 from kokua.config.settings_sources import build_settings_table
 from kokua.core.agent_registry import AgentRegistry
 from kokua.channels.ui import ChannelUI
@@ -1727,6 +1727,12 @@ class Assistant:
                             "your config.toml."
                         )
                         continue
+                # Attached documents become part of the message's text here, once a workflow has taken
+                # its command word off it and before anything else reads it, so a workflow turn and a
+                # plain one see the same words and the turn's review context can describe them.
+                documents = (msg.metadata or {}).get("documents")
+                if documents:
+                    msg = replace(msg, text=attachments.compose(msg.text or "", documents))
                 # A plain message typed while this conversation's turn is running joins that turn
                 # instead of queuing behind it on the gate. Below every branch above, so nothing they
                 # could have answered changes: /stop still cancels, the conversation commands still
@@ -1768,8 +1774,8 @@ class Assistant:
         """Hand this message to a turn already running on ``conversation_id``, if one will take it.
 
         ``False`` means it should run as an ordinary turn: no turn is in flight, its bus has
-        already closed, or the message carries an image, which has no defined place inside a loop and
-        so goes down the path that has always handled one. Blank text is refused for a smaller
+        already closed, or the message carries an image or a document, neither of which has a defined
+        place inside a loop, so it goes down the path that has always handled an image. Blank text is refused for a smaller
         reason: AIMU discards whitespace at the drain, so accepting it would be accepted, never
         delivered, handed back by ``close``, and then run as an empty follow-up turn.
 
@@ -1779,7 +1785,7 @@ class Assistant:
         message typed just after a retry, whose turn ``retry_turn`` submits from a front end's control
         task rather than from this loop.
         """
-        if msg.images or not (msg.text or "").strip():
+        if msg.images or (msg.metadata or {}).get("documents") or not (msg.text or "").strip():
             return False
         info = self._tracker.get(conversation_id)
         if info is None or info.bus is None or info.handle.done:
