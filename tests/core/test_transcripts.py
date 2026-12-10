@@ -669,6 +669,13 @@ def test_a_decision_replays_right_after_its_calls_card():
     }
 
 
+def test_a_tool_item_carries_its_call_id():
+    """What joins a call to its decisions downstream (the export's "this call"), as a running turn's
+    catch-up item already carries it; two calls of one name cannot be told apart any other way."""
+    tools = [item for item in replay_items(_gated_turn()) if item["type"] == "tool"]
+    assert [item["id"] for item in tools] == ["toolu_1", "toolu_2"]
+
+
 def test_every_decision_about_a_call_replays_in_the_order_it_was_made():
     """An escalation and the user's answer, then a stop that landed after the approval: the last event
     is the call's outcome, so dropping any of them would replay a different ending."""

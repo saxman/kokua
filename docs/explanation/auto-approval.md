@@ -194,8 +194,7 @@ it.
 **And both are written down.** Every decision about a gated call, the reviewer's and yours, is saved
 with the conversation under that call's id, and the web page draws it beside the call whenever the
 conversation is shown again, after a switch or a reload: you allowed or denied it, a model
-auto-approved it or asked you to approve it (with its reason), or the turn stopped before anyone
-answered. A call can carry two (an escalation, then your answer), and the last is what happened to it.
+auto-approved it or asked you to approve it (with its reason), or the turn stopped before it ran. A call can carry two (an escalation, then your answer), and the last is what happened to it.
 `kokua export --full` writes the same lines; the default export leaves them out. Every reviewer
 outcome is also logged at `INFO` to `kokua.log` under `logs_path`, naming the tool, the reviewer's
 model, and its reason. Between them, that is what you would read to answer "did I approve this, or did

@@ -375,7 +375,9 @@ def replay_items(
     call it answers (see :func:`tool_results_by_call_id`) and rides that call's item as ``response``, so
     a replayed tool card carries the output a live one showed. ``response`` is ``None`` where no result
     message exists -- a transcript stored before results were replayed, or a turn cut short mid-dispatch
-    -- and the page then renders the card exactly as it always did.
+    -- and the page then renders the card exactly as it always did. A tool item also carries its call's
+    ``id``, as a running turn's catch-up item does, which is what joins it to the call's
+    ``approval_record`` items: two calls of one name are otherwise indistinguishable.
 
     Two per-turn maps key a user-message index (as a string) to that turn's recorded reviewer activity:
       - ``subagent``: summary verdict cards (non-verbose turns), right after the user bubble, and the
@@ -797,6 +799,10 @@ def replay_items(
                     "arguments": fn.get("arguments"),
                     "response": results.get(call.get("id")),
                 }
+                # The call id, as a running turn's catch-up item carries it, so a reader can join the
+                # call to its decisions; absent rather than None when the stored call has none.
+                if call.get("id"):
+                    item["id"] = call["id"]
                 if call.get("id") in call_toolsets:
                     item["toolset"] = call_toolsets[call["id"]]
                 add(item, ts)

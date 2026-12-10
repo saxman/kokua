@@ -1437,6 +1437,37 @@ def test_only_a_full_export_shows_decisions():
     assert default == render_markdown(_session(session.messages, without))
 
 
+def test_a_decision_under_another_call_of_the_same_name_is_not_this_call():
+    """A spawn whose card never opened replays as a plain call, and the next spawn's decision goes just
+    before that spawn's card, so it lands right under the first: same name, different call."""
+    spawn_args = '{"agent_type": "coder", "task": "%s"}'
+    first = {"id": "s1", "function": {"name": "spawn_subagent", "arguments": spawn_args % "never opened"}}
+    second = {"id": "s2", "function": {"name": "spawn_subagent", "arguments": spawn_args % "fix it"}}
+    decision = {"agent": "assistant", "tool": "core.spawn_subagent", "ts": "2026-12-10T09:00:00", "by": "user"}
+    session = _session(
+        [
+            {"role": "user", "content": "fix it"},
+            {"role": "assistant", "content": "", "tool_calls": [first, second]},
+            {"role": "tool", "tool_call_id": "s1", "content": "no card"},
+            {"role": "tool", "tool_call_id": "s2", "content": "Fixed."},
+        ],
+        {
+            "subagent": {
+                "0": [
+                    {"id": "w-1", "role": "coder", "task": "fix it", "status": "running"},
+                    {"id": "w-1", "status": "done", "append": {"kind": "answer", "text": "Fixed."}},
+                ]
+            },
+            "approvals": {"0": {"s2": [{**decision, "outcome": "denied"}]}},
+        },
+    )
+
+    full = render_markdown(session, max_payload_chars=None)
+
+    assert "this call" not in full
+    assert "_Approval: you denied assistant's `core.spawn_subagent` call._" in full
+
+
 def test_each_kind_of_decision_has_its_own_line():
     base = {"type": "approval_record", "agent": "assistant", "tool": "compute.run_command", "name": "run_command"}
     cases = [
@@ -1452,7 +1483,7 @@ def test_each_kind_of_decision_has_its_own_line():
         ),
         (
             {"by": "stopped", "outcome": "denied"},
-            "_Approval: not run: the turn stopped before this call was answered._",
+            "_Approval: not run: the turn stopped before this call ran._",
         ),
     ]
     for event, line in cases:

@@ -2906,9 +2906,10 @@ function renderApprovalRecord(item) {
     if (item.reason) after = `: ${item.reason}`;
   }
   else if (item.by === "unattended") before = `Denied, because nobody was there to approve ${call}`;
+  // Worded to hold whether or not someone answered first: a stop can land after an approval, before the run.
   else if (item.by === "stopped") {
     before = `Not run: the turn stopped before ${call}`;
-    after = " was answered";
+    after = " ran";
   }
   else before = `${item.outcome || "Decided"}: ${call}`;
   prompt.appendChild(document.createTextNode(before));

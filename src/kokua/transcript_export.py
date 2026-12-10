@@ -656,7 +656,8 @@ def _approval_line(item: dict, *, beneath: bool) -> str:
     elif by == "unattended":
         sentence = f"denied, because nobody was there to approve {call}"
     elif by == "stopped":
-        sentence = f"not run: the turn stopped before {call} was answered"
+        # True whether or not someone answered first: a stop can land after an approval, before the run.
+        sentence = f"not run: the turn stopped before {call} ran"
     else:
         sentence = f"{item.get('outcome', 'decided')} ({by}) {call}"
     return f"_Approval: {sentence}._"
@@ -732,7 +733,10 @@ def _render_body(
     previous_prompts: dict[str, str] = {}
     requests = metadata.get("requests") or {}
     open_index: object = object()  # sentinel: no real message_index (an int, or None) ever equals it
-    beneath: Optional[str] = None  # the tool a decision placed right here would be directly under
+    # The call id of the tool a decision placed right here would be directly under. An id rather than a
+    # name: a spawn whose card never opened replays as a plain call, and the next spawn's decision, placed
+    # just before its own card, lands right under it with the same name.
+    beneath: Optional[str] = None
     index = 0
     while index < len(items):
         item = items[index]
@@ -741,11 +745,12 @@ def _render_body(
             # only an export that asked for everything carries it. Skipped before the blank line below, so
             # the default export reads exactly as it did before decisions were recorded.
             if max_payload_chars is None:
+                call_id = item.get("call_id")
                 lines.append("")
-                lines.append(_approval_line(item, beneath=item.get("name") is not None and item["name"] == beneath))
+                lines.append(_approval_line(item, beneath=call_id is not None and call_id == beneath))
             index += 1
             continue
-        beneath = item.get("name") if item["type"] == "tool" else None
+        beneath = item.get("id") if item["type"] == "tool" else None
         if item["type"] == "subagent":
             card_lines, index = _render_subagent_run(items, index, max_payload_chars, payloads_path)
             lines.extend(card_lines)

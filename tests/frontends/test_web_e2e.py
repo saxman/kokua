@@ -1617,7 +1617,7 @@ def test_a_replayed_decision_draws_a_static_bubble_with_no_buttons(page, live_se
     expect(records.nth(0)).to_have_text('You allowed assistant\'s run_command(command="ls")')
     expect(records.nth(1)).to_have_class(re.compile(r"\bauto-approved\b"))
     expect(records.nth(1)).to_have_text('ollama:b auto-approved assistant\'s calculate(expression="1"): lists files')
-    expect(records.nth(2)).to_have_text("Not run: the turn stopped before assistant's compute.run_command was answered")
+    expect(records.nth(2)).to_have_text("Not run: the turn stopped before assistant's compute.run_command ran")
     order = page.eval_on_selector_all(
         "#log > .bubble",
         "blocks => blocks.map((b) => b.classList.contains('approval') ? 'decision' : "
