@@ -21,6 +21,7 @@ from aimu.tools.groups import CORE_TOOL_NAMES
 
 from kokua.config.schema import AssistantConfig, DocumentCollectionConfig
 from kokua.core.transcripts import SPAWN_SUBAGENT_TOOL_NAME, tool_results_by_call_id
+from kokua.mcp.servers import connection_for
 from kokua.registry.context import LiveState, ToolsetContext
 from kokua.registry.registry import Toolset, build_tools, select, with_parts
 
@@ -386,10 +387,9 @@ def build_deferred(
     call: a load the model asked for alerts the user, while a restore stays in the log, since a rebuild
     happens on restart or when a conversation is switched back to and nobody asked for anything.
     """
-    server_urls = {server.name: server.url for server in config.mcp_servers}
-    url = server_urls.get(toolset.name)
-    if url is not None and not any(getattr(c, "url", None) == url for c in state.connections):
-        raise ConnectionError(f"the MCP server {toolset.name!r} ({url}) is not connected")
+    server = next((server for server in config.mcp_servers if server.name == toolset.name), None)
+    if server is not None and connection_for(server, state.connections) is None:
+        raise ConnectionError(f"the MCP server {toolset.name!r} ({server.source}) is not connected")
     return build_tools([toolset], context())
 
 

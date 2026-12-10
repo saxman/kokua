@@ -21,11 +21,12 @@ from aimu.tools.builtin import HISTORY_TOOL_NAME
 from aimu.tools.groups import CORE_TOOL_NAMES
 
 from kokua.config.file import ConfigError, check_resident_within_available
-from kokua.config.schema import ALL_TOOLSETS, DEFAULT_SYSTEM_MESSAGE, AssistantConfig
+from kokua.config.schema import ALL_TOOLSETS, DEFAULT_SYSTEM_MESSAGE, AssistantConfig, MCPServerConfig
 from kokua.core import conversation_commands, lifecycle_commands
 from kokua.core.messaging import EVERYONE, USER, WORKER_SOURCE
 from kokua.core.metrics import record_event
 from kokua.core.transcripts import SPAWN_SUBAGENT_TOOL_NAME
+from kokua.mcp.servers import connection_for
 from kokua.plugins import discover_toolsets, own_distribution_toolset_names
 from kokua.registry.context import LiveState, ToolsetContext
 from kokua.toolsets.documents import TOOLSET_NAME as DOCUMENTS_TOOLSET
@@ -69,16 +70,20 @@ _SKILL_PROVIDER = "skill"
 TRUST_ORDER: tuple[str, ...] = (_BUILTIN_PLUGIN_PROVIDER, _PLUGIN_PROVIDER, _SKILL_PROVIDER, _MCP_PROVIDER)
 
 
-def _server_tools(url: str, state: LiveState) -> list:
+def _server_tools(server: MCPServerConfig, state: LiveState) -> list:
     """A configured server's live tools, empty when it is not currently connected.
 
     Looked up at build time rather than snapshotted at registration, so the registry stays a pure
     function of config while a reconnect or a runtime removal still reaches the next rebuild.
     """
-    for connection in state.connections:
-        if getattr(connection, "url", None) == url:
-            return list(getattr(connection, "callables", []))
-    return []
+    return list(getattr(connection_for(server, state.connections), "callables", []))
+
+
+def _server_description(server: MCPServerConfig) -> str:
+    """The catalogue line for a server whose config gives none: where its tools come from."""
+    if server.command is not None:
+        return f"Tools from the local MCP server `{server.source}`."
+    return f"Tools from the MCP server at {server.source}."
 
 
 def mcp_toolsets(config: AssistantConfig) -> list[Toolset]:
@@ -86,8 +91,8 @@ def mcp_toolsets(config: AssistantConfig) -> list[Toolset]:
     return [
         Toolset(
             name=server.name,
-            description=server.description or f"Tools from the MCP server at {server.url}.",
-            build=lambda ctx, _url=server.url: _server_tools(_url, ctx.state),
+            description=server.description or _server_description(server),
+            build=lambda ctx, _server=server: _server_tools(_server, ctx.state),
         )
         for server in config.mcp_servers
     ]

@@ -1,12 +1,18 @@
 """Unit tests for the auth-required heuristic that gates the runtime-add OAuth fallback."""
 
 import asyncio
+import os
+import sys
+import time
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from aimu import aio
 
 from kokua.mcp import servers as mcp
-from kokua.config import MCPServerConfig
+from kokua.config import AssistantConfig, MCPServerConfig
+from kokua.core.agents import mcp_toolsets
 from kokua.mcp.auth import OAuthSettings
 from kokua.mcp.servers import (
     _looks_like_auth_required,
@@ -496,3 +502,99 @@ async def test_boot_reconnect_keeps_the_healthy_server_when_another_fails(monkey
     )
 
     assert [c.url for c in connections] == ["https://good/mcp"]
+
+
+# --- Local command servers --------------------------------------------------------------------------
+
+
+async def test_a_command_server_connects_serves_its_tools_and_exits_on_close(monkeypatch, tmp_path, caplog):
+    monkeypatch.setenv("KOKUA_TEST_MCP_VALUE", "passed-through")
+    started = tmp_path / "started"
+    script = Path(__file__).with_name("stdio_server.py")
+    config = AssistantConfig(
+        mcp_servers=[
+            MCPServerConfig(
+                name="local",
+                command=sys.executable,
+                args=(str(script), str(started)),
+                env=("KOKUA_TEST_MCP_VALUE",),
+            ),
+            MCPServerConfig(name="broken", command=str(tmp_path / "no-such-binary"), env=("KOKUA_TEST_MCP_VALUE",)),
+            MCPServerConfig(name="silent", command=sys.executable, args=("-c", "import time; time.sleep(30)")),
+        ]
+    )
+    connections: list = []
+    monkeypatch.setattr(mcp, "COMMAND_CONNECT_TIMEOUT", 3)
+    caplog.set_level("WARNING", logger="kokua.mcp.servers")
+
+    began = time.monotonic()
+    await mcp.reconnect_mcp_servers(
+        lambda fn: None,
+        connections,
+        config,
+        notify=_noop_notify,
+        retire_alert=_noop_retire,
+        oauth=OAuthSettings(storage_dir=tmp_path / "oauth"),
+    )
+
+    assert time.monotonic() - began < 15, "a server that never answers the handshake held startup past its timeout"
+    assert [connection.name for connection in connections] == ["local"]
+    assert "Could not connect MCP server" in caplog.text
+    assert "passed-through" not in caplog.text  # an env value never reaches the log, even in a traceback
+    assert mcp.connection_for(config.mcp_servers[0], connections).tools == ["echo"]
+    built = mcp_toolsets(config)[0].build(SimpleNamespace(state=SimpleNamespace(connections=connections)))
+    assert [tool.__name__ for tool in built] == ["echo"]
+    pid_line, value = started.read_text(encoding="utf-8").splitlines()
+    assert value == "passed-through"
+
+    await connections[0].client.aclose()
+
+    pid = int(pid_line)
+    for _ in range(50):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return
+        await asyncio.sleep(0.1)
+    pytest.fail(f"the command server (pid {pid}) was still running 5 seconds after its client closed")
+
+
+async def test_cancelling_startup_stops_a_command_server_that_already_connected(tmp_path):
+    started = tmp_path / "started"
+    config = AssistantConfig(
+        mcp_servers=[
+            MCPServerConfig(
+                name="local",
+                command=sys.executable,
+                args=(str(Path(__file__).with_name("stdio_server.py")), str(started)),
+            ),
+            MCPServerConfig(name="silent", command=sys.executable, args=("-c", "import time; time.sleep(30)")),
+        ]
+    )
+    boot = asyncio.create_task(
+        mcp.reconnect_mcp_servers(
+            lambda fn: None,
+            [],
+            config,
+            notify=_noop_notify,
+            retire_alert=_noop_retire,
+            oauth=OAuthSettings(storage_dir=tmp_path / "oauth"),
+        )
+    )
+    for _ in range(100):
+        if started.exists():
+            break
+        await asyncio.sleep(0.1)
+    await asyncio.sleep(2)  # the handshake follows the pid file by well under a second
+    boot.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await boot
+
+    pid = int(started.read_text(encoding="utf-8").splitlines()[0])
+    for _ in range(50):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return
+        await asyncio.sleep(0.1)
+    pytest.fail(f"the connected command server (pid {pid}) outlived the cancelled startup")

@@ -282,24 +282,53 @@ def _parse_mcp_servers(value: Any) -> list[MCPServerConfig]:
     servers: list[MCPServerConfig] = []
     for entry in value:
         url = entry.get("url")
-        if not isinstance(url, str):
-            raise ConfigError("[[mcp.server]] requires a string 'url'")
+        command = entry.get("command")
+        label = entry.get("name") or url or command
+        if (url is None) == (command is None):
+            raise ConfigError(f"[[mcp.server]] requires exactly one of 'url' or 'command' (server {label})")
+        if url is not None and not isinstance(url, str):
+            raise ConfigError(f"[[mcp.server]].url must be a string (server {label})")
+        if command is not None and (not isinstance(command, str) or not command):
+            raise ConfigError(f"[[mcp.server]].command must be a non-empty string (server {label})")
         token_env = entry.get("token_env")
         if token_env is not None and not isinstance(token_env, str):
-            raise ConfigError(f"[[mcp.server]].token_env must be a string (server {url})")
+            raise ConfigError(f"[[mcp.server]].token_env must be a string (server {label})")
+        if token_env is not None and command is not None:
+            raise ConfigError(f"[[mcp.server]] 'token_env' applies only to a url server (server {label})")
+        lists = {}
+        for key in ("args", "env"):
+            items = entry.get(key)
+            if items is None:
+                lists[key] = ()
+                continue
+            if url is not None:
+                raise ConfigError(f"[[mcp.server]] '{key}' applies only to a command server (server {label})")
+            if not isinstance(items, list) or not all(isinstance(item, str) for item in items):
+                raise ConfigError(f"[[mcp.server]] '{key}' must be a list of strings (server {label})")
+            lists[key] = tuple(items)
         name = entry.get("name")
         if not isinstance(name, str) or not name:
             raise ConfigError(
-                f"[[mcp.server]] requires a string 'name' (server {url}): a server is named so an "
+                f"[[mcp.server]] requires a string 'name' (server {label}): a server is named so an "
                 "agent can name it in its available list."
             )
         description = entry.get("description")
         if description is not None and not isinstance(description, str):
-            raise ConfigError(f"[[mcp.server]].description must be a string (server {url})")
-        unknown = set(entry) - {"url", "token_env", "name", "description"}
+            raise ConfigError(f"[[mcp.server]].description must be a string (server {label})")
+        unknown = set(entry) - {"url", "command", "args", "env", "token_env", "name", "description"}
         if unknown:
-            raise ConfigError(f"unknown key(s) in [[mcp.server]] (server {url}): {', '.join(sorted(unknown))}")
-        servers.append(MCPServerConfig(url=url, name=name, token_env=token_env, description=description))
+            raise ConfigError(f"unknown key(s) in [[mcp.server]] (server {label}): {', '.join(sorted(unknown))}")
+        servers.append(
+            MCPServerConfig(
+                name=name,
+                url=url,
+                command=command,
+                args=lists["args"],
+                env=lists["env"],
+                token_env=token_env,
+                description=description,
+            )
+        )
     return servers
 
 

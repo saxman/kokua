@@ -1,8 +1,9 @@
 # Add an MCP service
 
-Kokua connects to remote [MCP](https://modelcontextprotocol.io) servers and hands their tools to the
-agents that ask for them. There are two ways in: a `[[mcp.server]]` table in `config.toml`, connected at
-startup, or the assistant's own `add_mcp_server` tool, called mid-conversation. Both end at the same
+Kokua connects to [MCP](https://modelcontextprotocol.io) servers, remote ones by URL and
+[local programs](#local-command-servers) it launches itself, and hands their tools to the agents that ask
+for them. There are two ways in: a `[[mcp.server]]` table in `config.toml`, connected at startup, or the
+assistant's own `add_mcp_server` tool, called mid-conversation (remote servers only). Both end at the same
 place, and it is the step people miss:
 
 > A configured server is a **toolset**, named by its `name`. It reaches an agent only when that agent's
@@ -12,7 +13,8 @@ Connect a server without naming it in an agent and you get a working connection 
 
 ## Add one in `config.toml`
 
-Each server is its own array-of-tables entry. `url` and `name` are both required.
+Each server is its own array-of-tables entry, with a `name` and exactly one of `url` (a remote server)
+or `command` (a [local one](#local-command-servers)).
 
 ```toml
 [[mcp.server]]
@@ -27,9 +29,10 @@ token_env = "GITHUB_MCP_TOKEN"
 
 | Key | Required | Purpose |
 | --- | --- | --- |
-| `url` | yes | The server endpoint. |
+| `url` | one of `url` / `command` | A remote server's endpoint. |
+| `command`, `args`, `env` | one of `url` / `command` | A local server: see [below](#local-command-servers). |
 | `name` | **yes** | How the server enters the toolset namespace, and therefore the only way an agent can name it. |
-| `token_env` | no | Name of an **environment variable** holding a bearer token. Never the token itself. |
+| `token_env` | no (url only) | Name of an **environment variable** holding a bearer token. Never the token itself. |
 | `description` | no | One line saying what the server's tools do: what an agent that [loads the server on demand](../reference/configuration.md#resident) decides by. Unset, it says only where the server is. |
 
 `name` shares one namespace with every other toolset, so it must not collide with a built-in group
@@ -56,6 +59,52 @@ configured but not currently connected simply contributes nothing rather than fa
 exception is a server the agent loads on demand (left out of its `resident` list): that one refuses to
 load while it is disconnected, and stays loadable, because a load is recorded as done and an empty one
 would stay empty after the server came back.
+
+## Local command servers
+
+Many MCP servers are not services at all but programs you run, speaking MCP over stdin and stdout. Give
+one a `command` instead of a `url`, and Kokua launches it at startup and stops it on reload, restart, and
+shutdown:
+
+```toml
+[[mcp.server]]
+name = "claude_code"
+command = "claude"
+args = ["mcp", "serve"]
+```
+
+`command` is found on Kokua's `PATH`, and `args` is a list of strings. The process gets the MCP SDK's
+minimal environment (`HOME`, `PATH`, `USER`, `SHELL`, `TERM`, `LOGNAME`); to pass more, list the variable
+*names* in `env` (`env = ["ANTHROPIC_API_KEY"]`), whose values are read from Kokua's own environment, so
+no secret enters `config.toml`. A command that is missing, exits at once, or does not answer the MCP
+handshake within 30 seconds is logged as `Could not connect MCP server <command line>; continuing without
+it`, and Kokua starts without it, with one exception: a server that an approval list gates *and* an agent
+holds resident. That gate would hold back nothing, and Kokua treats a gate holding back nothing as a
+mistake rather than a no-op, so it refuses to start until the command works or the entry goes. Leave a
+gated command server out of the agent's `resident` list, so it loads on demand, and a missing command
+costs only that server.
+
+**A command server can only come from this file.** `add_mcp_server` and the `--mcp` flag take a URL and
+nothing else, because a server the assistant could add as a command would let it run any program it
+liked, with no gate in front of it.
+
+The example above is [Claude Code](https://docs.claude.com/en/docs/claude-code/overview)'s own server,
+and it is worth knowing what it hands over. It exposes Claude Code's tools (`Bash`, `Read`, `Write`,
+`Edit`, `WebFetch`, `WebSearch`, ...), an `Agent` tool that runs a task on a Claude sub-agent and returns
+its answer, and a set of tools that only make sense inside a Claude Code session (`CronCreate`,
+`EnterWorktree`, `PushNotification`, ...). `Bash` reaches your shell as surely as `run_command` does, so
+gate the server before any agent holds it:
+
+```toml
+[assistant.tools]
+review = ["compute.run_command", "claude_code"]   # alongside whatever your list already holds
+```
+
+An agent declaring `available = "all"` picks the server up on the next restart, gated or not. `claude`
+must be installed and logged in on the machine Kokua runs on, which is not necessarily the one your
+browser is on. Claude Code's `Agent` sub-agent cannot ask you anything through MCP: what it may do on its
+own is decided by Claude Code's permission settings, not by Kokua's approval gate, which sees only the
+`Agent` call itself.
 
 ## Authentication
 

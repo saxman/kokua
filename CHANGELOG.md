@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **`[[mcp.server]]` can launch a local MCP server.** Most MCP servers are programs speaking MCP over
+  stdio rather than services at a URL, and Kokua could only reach the second kind. An entry now takes
+  `command` (with optional `args`, and `env`, a list of variable names passed through from Kokua's
+  environment) in place of `url`; Kokua starts the process at boot and stops it on reload, restart, and
+  shutdown, and skips one that does not answer the MCP handshake within 30 seconds. A command server comes from `config.toml` alone: `add_mcp_server` and `--mcp` still take only
+  a URL, because a server the assistant could add as a command would let it run any program with no gate.
+  Claude Code's `claude mcp serve` is the worked example in
+  [Add an MCP service](https://saxman.info/kokua/how-to/add-mcp-services/#local-command-servers). New:
+  `mcp.connect_command`, `mcp.connection_for`, `MCPServerConfig.source`.
+
 - **Python 3.15 is not supported yet, and the install commands say so.** Kokua installs AIMU's `memory`
   extra, whose ChromaDB dependency needs `onnxruntime`, and onnxruntime publishes no Python 3.15 wheels,
   so an install on 3.15 fails. The README and docs now say Python 3.14 rather than 3.14+, and the install
