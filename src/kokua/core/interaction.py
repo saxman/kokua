@@ -52,6 +52,14 @@ UNATTENDED_DENIAL = (
     "so the user can do it."
 )
 
+#: Why a gated call is refused when the turn asking for it belongs to no conversation. No turn path makes
+#: one (every turn sets its conversation, invariant 3 in ``core/turns.py``), so this is a defect's symptom
+#: rather than a situation the model can act on, and it says only that the call did not run and why.
+NO_CONVERSATION_DENIAL = (
+    "this tool needs the user's approval, but the turn asking for it belongs to no conversation, so there "
+    "is nowhere to ask them, and it did not run. Do not retry it."
+)
+
 
 class PendingRequest(Generic[T]):
     """One outstanding human decision.
@@ -377,13 +385,12 @@ class HumanGate:
         (switching does not cancel it), and its gated calls keep waiting for the user rather than being
         answered for them: each prompt is retired, and each call waits until :meth:`show_waiting` says
         the conversation has been drawn again, then asks under a fresh prompt id, so a click on the old
-        prompt answers nothing. A workflow decision filed under it is withdrawn too (one filed under no
-        conversation belongs to whatever is on screen, so leaving takes that one back as well).
+        prompt answers nothing. A workflow decision filed under it is withdrawn too.
         """
         if conversation_id is not None:
             self._left_at[conversation_id] = self._shows.get(conversation_id, 0)
         self.approval.withdraw(conversation_id)
-        if self.decision.pending and self.decision.conversation_id in (None, conversation_id):
+        if self.decision.pending and self.decision.conversation_id == conversation_id:
             self.decision.withdraw()
 
     async def show_waiting(self, conversation_id: str) -> None:
@@ -396,7 +403,16 @@ class HumanGate:
 
         The cards are retired before the waiters wake, so a waiter that finds itself off screen again
         and re-raises its card under the same group cannot have that new card taken down by this call.
+
+        Does nothing unless ``conversation_id`` is still the one in view. The front end names the
+        conversation it repainted rather than this reading whatever is active, because a concurrent move
+        (an opening's select, a typed ``/switch``) can land between the repaint and this call: counted
+        then, the show would mark a conversation drawn that the user has already left again, so its
+        card would come down with the user elsewhere, and on their next visit it would read as shown
+        before that visit's repaint, which would wipe the prompts it let through.
         """
+        if conversation_id != self._active_id():
+            return
         self._shows[conversation_id] = self._shows.get(conversation_id, 0) + 1
         event = self._shown_events.pop(conversation_id, None)
         groups = self._alert_groups.pop(conversation_id, set())
@@ -456,6 +472,15 @@ class HumanGate:
         and for a fresh call arriving in it. A call stops waiting without the user only when its turn is
         cancelled (``/stop``, deleting the conversation, shutdown), and its card comes down then too.
 
+        Waiting needs a conversation to wait for, so a reactive call whose turn names none is denied
+        with :data:`NO_CONVERSATION_DENIAL` instead, before any review, and a warning is logged. No turn
+        path produces one (every turn sets its conversation, invariant 3 in ``core/turns.py``), but were
+        one to, nothing would ever show "no conversation": the call would wait forever behind a card with
+        no Open control, invisible to ``waiting_conversations`` and so to the settings refusal, holding a
+        reload's drain. Failing closed is what the gate did for it before calls waited at all. Nothing is
+        recorded for it: a decision record is replayed in its conversation, and this call has none, so
+        the warning in ``kokua.log`` is where it can be found.
+
         "On screen" is asked again as the call is registered to wait (the prompt callable, the first
         code ``PendingApprovals.ask`` runs once the call is registered), because every await between
         the loop's own check and that registration is one a switch can land in, and a switch there
@@ -474,7 +499,11 @@ class HumanGate:
         opens the conversation. A review can only remove the prompt, never the capability: anything it
         withholds, and every way it can fail, arrives at the prompt this method would have shown, and
         its escalation card is shown just before that prompt, once the conversation is on screen, so
-        the two read together as they would have if the user had never left.
+        the two read together as they would have if the user had never left. The one exception is an
+        escalation made while the conversation was not shown, on a channel that replays recorded
+        decisions (``ChannelUI.replays_decisions``): the record reached the turn's catch-up as the review
+        returned, so the repaint that has to come before the prompt already draws it beside the call,
+        and a live card would say it twice.
 
         Every decision about a gated call is recorded under the call's id (``core/approval_log.py``) so
         replay can say it beside the call: the unattended denial, a reviewer's approval or escalation,
@@ -496,8 +525,8 @@ class HumanGate:
         conversation = self._turn_conversation()
         label = self._label(agent, name)
 
-        async def record(by: str, outcome: str, reviewed: Optional[Outcome] = None) -> None:
-            await self._record_decision(
+        async def record(by: str, outcome: str, reviewed: Optional[Outcome] = None) -> bool:
+            return await self._record_decision(
                 call_id,
                 conversation,
                 by=by,
@@ -512,6 +541,9 @@ class HumanGate:
         if self._is_proactive():
             await record("unattended", "denied")
             return Denied(UNATTENDED_DENIAL)
+        if conversation is None:
+            logger.warning("Denied %s: its turn belongs to no conversation, so there is nowhere to ask", label)
+            return Denied(NO_CONVERSATION_DENIAL)
         key = next(self._keys)
         try:
             escalation: Optional[Outcome] = None
@@ -527,8 +559,12 @@ class HumanGate:
                         outcome, label, arguments, agent=agent, conversation=conversation, key=key
                     )
                     return True
-                await record("reviewer", "escalated", outcome)
-                escalation = outcome
+                unseen = not self._shown(conversation)
+                recorded = await record("reviewer", "escalated", outcome)
+                # Off screen, a replaying channel's repaint draws the recorded escalation beside the call
+                # before the prompt can be asked, so the live card is kept only where nothing redraws it.
+                if not (unseen and recorded and self._ui.replays_decisions):
+                    escalation = outcome
 
             async def prompt(prompt_id: int) -> None:
                 if not self._shown(conversation):
@@ -591,7 +627,7 @@ class HumanGate:
         label: str,
         arguments: dict,
         reviewed: Optional[Outcome] = None,
-    ) -> None:
+    ) -> bool:
         """File one decision in the running turn's log, and hand it to the channel's catch-up record.
 
         Logged first and synchronously, so a cancellation landing in the channel call cannot lose the
@@ -600,10 +636,13 @@ class HumanGate:
         in turn sit after both cards), and the call's name and arguments, which the log leaves out,
         because a turn still running has no stored call yet for a switch-in to read them from. No log (a
         gate asked outside any turn) records nothing.
+
+        Returns whether the channel's catch-up record took it, which is what lets ``approve`` leave an
+        off-screen escalation to the repaint rather than draw it live as well.
         """
         log = current_approval_log.get()
         if log is None:
-            return
+            return False
         event = log.record(
             call_id,
             by=by,
@@ -614,8 +653,8 @@ class HumanGate:
             reason=reviewed.reason if reviewed is not None else None,
         )
         if event is None:
-            return
-        await self._ui.note_decision(
+            return False
+        return await self._ui.note_decision(
             conversation,
             {"type": "approval_record", **event, "call_id": call_id, "name": name, "arguments": arguments},
         )
@@ -746,6 +785,8 @@ class HumanGate:
         held open until the process restarted. No path reaches here from an unattended turn today, since
         ``_unattended_body`` calls ``agent.run`` rather than dispatching a workflow; the check is here
         because it is the same rule, and because the failure it would prevent has no other recovery.
+        A turn naming no conversation takes ``default`` too, with a warning logged, as ``approve`` denies
+        its call: there is no conversation to wait for, so nothing would ever show the question.
 
         ``about`` is how the card names the question, and it belongs to the asker for the reason
         ``parse`` does: only the workflow knows what it was asking. The default is deliberately
@@ -758,6 +799,9 @@ class HumanGate:
         if self._is_proactive():
             return default
         turn_conversation = self._turn_conversation()
+        if turn_conversation is None:
+            logger.warning("Answered %s with its default: its turn belongs to no conversation", about)
+            return default
         group = f"{turn_conversation}:decision"
 
         async def prompt_if_shown() -> None:
@@ -811,7 +855,10 @@ class HumanGate:
         "y". A reply naming no call answers the oldest one still waiting in the active conversation,
         which is what a typed "y" means in a terminal; a call waiting in another conversation is never
         answered by it. A decision is answered the same way: only when filed under the active
-        conversation (or under none), otherwise the message falls through to the serve loop.
+        conversation, otherwise the message falls through to the serve loop. One filed under no
+        conversation is not answered from any: ``decide`` never files one there (it answers its default
+        instead), so such a decision was never put to whoever is on screen, and treating it as everyone's
+        would let any conversation answer it.
 
         A decision's parser is the asker's code, not the core's, so it can raise on a reply it did not
         expect (a plugin workflow's parser is by design arbitrary). Left unguarded that would propagate
@@ -824,7 +871,7 @@ class HumanGate:
             return True
         if self.approval.resolve(text in ("y", "yes"), conversation_id=active):
             return True
-        if self.decision.pending and self.decision.conversation_id in (None, active):
+        if self.decision.pending and self.decision.conversation_id == active:
             try:
                 answer = self.decision.parse_reply(raw, text)
             except Exception:

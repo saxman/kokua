@@ -5,7 +5,7 @@ frame in :class:`kokua.channels.protocol.RichChannel` has exactly one documented
 plain ``send()`` line, or a no-op), decided once at construction rather than at each of the seventeen
 call sites that used to ask ``getattr(channel, "send_x", None)`` for themselves.
 
-Four capabilities are exposed as named booleans rather than hidden behind a fallback, because they
+Five capabilities are exposed as named booleans rather than hidden behind a fallback, because they
 are not "call it if present" -- they change what the core *does*:
 
 ``supports_conversations``
@@ -20,16 +20,22 @@ are not "call it if present" -- they change what the core *does*:
 ``mutes_background_turns``
     Whether a turn on a conversation other than the one in view is silenced. What a conversation
     command says became of the turn you just switched away from depends on it.
+``replays_decisions``
+    Whether a conversation's repaint draws the approval decisions recorded while its turn ran. The
+    approval gate leaves an escalation made off screen to that repaint rather than drawing it twice.
 """
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Any, AsyncIterator, Callable, Optional, Union
 
 from aimu.aio import Channel
 from aimu.aio.channels.base import ChannelMessage
 from aimu.models import StreamChunk, StreamingContentType
+
+logger = logging.getLogger(__name__)
 
 _TOOL_PHASES = (StreamingContentType.TOOL_REQUESTED, StreamingContentType.TOOL_CALLING)
 
@@ -119,6 +125,16 @@ class ChannelUI:
         consequence worth saying out loud.
         """
         return hasattr(self._channel, "active_conversation_id")
+
+    @property
+    def replays_decisions(self) -> bool:
+        """Whether a switch into a conversation redraws the approval decisions its running turn recorded.
+
+        True for a channel with ``record_decision``: what :meth:`note_decision` hands it rides the turn's
+        catch-up record into the history frame a switch-in sends. A channel without it (the terminal)
+        never redraws a conversation, so the only place a decision is shown there is live.
+        """
+        return self._record_decision is not None
 
     # --- the base contract ---------------------------------------------------------------------
 
@@ -568,7 +584,7 @@ class ChannelUI:
         if self._end_catch_up is not None:
             self._end_catch_up(conversation_id)
 
-    async def note_decision(self, conversation_id: Optional[str], item: dict) -> None:
+    async def note_decision(self, conversation_id: Optional[str], item: dict) -> bool:
         """Add an approval decision to the running turn's catch-up record, so a switch-in mid-turn shows it.
 
         ``item`` is the replay item (``approval_record``) as a stored turn will replay it. A bookkeeping
@@ -578,6 +594,17 @@ class ChannelUI:
         conversation, which has no record to add it to. The channel's half is synchronous, like
         ``begin_catch_up``, so the gate's await here never yields, which is what lets it run inside the
         gate's handling of a cancellation without being cut short.
+
+        Returns whether the channel took the item. A channel that raises is logged and answered False
+        rather than let through: the gate calls this inside its handling of a cancellation, where a raise
+        would replace the cancellation, and before returning an allowed call, which a raise would fail.
+        The store's copy is already filed by then, so only the stand-in's copy is lost.
         """
-        if self._record_decision is not None and conversation_id is not None:
+        if self._record_decision is None or conversation_id is None:
+            return False
+        try:
             self._record_decision(conversation_id, item)
+        except Exception:
+            logger.warning("Could not add an approval decision to the catch-up record", exc_info=True)
+            return False
+        return True

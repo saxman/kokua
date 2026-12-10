@@ -579,6 +579,13 @@ async def test_a_turn_stopped_while_a_call_awaits_approval_answers_that_call(tmp
     assert answers[0]["name"] == "update_config"
     assert "stopped" in answers[0]["content"] and "may or may not have run" in answers[0]["content"]
     assert stored.index(answers[0]) == next(i for i, m in enumerate(stored) if m.get("tool_calls")) + 1
+    # And the stop is the decision on record for the call, through a real `/stop` and the turn's save.
+    approvals = assistant._store.get(assistant._active_id).metadata["approvals"]
+    ((index, decided),) = approvals.items()
+    assert stored[int(index)]["role"] == "user"
+    assert [(event["by"], event["outcome"], event["tool"]) for event in decided["x"]] == [
+        ("stopped", "denied", "config.update_config")
+    ]
 
 
 class _StreamsTwoToolRequests(MockAsyncModelClient):

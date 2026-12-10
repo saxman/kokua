@@ -362,7 +362,11 @@ async def test_switching_away_takes_a_waiting_approval_back(tmp_path):
 async def test_switch_away_withdraws_a_pending_decision(tmp_path):
     cfg = _config(tmp_path)
     assistant = await Assistant.create(cfg, FakeChannel(), client_factory=lambda cid: MockAsyncModelClient([]))
-    asking = asyncio.create_task(assistant._human.decision.ask(_noop_prompt, context="the plan", default=None))
+    asking = asyncio.create_task(
+        assistant._human.decision.ask(
+            _noop_prompt, context="the plan", default=None, conversation_id=assistant._active_id
+        )
+    )
     await asyncio.sleep(0)
     await assistant.select_conversation(assistant._active_id)  # switching (even to the same id)
     assert await asking is _WITHDRAWN

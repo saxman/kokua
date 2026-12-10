@@ -143,7 +143,9 @@ denial they never made; only an unattended turn, which nobody will come back to,
 and a prompt sent ahead of that repaint is wiped by it, so `HumanGate` counts a conversation the user
 left as shown again only once the front end calls `Assistant.show_waiting_prompts` after repainting
 (the web front end's `_sync_view`, after the history frame; the terminal's switch report, after its
-own reply). Then every waiting call there prompts under a fresh prompt id, and the conversation's alert
+own reply). The call names the conversation whose history was just sent, and a show for one the user
+has already left again does nothing: another move can land between the repaint and the show, and
+brings a repaint of its own. Then every waiting call there prompts under a fresh prompt id, and the conversation's alert
 cards come down. `HumanGate.approve` asks the question at every point the answer can have gone stale:
 when the call arrives, after the reviewer's model call, and as the call is registered to wait. After
 that a switch reaches it through `HumanGate.leave`, which takes the prompt back down and sends the call
@@ -176,9 +178,9 @@ approval or escalation, an unattended denial, and a cancellation while the call 
 the per-turn sink, set and reset beside `current_artifacts` (invariant 3), and the turn's record
 persists it under `metadata["approvals"]`, keyed by user-message index and then by call id, so a
 branch or truncation carries it like the turn's other provenance. Replay (`core/transcripts.py`'s
-`replay_items`) emits each decision as an `approval_record` item beside the call it belongs to,
-including a worker's call inside a spawn, and a running turn's catch-up record gets the same items as
-they happen; the page draws them as static decision bubbles and `kokua export --full` as one line each.
+`replay_items`) emits each decision as an `approval_record` item beside the call it belongs to (a
+worker's decisions go right after its spawn's card rather than inside it, where live a worker's prompt
+is drawn outside the card too), and a running turn's catch-up record gets the same items as they happen; the page draws them as static decision bubbles and `kokua export --full` as one line each.
 The join is the call id or nothing: matching by name and arguments could not tell two identical calls
 apart.
 

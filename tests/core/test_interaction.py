@@ -13,7 +13,14 @@ from kokua.config.schema import AssistantConfig, ReviewerConfig
 from kokua.core.approval import DEFAULT_POLICY, ApprovalPolicies, ApprovalPolicy
 from kokua.core.approval_log import ApprovalLog, current_approval_log
 from kokua.core.auto_approval import AutoApproval, Outcome, Review, ReviewContext, current_review_context
-from kokua.core.interaction import UNATTENDED_DENIAL, HumanGate, PendingApprovals, PendingRequest, _WITHDRAWN
+from kokua.core.interaction import (
+    NO_CONVERSATION_DENIAL,
+    UNATTENDED_DENIAL,
+    HumanGate,
+    PendingApprovals,
+    PendingRequest,
+    _WITHDRAWN,
+)
 
 
 async def _noop() -> None:
@@ -349,6 +356,9 @@ async def test_an_approval_whose_prompt_raised_retires_nothing():
 
 
 class _UI:
+    # Whether a switch-in redraws recorded decisions from a catch-up record, as the web channel's does.
+    replays_decisions = False
+
     def __init__(self):
         self.asked: list[str] = []
         self.asked_by: list[str | None] = []
@@ -393,6 +403,7 @@ class _UI:
 
     async def note_decision(self, conversation_id, item):
         self.decisions.append((conversation_id, item))
+        return True
 
 
 def _policies(*, confirm=(), review=()) -> ApprovalPolicies:
@@ -1042,7 +1053,8 @@ async def test_an_off_screen_review_that_approves_runs_without_a_prompt(monkeypa
     raised as a card rather than drawn into a transcript nobody is reading."""
     monkeypatch.setattr("kokua.core.interaction.review_call", _answers(Outcome(True, "lists files", "ollama:b")))
     ui = _UI()
-    gate = _away_gate(ui, {"id": "b"}, review={"run_command"})
+    viewing = {"id": "b"}
+    gate = _away_gate(ui, viewing, review={"run_command"})
     gate.auto_approval = _auto()
 
     assert await _settle_without_a_prompt(gate, "run_command", {"command": "ls"}) is True
@@ -1053,6 +1065,7 @@ async def test_an_off_screen_review_that_approves_runs_without_a_prompt(monkeypa
     assert ui.alert_groups[0].startswith("a:auto:")
     assert ui.alert_conversations == ["a"]
     assert ui.retired_alerts == []  # it stays up until the user opens the conversation
+    viewing["id"] = "a"
     await gate.show_waiting("a")
     assert ui.retired_alerts == [ui.alert_groups[0]]
 
@@ -1648,3 +1661,145 @@ async def test_the_call_id_is_the_one_set_when_the_gate_was_asked(monkeypatch, i
 
     assert await _settle_without_a_prompt(gate, "run_command", {"command": "ls"}) is True
     assert list(approval_log.decisions) == ["toolu_1"]
+
+
+# --- a call or question with nowhere to be shown ---------------------------------------------------
+
+
+def _conversationless_gate(ui) -> HumanGate:
+    """A reactive gate whose turn names no conversation, which no turn path produces (invariant 3)."""
+    gate = HumanGate(ui, active_id=lambda: "c1", is_proactive=lambda: False, turn_conversation=lambda: None)
+    gate.policies = _policies(confirm={"execute_python"}, review={"run_command"})
+    return gate
+
+
+@pytest.mark.parametrize("tool", ["execute_python", "run_command"])
+async def test_a_gated_call_with_no_turn_conversation_is_denied_rather_than_left_waiting(
+    monkeypatch, in_turn, approval_log, caplog, tool
+):
+    """Waiting needs a conversation to wait for: nothing ever shows "no conversation", so the call would sit
+    behind a card with no Open control, unseen by the settings refusal, holding a reload's drain forever.
+    It fails closed instead, before any review, since a reviewer's approval would have nowhere to be reported."""
+    monkeypatch.setattr("kokua.core.interaction.review_call", _never_called("a call with nowhere to be shown"))
+    ui = _UI()
+    gate = _conversationless_gate(ui)
+    gate.auto_approval = _auto()
+
+    result = await asyncio.wait_for(gate.approve("assistant", tool, {"code": "1"}), timeout=_SETTLE_TIMEOUT)
+
+    assert result == Denied(NO_CONVERSATION_DENIAL) and not result
+    assert ui.asked == [] and ui.alerts == [] and gate.waiting_conversations() == []
+    assert approval_log.decisions == {} and ui.decisions == []
+    assert "no conversation" in caplog.text
+
+
+async def test_a_decision_with_no_turn_conversation_takes_its_default(caplog):
+    ui = _UI()
+    gate = _conversationless_gate(ui)
+    prompted: list[bool] = []
+
+    async def prompt():
+        prompted.append(True)
+
+    answer = await asyncio.wait_for(
+        gate.decide(prompt, lambda raw, text: raw, default="reject"), timeout=_SETTLE_TIMEOUT
+    )
+
+    assert answer == "reject"
+    assert prompted == [] and ui.alerts == [] and not gate.decision.pending
+    assert "no conversation" in caplog.text
+
+
+async def test_a_decision_filed_under_no_conversation_is_not_answered_from_whatever_is_on_screen():
+    """`decide` never files one there, so a decision under None is not one a reply on screen was meant
+    for, and treating it as belonging to every conversation would let any of them answer it."""
+    gate = HumanGate(_UI(), active_id=lambda: "c1", is_proactive=lambda: False, turn_conversation=lambda: "c1")
+    asking = asyncio.create_task(gate.decision.ask(_noop, conversation_id=None))
+    await _until(lambda: gate.decision.pending)
+
+    assert gate.resolve_reply("approve", "approve") is False
+    gate.leave("c1")
+    await asyncio.sleep(0)
+    assert not asking.done()  # nor is it withdrawn by leaving a conversation it was never filed under
+
+    asking.cancel()
+    await asyncio.gather(asking, return_exceptions=True)
+
+
+# --- an escalation is drawn once ---------------------------------------------------------------------
+
+
+async def test_an_off_screen_escalation_is_not_drawn_again_where_decisions_are_replayed(
+    monkeypatch, in_turn, approval_log
+):
+    """The escalation reached the catch-up record when the review returned, so the history frame the user
+    lands on already shows it beside the call; a live card before the prompt would say it a second time."""
+    monkeypatch.setattr("kokua.core.interaction.review_call", _answers(Outcome(False, "cannot be undone", "ollama:b")))
+    ui = _UI()
+    ui.replays_decisions = True
+    viewing = {"id": "b"}
+    gate = _away_gate(ui, viewing, review={"run_command"})
+    gate.auto_approval = _auto()
+
+    task = asyncio.create_task(gate.approve("assistant", "run_command", {"command": "rm -rf build"}))
+    await _until(lambda: len(ui.alerts) == 1)
+
+    viewing["id"] = "a"
+    await gate.show_waiting("a")
+    await _wait_for_prompt(gate)
+    assert ui.auto_approvals == []
+    assert ui.events == ["alert", "prompt"]
+
+    assert gate.resolve_reply("n", "n") is True
+    assert await asyncio.wait_for(task, timeout=_SETTLE_TIMEOUT) is False
+
+
+async def test_an_on_screen_escalation_is_drawn_live_where_decisions_are_replayed(monkeypatch, in_turn):
+    """Nothing repaints when the user never left, so the live card is the only place the escalation shows."""
+    monkeypatch.setattr("kokua.core.interaction.review_call", _answers(Outcome(False, "cannot be undone", "ollama:b")))
+    ui = _UI()
+    ui.replays_decisions = True
+    gate = _gate(ui)
+    gate.policies = _policies(review={"run_command"})
+    gate.auto_approval = _auto()
+
+    task = asyncio.create_task(gate.approve("assistant", "run_command", {"command": "rm -rf build"}))
+    await _wait_for_prompt(gate)
+    assert ui.events == ["auto_approval", "prompt"]
+
+    assert gate.resolve_reply("n", "n") is True
+    assert await asyncio.wait_for(task, timeout=_SETTLE_TIMEOUT) is False
+
+
+# --- a show counts only for the conversation in view ------------------------------------------------
+
+
+async def test_a_show_for_a_conversation_already_left_again_does_nothing(in_turn):
+    """A front end repaints A, and a concurrent move (an opening's select, a typed `/switch`) lands before
+    its show does. That late show must not count: the user is elsewhere, so A's card stays up, and on
+    their next visit A waits for that visit's own repaint rather than reading as already shown."""
+    ui = _UI()
+    viewing = {"id": "b"}
+    gate = _away_gate(ui, viewing, confirm={"run_command"})
+    first = asyncio.create_task(gate.approve("assistant", "run_command", {"command": "one"}))
+    await _until(lambda: len(ui.alerts) == 1)
+
+    gate.leave("b")
+    viewing["id"] = "a"  # the front end repaints A here
+    gate.leave("a")
+    viewing["id"] = "b"  # and the concurrent move lands before the front end's show
+    await gate.show_waiting("a")
+    await asyncio.sleep(0.01)  # a woken waiter would have re-raised its card by now
+    assert ui.retired_alerts == [] and len(ui.alerts) == 1 and ui.asked == []
+
+    gate.leave("b")
+    viewing["id"] = "a"  # the next visit, not yet repainted
+    second = asyncio.create_task(gate.approve("assistant", "run_command", {"command": "two"}))
+    await asyncio.sleep(0.01)
+    assert ui.asked == []  # neither call prompts ahead of the repaint that would wipe it
+
+    await gate.show_waiting("a")
+    await _wait_for_prompts(gate, 2)
+    for task in (first, second):
+        task.cancel()
+    await asyncio.gather(first, second, return_exceptions=True)

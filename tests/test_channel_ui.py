@@ -364,8 +364,32 @@ async def test_a_decision_is_silent_on_a_channel_that_cannot_record_it():
 
 async def test_a_decision_with_no_conversation_records_nothing():
     channel = RichChannelDouble()
-    await ChannelUI(channel).note_decision(None, {"type": "approval_record"})
+    assert await ChannelUI(channel).note_decision(None, {"type": "approval_record"}) is False
     assert channel.calls == []
+
+
+async def test_a_decision_says_whether_the_channel_took_it():
+    """What the approval gate reads to leave an off-screen escalation to the repaint that redraws it."""
+    assert await ChannelUI(RichChannelDouble()).note_decision("c1", {"type": "approval_record"}) is True
+    assert await ChannelUI(BareChannel()).note_decision("c1", {"type": "approval_record"}) is False
+
+
+def test_only_a_channel_that_records_decisions_replays_them():
+    assert ChannelUI(RichChannelDouble()).replays_decisions is True
+    assert ChannelUI(BareChannel()).replays_decisions is False
+
+
+async def test_a_channel_that_raises_recording_a_decision_is_contained(caplog):
+    """The gate notes a decision inside its handling of a cancellation, where a raise would replace the
+    cancellation, and before returning an allowed call, which a raise would fail. The store's copy is
+    already logged by then, so only the catch-up's copy is lost, and that is no reason to lose either."""
+
+    class _Raising(RichChannelDouble):
+        def record_decision(self, conversation_id, item):
+            raise RuntimeError("the socket went away")
+
+    assert await ChannelUI(_Raising()).note_decision("c1", {"type": "approval_record"}) is False
+    assert "the socket went away" in caplog.text
 
 
 async def test_turn_saved_is_a_no_op_on_a_channel_that_cannot_take_it():

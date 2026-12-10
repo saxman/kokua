@@ -19,19 +19,19 @@
   call, the reviewer's model, and its reason; an escalation leaves the call waiting for you. A waiting
   call holds its turn, so a reload or restart waits for it as it would for a prompt on screen. Closes
   [#7](https://github.com/saxman/kokua/issues/7). New: `Assistant.show_waiting_prompts` (a front end
-  calls it after repainting a conversation, so a prompt is never drawn ahead of the repaint that would
-  wipe it), `HumanGate.leave` (replacing `abandon_all`), `HumanGate.show_waiting`, `HumanGate.forget`,
+  calls it with the conversation it just repainted, so a prompt is never drawn ahead of the repaint that
+  would wipe it), `HumanGate.leave` (replacing `abandon_all`), `HumanGate.show_waiting`, `HumanGate.forget`,
   `HumanGate.waiting_conversations`, `HumanGate(title_of=...)` (so a card's text names its conversation
   on a channel that prints alerts rather than drawing them), and `TurnTracker.live_on`. Turn invariants 3, 4, 8, and 11 are
   updated, and invariant 12 states the rule.
 - **Every approval decision is recorded and shown again afterwards.** Who decided each gated call (you,
-  the reviewer, an unattended denial, or a turn stopped before anyone answered) is saved with the
+  the reviewer, an unattended denial, or a turn stopped before the call ran) is saved with the
   conversation under the call's id, in `metadata["approvals"]`, keyed by user-message index and then by
   call id. The web page draws each decision beside its call, as a static card with nothing to answer,
   whenever the conversation is shown again: after a switch, after a reload, and for a turn still
   running. `kokua export --full` writes one line per decision; the default export is unchanged. New:
-  `core/approval_log.py` (`ApprovalLog`, `current_approval_log`), the `approval_record` replay item, and
-  `ChannelUI.note_decision`.
+  `core/approval_log.py` (`ApprovalLog`, `current_approval_log`), the `approval_record` replay item, the
+  call `id` on a replayed `tool` item, `ChannelUI.note_decision`, and `ChannelUI.replays_decisions`.
 - **A settings save is refused while an approval or plan review is waiting.** The save drains every
   running turn, a turn waiting on you does not finish until you answer, and on the web your answer
   queued behind the save on the same connection, so the page locked until reloaded. That could already

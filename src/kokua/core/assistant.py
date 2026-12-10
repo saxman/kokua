@@ -833,21 +833,26 @@ class Assistant:
         with nothing on screen and no card, since the user never went anywhere for a card to point back
         from.
         """
-        self._human.leave(self._active_id)
+        leaving = self._active_id
+        self._human.leave(leaving)
         try:
             return move()
         except Exception:
-            await self._human.show_waiting(self._active_id)
+            await self.show_waiting_prompts(leaving)
             raise
 
-    async def show_waiting_prompts(self) -> None:
-        """Ask whatever waits on the user in the conversation now in view.
+    async def show_waiting_prompts(self, conversation_id: str) -> None:
+        """Ask whatever waits on the user in ``conversation_id``, the conversation just repainted.
 
         A front end that repaints the view calls this after the repaint, never before it: the repaint
         replaces the transcript, so a prompt drawn ahead of it is wiped unseen. Until it is called, a
         conversation the user left and came back to draws no prompt (see ``HumanGate.show_waiting``).
+
+        The caller names the conversation whose history it sent rather than this reading the active
+        one, since another move can land between that send and this call; a conversation no longer in
+        view is then shown nothing, and its own repaint, which that move brings, asks its prompts.
         """
-        await self._human.show_waiting(self.active_id)
+        await self._human.show_waiting(conversation_id)
 
     async def new_conversation(self) -> str:
         """Start and switch to a new, empty conversation; returns its id."""
@@ -1959,7 +1964,9 @@ class Assistant:
                 self._conversation_title(leaving), leaving, muted=self._ui.mutes_background_turns
             )
         await self._ui.push_conversations(items)
-        await self._ui.show_history(*self.history_view())
+        # Read together, with no await between, so the id passed on below names the history sent.
+        repainted, history = self._active_id, self.history_view()
+        await self._ui.show_history(*history)
         # The notice goes between the two, and the order is load-bearing at both ends. A page replaces
         # its whole transcript on a history frame, so a notice sent before it is wiped unseen, taking
         # with it the warning that the left turn's gated calls will wait; and a page treats an ordinary
@@ -1967,8 +1974,8 @@ class Assistant:
         # the frame that re-lights it. A channel that prints as it goes has neither behavior and reads
         # the same in any order.
         await self._ui.send(headline)
-        await self._ui.show_working(self.turn_elapsed(self._active_id))
-        await self.show_waiting_prompts()
+        await self._ui.show_working(self.turn_elapsed(repainted))
+        await self.show_waiting_prompts(repainted)
 
     def _stop_active_turn(self) -> None:
         """Cancel the viewed conversation's tracked turn (if any); the /stop branch's helper."""

@@ -1243,7 +1243,7 @@ def test_replay_items_full_replay():
         {"type": "user", "text": "what's 2+2?", "message_index": 1, "turn": 1},
         {"type": "thinking", "text": "adding the numbers"},
         {"type": "message", "text": "4", "proactive": False},
-        {"type": "tool", "name": "calc", "arguments": {"x": 2}, "response": "4"},
+        {"type": "tool", "name": "calc", "arguments": {"x": 2}, "response": "4", "id": "1"},
     ]
 
 
@@ -1362,7 +1362,7 @@ def test_replay_items_omits_the_response_when_no_result_message_exists():
         },
     ]
     items = replay_items(messages)
-    assert items[-1] == {"type": "tool", "name": "calc", "arguments": {"x": 2}, "response": None}
+    assert items[-1] == {"type": "tool", "name": "calc", "arguments": {"x": 2}, "response": None, "id": "1"}
 
 
 def test_replay_items_matches_results_to_calls_by_id_not_position():
@@ -5294,6 +5294,17 @@ async def test_a_typed_y_in_another_conversation_starts_a_turn_there(tmp_path):
     finally:
         serving.cancel()
         await asyncio.gather(serving, return_exceptions=True)
+
+
+def test_a_settings_refusal_naming_several_conversations_asks_to_answer_them():
+    from kokua.core.interaction import DecisionWaiting
+    from kokua.frontends.web import _waiting_refusal
+
+    assert _waiting_refusal(DecisionWaiting(["Release notes", "Taxes"])) == (
+        "Those settings were not applied: 'Release notes', 'Taxes' are waiting for your answer. "
+        "Answer them, then save again."
+    )
+    assert _waiting_refusal(DecisionWaiting(["Taxes"])).endswith("Answer it, then save again.")
 
 
 async def test_a_settings_save_while_a_call_waits_is_refused_and_puts_the_controls_back(tmp_path):

@@ -176,8 +176,10 @@ def _pending_refusal(error: LifecyclePending, outcome: str) -> str:
 def _waiting_refusal(error: DecisionWaiting) -> str:
     """The reply to a settings save refused while an answer is waiting, naming where it is wanted."""
     titles = ", ".join(repr(title) for title in error.titles)
-    verb = "is" if len(error.titles) == 1 else "are"
-    return f"Those settings were not applied: {titles} {verb} waiting for your answer. Answer it, then save again."
+    verb, pronoun = ("is", "it") if len(error.titles) == 1 else ("are", "them")
+    return (
+        f"Those settings were not applied: {titles} {verb} waiting for your answer. Answer {pronoun}, then save again."
+    )
 
 
 def _parse_control(raw: str) -> Optional[dict]:
@@ -316,11 +318,14 @@ async def _sync_view(channel: WebChannel, assistant: Assistant) -> None:
     """
     channel.active_conversation_id = assistant.active_id
     await channel.send_conversations(assistant.list_conversations())
-    await channel.send_history(*assistant.history_view())
-    elapsed = assistant.turn_elapsed(assistant.active_id)
+    # Read together, with no await between, so the id passed on below names the history sent: a move
+    # landing during these awaits brings its own repaint, and this one must not show its prompts early.
+    repainted, history = assistant.active_id, assistant.history_view()
+    await channel.send_history(*history)
+    elapsed = assistant.turn_elapsed(repainted)
     if elapsed is not None:
         await channel.send_working(elapsed)
-    await assistant.show_waiting_prompts()
+    await assistant.show_waiting_prompts(repainted)
 
 
 # How many words of a conversation's title become its exported filename's slug. Enough to tell two

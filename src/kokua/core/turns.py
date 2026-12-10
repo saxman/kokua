@@ -382,7 +382,8 @@ Every rule here was learned from a bug. Read them before changing anything in th
     *Shown* is not *in view*: a front end repaints after a switch and a prompt sent before the repaint
     is wiped by it, so a conversation the user left counts as shown again only once its front end has
     called ``Assistant.show_waiting_prompts`` after that repaint (the web front end's ``_sync_view``, the
-    core's switch report on the terminal). And *answered* is scoped to the screen: a typed reply naming
+    core's switch report on the terminal), naming the conversation it repainted: a show arriving after
+    another move has taken the user elsewhere again counts for nothing. And *answered* is scoped to the screen: a typed reply naming
     no prompt answers only the oldest waiting call of the conversation in view, and a reply naming
     another conversation's prompt is consumed and answers nothing, since a "y" typed in one
     conversation must never approve a call in another. A switch away puts a prompt back to waiting
@@ -395,7 +396,9 @@ Every rule here was learned from a bug. Read them before changing anything in th
     it would hold a settings save's drain while the answer that ends it queued behind the save, so
     ``Assistant.apply_settings`` refuses with ``DecisionWaiting`` while anything waits; and deleting a
     conversation cancels every turn on it, displaced ones included, since an older turn waiting on a
-    gated call holds the slot the delete waits for.
+    gated call holds the slot the delete waits for. Waiting needs a conversation to wait for, so a
+    reactive call whose turn names none (which invariant 3 rules out) is denied rather than left
+    waiting for a show that could never come, and a decision takes its default.
     (Regressions: ``test_background_turn_waits_until_its_conversation_is_shown``,
     ``test_approve_backgrounded_waits_without_prompting``,
     ``test_switching_away_takes_a_waiting_approval_back``,
@@ -406,7 +409,9 @@ Every rule here was learned from a bug. Read them before changing anything in th
     ``test_a_switched_away_decision_waits_and_asks_once_shown``,
     ``test_switching_in_draws_a_waiting_prompt_after_the_history_frame``,
     ``test_a_settings_save_is_refused_while_a_call_waits``,
-    ``test_deleting_a_conversation_ends_a_displaced_turn_waiting_on_a_gated_call``.)
+    ``test_deleting_a_conversation_ends_a_displaced_turn_waiting_on_a_gated_call``,
+    ``test_a_show_for_a_conversation_already_left_again_does_nothing``,
+    ``test_a_gated_call_with_no_turn_conversation_is_denied_rather_than_left_waiting``.)
 
 Request and ending frames (``TurnRequests``' ``notify``) are scheduled from AIMU's synchronous sink
 onto the event loop as tasks that copy the turn's context. Markers are emitted when a call completes, so
