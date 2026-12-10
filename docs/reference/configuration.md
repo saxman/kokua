@@ -1078,6 +1078,7 @@ stdio by `command`. An array of tables: one `[[mcp.server]]` header per server, 
 | `command` | one of `url` / `command` | the program to launch for a local server, found on Kokua's `PATH` |
 | `args` | no (command only) | a list of strings passed to `command` |
 | `env` | no (command only) | a list of environment variable *names* passed through to the process |
+| `cwd` | no (command only) | the directory the process starts in; `~` is expanded, and it must be absolute |
 | `name` | yes | how the server enters the toolset namespace |
 | `token_env` | no (url only) | environment variable holding a bearer token, read at startup |
 | `description` | no | one line saying what the server's tools do |
@@ -1110,13 +1111,15 @@ args = ["mcp", "serve"]
 name = "claude_code"
 ```
 
-A command server starts when Kokua does and stops on reload, restart, and shutdown. Without `env`, it
+Kokua starts the process whenever it builds an assistant, and stops it when that assistant closes: once at startup in the terminal, and once per open page in the web front end, so two open tabs run two copies and a page reload restarts it. Without `cwd`, it starts in Kokua's own working directory. Without `env`, it
 gets the MCP SDK's minimal environment (`HOME`, `PATH`, `USER`, `SHELL`, `TERM`, `LOGNAME`); `env` names
 more variables to pass through, and like `token_env` it holds names, never values. **A command server can
 only be added by editing this file.** The `add_mcp_server` tool and the `--mcp` flag take a URL and nothing
 else, because a server the assistant could add as a command would let it run any program with no gate in
 front of it. A local server's tools reach the shell as surely as `run_command` does, so name the server in
 an approval list (see [`[assistant.tools]`](#assistanttools)) unless you mean its tools to run unasked.
+Keep secrets out of `args`, which the startup log prints and the default `description` shows the model; a
+secret belongs in `env`.
 
 Servers added at runtime with the `add_mcp_server` tool are appended here automatically, with a `name`
 derived from the host and a numeric suffix if that name is taken (by another server, or by any toolset,

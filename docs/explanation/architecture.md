@@ -1872,7 +1872,9 @@ link is not even posted until the first server's flow completes.
 
 A server is remote (`url`) or a local command (`command`), which Kokua launches as a child process and
 reaches over stdio through `mcp.connect_command`, built with FastMCP's `keep_alive` off so closing the
-client at reload or shutdown ends the process too. The two kinds are told apart in one place,
+client at reload or shutdown ends the process too. The process belongs to an assistant, not to the Kokua
+process: `reconnect_mcp_servers` runs in `Assistant.start`, and the web front end builds and starts an assistant
+per connection, so each open page has its own child. The two kinds are told apart in one place,
 `mcp.connection_for`, which is how the build finds a configured server's live connection: a remote one by
 URL (a runtime add has no name until config.toml gives it one), a command one by name (it has no URL). A
 command server can only come from a hand edit; `add_mcp_server` takes a URL and nothing else, because a

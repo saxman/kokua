@@ -185,6 +185,7 @@ async def connect_command(server: MCPServerConfig) -> Any:
         "command": server.command,
         "args": list(server.args),
         "env": _resolve_server_env(server),
+        "cwd": server.cwd,
         # FastMCP keeps a stdio child alive across client contexts by default, and aclose() only exits
         # the context, so without this every reload and shutdown would leave the process running.
         "keep_alive": False,

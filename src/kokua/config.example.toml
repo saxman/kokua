@@ -176,7 +176,8 @@ cost them their data."""
 # [[mcp.server]]
 # command = "claude"            # local stdio server; env = ["NAME"] passes variables through
 # args = ["mcp", "serve"]
-# name = "claude_code"
+# cwd = "~/devel/myproject"     # where it starts; default Kokua's working directory
+# name = "claude_code"          # uncommenting? also add "claude_code" to [assistant.tools].review
 
 # [mcp]
 # oauth_callback_host = "localhost"

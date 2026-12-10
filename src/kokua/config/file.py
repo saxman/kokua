@@ -306,6 +306,16 @@ def _parse_mcp_servers(value: Any) -> list[MCPServerConfig]:
             if not isinstance(items, list) or not all(isinstance(item, str) for item in items):
                 raise ConfigError(f"[[mcp.server]] '{key}' must be a list of strings (server {label})")
             lists[key] = tuple(items)
+        cwd = entry.get("cwd")
+        if cwd is not None:
+            if url is not None:
+                raise ConfigError(f"[[mcp.server]] 'cwd' applies only to a command server (server {label})")
+            if not isinstance(cwd, str):
+                raise ConfigError(f"[[mcp.server]] 'cwd' must be a string (server {label})")
+            # Absolute only: a relative path would resolve against wherever Kokua happened to be launched.
+            cwd = os.path.expanduser(cwd)
+            if not os.path.isabs(cwd):
+                raise ConfigError(f"[[mcp.server]] 'cwd' must be an absolute path or start with ~ (server {label})")
         name = entry.get("name")
         if not isinstance(name, str) or not name:
             raise ConfigError(
@@ -315,7 +325,7 @@ def _parse_mcp_servers(value: Any) -> list[MCPServerConfig]:
         description = entry.get("description")
         if description is not None and not isinstance(description, str):
             raise ConfigError(f"[[mcp.server]].description must be a string (server {label})")
-        unknown = set(entry) - {"url", "command", "args", "env", "token_env", "name", "description"}
+        unknown = set(entry) - {"url", "command", "args", "env", "cwd", "token_env", "name", "description"}
         if unknown:
             raise ConfigError(f"unknown key(s) in [[mcp.server]] (server {label}): {', '.join(sorted(unknown))}")
         servers.append(
@@ -325,6 +335,7 @@ def _parse_mcp_servers(value: Any) -> list[MCPServerConfig]:
                 command=command,
                 args=lists["args"],
                 env=lists["env"],
+                cwd=cwd,
                 token_env=token_env,
                 description=description,
             )
