@@ -323,6 +323,7 @@ class Assistant:
             is_proactive=proactive_turn.get,
             turn_conversation=streaming_conversation.get,
             toolset_of=self._toolset_of,
+            title_of=self._title_if_known,
         )
         # Reads, applies, and persists the runtime-mutable settings. Reaches the live state through a
         # callback rather than holding it, since it does not exist yet (see create()).
@@ -1929,6 +1930,13 @@ class Assistant:
     def _conversation_title(self, conversation_id: str) -> str:
         """A conversation's title as a user sees it, placeholder included."""
         return self._book.get(conversation_id).metadata.get("title") or UNTITLED
+
+    def _title_if_known(self, conversation_id: Optional[str]) -> Optional[str]:
+        """:meth:`_conversation_title`, or None for no conversation or one no longer stored, for the gate's
+        off-screen cards, which fall back to wording that names no conversation."""
+        if conversation_id is None or not self._book.exists(conversation_id):
+            return None
+        return self._conversation_title(conversation_id)
 
     async def _report_switch(self, headline: str, leaving: str) -> None:
         """Announce a conversation change, say what became of any turn left running, and repaint.

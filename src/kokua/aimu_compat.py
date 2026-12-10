@@ -362,22 +362,25 @@ MINIMUM_AIMU = (0, 46, 0)
 # id or nothing: matching a decision to a call by name and arguments cannot tell two identical calls apart.
 # The probe stays on `SemanticMemoryStore.close`, on the 0.28.0 reasoning: `core/interaction.py` imports the
 # variable at module scope, so an older AIMU raises `ImportError` the moment the core is imported, which is
-# loud. What the floor alone covers is AIMU actually *setting* it on every dispatch path; a checkout exporting
-# the variable and never setting it would record nothing, silently. `tests/test_aimu_compat.py` pins that by
-# behavior through the loop's real dispatch.
+# loud. What the floor alone covers is AIMU actually *setting* it; a checkout exporting the variable and never
+# setting it would record no decision, with a log warning per decision and nothing in the UI.
+# `tests/test_aimu_compat.py` pins that by behavior through the async loop's real non-streaming dispatch, for a
+# plain and a coroutine policy; the streaming path and the sync loop are the floor's alone.
 #
 # Previously, from 0.45.0: the floor was 0.45.0, for collections that grow while agents run.
 # `make_collection_tools` accepts its `stores` and `descriptions` as callables read once per tool call, which
 # is what lets a collection `add_document_collection` adds reach the tools a whole `documents` grant already
-# holds, mid-run included (`toolsets/documents.py`'s `_build`). The probe stayed on `SemanticMemoryStore.close`,
-# on the 0.28.0 reasoning: an older AIMU `dict()`s the callable and raises `TypeError` the moment a whole grant's tools are
-# built, which is loud, and a probe slot buys the most on a capability that fails silently.
+# holds, mid-run included (`toolsets/documents.py`'s `_build`). The probe stayed on
+# `SemanticMemoryStore.close`, on the 0.28.0 reasoning: an older AIMU `dict()`s the callable and raises
+# `TypeError` the moment a whole grant's tools are built, which is loud, and a probe slot buys the most on a
+# capability that fails silently.
 #
-# Previously, from 0.44.0: the floor was 0.44.0, for model catalogs rather than for anything Kokua's code calls. 0.43.0 added Qwen 4
-# 35B-A3B (`ollama:qwen4:35b-a3b`, `omlx:Qwen4-35B-A3B`) and mapped the portable `thinking` levels into each
-# model's own effort vocabulary, which Qwen 4 needs because its chat template raises on `"medium"`. 0.44.0
-# retired shut-down cloud models and trimmed superseded local ones, among them `ollama:qwen3:32b`, the
-# model Kokua's examples named for a bigger worker, so the examples moved to Qwen 4 in the same change.
+# Previously, from 0.44.0: the floor was 0.44.0, for model catalogs rather than for anything Kokua's code
+# calls. 0.43.0 added Qwen 4 35B-A3B (`ollama:qwen4:35b-a3b`, `omlx:Qwen4-35B-A3B`) and mapped the portable
+# `thinking` levels into each model's own effort vocabulary, which Qwen 4 needs because its chat template
+# raises on `"medium"`. 0.44.0 retired shut-down cloud models and trimmed superseded local ones, among them
+# `ollama:qwen3:32b`, the model Kokua's examples named for a bigger worker, so the examples moved to Qwen 4 in
+# the same change.
 #
 # The probe stays where 0.42.0 put it, on the 0.28.0 reasoning: every one of these fails loudly on an older
 # checkout. A catalog entry it lacks is an unknown-model `ValueError` when the client is built, and a level

@@ -31,10 +31,11 @@ const convHeading = document.getElementById("conv-heading");
 const modelLabel = document.getElementById("model-label");
 
 // Alert cards ("notification" frames): work the user is not watching, raised over the page instead of
-// written into the transcript, because none of it is about the conversation on screen. Three things
-// produce one today (a scheduled task's report, an authorization an MCP connect is waiting on, and a
-// gated tool a backgrounded turn was denied), and each is a pointer rather than a place to act: the
-// deciding happens in the conversation, or in the browser tab the link opens.
+// written into the transcript, because none of it is about the conversation on screen. Five things
+// produce one today (a scheduled task's report, a background turn finishing, an authorization an MCP
+// connect is waiting on, a backgrounded turn's gated call or plan review waiting for an answer, and the
+// auto-approval reviewer approving a backgrounded turn's call), and each is a pointer rather than a
+// place to act: the deciding happens in the conversation, or in the browser tab the link opens.
 //
 // Newest first, and nothing expires. A card leaves when it is dismissed, when a later card supersedes
 // it (same `group`, one card), or when an "alert_retired" frame names its group because nothing is
@@ -2510,8 +2511,9 @@ function handleFrame(event) {
     }
   } else if (frame.type === "notification") {
     // Something happened outside the conversation on screen: a background turn finished, a scheduled
-    // task reported, an authorization is waiting, a backgrounded turn's gated tool was denied. It goes
-    // to the alert layer, so this view and its working indicator are left exactly as they are.
+    // task reported, an authorization is waiting, a backgrounded turn's gated call is waiting for you
+    // to approve it or was auto-approved. It goes to the alert layer, so this view and its working
+    // indicator are left exactly as they are.
     raiseAlert(frame);
   } else if (frame.type === "alert_retired") {
     retireAlert(frame.group);

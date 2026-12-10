@@ -52,9 +52,10 @@ Every rule here was learned from a bug. Read them before changing anything in th
    foreground rather than as a background turn. Note what the terminal's conversation commands
    (``/new``, ``/switch``) made reachable there: a gated call in a CLI turn the user switched away from
    now waits for them exactly as a web one does, since ``HumanGate.approve`` compares the turn's
-   conversation against the viewed one and no longer against the only one there was. The first reader behaves differently between the two,
-   and that asymmetry is deliberate: the terminal has no second place to put a background turn's frames,
-   so it keeps printing them where the user now is, which is what the command's own reply says.
+   conversation against the viewed one and no longer against the only one there was. The first reader
+   behaves differently between the two, and that asymmetry is deliberate: the terminal has no second
+   place to put a background turn's frames, so it keeps printing them where the user now is, which is
+   what the command's own reply says.
    ``subagent_events`` is installed the same way, for the same reason on the recording side: it must
    be set before a turn's first ``await`` and reset only in the ``finally`` alongside
    ``streaming_conversation``, or a spawn racing the set/reset window would report into a stale list

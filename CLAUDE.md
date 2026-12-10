@@ -490,9 +490,10 @@ Consequences for working in this repo:
   replays each beside its call, and the join is the call id or nothing: matching by name and arguments
   cannot tell two identical calls apart. It is the 0.28.0 case again: `core/interaction.py` imports the
   variable at module scope, so an older AIMU raises `ImportError` when the core is imported, which is loud.
-  What only the floor covers is AIMU actually *setting* it on every dispatch path, since a checkout that
-  exported the variable and never set it would record nothing in silence; `tests/test_aimu_compat.py` pins
-  that by behavior through `_AsyncToolLoop`'s real dispatch.
+  What only the floor covers is AIMU actually *setting* it, since a checkout that exported the variable and
+  never set it would record no decision, with nothing in the UI and only a log warning per decision;
+  `tests/test_aimu_compat.py` pins that by behavior through `_AsyncToolLoop`'s real non-streaming dispatch,
+  for a plain and a coroutine policy (Kokua's gate is the second).
 - **Without `../aimu`** (CI, a fresh clone, or just running Kokua), `uv sync --no-sources` resolves AIMU
   from PyPI. Nothing in `pyproject.toml` needs editing for that any more.
 - **Both console scripts route through `kokua.cli`** so they share that preflight. `kokua-web` is

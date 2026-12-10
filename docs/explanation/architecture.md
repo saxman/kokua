@@ -1562,8 +1562,8 @@ The floor is now **`aimu>=0.46.0`**, for `aimu.tools.approval.current_tool_call_
 call an approval policy is being asked about, which AIMU's loops set around each policy call. Kokua records
 every approval decision under that id and replays it beside its call, and the join is the call id or
 nothing. `core/interaction.py` imports the variable at module scope, so an older AIMU fails loudly on
-import and the probe stays where 0.42.0 put it; what only the floor covers is AIMU actually setting it on
-every dispatch path, which `tests/test_aimu_compat.py` pins by behavior.
+import and the probe stays where 0.42.0 put it; what only the floor covers is AIMU actually setting it,
+which `tests/test_aimu_compat.py` pins by behavior through the loop's real dispatch.
 
 Before it, the floor was `aimu>=0.45.0`, for collections that grow while agents run: `make_collection_tools`
 reads its collections from a callable once per tool call, so a collection `add_document_collection` adds
@@ -2077,7 +2077,7 @@ a closed prompt would become a turn saying "approve". An approval's reply names 
 consumed whether or not that prompt is still waiting, so a stale Allow does nothing. The `prompt_retired`
 frame is what closes a card, carrying the prompt id for an approval. It is sent from the `finally` in
 `PendingApprovals.ask` and `PendingRequest.ask`, so it covers all four ways a question stops waiting
-(answered by a click, answered by a typed reply, abandoned by a switch, cancelled with its turn by
+(answered by a click, answered by a typed reply, withdrawn by a switch, cancelled with its turn by
 `/stop`) rather than the one the page can see for itself, and the page disables the card's controls
 without removing the card, which is the record of what was asked. A channel that prompts by printing a line has nothing to take back,
 so `ChannelUI.retire_prompt` is silence there.
@@ -2349,8 +2349,8 @@ only when there is a turn to time.
 Five things happen outside the conversation on screen: a scheduled task finishes, a background turn
 finishes, an MCP connect needs an authorization, a backgrounded turn's gated tool call (or plan review)
 starts waiting for the user, and the auto-approval reviewer approves a backgrounded turn's call. The
-first four used to arrive as text (the waiting call was then a denial). Three of them were pushed with `Channel.send`, and AIMU's
-`WebChannel` turns a string sent with no `reply_to` into a `message` frame marked `proactive`, so they
+first four used to arrive as text (the waiting call was then a denial). Three of them were pushed with
+`Channel.send`, and AIMU's `WebChannel` turns a string sent with no `reply_to` into a `message` frame marked `proactive`, so they
 were rendered as bubbles in whichever conversation the user happened to be reading. A scheduled task's
 "open the 'Digest' conversation to review" could therefore land in the middle of an unrelated
 conversation, or inside 'Digest' itself, where it names the thing already on screen.

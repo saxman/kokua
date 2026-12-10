@@ -1081,6 +1081,55 @@ async def test_forgetting_a_deleted_conversation_takes_its_cards_down_and_drops_
     assert "b" in gate._shows  # only the deleted conversation's entries go
 
 
+async def test_off_screen_cards_name_their_conversation_in_words(monkeypatch, in_turn):
+    """A channel with no card surface prints only an alert's text, so the text has to say which conversation
+    is waiting, not leave it to an Open control the terminal does not have."""
+    monkeypatch.setattr("kokua.core.interaction.review_call", _answers(Outcome(True, "lists files", "ollama:b")))
+    ui = _UI()
+    gate = HumanGate(
+        ui,
+        active_id=lambda: "b",
+        is_proactive=lambda: False,
+        turn_conversation=lambda: "a",
+        title_of=lambda conversation: {"a": "Release notes"}.get(conversation),
+    )
+    gate.policies = _policies(confirm={"run_command"}, review={"execute_python"})
+    gate.auto_approval = _auto()
+
+    waiting = asyncio.create_task(gate.approve("assistant", "run_command", {"command": "ls"}))
+    await _until(lambda: len(ui.alerts) == 1)
+    assert await _settle_without_a_prompt(gate, "execute_python", {"code": "1"}) is True
+
+    assert ui.alerts == [
+        "A turn in 'Release notes' is waiting for you to approve run_command. Open it to answer.",
+        "While you were in another conversation, ollama:b approved execute_python in 'Release notes': lists files",
+    ]
+    waiting.cancel()
+    await asyncio.gather(waiting, return_exceptions=True)
+
+
+async def test_a_waiting_decision_card_names_its_conversation():
+    ui = _UI()
+    gate = HumanGate(
+        ui,
+        active_id=lambda: "b",
+        is_proactive=lambda: False,
+        turn_conversation=lambda: "a",
+        title_of=lambda conversation: "Release notes",
+    )
+
+    async def prompt():
+        pass
+
+    task = asyncio.create_task(gate.decide(prompt, lambda raw, text: raw, about="whether to proceed with its plan"))
+    await _until(lambda: len(ui.alerts) == 1)
+    assert ui.alerts == [
+        "A turn in 'Release notes' is waiting for you to answer whether to proceed with its plan. Open it to answer."
+    ]
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+
 async def test_an_off_screen_approval_with_no_reason_says_nothing_after_the_tool(monkeypatch, in_turn):
     monkeypatch.setattr("kokua.core.interaction.review_call", _answers(Outcome(True, "", "ollama:b")))
     ui = _UI()

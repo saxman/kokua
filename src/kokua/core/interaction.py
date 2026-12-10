@@ -315,6 +315,7 @@ class HumanGate:
         is_proactive: Callable[[], bool],
         turn_conversation: Callable[[], Optional[str]],
         toolset_of: Callable[[Optional[str], str], Optional[str]] = lambda agent, tool: None,
+        title_of: Callable[[Optional[str]], Optional[str]] = lambda conversation: None,
     ):
         self._ui = ui
         self._active_id = active_id
@@ -323,6 +324,11 @@ class HumanGate:
         # Names the toolset a gated call came from, so a prompt asks about `toolset.tool`: the name the
         # `confirm` or `review` entry that gated it was written in.
         self._toolset_of = toolset_of
+        # A conversation's title, or None when there is none to give, for the off-screen cards: a channel
+        # with no card surface prints only an alert's text (``ChannelUI.alert``), so the text itself has to
+        # say which conversation is waiting. Read as each card is raised, so a title generated meanwhile
+        # is the one shown.
+        self._title_of = title_of
         # Every agent's resolved approval policy, assigned once every agent has been wired
         # (core.approval.resolve_approval_policies, called from Assistant.start). None until then,
         # deliberately, rather than an empty set: this gate is built in the composition root's __init__
@@ -536,10 +542,7 @@ class HumanGate:
             try:
                 while True:
                     await self._wait_until_shown(
-                        conversation,
-                        waiting,
-                        f"A turn you switched away from is waiting for you to approve {label}. "
-                        "Open the conversation to answer it.",
+                        conversation, waiting, self._waiting_text(conversation, f"approve {label}")
                     )
                     await self._retire_alert(conversation, waiting)
                     if escalation is not None:
@@ -638,10 +641,22 @@ class HumanGate:
                 agent=agent,
             )
             return
-        text = f"While you were elsewhere, {outcome.model} approved {label}"
+        title = self._title_of(conversation)
+        if title is None:
+            text = f"While you were elsewhere, {outcome.model} approved {label}"
+        else:
+            text = f"While you were in another conversation, {outcome.model} approved {label} in {title!r}"
         await self._raise_alert(
             conversation, f"{conversation}:auto:{key}", f"{text}: {outcome.reason}" if outcome.reason else text
         )
+
+    def _waiting_text(self, conversation: Optional[str], what: str) -> str:
+        """The off-screen card for a call or question waiting on the user; ``what`` completes "waiting for
+        you to ...". Names the conversation in words when it has a title, since the terminal prints only this."""
+        title = self._title_of(conversation)
+        if title is None:
+            return f"A turn you switched away from is waiting for you to {what}. Open the conversation to answer it."
+        return f"A turn in {title!r} is waiting for you to {what}. Open it to answer."
 
     def _shown(self, conversation: Optional[str]) -> bool:
         """Whether ``conversation`` is drawn for the user, so a prompt or card sent for it now will be read.
@@ -763,10 +778,7 @@ class HumanGate:
                 # is no name here to tell two questions apart. Waiting happens before the slot is
                 # taken, so a question nobody can see never holds it against another conversation's.
                 await self._wait_until_shown(
-                    turn_conversation,
-                    group,
-                    f"A turn you switched away from is waiting for you to answer {about}. "
-                    "Open the conversation to answer it.",
+                    turn_conversation, group, self._waiting_text(turn_conversation, f"answer {about}")
                 )
                 await self._retire_alert(turn_conversation, group)
                 try:

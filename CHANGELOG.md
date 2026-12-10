@@ -21,7 +21,8 @@
   [#7](https://github.com/saxman/kokua/issues/7). New: `Assistant.show_waiting_prompts` (a front end
   calls it after repainting a conversation, so a prompt is never drawn ahead of the repaint that would
   wipe it), `HumanGate.leave` (replacing `abandon_all`), `HumanGate.show_waiting`, `HumanGate.forget`,
-  `HumanGate.waiting_conversations`, and `TurnTracker.live_on`. Turn invariants 3, 4, 8, and 11 are
+  `HumanGate.waiting_conversations`, `HumanGate(title_of=...)` (so a card's text names its conversation
+  on a channel that prints alerts rather than drawing them), and `TurnTracker.live_on`. Turn invariants 3, 4, 8, and 11 are
   updated, and invariant 12 states the rule.
 - **Every approval decision is recorded and shown again afterwards.** Who decided each gated call (you,
   the reviewer, an unattended denial, or a turn stopped before anyone answered) is saved with the

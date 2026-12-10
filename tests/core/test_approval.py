@@ -658,6 +658,8 @@ async def test_background_waiting_calls_raise_one_alert_each(tmp_path):
         assert not first.done() and not second.done()
         (text, conversation_id, url, _) = channel.alerts[-1]
         assert "execute_python" in text and url is None
+        # Named in words as well as by id, since a channel with no card surface prints only the text.
+        assert repr(assistant._conversation_title(background)) in text
         assert conversation_id == background
         groups = [group for _, _, _, group in channel.alerts]
         assert len(set(groups)) == 2  # one card per call
