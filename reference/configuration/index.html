@@ -4273,7 +4273,9 @@ See <a href="#who-may-change-which-key">who may change which key</a>.</p>
 </span></code></pre></div>
 <p>Startup-only: a reviewer's client is built per call from the values this file had at startup.</p>
 <h2 id="mcpserver"><code>[[mcp.server]]</code><a class="headerlink" href="#mcpserver" title="Permanent link">&para;</a></h2>
-<p>Remote MCP servers to connect at startup. An array of tables: one <code>[[mcp.server]]</code> header per server.</p>
+<p>MCP servers to connect at startup: remote ones by <code>url</code>, or local programs Kokua launches and talks to over
+stdio by <code>command</code>. An array of tables: one <code>[[mcp.server]]</code> header per server, each with exactly one of
+<code>url</code> and <code>command</code>.</p>
 <table>
 <thead>
 <tr>
@@ -4285,8 +4287,23 @@ See <a href="#who-may-change-which-key">who may change which key</a>.</p>
 <tbody>
 <tr>
 <td><code>url</code></td>
-<td>yes</td>
-<td>the server's endpoint</td>
+<td>one of <code>url</code> / <code>command</code></td>
+<td>a remote server's endpoint</td>
+</tr>
+<tr>
+<td><code>command</code></td>
+<td>one of <code>url</code> / <code>command</code></td>
+<td>the program to launch for a local server, found on Kokua's <code>PATH</code></td>
+</tr>
+<tr>
+<td><code>args</code></td>
+<td>no (command only)</td>
+<td>a list of strings passed to <code>command</code></td>
+</tr>
+<tr>
+<td><code>env</code></td>
+<td>no (command only)</td>
+<td>a list of environment variable <em>names</em> passed through to the process</td>
 </tr>
 <tr>
 <td><code>name</code></td>
@@ -4295,7 +4312,7 @@ See <a href="#who-may-change-which-key">who may change which key</a>.</p>
 </tr>
 <tr>
 <td><code>token_env</code></td>
-<td>no</td>
+<td>no (url only)</td>
 <td>environment variable holding a bearer token, read at startup</td>
 </tr>
 <tr>
@@ -4312,7 +4329,7 @@ an auth challenge. The token stays in the environment, never in this file.</p>
 <p><code>description</code> is the server's line in the catalogue: what an agent deferring the server reads in
 <code>available_tools</code> when deciding whether to load it (see <a href="#resident"><code>resident</code></a>), and what
 <code>list_capabilities</code> and <code>kokua --list-toolsets</code> print. Unset, it reads <code>Tools from the MCP server at
-&lt;url&gt;.</code>, which says where the server is and nothing about what it does, so it is worth writing for any
+&lt;url&gt;.</code> (or <code>Tools from the local MCP server</code> and the command line), which says where the server is and nothing about what it does, so it is worth writing for any
 server an agent defers. It must be a string.</p>
 <div class="language-toml highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="k">[[mcp.server]]</span>
 </span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="n">url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"https://api.githubcopilot.com/mcp/"</span>
@@ -4323,7 +4340,19 @@ server an agent defers. It must be a string.</p>
 </span><span id="__span-14-7"><a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a><span class="n">url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"https://broker.example.com/mcp"</span>
 </span><span id="__span-14-8"><a id="__codelineno-14-8" name="__codelineno-14-8" href="#__codelineno-14-8"></a><span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stocks"</span>
 </span><span id="__span-14-9"><a id="__codelineno-14-9" name="__codelineno-14-9" href="#__codelineno-14-9"></a><span class="n">description</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Stock quotes and fundamentals, and placing trades."</span>
+</span><span id="__span-14-10"><a id="__codelineno-14-10" name="__codelineno-14-10" href="#__codelineno-14-10"></a>
+</span><span id="__span-14-11"><a id="__codelineno-14-11" name="__codelineno-14-11" href="#__codelineno-14-11"></a><span class="k">[[mcp.server]]</span>
+</span><span id="__span-14-12"><a id="__codelineno-14-12" name="__codelineno-14-12" href="#__codelineno-14-12"></a><span class="n">command</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"claude"</span>
+</span><span id="__span-14-13"><a id="__codelineno-14-13" name="__codelineno-14-13" href="#__codelineno-14-13"></a><span class="n">args</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"mcp"</span><span class="p">,</span><span class="w"> </span><span class="s2">"serve"</span><span class="p">]</span>
+</span><span id="__span-14-14"><a id="__codelineno-14-14" name="__codelineno-14-14" href="#__codelineno-14-14"></a><span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"claude_code"</span>
 </span></code></pre></div>
+<p>A command server starts when Kokua does and stops on reload, restart, and shutdown. Without <code>env</code>, it
+gets the MCP SDK's minimal environment (<code>HOME</code>, <code>PATH</code>, <code>USER</code>, <code>SHELL</code>, <code>TERM</code>, <code>LOGNAME</code>); <code>env</code> names
+more variables to pass through, and like <code>token_env</code> it holds names, never values. <strong>A command server can
+only be added by editing this file.</strong> The <code>add_mcp_server</code> tool and the <code>--mcp</code> flag take a URL and nothing
+else, because a server the assistant could add as a command would let it run any program with no gate in
+front of it. A local server's tools reach the shell as surely as <code>run_command</code> does, so name the server in
+an approval list (see <a href="#assistanttools"><code>[assistant.tools]</code></a>) unless you mean its tools to run unasked.</p>
 <p>Servers added at runtime with the <code>add_mcp_server</code> tool are appended here automatically, with a <code>name</code>
 derived from the host and a numeric suffix if that name is taken (by another server, or by any toolset,
 skill, or collection), so the file always loads. Nothing can use that server until the assistant is

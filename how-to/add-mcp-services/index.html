@@ -970,6 +970,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#local-command-servers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Local command servers
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#authentication" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1654,6 +1665,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#local-command-servers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Local command servers
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#authentication" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1779,9 +1801,10 @@
 
 
 <h1 id="add-an-mcp-service">Add an MCP service<a class="headerlink" href="#add-an-mcp-service" title="Permanent link">&para;</a></h1>
-<p>Kokua connects to remote <a href="https://modelcontextprotocol.io">MCP</a> servers and hands their tools to the
-agents that ask for them. There are two ways in: a <code>[[mcp.server]]</code> table in <code>config.toml</code>, connected at
-startup, or the assistant's own <code>add_mcp_server</code> tool, called mid-conversation. Both end at the same
+<p>Kokua connects to <a href="https://modelcontextprotocol.io">MCP</a> servers, remote ones by URL and
+<a href="#local-command-servers">local programs</a> it launches itself, and hands their tools to the agents that ask
+for them. There are two ways in: a <code>[[mcp.server]]</code> table in <code>config.toml</code>, connected at startup, or the
+assistant's own <code>add_mcp_server</code> tool, called mid-conversation (remote servers only). Both end at the same
 place, and it is the step people miss:</p>
 <blockquote>
 <p>A configured server is a <strong>toolset</strong>, named by its <code>name</code>. It reaches an agent only when that agent's
@@ -1789,7 +1812,8 @@ place, and it is the step people miss:</p>
 </blockquote>
 <p>Connect a server without naming it in an agent and you get a working connection nothing can use.</p>
 <h2 id="add-one-in-configtoml">Add one in <code>config.toml</code><a class="headerlink" href="#add-one-in-configtoml" title="Permanent link">&para;</a></h2>
-<p>Each server is its own array-of-tables entry. <code>url</code> and <code>name</code> are both required.</p>
+<p>Each server is its own array-of-tables entry, with a <code>name</code> and exactly one of <code>url</code> (a remote server)
+or <code>command</code> (a <a href="#local-command-servers">local one</a>).</p>
 <div class="language-toml highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="k">[[mcp.server]]</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="n">url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"https://broker.example.com/mcp"</span>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stocks"</span>
@@ -1810,8 +1834,13 @@ place, and it is the step people miss:</p>
 <tbody>
 <tr>
 <td><code>url</code></td>
-<td>yes</td>
-<td>The server endpoint.</td>
+<td>one of <code>url</code> / <code>command</code></td>
+<td>A remote server's endpoint.</td>
+</tr>
+<tr>
+<td><code>command</code>, <code>args</code>, <code>env</code></td>
+<td>one of <code>url</code> / <code>command</code></td>
+<td>A local server: see <a href="#local-command-servers">below</a>.</td>
 </tr>
 <tr>
 <td><code>name</code></td>
@@ -1820,7 +1849,7 @@ place, and it is the step people miss:</p>
 </tr>
 <tr>
 <td><code>token_env</code></td>
-<td>no</td>
+<td>no (url only)</td>
 <td>Name of an <strong>environment variable</strong> holding a bearer token. Never the token itself.</td>
 </tr>
 <tr>
@@ -1849,6 +1878,42 @@ configured but not currently connected simply contributes nothing rather than fa
 exception is a server the agent loads on demand (left out of its <code>resident</code> list): that one refuses to
 load while it is disconnected, and stays loadable, because a load is recorded as done and an empty one
 would stay empty after the server came back.</p>
+<h2 id="local-command-servers">Local command servers<a class="headerlink" href="#local-command-servers" title="Permanent link">&para;</a></h2>
+<p>Many MCP servers are not services at all but programs you run, speaking MCP over stdin and stdout. Give
+one a <code>command</code> instead of a <code>url</code>, and Kokua launches it at startup and stops it on reload, restart, and
+shutdown:</p>
+<div class="language-toml highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">[[mcp.server]]</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"claude_code"</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">command</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"claude"</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">args</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"mcp"</span><span class="p">,</span><span class="w"> </span><span class="s2">"serve"</span><span class="p">]</span>
+</span></code></pre></div>
+<p><code>command</code> is found on Kokua's <code>PATH</code>, and <code>args</code> is a list of strings. The process gets the MCP SDK's
+minimal environment (<code>HOME</code>, <code>PATH</code>, <code>USER</code>, <code>SHELL</code>, <code>TERM</code>, <code>LOGNAME</code>); to pass more, list the variable
+<em>names</em> in <code>env</code> (<code>env = ["ANTHROPIC_API_KEY"]</code>), whose values are read from Kokua's own environment, so
+no secret enters <code>config.toml</code>. A command that is missing, exits at once, or does not answer the MCP
+handshake within 30 seconds is logged as <code>Could not connect MCP server &lt;command line&gt;; continuing without
+it</code>, and Kokua starts without it, with one exception: a server that an approval list gates <em>and</em> an agent
+holds resident. That gate would hold back nothing, and Kokua treats a gate holding back nothing as a
+mistake rather than a no-op, so it refuses to start until the command works or the entry goes. Leave a
+gated command server out of the agent's <code>resident</code> list, so it loads on demand, and a missing command
+costs only that server.</p>
+<p><strong>A command server can only come from this file.</strong> <code>add_mcp_server</code> and the <code>--mcp</code> flag take a URL and
+nothing else, because a server the assistant could add as a command would let it run any program it
+liked, with no gate in front of it.</p>
+<p>The example above is <a href="https://docs.claude.com/en/docs/claude-code/overview">Claude Code</a>'s own server,
+and it is worth knowing what it hands over. It exposes Claude Code's tools (<code>Bash</code>, <code>Read</code>, <code>Write</code>,
+<code>Edit</code>, <code>WebFetch</code>, <code>WebSearch</code>, ...), an <code>Agent</code> tool that runs a task on a Claude sub-agent and returns
+its answer, and a set of tools that only make sense inside a Claude Code session (<code>CronCreate</code>,
+<code>EnterWorktree</code>, <code>PushNotification</code>, ...). <code>Bash</code> reaches your shell as surely as <code>run_command</code> does, so
+gate the server before any agent holds it:</p>
+<div class="language-toml highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">[assistant.tools]</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="n">review</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"compute.run_command"</span><span class="p">,</span><span class="w"> </span><span class="s2">"claude_code"</span><span class="p">]</span><span class="w">   </span><span class="c1"># alongside whatever your list already holds</span>
+</span></code></pre></div>
+<p>An agent declaring <code>available = "all"</code> picks the server up on the next restart, gated or not. <code>claude</code>
+must be installed and logged in on the machine Kokua runs on, which is not necessarily the one your
+browser is on. Claude Code's <code>Agent</code> sub-agent cannot ask you anything through MCP: what it may do on its
+own is decided by Claude Code's permission settings, not by Kokua's approval gate, which sees only the
+<code>Agent</code> call itself.</p>
 <h2 id="authentication">Authentication<a class="headerlink" href="#authentication" title="Permanent link">&para;</a></h2>
 <p>Three modes, chosen automatically:</p>
 <ul>
@@ -1878,20 +1943,20 @@ is your own computer, the approved code is delivered there, nothing is listening
 listener waits five minutes before failing. Nothing about the failure points at the cause, which is why
 the authorization message names the callback address.</p>
 <p>Fix it by pinning the callback to a port you can reach, in <code>[mcp]</code>:</p>
-<div class="language-toml highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">[mcp]</span>
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">oauth_callback_port</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8765</span>
+<div class="language-toml highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">[mcp]</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="n">oauth_callback_port</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8765</span>
 </span></code></pre></div>
 <p>Then forward that port from the machine you browse on, before you ask for the connection:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>ssh<span class="w"> </span>-L<span class="w"> </span><span class="m">8765</span>:localhost:8765<span class="w"> </span>kokua-host
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>ssh<span class="w"> </span>-L<span class="w"> </span><span class="m">8765</span>:localhost:8765<span class="w"> </span>kokua-host
 </span></code></pre></div>
 <p>The redirect URI stays <code>http://localhost:8765/callback</code>, which is what you want: OAuth providers
 routinely accept a loopback redirect and reject any other plain-HTTP one (RFC 8252's loopback
 exception), so tunnelling works where pointing the callback at a hostname may not.</p>
 <p>If your provider does accept a non-loopback redirect, you can skip the tunnel by naming the Kokua host
 instead:</p>
-<div class="language-toml highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">[mcp]</span>
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="n">oauth_callback_host</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"kokua.lan"</span>
-</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">oauth_callback_port</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8765</span>
+<div class="language-toml highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="k">[mcp]</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="n">oauth_callback_host</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"kokua.lan"</span>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="n">oauth_callback_port</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8765</span>
 </span></code></pre></div>
 <p>That value is both the interface the callback server binds and the host in the registered redirect URI,
 so it has to resolve to Kokua from your browser as well as from Kokua itself. The authorization code
@@ -1907,10 +1972,10 @@ Refusing up front is the safe order: once you approve, the provider sends your b
 authorization code with it, to whatever is listening on that port. (PKCE keeps that code useless
 without the verifier Kokua holds, but nothing else should receive it.)</p>
 <p>To find the other program, and then move Kokua off its port:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>lsof<span class="w"> </span>-nP<span class="w"> </span>-iTCP:8765<span class="w"> </span>-sTCP:LISTEN
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>lsof<span class="w"> </span>-nP<span class="w"> </span>-iTCP:8765<span class="w"> </span>-sTCP:LISTEN
 </span></code></pre></div>
-<div class="language-toml highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="k">[mcp]</span>
-</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="n">oauth_callback_port</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8767</span>
+<div class="language-toml highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="k">[mcp]</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="n">oauth_callback_port</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8767</span>
 </span></code></pre></div>
 <p>Forward the new port instead if you tunnel. A provider that rejects the new redirect URI is holding the
 client registration made under the old port. Delete that server's file from the <code>client_info</code> folder
@@ -2007,7 +2072,7 @@ namespace, and a toolset nobody declares costs nothing to leave unnamed. The cos
 here rather than there: a server does cost something. So check your own work, by asking the assistant to
 delegate to the agent that should have it and list its tools.</p>
 <h2 id="the-mcp-flag">The <code>--mcp</code> flag<a class="headerlink" href="#the-mcp-flag" title="Permanent link">&para;</a></h2>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>uv<span class="w"> </span>run<span class="w"> </span>kokua<span class="w"> </span>--mcp<span class="w"> </span>https://broker.example.com/mcp<span class="w"> </span>--mcp<span class="w"> </span>https://other.example.com/mcp
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>uv<span class="w"> </span>run<span class="w"> </span>kokua<span class="w"> </span>--mcp<span class="w"> </span>https://broker.example.com/mcp<span class="w"> </span>--mcp<span class="w"> </span>https://other.example.com/mcp
 </span></code></pre></div>
 <p>Two caveats, both from the flag-over-file precedence rule:</p>
 <ul>

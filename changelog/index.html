@@ -2256,6 +2256,17 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
 <li>
+<p><strong><code>[[mcp.server]]</code> can launch a local MCP server.</strong> Most MCP servers are programs speaking MCP over
+  stdio rather than services at a URL, and Kokua could only reach the second kind. An entry now takes
+  <code>command</code> (with optional <code>args</code>, and <code>env</code>, a list of variable names passed through from Kokua's
+  environment) in place of <code>url</code>; Kokua starts the process at boot and stops it on reload, restart, and
+  shutdown, and skips one that does not answer the MCP handshake within 30 seconds. A command server comes from <code>config.toml</code> alone: <code>add_mcp_server</code> and <code>--mcp</code> still take only
+  a URL, because a server the assistant could add as a command would let it run any program with no gate.
+  Claude Code's <code>claude mcp serve</code> is the worked example in
+  <a href="https://saxman.info/kokua/how-to/add-mcp-services/#local-command-servers">Add an MCP service</a>. New:
+  <code>mcp.connect_command</code>, <code>mcp.connection_for</code>, <code>MCPServerConfig.source</code>.</p>
+</li>
+<li>
 <p><strong>Python 3.15 is not supported yet, and the install commands say so.</strong> Kokua installs AIMU's <code>memory</code>
   extra, whose ChromaDB dependency needs <code>onnxruntime</code>, and onnxruntime publishes no Python 3.15 wheels,
   so an install on 3.15 fails. The README and docs now say Python 3.14 rather than 3.14+, and the install
