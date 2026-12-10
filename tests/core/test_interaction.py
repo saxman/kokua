@@ -436,7 +436,7 @@ async def test_the_parser_can_read_the_context_it_was_given():
     assert await task == "the plan"
 
 
-async def test_leaving_a_conversation_answers_its_decision_with_its_default():
+async def test_leaving_a_conversation_sends_its_decision_back_to_waiting():
     gate = _gate(_UI())
 
     async def prompt():
@@ -445,31 +445,74 @@ async def test_leaving_a_conversation_answers_its_decision_with_its_default():
     task = asyncio.create_task(gate.decide(prompt, lambda raw, text: "parsed", default="fallback"))
     await asyncio.sleep(0)
     gate.leave("c1")
-    assert await task == "fallback"
+    await asyncio.sleep(0.02)
+    assert not task.done()
+    assert not gate.decision.pending
+    assert gate.waiting_conversations() == ["c1"]
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
 
 
-async def test_a_decision_on_a_turn_switched_away_from_takes_its_default():
-    """The same rule a gated tool call gets, for the same reason: a question is only put to someone
-    who is there to answer it. A plan review drawn into the conversation the user moved to asks them
-    about a turn they are not reading, and the `plan_review` frame is not muted, so without this the
-    page would draw it exactly there."""
+async def test_a_switched_away_decision_waits_and_asks_once_shown():
+    """A question is only put to someone who is there to answer it, so a plan review for a turn the
+    user left waits for them rather than taking its safe answer: leaving a turn running is not a reply."""
     ui = _UI()
-    gate = HumanGate(ui, active_id=lambda: "c1", is_proactive=lambda: False, turn_conversation=lambda: "elsewhere")
-
+    viewing = {"id": "b"}
+    gate = _away_gate(ui, viewing)
     asked = []
 
     async def prompt():
         asked.append("asked")
 
-    answer = await asyncio.wait_for(
-        gate.decide(prompt, lambda raw, text: "parsed", default="rejected", about="whether to proceed with its plan"),
-        timeout=_SETTLE_TIMEOUT,
+    task = asyncio.create_task(
+        gate.decide(prompt, lambda raw, text: raw, default="rejected", about="whether to proceed with its plan")
     )
+    await _until(lambda: len(ui.alerts) == 1)
+    assert asked == [] and not task.done()
+    assert ui.alerts == [
+        "A turn you switched away from is waiting for you to answer whether to proceed with its plan. "
+        "Open the conversation to answer it."
+    ]
+    assert ui.alert_groups == ["a:decision"]
+    assert ui.alert_conversations == ["a"]
+    assert gate.waiting_conversations() == ["a"]
 
-    assert answer == "rejected"
-    assert asked == []
-    assert len(ui.alerts) == 1
-    assert "whether to proceed with its plan" in ui.alerts[0]
+    viewing["id"] = "a"
+    await gate.show_waiting("a")
+    await _until(lambda: gate.decision.pending)
+    assert asked == ["asked"]
+    assert ui.retired_alerts == ["a:decision"]
+
+    assert gate.resolve_reply("go", "go") is True
+    assert await asyncio.wait_for(task, timeout=_SETTLE_TIMEOUT) == "go"
+    assert ui.retired_alerts == ["a:decision"]  # retired once
+    assert gate.waiting_conversations() == []
+
+
+async def test_a_waiting_decision_does_not_hold_the_slot_for_another_conversation():
+    ui = _UI()
+    viewing = {"id": "b"}
+    turn = {"id": "a"}
+    gate = _away_gate(ui, viewing, turn=lambda: turn["id"])
+    asked = []
+
+    async def prompt():
+        asked.append("asked")
+
+    waiting = asyncio.create_task(gate.decide(prompt, lambda raw, text: raw, default="rejected"))
+    await _until(lambda: len(ui.alerts) == 1)
+
+    turn["id"] = "b"
+    viewed = asyncio.create_task(gate.decide(prompt, lambda raw, text: raw, default="rejected"))
+    await _until(lambda: gate.decision.pending)
+    assert asked == ["asked"]
+    assert gate.decision.conversation_id == "b"
+    assert gate.resolve_reply("yes", "yes") is True
+    assert await asyncio.wait_for(viewed, timeout=_SETTLE_TIMEOUT) == "yes"
+    assert not waiting.done()
+    waiting.cancel()
+    await asyncio.gather(waiting, return_exceptions=True)
+    assert ui.retired_alerts == ["a:decision"]  # cancelling the turn takes its card down
 
 
 async def test_an_unattended_turn_is_never_asked_to_decide():
@@ -487,7 +530,8 @@ async def test_an_unattended_turn_is_never_asked_to_decide():
 async def test_a_decision_queued_behind_another_rechecks_the_switch():
     """Two questions at once is a shape a workflow can produce (a plugin's is arbitrary code, and
     `WorkflowContext` hands it `decide`), so the second waits inside `PendingRequest.ask` with its
-    check already made, exactly as a round's second gated call does."""
+    check already made, exactly as a round's second gated call does. After a switch it is not put to
+    the conversation the user moved to: both questions wait for their own."""
     viewing = {"id": "c1"}
     ui = _UI()
     gate = HumanGate(ui, active_id=lambda: viewing["id"], is_proactive=lambda: False, turn_conversation=lambda: "c1")
@@ -498,20 +542,23 @@ async def test_a_decision_queued_behind_another_rechecks_the_switch():
 
     holds_the_slot = asyncio.create_task(gate.decide(prompt, lambda raw, text: raw, default="rejected"))
     queued = asyncio.create_task(gate.decide(prompt, lambda raw, text: raw, default="rejected"))
-    async with asyncio.timeout(_SETTLE_TIMEOUT):
-        while not gate.decision.pending:
-            await asyncio.sleep(0.001)
+    await _until(lambda: gate.decision.pending)
 
     viewing["id"] = "c2"
     gate.leave("c1")
-
-    assert await holds_the_slot == "rejected"
-    try:
-        assert await asyncio.wait_for(queued, timeout=_SETTLE_TIMEOUT) == "rejected"
-    except TimeoutError:
-        raise AssertionError("the queued question was put to the conversation the user switched to") from None
+    await _until(lambda: len(ui.alerts) >= 1)
+    await asyncio.sleep(0.05)
     assert asked == ["asked"]  # the one prompt, raised before the switch
-    assert len(ui.alerts) == 2  # each question says it took its safe answer
+    assert not holds_the_slot.done() and not queued.done()
+
+    viewing["id"] = "c1"
+    await gate.show_waiting("c1")
+    for _ in range(2):
+        await _until(lambda: gate.decision.pending)
+        assert gate.resolve_reply("ok", "ok") is True
+        await asyncio.sleep(0.01)
+    answers = await asyncio.wait_for(asyncio.gather(holds_the_slot, queued), timeout=_SETTLE_TIMEOUT)
+    assert answers == ["ok", "ok"]
 
 
 async def test_approval_takes_precedence_over_a_waiting_decision():
@@ -528,7 +575,10 @@ async def test_approval_takes_precedence_over_a_waiting_decision():
     assert gate.resolve_reply("y", "y") is True
     assert await approval is True
     gate.leave("c1")
-    assert await decision is None
+    await asyncio.sleep(0.02)
+    assert not decision.done()  # taken back to wait for its conversation, not answered with its default
+    decision.cancel()
+    await asyncio.gather(decision, return_exceptions=True)
 
 
 async def test_a_raising_parser_abandons_the_decision_instead_of_crashing_the_serve_loop():

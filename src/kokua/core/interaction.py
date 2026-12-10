@@ -277,9 +277,8 @@ class _SwitchedAway(Exception):
     """The viewed conversation moved on before a question could be put up.
 
     Flow control, not a failure: ``approve`` catches it and goes back to waiting for its conversation,
-    and ``decide`` answers with its safe default, each the way it does for a switch noticed earlier. It
-    travels as an exception because the prompt callable is where the question has to be asked one last
-    time: for a decision, the only code ``PendingRequest.ask`` runs while holding the lock that orders
+    and ``decide`` does the same. It travels as an exception because the prompt callable is where the
+    question has to be asked one last time: for a decision, the only code ``PendingRequest.ask`` runs while holding the lock that orders
     the askers; for an approval, the first code ``PendingApprovals.ask`` runs once the call is
     registered for ``HumanGate.leave`` to reach.
     """
@@ -473,23 +472,12 @@ class HumanGate:
         self._waiting[key] = conversation
         try:
             while True:
-                shows = self._shows.get(conversation, 0)
-                if not self._shown(conversation):
-                    # A card only when the user is elsewhere: a conversation in view that is waiting for its
-                    # repaint has nowhere else to point them.
-                    off_screen = conversation != self._active_id()
-                    if off_screen and waiting not in self._alert_groups.get(conversation, ()):
-                        await self._raise_alert(
-                            conversation,
-                            waiting,
-                            f"A turn you switched away from is waiting for you to approve {label}. "
-                            "Open the conversation to answer it.",
-                        )
-                    # Re-read after the card's await: a show landing inside it has already popped the
-                    # event this would otherwise wait on.
-                    if self._shows.get(conversation, 0) == shows:
-                        await self._shown_event(conversation).wait()
-                    continue
+                await self._wait_until_shown(
+                    conversation,
+                    waiting,
+                    f"A turn you switched away from is waiting for you to approve {label}. "
+                    "Open the conversation to answer it.",
+                )
                 await self._retire_alert(conversation, waiting)
                 if escalation is not None:
                     reviewed, escalation = escalation, None
@@ -557,6 +545,23 @@ class HumanGate:
             return False
         return self._left_at.get(conversation, -1) < self._shows.get(conversation, 0)
 
+    async def _wait_until_shown(self, conversation: Optional[str], group: str, text: str) -> None:
+        """Sleep until ``conversation`` is :meth:`_shown`, with a card in ``group`` while the user is elsewhere.
+
+        Shared by a gated call and a workflow decision, so both wait by one rule. The card is raised
+        once per ``group`` (through :meth:`_raise_alert`, so ``show_waiting`` retires it) and only when
+        the user is elsewhere: a conversation in view that is waiting for its repaint has nowhere else
+        to point them. The caller retires the card once it has what it waited for.
+        """
+        while not self._shown(conversation):
+            shows = self._shows.get(conversation, 0)
+            if conversation != self._active_id() and group not in self._alert_groups.get(conversation, ()):
+                await self._raise_alert(conversation, group, text)
+            # Re-read after the card's await: a show landing inside it has already popped the
+            # event this would otherwise wait on.
+            if self._shows.get(conversation, 0) == shows:
+                await self._shown_event(conversation).wait()
+
     def _shown_event(self, conversation: Optional[str]) -> asyncio.Event:
         return self._shown_events.setdefault(conversation, asyncio.Event())
 
@@ -601,23 +606,20 @@ class HumanGate:
     ) -> Any:
         """Ask the user something on a workflow's behalf and wait for the answer.
 
-        ``default`` is what the question answers with when the user navigated away from the turn that
-        raised it (whether before it was asked or, through :meth:`leave`, while it was up), or when the
-        workflow's parser raised on the reply. It is passed per call rather than fixed at construction
+        ``default`` is what the question answers with when the workflow's parser raised on the reply. A
+        question is never answered with it for a switch: it waits. It is passed per call rather than fixed at construction
         because it is the workflow's safe answer, not the core's: "reject" for a plan review, but a
         different word for the next workflow along.
 
-        **A question is only put to someone who is there to answer it**, which is the rule
-        ``approve`` follows too, in the same two conditions: nobody is at the keyboard (an unattended
-        turn), or the keyboard is showing something else (a turn the user switched away from).
-        ``approve`` waits out the second condition; this one still takes its safe answer there. The
-        consequences differ, and the unattended one is the worse of
-        the two: a switched-away question drawn anyway would be put to the wrong reader (a
-        ``plan_review`` frame is no more muted than an ``approval`` one), while an unattended one
-        would not be answered at all and would hold the firing open until the process restarted. No
-        path reaches here from an unattended turn today, since ``_unattended_body`` calls
-        ``agent.run`` rather than dispatching a workflow; the check is here because it is the same
-        rule, and because the failure it would prevent has no other recovery.
+        **A question is only put to someone who is there to answer it**, which is the rule ``approve``
+        follows, by the same machinery. A turn the user switched away from does not take its safe answer:
+        it raises one card for the conversation (:meth:`_raise_alert`, so ``show_waiting`` retires it)
+        and waits until the conversation is shown, then asks. A switch away from a question already up
+        reaches it through :meth:`leave`, which withdraws it, and it waits again. Only an unattended turn
+        takes ``default`` without asking, since nobody will ever come to answer and the firing would be
+        held open until the process restarted. No path reaches here from an unattended turn today, since
+        ``_unattended_body`` calls ``agent.run`` rather than dispatching a workflow; the check is here
+        because it is the same rule, and because the failure it would prevent has no other recovery.
 
         ``about`` is how the card names the question, and it belongs to the asker for the reason
         ``parse`` does: only the workflow knows what it was asking. The default is deliberately
@@ -630,55 +632,48 @@ class HumanGate:
         if self._is_proactive():
             return default
         turn_conversation = self._turn_conversation()
-        if turn_conversation != self._active_id():
-            return await self._answer_switched_away(about, turn_conversation, default)
+        group = f"{turn_conversation}:decision"
 
-        async def prompt_unless_switched_away() -> None:
+        async def prompt_if_shown() -> None:
             # Asked again under the lock that orders the askers, as `approve` does and for the same
-            # reason: the check above is as old as the wait for the slot. Nothing in Kokua's own
-            # planning workflow queues here, since it asks one question at a time and a second
-            # conversation's question is refused by the check above before it can queue, but a
-            # workflow is a plugin seam and a plugin's is arbitrary code: two questions asked
-            # concurrently is a shape this class has to answer for.
-            if self._turn_conversation() != self._active_id():
+            # reason: the wait above is as old as the lock's queue. A workflow is a plugin seam and a
+            # plugin's is arbitrary code, so two questions asked concurrently is a shape this class has
+            # to answer for.
+            if not self._shown(turn_conversation):
                 raise _SwitchedAway
             await prompt()
 
         key = next(self._keys)
         self._waiting[key] = turn_conversation
         try:
-            answer = await self.decision.ask(
-                prompt_unless_switched_away,
-                context=context,
-                parse=parse,
-                default=default,
-                retire=self._ui.retire_prompt,
-                conversation_id=turn_conversation,
-            )
-        except _SwitchedAway:
-            return await self._answer_switched_away(about, turn_conversation, default)
+            while True:
+                # One card per conversation, not per question: a workflow that asks repeatedly should
+                # supersede its own card rather than stack one per attempt, and unlike a tool call there
+                # is no name here to tell two questions apart. Waiting happens before the slot is
+                # taken, so a question nobody can see never holds it against another conversation's.
+                await self._wait_until_shown(
+                    turn_conversation,
+                    group,
+                    f"A turn you switched away from is waiting for you to answer {about}. "
+                    "Open the conversation to answer it.",
+                )
+                await self._retire_alert(turn_conversation, group)
+                try:
+                    answer = await self.decision.ask(
+                        prompt_if_shown,
+                        context=context,
+                        parse=parse,
+                        default=default,
+                        retire=self._ui.retire_prompt,
+                        conversation_id=turn_conversation,
+                    )
+                except _SwitchedAway:
+                    continue
+                if answer is not _WITHDRAWN:  # `leave` takes the question back, and it waits again
+                    return answer
         finally:
             del self._waiting[key]
-        if answer is _WITHDRAWN:  # `leave` took the question back for a switch
-            return await self._answer_switched_away(about, turn_conversation, default)
-        return answer
-
-    async def _answer_switched_away(self, about: str, turn_conversation: Optional[str], default: Any) -> Any:
-        """Answer a workflow's question with its own safe answer, because its turn left the screen.
-
-        The card can only repeat what the asker said the question was about: its words belong to the
-        workflow that asked it, where an approval's card names a tool the core knows.
-        """
-        await self._ui.alert(
-            f"A turn you switched away from asked you {about}. It took its own safe answer, "
-            "because answering means reading the question, and that turn is not on screen.",
-            conversation_id=turn_conversation,
-            # One card per conversation, not per question: a workflow that asks repeatedly should
-            # supersede its own card rather than stack one per attempt, and unlike a tool call there
-            # is no name here to tell two questions apart.
-            group=f"{turn_conversation}:decision",
-        )
-        return default
+            await self._retire_alert(turn_conversation, group)
 
     def resolve_reply(self, raw: str, text: str, *, approval_id: Optional[int] = None) -> bool:
         """Route an inbound message to whichever request is outstanding. Returns whether it was consumed.
