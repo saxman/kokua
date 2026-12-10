@@ -11,7 +11,7 @@ from aimu.tools import Denied
 from kokua.config.schema import AssistantConfig, ReviewerConfig
 from kokua.core.approval import DEFAULT_POLICY, ApprovalPolicies, ApprovalPolicy
 from kokua.core.auto_approval import AutoApproval, Outcome, Review, ReviewContext, current_review_context
-from kokua.core.interaction import UNATTENDED_DENIAL, HumanGate, PendingApprovals, PendingRequest
+from kokua.core.interaction import UNATTENDED_DENIAL, HumanGate, PendingApprovals, PendingRequest, _WITHDRAWN
 
 
 async def _noop() -> None:
@@ -219,8 +219,8 @@ async def test_cancelling_one_waiting_approval_leaves_the_other_waiting():
     async def retire(prompt_id):
         retired.append(prompt_id)
 
-    first = asyncio.create_task(approvals.ask(prompt, retire=retire))
-    second = asyncio.create_task(approvals.ask(prompt, retire=retire))
+    first = asyncio.create_task(approvals.ask(prompt, conversation_id="a", retire=retire))
+    second = asyncio.create_task(approvals.ask(prompt, conversation_id="a", retire=retire))
     await asyncio.sleep(0)
     assert approvals.count == 2
 
@@ -229,7 +229,7 @@ async def test_cancelling_one_waiting_approval_leaves_the_other_waiting():
         await first
     assert approvals.count == 1 and retired == [asked[0]]
 
-    assert approvals.resolve(True) is True  # the oldest left is the second
+    assert approvals.resolve(True, conversation_id="a") is True  # the oldest left is the second
     assert await second is True
     assert retired == asked and not approvals.pending
 
@@ -237,17 +237,97 @@ async def test_cancelling_one_waiting_approval_leaves_the_other_waiting():
 async def test_two_quick_unnamed_replies_answer_two_calls():
     """An answered call stays registered until its asker resumes; a second typed reply must skip it."""
     approvals = PendingApprovals()
-    first = asyncio.create_task(approvals.ask(_ignore_id))
-    second = asyncio.create_task(approvals.ask(_ignore_id))
+    first = asyncio.create_task(approvals.ask(_ignore_id, conversation_id="a"))
+    second = asyncio.create_task(approvals.ask(_ignore_id, conversation_id="a"))
     await asyncio.sleep(0)
 
-    assert approvals.resolve(True) is True
-    assert approvals.resolve(False) is True  # no yield in between: the first is answered, not yet gone
+    assert approvals.resolve(True, conversation_id="a") is True
+    assert (
+        approvals.resolve(False, conversation_id="a") is True
+    )  # no yield in between: the first is answered, not yet gone
     assert await first is True and await second is False
 
 
 async def _ignore_id(prompt_id) -> None:
     pass
+
+
+async def _noop_prompt(prompt_id) -> None:
+    pass
+
+
+async def _until(predicate) -> None:
+    """Wait, bounded, until `predicate()` holds; polled for the reason `_wait_for_prompt` is."""
+    async with asyncio.timeout(_SETTLE_TIMEOUT):
+        while not predicate():
+            await asyncio.sleep(0.001)
+
+
+async def test_a_typed_reply_never_answers_another_conversations_call():
+    approvals = PendingApprovals()
+    task = asyncio.create_task(approvals.ask(_noop_prompt, conversation_id="a"))
+    await _until(lambda: approvals.count == 1)
+    assert approvals.resolve(True, conversation_id="b") is False
+    assert approvals.resolve(True, conversation_id="a") is True
+    assert await task is True
+
+
+async def test_a_reply_naming_another_conversations_prompt_answers_nothing():
+    approvals = PendingApprovals()
+    shown: list[int] = []
+
+    async def prompt(prompt_id):
+        shown.append(prompt_id)
+
+    task = asyncio.create_task(approvals.ask(prompt, conversation_id="a"))
+    await _until(lambda: approvals.count == 1)
+    assert approvals.resolve(True, shown[0], conversation_id="b") is False
+    assert approvals.count == 1
+    assert approvals.resolve(True, shown[0], conversation_id="a") is True
+    assert await task is True
+
+
+async def test_withdrawing_a_conversation_returns_none_to_its_callers_only():
+    approvals = PendingApprovals()
+    shown: dict[str, int] = {}
+    retired: list[int] = []
+
+    def prompt_for(conversation):
+        async def prompt(prompt_id):
+            shown[conversation] = prompt_id
+
+        return prompt
+
+    async def retire(prompt_id):
+        retired.append(prompt_id)
+
+    first = asyncio.create_task(approvals.ask(prompt_for("a"), conversation_id="a", retire=retire))
+    second = asyncio.create_task(approvals.ask(prompt_for("b"), conversation_id="b", retire=retire))
+    await _until(lambda: approvals.count == 2)
+    assert approvals.waiting_conversations() == {"a", "b"}
+
+    approvals.withdraw("a")
+    assert await first is None
+    assert retired == [shown["a"]]
+    assert not second.done()
+    assert approvals.waiting_conversations() == {"b"}
+    assert approvals.resolve(True, conversation_id="b") is True
+    assert await second is True
+
+
+async def test_a_withdrawn_decision_returns_the_sentinel_and_frees_the_slot():
+    request: PendingRequest[str] = PendingRequest(default="abandoned")
+    asking = asyncio.create_task(request.ask(_noop, conversation_id="a"))
+    await _until(lambda: request.pending)
+    assert request.conversation_id == "a"
+    request.withdraw()
+    assert await asking is _WITHDRAWN
+    assert not request.pending and request.conversation_id is None
+
+    again = asyncio.create_task(request.ask(_noop))
+    await _until(lambda: request.pending)
+    request.resolve("yes")
+    assert await again == "yes"
 
 
 async def test_an_approval_whose_prompt_raised_retires_nothing():
@@ -261,7 +341,7 @@ async def test_an_approval_whose_prompt_raised_retires_nothing():
         retired.append(prompt_id)
 
     with pytest.raises(RuntimeError):
-        await approvals.ask(prompt, retire=retire)
+        await approvals.ask(prompt, conversation_id="a", retire=retire)
     assert retired == [] and not approvals.pending
 
 
@@ -549,7 +629,7 @@ async def _answer_the_prompt(gate, name, arguments, *, with_answer: bool) -> boo
         with contextlib.suppress(asyncio.CancelledError):
             await task
         raise AssertionError(f"approve({name!r}) never stopped to ask") from None
-    gate.approval.resolve(with_answer)
+    gate.approval.resolve(with_answer, conversation_id="c1")
     return await task
 
 
@@ -560,7 +640,7 @@ async def test_the_gate_names_the_asking_agent_on_its_prompt():
     async with asyncio.timeout(_SETTLE_TIMEOUT):
         while not gate.approval.pending:
             await asyncio.sleep(0.001)
-    gate.approval.resolve(True)
+    gate.approval.resolve(True, conversation_id="c1")
     assert await task is True
     assert ui.asked_by == ["coder"]
 
@@ -699,7 +779,7 @@ async def test_a_worker_that_only_confirms_a_tool_is_not_reviewed_for_it(monkeyp
     await asyncio.sleep(0)
     assert ui.asked == ["approve:run_command"]
     assert ui.auto_approvals == []
-    gate.approval.resolve(False)
+    gate.approval.resolve(False, conversation_id="c1")
     assert await task is False
 
 

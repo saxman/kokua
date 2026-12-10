@@ -64,7 +64,7 @@ async def test_approve_gated_tool_waits_for_routed_answer(tmp_path):
         await asyncio.sleep(0)  # let the policy register the pending approval and prompt
         assert assistant._human.approval.pending
         assert channel.sent  # a prompt was sent to the user
-        assistant._human.approval.resolve(True)
+        assistant._human.approval.resolve(True, conversation_id=assistant._active_id)
         assert await task is True
     finally:
         streaming_conversation.reset(token)
@@ -106,7 +106,9 @@ async def test_serve_loop_routes_message_to_pending_approval(tmp_path):
             pass
 
     assistant = await Assistant.create(_config(tmp_path), _OneMsg(), client=MockAsyncModelClient([]))
-    asking = asyncio.create_task(assistant._human.approval.ask(_noop_approval_prompt))
+    asking = asyncio.create_task(
+        assistant._human.approval.ask(_noop_approval_prompt, conversation_id=assistant._active_id)
+    )
     await asyncio.sleep(0)  # let it register as pending before the loop reads the "y"
 
     await assistant._serve_channel()
@@ -139,8 +141,8 @@ async def test_the_serve_loop_routes_an_id_tagged_reply_to_its_own_approval(tmp_
 
     channel = _Clicks([])
     assistant = await Assistant.create(_config(tmp_path), channel, client=MockAsyncModelClient([]))
-    older = asyncio.create_task(assistant._human.approval.ask(remember))
-    newer = asyncio.create_task(assistant._human.approval.ask(remember))
+    older = asyncio.create_task(assistant._human.approval.ask(remember, conversation_id=assistant._active_id))
+    newer = asyncio.create_task(assistant._human.approval.ask(remember, conversation_id=assistant._active_id))
     await asyncio.sleep(0)
     channel._ids = [asked[1], 999]  # the newer prompt, then one nothing is waiting on
 
@@ -189,7 +191,7 @@ async def test_concurrent_gated_calls_each_get_their_own_answer(tmp_path):
         prompts.append(name)
         # Yield first so the two gathered calls interleave, then answer this prompt by its own id.
         await asyncio.sleep(0)
-        assistant._human.approval.resolve(True, prompt_id)
+        assistant._human.approval.resolve(True, prompt_id, conversation_id=assistant._active_id)
 
     assistant._ui.ask_approval = fake_prompt
 
@@ -241,7 +243,7 @@ async def test_foreground_turn_prompts_for_approval(tmp_path):
         approve_task = asyncio.create_task(assistant._gate_for("assistant")("execute_python", {}))
         await asyncio.sleep(0.01)
         assert assistant._human.approval.pending
-        assistant._human.approval.resolve(True)
+        assistant._human.approval.resolve(True, conversation_id=assistant._active_id)
         assert await approve_task is True
     finally:
         streaming_conversation.reset(token)
@@ -250,7 +252,9 @@ async def test_foreground_turn_prompts_for_approval(tmp_path):
 async def test_switch_away_resolves_pending_approval_as_denied(tmp_path):
     cfg = _config(tmp_path)
     assistant = await Assistant.create(cfg, FakeChannel(), client_factory=lambda cid: MockAsyncModelClient([]))
-    asking = asyncio.create_task(assistant._human.approval.ask(_noop_approval_prompt))
+    asking = asyncio.create_task(
+        assistant._human.approval.ask(_noop_approval_prompt, conversation_id=assistant._active_id)
+    )
     await asyncio.sleep(0)
     await assistant.new_conversation()  # switching away
     assert await asking is False
@@ -1015,7 +1019,7 @@ async def test_a_workers_declared_policy_decides_its_calls(tmp_path):
         task = asyncio.create_task(assistant._human.approve("coder", "run_command", {"command": "ls"}))
         await asyncio.sleep(0.01)
         assert assistant._human.approval.pending
-        assistant._human.approval.resolve(False)
+        assistant._human.approval.resolve(False, conversation_id=assistant._active_id)
         assert await task is False
         # The entry agent has the default tier, which does not gate run_command.
         assert await assistant._human.approve("assistant", "run_command", {}) is True
@@ -1069,7 +1073,7 @@ async def test_review_entries_prompt_when_auto_approval_is_off(tmp_path):
         task = asyncio.create_task(assistant._gate_for("assistant")("run_command", {"command": "ls"}))
         await asyncio.sleep(0.01)
         assert assistant._human.approval.pending
-        assistant._human.approval.resolve(True)
+        assistant._human.approval.resolve(True, conversation_id=assistant._active_id)
         assert await task is True
     finally:
         streaming_conversation.reset(token)
@@ -1762,7 +1766,7 @@ async def test_a_gate_on_a_deferred_part_grant_prompts_end_to_end(tmp_path, monk
             while not assistant._human.approval.pending:
                 await asyncio.sleep(0.001)
         assert any("shelf.edit_shelf" in str(sent) for sent in channel.sent)
-        assistant._human.approval.resolve(False)
+        assistant._human.approval.resolve(False, conversation_id=assistant._active_id)
         assert await task is False
     finally:
         task.cancel()
@@ -1897,7 +1901,7 @@ async def test_a_gate_on_document_edits_prompts_for_an_agent_granted_only_a_coll
             while not assistant._human.approval.pending:
                 await asyncio.sleep(0.001)
         assert any("documents.edit_document" in str(sent) for sent in channel.sent)
-        assistant._human.approval.resolve(False)
+        assistant._human.approval.resolve(False, conversation_id=assistant._active_id)
         assert await task is False
     finally:
         streaming_conversation.reset(token)

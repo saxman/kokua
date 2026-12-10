@@ -3029,7 +3029,7 @@ async def test_a_pending_approval_still_takes_the_message_rather_than_the_runnin
     assistant = await Assistant.create(_config(tmp_path), channel, client=MockAsyncModelClient([]))
     bus = MessageBus()
     track_running_turn(assistant, bus)
-    asking = asyncio.create_task(assistant._human.approval.ask(noop_prompt))
+    asking = asyncio.create_task(assistant._human.approval.ask(noop_prompt, conversation_id=assistant._active_id))
     await asyncio.sleep(0)  # let it register as pending before the loop reads the "y"
 
     await assistant._serve_channel()

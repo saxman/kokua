@@ -35,6 +35,11 @@ T = TypeVar("T")
 
 _UNSET = object()  # distinguishes "no default given for this ask" from a legitimate default of None
 
+#: What a decision's ``ask`` returns when a conversation switch took the question back rather than the
+#: user answering it. Module-private and compared by identity, so no answer a workflow's parser can
+#: produce (including None) can be mistaken for it.
+_WITHDRAWN = object()
+
 #: Why a gated call in an unattended turn is refused, as the model reads it in the tool result. Without it
 #: the model sees only that the call was not approved, which reads like a call worth retrying, and has
 #: nothing to put in the report the user reads afterwards. It says the user can do it, not approve it next
@@ -61,10 +66,17 @@ class PendingRequest(Generic[T]):
         self._future: Optional[asyncio.Future] = None
         self._context: Any = None
         self._parse: Optional[Callable[[str, str], T]] = None
+        self._conversation_id: Optional[str] = None
 
     @property
     def pending(self) -> bool:
         return self._future is not None and not self._future.done()
+
+    @property
+    def conversation_id(self) -> Optional[str]:
+        """The conversation whose turn asked the outstanding question, None when nothing is pending or the
+        asker named none. A reply may only answer a question belonging to the conversation on screen."""
+        return self._conversation_id
 
     @property
     def context(self) -> Any:
@@ -79,6 +91,7 @@ class PendingRequest(Generic[T]):
         parse: Optional[Callable[[str, str], T]] = None,
         default: Any = _UNSET,
         retire: Optional[Callable[[], Awaitable[None]]] = None,
+        conversation_id: Optional[str] = None,
     ) -> T:
         """Send ``prompt`` and wait for the answer, serialized against any other asker.
 
@@ -102,6 +115,11 @@ class PendingRequest(Generic[T]):
         And a ``retire`` that fails is logged rather than raised: it runs in a ``finally``, where an
         exception would replace the answer this call is returning, and a channel that could not be
         told is not a reason to lose a decision the user already made.
+
+        ``conversation_id`` files the question under the conversation whose turn asked it, which is what
+        lets a reply be refused when another conversation is on screen. A switch that takes the question
+        back calls :meth:`withdraw`, and this returns ``_WITHDRAWN`` as-is for the caller to recognize,
+        where :meth:`abandon` would have answered with the default.
         """
         async with self._lock:
             previous_default = self._default
@@ -110,6 +128,7 @@ class PendingRequest(Generic[T]):
             self._future = asyncio.get_running_loop().create_future()
             self._context = context
             self._parse = parse
+            self._conversation_id = conversation_id
             prompted = False
             try:
                 await prompt()
@@ -120,6 +139,7 @@ class PendingRequest(Generic[T]):
                 self._future = None
                 self._context = None
                 self._parse = None
+                self._conversation_id = None
                 if prompted and retire is not None:
                     try:
                         await retire()
@@ -132,6 +152,10 @@ class PendingRequest(Generic[T]):
             return False
         self._future.set_result(value)
         return True
+
+    def withdraw(self) -> None:
+        """Take the outstanding question back without answering it: the asker gets ``_WITHDRAWN``."""
+        self.resolve(_WITHDRAWN)
 
     def parse_reply(self, raw: str, text: str) -> T:
         """The outstanding request's answer for this reply, via the asker's parser (raw text if none)."""
@@ -152,13 +176,16 @@ class PendingApprovals:
     insertion order, which is what "the oldest" means for a reply that names no call (a terminal's
     typed "y", or one typed into the web composer).
 
-    A denial is the answer for every way a call stops waiting without the user deciding: abandoned by
-    a switch, or cancelled with its turn.
+    Each call is filed under the conversation whose turn raised it, and a reply answers only a call of
+    the conversation it was typed in: a call waiting off screen must never be answered by a "y" meant for
+    what is on screen. A switch takes a conversation's calls back with :meth:`withdraw`, which resolves
+    them with None so the caller can wait and ask again; :meth:`abandon` (deny everything) remains for
+    the gate's own switch handling.
     """
 
     def __init__(self) -> None:
         self._ids = itertools.count(1)
-        self._waiting: dict[int, asyncio.Future] = {}
+        self._waiting: dict[int, tuple[Optional[str], asyncio.Future]] = {}
 
     @property
     def pending(self) -> bool:
@@ -168,15 +195,19 @@ class PendingApprovals:
     def count(self) -> int:
         """Calls still waiting on an answer. An answered call stays registered until its asker resumes, and
         is not counted: it is no longer waiting on anyone."""
-        return sum(1 for future in self._waiting.values() if not future.done())
+        return sum(1 for _, future in self._waiting.values() if not future.done())
 
     async def ask(
         self,
         prompt: Callable[[int], Awaitable[None]],
         *,
+        conversation_id: Optional[str],
         retire: Optional[Callable[[int], Awaitable[None]]] = None,
-    ) -> bool:
+    ) -> Optional[bool]:
         """Show ``prompt`` for a fresh id and wait for that call's answer.
+
+        The answer is None when :meth:`withdraw` took the call back for a switch rather than the user
+        deciding; the caller waits for its conversation to be viewed again and asks anew.
 
         The future is registered before ``prompt`` runs, so a reply arriving the instant the prompt is
         drawn already has something to resolve. ``retire`` takes the prompt back once the call stops
@@ -186,7 +217,7 @@ class PendingApprovals:
         """
         prompt_id = next(self._ids)
         future = asyncio.get_running_loop().create_future()
-        self._waiting[prompt_id] = future
+        self._waiting[prompt_id] = (conversation_id, future)
         prompted = False
         try:
             await prompt(prompt_id)
@@ -200,24 +231,48 @@ class PendingApprovals:
                 except Exception:
                     logger.warning("Could not retire an answered approval prompt", exc_info=True)
 
-    def resolve(self, allowed: bool, prompt_id: Optional[int] = None) -> bool:
-        """Answer call ``prompt_id``, or the oldest unanswered call when None. Returns whether one was answered.
+    def waiting_conversations(self) -> set[str]:
+        """The conversations holding at least one unanswered call (a call filed under no conversation is not named)."""
+        return {
+            conversation_id
+            for conversation_id, future in self._waiting.values()
+            if conversation_id is not None and not future.done()
+        }
+
+    def withdraw(self, conversation_id: Optional[str]) -> None:
+        """Resolve every unanswered call of ``conversation_id`` with None, so its callers wait and ask again."""
+        for filed_under, future in self._waiting.values():
+            if filed_under == conversation_id and not future.done():
+                future.set_result(None)
+
+    def resolve(self, allowed: bool, prompt_id: Optional[int] = None, *, conversation_id: Optional[str]) -> bool:
+        """Answer call ``prompt_id``, or the oldest unanswered call when None, of ``conversation_id`` only.
+
+        Returns whether one was answered. A call filed under another conversation is never answered, even
+        when ``prompt_id`` names it.
 
         "Unanswered" rather than "first in the map": an answered call stays registered until its asker
         resumes, so two quick typed replies would otherwise both land on the first call, and the second
         would fall through to the serve loop and start a turn saying "y".
         """
         if prompt_id is None:
-            prompt_id = next((key for key, future in self._waiting.items() if not future.done()), None)
-        future = self._waiting.get(prompt_id)
-        if future is None or future.done():
+            prompt_id = next(
+                (
+                    key
+                    for key, (filed_under, future) in self._waiting.items()
+                    if filed_under == conversation_id and not future.done()
+                ),
+                None,
+            )
+        filed_under, future = self._waiting.get(prompt_id, (None, None))
+        if future is None or future.done() or filed_under != conversation_id:
             return False
         future.set_result(allowed)
         return True
 
     def abandon(self) -> None:
         """Deny every waiting call."""
-        for future in self._waiting.values():
+        for _, future in self._waiting.values():
             if not future.done():
                 future.set_result(False)
 
@@ -377,7 +432,7 @@ class HumanGate:
             )
 
         try:
-            return await self.approval.ask(prompt, retire=self._ui.retire_prompt)
+            return await self.approval.ask(prompt, conversation_id=turn_conversation, retire=self._ui.retire_prompt)
         except _SwitchedAway:
             return await self._deny_switched_away(name, turn_conversation)
 
@@ -468,6 +523,7 @@ class HumanGate:
                 parse=parse,
                 default=default,
                 retire=self._ui.retire_prompt,
+                conversation_id=turn_conversation,
             )
         except _SwitchedAway:
             return await self._answer_switched_away(about, turn_conversation, default)
@@ -501,20 +557,23 @@ class HumanGate:
         ``approval_id`` is the prompt a control reply names (the web page's Allow and Deny send one).
         Such a reply is always consumed, even when its call is no longer waiting: it was a click on a
         prompt that closed meanwhile, and read as an ordinary message it would start a turn saying
-        "y". A reply naming no call answers the oldest one still waiting, which is what a typed "y"
-        means in a terminal.
+        "y". A reply naming no call answers the oldest one still waiting in the active conversation,
+        which is what a typed "y" means in a terminal; a call waiting in another conversation is never
+        answered by it. A decision is answered the same way: only when filed under the active
+        conversation (or under none), otherwise the message falls through to the serve loop.
 
         A decision's parser is the asker's code, not the core's, so it can raise on a reply it did not
         expect (a plugin workflow's parser is by design arbitrary). Left unguarded that would propagate
         out of the serve loop and take the whole assistant down over one bad reply; caught here, the
         request is abandoned (answered with its own default) and the loop keeps serving.
         """
+        active = self._active_id()
         if approval_id is not None:
-            self.approval.resolve(text in ("y", "yes"), approval_id)
+            self.approval.resolve(text in ("y", "yes"), approval_id, conversation_id=active)
             return True
-        if self.approval.pending:
-            return self.approval.resolve(text in ("y", "yes"))
-        if self.decision.pending:
+        if self.approval.resolve(text in ("y", "yes"), conversation_id=active):
+            return True
+        if self.decision.pending and self.decision.conversation_id in (None, active):
             try:
                 answer = self.decision.parse_reply(raw, text)
             except Exception:
