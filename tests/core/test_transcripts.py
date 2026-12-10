@@ -568,3 +568,45 @@ def test_replay_welcome_first_and_chips_drop_after_reply():
     assert before == [{"type": "welcome", "text": "Hello.", "suggestions": ["a", "b", "c"], "ts": welcome["ts"]}]
     assert after[0] == {"type": "welcome", "text": "Hello.", "suggestions": [], "ts": welcome["ts"]}
     assert [item["type"] for item in after[1:]] == ["user", "message"]
+
+
+def _composed(typed="read this", name="r.pdf", body="secretword in the body"):
+    from kokua.attachments import Attachment, compose
+
+    return compose(
+        typed, [Attachment(name=name, src="/attachments/" + "e" * 64 + ".pdf", text=body, total_chars=len(body))]
+    )
+
+
+def test_replay_shows_typed_text_and_a_document_item():
+    items = replay_items([_said("system", "sys"), _said("user", _composed())])
+
+    user = [item for item in items if item["type"] in ("user", "document")]
+    assert user[0]["type"] == "user" and user[0]["text"] == "read this"
+    assert {key: value for key, value in user[1].items() if key != "ts"} == {
+        "type": "document",
+        "name": "r.pdf",
+        "url": "/attachments/" + "e" * 64 + ".pdf",
+        "from": "user",
+        "message_index": 1,
+        "turn": user[0]["turn"],
+    }
+    assert all("secretword" not in str(item) for item in items)
+
+
+def test_a_document_only_message_opens_its_turn_on_the_document_item():
+    items = replay_items([_said("system", "sys"), _said("user", _composed(typed=""))])
+
+    assert not [item for item in items if item["type"] == "user"]
+    (document,) = [item for item in items if item["type"] == "document"]
+    assert document["message_index"] == 1 and document["turn"] == 1
+
+
+def test_readable_messages_read_a_placeholder_not_the_document():
+    assert flatten_transcript([_said("user", _composed())]) == ["user: read this [document: r.pdf]"]
+
+
+def test_search_does_not_find_a_documents_contents():
+    hits, _ = _search(_session("a", _said("user", _composed())), query="secretword")
+
+    assert hits == []

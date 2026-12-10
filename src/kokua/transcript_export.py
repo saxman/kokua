@@ -52,7 +52,7 @@ from typing import Any, Optional
 from aimu.models import PROVENANCE_KEY
 from aimu.sessions import Session
 
-from kokua import payloads
+from kokua import attachments, payloads
 from kokua.core.conversations import turn_numbers
 from kokua.core.messages import PROVENANCE_OPENING, derive_title, message_text
 from kokua.core.transcripts import replay_items, short_time
@@ -583,6 +583,8 @@ def _render_item(item: dict, max_payload_chars: Optional[int], payloads_path: Op
     if item_type == "image":
         url = item.get("url", "")
         return [f"_[image: {url}]_" if url else "_[image]_"]
+    if item_type == "document":
+        return [f"_[document: {item.get('name', '')} ({item.get('url', '')})]_"]
     if item_type == "artifact":
         kind = "image" if (item.get("mime") or "").startswith("image/") else "file"
         return [f"_[{kind}: {item.get('filename', '')} ({item.get('url', '')})]_"]
@@ -877,7 +879,7 @@ def render_turn_markdown(session: Session, turn: int, *, payloads_path: Path) ->
     lines = [
         f"# {title}: turn {turn}",
         "",
-        f"**{speaker}:** {message_text(session.messages[user_index].get('content'))}",
+        f"**{speaker}:** {attachments.describe(message_text(session.messages[user_index].get('content')))}",
     ]
 
     record = (session.metadata.get("requests") or {}).get(str(user_index)) or {}

@@ -5069,3 +5069,22 @@ def test_attachments_route_refuses_traversal_and_unlisted_names(tmp_path):
     assert client.get("/attachments/" + planted).status_code == 404
     assert client.get("/attachments/..%2Fsessions.json").status_code == 404
     assert client.get("/attachments/" + "c" * 64 + ".pdf").status_code == 404
+
+
+async def test_catch_up_records_typed_text_and_document_items():
+    from kokua.attachments import Attachment, compose
+
+    document = Attachment(name="r.pdf", src="/attachments/" + "e" * 64 + ".pdf", text="secretword", total_chars=10)
+    ws = _FakeWS()
+    channel = WebChannel(ws)
+    channel.begin_catch_up("running", compose("hi", [document]), [])
+    channel.active_conversation_id = "running"
+    await channel.send_history([], {})
+
+    items = [item for item in ws.frames[-1]["items"] if item["type"] in ("user", "document")]
+    assert [(item["type"], item.get("text") or item.get("name")) for item in items] == [
+        ("user", "hi"),
+        ("document", "r.pdf"),
+    ]
+    assert items[1]["url"] == document.src and items[1]["from"] == "user"
+    assert "secretword" not in str(ws.frames[-1])

@@ -2387,3 +2387,20 @@ def test_adopt_reads_the_summaries_once(tmp_path, monkeypatch):
     book.adopt_most_recent(welcome=_welcome_note())
 
     assert reads == [1]
+
+
+async def test_retry_turn_resends_the_stored_composed_text_without_its_file(tmp_path, monkeypatch):
+    from kokua.attachments import Attachment, compose
+
+    composed = compose(
+        "read", [Attachment(name="r.pdf", src="/attachments/" + "e" * 64 + ".pdf", text="body", total_chars=90)]
+    )
+    assistant, parent = await _assistant_with_branchable_parent(tmp_path)
+    parent.messages[1] = {**parent.messages[1], "content": composed}
+    assistant._store.save(parent)
+    submitted = _capture_submits(assistant, monkeypatch)
+
+    await assistant.retry_turn(parent.key, 1)
+
+    [(_, msg, _, _)] = submitted
+    assert msg.text == composed

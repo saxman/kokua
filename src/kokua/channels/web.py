@@ -41,7 +41,7 @@ from aimu.aio.channels.base import ChannelMessage
 from aimu.aio.channels.web import WebChannel as BaseWebChannel
 from aimu.models import StreamChunk, StreamingContentType
 
-from kokua.attachments import Attachment
+from kokua.attachments import Attachment, DocumentRef, split
 from kokua.images import ROUTE_PREFIX
 
 # The conversation id of the turn currently running in this task (and its awaited children), set by
@@ -164,7 +164,13 @@ class _CatchUpRecord:
         self._pending_tools: dict[str, dict] = {}
 
     def record_user(
-        self, text: str, image_references: list[str], ts: str, token: Optional[str] = None, opening: bool = False
+        self,
+        text: str,
+        image_references: list[str],
+        ts: str,
+        token: Optional[str] = None,
+        opening: bool = False,
+        documents: Optional[list[DocumentRef]] = None,
     ) -> None:
         """Open the record with the turn's own user bubble, which the page renders locally on send and
         so is the one item no frame ever carries.
@@ -181,6 +187,10 @@ class _CatchUpRecord:
             if opening:
                 item["from"] = "kokua"
             self._items.append(item)
+        for document in documents or []:
+            self._items.append(
+                {"type": "document", "name": document.name, "url": document.src, "from": "user", "ts": ts}
+            )
         for reference in image_references:
             self._items.append({"type": "image", "url": reference, "from": "user", "ts": ts})
         if token is not None and self._items:
@@ -281,7 +291,12 @@ class WebChannel(BaseWebChannel):
         an older record can only be a leftover from a turn that failed before it persisted.
         """
         record = _CatchUpRecord()
-        record.record_user(text, [ROUTE_PREFIX + Path(path).name for path in image_paths or []], _now(), token, opening)
+        # Split here, where the bubble is drawn: the core hands over the message as the model reads it,
+        # and only the typed words and a chip per document belong on screen.
+        typed, documents = split(text)
+        record.record_user(
+            typed, [ROUTE_PREFIX + Path(path).name for path in image_paths or []], _now(), token, opening, documents
+        )
         self._catch_up[conversation_id] = record
 
     def end_catch_up(self, conversation_id: str) -> None:
