@@ -249,6 +249,13 @@ class _CatchUpRecord:
         item = {**frame, "ts": ts}
         self._items.append(item)
 
+    def add_item(self, item: dict) -> None:
+        """Append an item the core built itself rather than one folded from a frame (an approval decision,
+        which no frame carries). It closes the thinking block as any non-thinking item does, and leaves
+        the answer bubble open, as a tool card does."""
+        self._thinking = None
+        self._items.append(item)
+
     def _close_partial(self, ts: str) -> None:
         """Finish the open answer segment, in place, as the finished bubble it now is.
 
@@ -311,6 +318,18 @@ class WebChannel(BaseWebChannel):
         """Drop a conversation's record, once the store holds what it stood in for (or the turn is over
         without ever getting there). Idempotent, since the core calls it on both of those events."""
         self._catch_up.pop(conversation_id, None)
+
+    def record_decision(self, conversation_id: str, item: dict) -> None:
+        """Add an approval decision to a running turn's catch-up record, sending nothing.
+
+        No frame, because what the user sees live is the prompt or card the gate sent; this keeps the
+        stand-in for the unsaved turn in step with what the store will replay. A conversation with no
+        record has no running turn to stand in for (or its turn has already persisted), so the item is
+        dropped.
+        """
+        record = self._catch_up.get(conversation_id)
+        if record is not None:
+            record.add_item(item)
 
     def _foreground(self) -> bool:
         """Whether the running turn's frames belong to the conversation this socket is viewing.

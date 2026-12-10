@@ -7,9 +7,11 @@ import contextlib
 
 import pytest
 from aimu.tools import Denied
+from aimu.tools.approval import current_tool_call_id
 
 from kokua.config.schema import AssistantConfig, ReviewerConfig
 from kokua.core.approval import DEFAULT_POLICY, ApprovalPolicies, ApprovalPolicy
+from kokua.core.approval_log import ApprovalLog, current_approval_log
 from kokua.core.auto_approval import AutoApproval, Outcome, Review, ReviewContext, current_review_context
 from kokua.core.interaction import UNATTENDED_DENIAL, HumanGate, PendingApprovals, PendingRequest, _WITHDRAWN
 
@@ -362,6 +364,7 @@ class _UI:
         self.retired_ids: list[int | None] = []
         # Every card-shaped thing in the order it reached the channel, so a test can say which came first.
         self.events: list[str] = []
+        self.decisions: list[tuple[str | None, dict]] = []  # (conversation, catch-up item) per recorded decision
 
     async def retire_prompt(self, prompt_id=None):
         self.retired += 1
@@ -387,6 +390,9 @@ class _UI:
 
     async def retire_alert(self, group):
         self.retired_alerts.append(group)
+
+    async def note_decision(self, conversation_id, item):
+        self.decisions.append((conversation_id, item))
 
 
 def _policies(*, confirm=(), review=()) -> ApprovalPolicies:
@@ -1424,3 +1430,166 @@ async def test_a_reply_naming_another_conversations_prompt_is_consumed_and_answe
     viewing["id"] = "a"
     assert gate.resolve_reply("y", "y", approval_id=ui.prompt_ids[0]) is True
     assert await asyncio.wait_for(task, timeout=_SETTLE_TIMEOUT) is True
+
+
+# --- every decision is recorded under its tool call's id -----------------------------------------
+
+
+@pytest.fixture
+def approval_log():
+    """The log a turn opens, and the id AIMU sets while it asks the gate about one call.
+
+    Set in the test's own context, so a task the test creates copies both, as the per-call task AIMU
+    dispatches a tool in copies the turn's.
+    """
+    log = ApprovalLog()
+    log_token = current_approval_log.set(log)
+    id_token = current_tool_call_id.set("toolu_1")
+    try:
+        yield log
+    finally:
+        current_tool_call_id.reset(id_token)
+        current_approval_log.reset(log_token)
+
+
+def _decided(log: ApprovalLog, call_id: str = "toolu_1") -> list[tuple[str, str]]:
+    return [(event["by"], event["outcome"]) for event in log.decisions.get(call_id, [])]
+
+
+async def test_an_escalated_then_allowed_call_records_both_in_order(monkeypatch, in_turn, approval_log):
+    monkeypatch.setattr("kokua.core.interaction.review_call", _answers(Outcome(False, "cannot be undone", "ollama:b")))
+    gate = _gate(_UI())
+    gate.policies = _policies(review={"run_command"})
+    gate.auto_approval = _auto()
+
+    assert await _answer_the_prompt(gate, "run_command", {"command": "rm -rf build"}, with_answer=True) is True
+
+    assert _decided(approval_log) == [("reviewer", "escalated"), ("user", "allowed")]
+    escalation = approval_log.decisions["toolu_1"][0]
+    assert escalation["model"] == "ollama:b" and escalation["reason"] == "cannot be undone"
+    assert escalation["agent"] == "assistant" and escalation["tool"] == "run_command"
+    assert "arguments" not in escalation  # the transcript already holds them, beside the call
+
+
+async def test_a_users_denial_is_recorded(in_turn, approval_log):
+    gate = _gate(_UI())
+    assert await _answer_the_prompt(gate, "execute_python", {"code": "1"}, with_answer=False) is False
+    assert _decided(approval_log) == [("user", "denied")]
+
+
+async def test_a_reviewer_approval_is_recorded_with_its_model_and_reason(monkeypatch, in_turn, approval_log):
+    monkeypatch.setattr("kokua.core.interaction.review_call", _answers(Outcome(True, "harmless", "ollama:b")))
+    gate = _gate(_UI())
+    gate.policies = _policies(review={"run_command"})
+    gate.auto_approval = _auto()
+
+    assert await _settle_without_a_prompt(gate, "run_command", {"command": "ls"}) is True
+
+    (event,) = approval_log.decisions["toolu_1"]
+    assert (event["by"], event["outcome"], event["model"], event["reason"]) == (
+        "reviewer",
+        "allowed",
+        "ollama:b",
+        "harmless",
+    )
+
+
+async def test_an_off_screen_escalation_is_recorded_when_the_review_returns(monkeypatch, in_turn, approval_log):
+    """Not when its deferred card is finally shown, so a switch during that card's send cannot lose it."""
+    monkeypatch.setattr("kokua.core.interaction.review_call", _answers(Outcome(False, "cannot be undone", "ollama:b")))
+    ui = _UI()
+    gate = _away_gate(ui, {"id": "b"}, review={"run_command"})
+    gate.auto_approval = _auto()
+
+    task = asyncio.create_task(gate.approve("assistant", "run_command", {"command": "rm -rf build"}))
+    await _until(lambda: len(ui.alerts) == 1)
+    assert _decided(approval_log) == [("reviewer", "escalated")]
+    assert ui.auto_approvals == []  # the card is still deferred
+
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+
+async def test_a_stopped_waiting_call_is_recorded_stopped(in_turn, approval_log):
+    ui = _UI()
+    gate = _away_gate(ui, {"id": "b"}, confirm={"run_command"})
+    task = asyncio.create_task(gate.approve("assistant", "run_command", {"command": "ls"}))
+    await _until(lambda: len(ui.alerts) == 1)
+
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert _decided(approval_log) == [("stopped", "denied")]
+
+
+async def test_a_call_stopped_at_its_prompt_is_recorded_stopped(in_turn, approval_log):
+    gate = _gate(_UI())
+    task = asyncio.create_task(gate.approve("assistant", "execute_python", {"code": "1"}))
+    await _wait_for_prompt(gate)
+
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert _decided(approval_log) == [("stopped", "denied")]
+
+
+async def test_an_unattended_denial_is_recorded(approval_log):
+    ui = _UI()
+    gate = HumanGate(ui, active_id=lambda: "c1", is_proactive=lambda: True, turn_conversation=lambda: "c1")
+    gate.policies = _policies(confirm={"edit_document"})
+
+    assert await _settle_without_a_prompt(gate, "edit_document", {"path": "/idea.md"}) == Denied(UNATTENDED_DENIAL)
+
+    assert _decided(approval_log) == [("unattended", "denied")]
+
+
+async def test_an_ungated_call_records_nothing(approval_log):
+    ui = _UI()
+    gate = _gate(ui)
+    assert await _settle_without_a_prompt(gate, "read_file", {"path": "/x"}) is True
+    assert approval_log.decisions == {} and ui.decisions == []
+
+
+async def test_a_call_without_an_id_is_decided_but_not_recorded(in_turn, approval_log, caplog):
+    """A path that set no id still gets its answer; only the record, which could attach to nothing, is lost."""
+    ui = _UI()
+    gate = _gate(ui)
+    token = current_tool_call_id.set(None)
+    try:
+        assert await _answer_the_prompt(gate, "execute_python", {"code": "1"}, with_answer=True) is True
+    finally:
+        current_tool_call_id.reset(token)
+    assert approval_log.decisions == {} and ui.decisions == []
+    assert "call id" in caplog.text
+
+
+async def test_each_recorded_decision_reaches_the_channel_with_its_call(in_turn, approval_log):
+    """A running turn's catch-up record takes each decision as it happens, so a switch-in mid-turn shows
+    it; the item carries the call's name and arguments because the catch-up has no stored call to read."""
+    ui = _UI()
+    gate = _gate(ui)
+    assert await _answer_the_prompt(gate, "execute_python", {"code": "1"}, with_answer=True) is True
+
+    ((conversation, item),) = ui.decisions
+    assert conversation == "c1"
+    event = approval_log.decisions["toolu_1"][0]
+    assert item == {"type": "approval_record", **event, "name": "execute_python", "arguments": {"code": "1"}}
+
+
+async def test_the_call_id_is_the_one_set_when_the_gate_was_asked(monkeypatch, in_turn, approval_log):
+    """Read once, before the gate's first await: whatever the context holds later is not this call's."""
+
+    async def review(auto, *, tool, arguments):
+        current_tool_call_id.set("toolu_other")
+        return Outcome(True, "harmless", "ollama:b")
+
+    monkeypatch.setattr("kokua.core.interaction.review_call", review)
+    gate = _gate(_UI())
+    gate.policies = _policies(review={"run_command"})
+    gate.auto_approval = _auto()
+
+    assert await _settle_without_a_prompt(gate, "run_command", {"command": "ls"}) is True
+    assert list(approval_log.decisions) == ["toolu_1"]

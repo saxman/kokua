@@ -4166,6 +4166,44 @@ async def test_a_muted_turns_catch_up_shows_a_running_call_and_then_its_result()
     assert returned == [{"type": "tool", **_RETURNED, "round": 0, "ts": ANY}]
 
 
+_DECISION = {
+    "type": "approval_record",
+    "by": "reviewer",
+    "outcome": "allowed",
+    "agent": "assistant",
+    "tool": "compute.run_command",
+    "model": "ollama:b",
+    "reason": "harmless",
+    "ts": "2026-12-10T09:00:00",
+    "name": "run_command",
+    "arguments": {"command": "ls"},
+}
+
+
+async def test_a_background_decision_reaches_the_catch_up_record():
+    """A decision made while the user looked elsewhere is part of the turn they come back to, so it is
+    recorded where a switch-in mid-turn replays from, and sends nothing to the page it is not on."""
+    ws = _FakeWS()
+    channel = WebChannel(ws)
+    channel.active_conversation_id = "other"
+    channel.begin_catch_up("running", "list the files")
+
+    channel.record_decision("running", dict(_DECISION))
+    assert ws.frames == []
+
+    channel.active_conversation_id = "running"
+    await channel.send_history([], {})
+    assert ws.frames[-1]["items"][-1] == _DECISION
+
+
+def test_a_decision_for_a_conversation_with_no_running_turn_is_dropped():
+    """No record means the turn has persisted (or never caught up), so the store holds what replays."""
+    ws = _FakeWS()
+    channel = WebChannel(ws)
+    channel.record_decision("idle", dict(_DECISION))
+    assert ws.frames == [] and "idle" not in channel._catch_up
+
+
 def test_an_approval_reply_reaches_the_serve_loop_with_its_id():
     """The page's Allow and Deny name the prompt they answer, which is what lets several be on screen."""
 

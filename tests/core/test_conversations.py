@@ -2248,6 +2248,34 @@ def test_artifacts_are_turn_keyed_so_a_branch_keeps_them():
     assert "artifacts" in TURN_KEYED_METADATA
 
 
+def test_approvals_are_turn_keyed_so_a_branch_keeps_them():
+    from kokua.core.conversations import TURN_KEYED_METADATA
+
+    assert "approvals" in TURN_KEYED_METADATA
+
+
+async def test_a_turns_approvals_are_stored_by_call_id_and_rewritten_whole(tmp_path):
+    """The turn's log is cumulative, so a second record call of the same turn replaces the first's map."""
+    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient([]))
+    conversation_id = assistant._active_id
+    escalated = {"by": "reviewer", "outcome": "escalated", "agent": "assistant", "tool": "t", "ts": "x"}
+    allowed = {"by": "user", "outcome": "allowed", "agent": "assistant", "tool": "t", "ts": "y"}
+
+    assistant._book.record_turn_provenance([], "", 1, conversation_id, approvals={"toolu_1": [escalated]})
+    assistant._book.record_turn_provenance([], "", 1, conversation_id, approvals={"toolu_1": [escalated, allowed]})
+
+    assert assistant._store.get(conversation_id).metadata["approvals"] == {"1": {"toolu_1": [escalated, allowed]}}
+
+
+async def test_a_turn_with_no_approvals_stores_none(tmp_path):
+    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient([]))
+    conversation_id = assistant._active_id
+
+    assistant._book.record_turn_provenance([], "m", 1, conversation_id, approvals={})
+
+    assert "approvals" not in assistant._store.get(conversation_id).metadata
+
+
 def test_turn_numbers_skip_loop_nudges_agent_messages_and_mid_turn_messages():
     from aimu.models import PROVENANCE_CONTINUATION, PROVENANCE_KEY
 

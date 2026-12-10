@@ -3587,6 +3587,50 @@ async def test_two_conversations_concurrent_artifacts_stay_isolated(tmp_path):
     assert sorted(found[0] for found in urls.values()) == ["/images/0.png", "/images/1.png"]
 
 
+def _user_index(session) -> int:
+    return next(index for index, message in enumerate(session.messages) if message.get("role") == "user")
+
+
+async def test_a_turns_decisions_are_saved_under_its_user_index(tmp_path):
+    """Through AIMU's real streamed dispatch, which is what sets the call id the gate records under."""
+    cfg = _config(tmp_path, default_confirm=["config.update_config"])
+    client = _StreamsToolRequestOnce("update_config", {"section": "planning", "key": "plan_review", "value": "true"})
+    assistant = await Assistant.create(cfg, FakeChannel(), client=client)
+    await assistant.start()
+
+    async def answer(name, arguments, *, agent=None, conversation_id=None, prompt_id=None):
+        assistant._human.approval.resolve(True, prompt_id, conversation_id=conversation_id)
+
+    assistant._ui.ask_approval = answer
+    await assistant._handle(ChannelMessage(text="do it", channel="fake"), conversation_id=assistant._active_id)
+
+    session = assistant._store.get(assistant._active_id)
+    (event,) = session.metadata["approvals"][str(_user_index(session))]["x"]
+    assert (event["by"], event["outcome"], event["agent"]) == ("user", "allowed", "assistant")
+    assert event["tool"] == "config.update_config"
+
+
+async def test_a_turn_that_decided_nothing_stores_no_approvals(tmp_path):
+    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient(["hi."]))
+
+    await assistant._handle(ChannelMessage(text="hello", channel="fake"), conversation_id=assistant._active_id)
+
+    assert "approvals" not in assistant._store.get(assistant._active_id).metadata
+
+
+async def test_an_unattended_turns_denials_are_saved_under_its_user_index(tmp_path):
+    cfg = _config(tmp_path, default_confirm=["config.update_config"])
+    client = _RequestsToolOnce("update_config", {"section": "planning", "key": "plan_review", "value": "true"})
+    assistant = await Assistant.create(cfg, FakeChannel(), client=client)
+    await assistant.start()
+
+    await asyncio.wait_for(assistant._proactive("do it"), timeout=2.0)
+
+    session = assistant._store.get(assistant._active_id)
+    (event,) = session.metadata["approvals"][str(_user_index(session))]["x"]
+    assert (event["by"], event["outcome"]) == ("unattended", "denied")
+
+
 class _DelegatingRecordingClient(_RecordingClient):
     """Emits its own request, then a sub-agent's whole lifecycle (card plus the child run's events)."""
 

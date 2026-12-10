@@ -119,6 +119,9 @@ class RichChannelDouble(BareChannel):
     def end_catch_up(self, conversation_id: str) -> None:
         self.calls.append(("end_catch_up", (conversation_id,)))
 
+    def record_decision(self, conversation_id: str, item: dict) -> None:
+        self.calls.append(("record_decision", (conversation_id, item)))
+
 
 async def _chunks(*items):
     for item in items:
@@ -343,6 +346,26 @@ def test_catch_up_bookkeeping_is_a_no_op_on_a_bare_channel():
     ui = ChannelUI(BareChannel())
     ui.begin_catch_up("c1", "hi", None)
     ui.end_catch_up("c1")
+
+
+async def test_a_decision_reaches_a_channel_that_records_them():
+    channel = RichChannelDouble()
+    item = {"type": "approval_record", "by": "user", "outcome": "allowed"}
+    await ChannelUI(channel).note_decision("c1", item)
+    assert channel.calls == [("record_decision", ("c1", item))]
+
+
+async def test_a_decision_is_silent_on_a_channel_that_cannot_record_it():
+    """The live prompt or card already said it there, and a channel with no catch-up has nothing to add it to."""
+    channel = BareChannel()
+    await ChannelUI(channel).note_decision("c1", {"type": "approval_record"})
+    assert channel.sent == []
+
+
+async def test_a_decision_with_no_conversation_records_nothing():
+    channel = RichChannelDouble()
+    await ChannelUI(channel).note_decision(None, {"type": "approval_record"})
+    assert channel.calls == []
 
 
 async def test_turn_saved_is_a_no_op_on_a_channel_that_cannot_take_it():

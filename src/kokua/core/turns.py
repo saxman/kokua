@@ -62,9 +62,10 @@ Every rule here was learned from a bug. Read them before changing anything in th
    and ``current_requests`` (``core/requests.py``) follow the identical discipline for the same reason:
    set before the first ``await``, reset only in the ``finally``, so a model call racing the window is
    never attributed to a finished turn's record or to no turn at all. ``current_artifacts``
-   (``core/artifacts.py``) is set and reset beside ``subagent_events`` in both paths (on the unattended
-   one that is ``_run_unattended``, not ``_unattended_body``), and what races its window is a tool's
-   publish rather than a model call. An unattended run cannot share the reactive
+   (``core/artifacts.py``) and ``current_approval_log`` (``core/approval_log.py``) are set and reset
+   beside ``subagent_events`` in both paths (on the unattended one that is ``_run_unattended``, not
+   ``_unattended_body``), and what races their window is a tool's publish or a gate's decision rather
+   than a model call. An unattended run cannot share the reactive
    path's ``finally`` (it runs in a child task with no such block of its own), so ``_unattended_body`` opens and
    resets its own ``current_metrics`` and ``current_requests`` scopes around its whole body, the same way it opens its
    own catch-up record rather than reusing the caller's. The channel's catch-up record is opened
@@ -390,6 +391,7 @@ from kokua.core.auto_approval import ReviewContext, current_review_context
 from kokua.core.build import model_label
 from kokua.core.conversations import turn_numbers
 from kokua.core.errors import describe_error
+from kokua.core.approval_log import ApprovalLog, current_approval_log
 from kokua.core.artifacts import ArtifactSink, current_artifacts
 from kokua.core.messages import (
     PROVENANCE_MIXED,
@@ -682,6 +684,7 @@ class TurnRunner:
         token = streaming_conversation.set(conversation_id)  # invariant 3
         collector_token = subagent_events.set([])
         artifacts_token = current_artifacts.set(self._artifact_sink(conversation_id))
+        approvals_token = current_approval_log.set(ApprovalLog())
         metrics = TurnMetrics()
         metrics_token = current_metrics.set(metrics)
         # Named before the run so the entry agent's records can be told from a critic's, which is also
@@ -928,6 +931,7 @@ class TurnRunner:
                 logger.warning("A message no run read could not be recorded", exc_info=True)
             subagent_events.reset(collector_token)
             current_artifacts.reset(artifacts_token)
+            current_approval_log.reset(approvals_token)
             streaming_conversation.reset(token)
             # Normally already done by `_persist`; this covers a turn that raised before reaching it,
             # whose record would otherwise linger and replay a phantom user bubble on the next switch-in.
@@ -1204,6 +1208,7 @@ class TurnRunner:
         if metrics is not None and started is not None:
             usage = metrics.record(wall_seconds=time.monotonic() - started)
         sink = current_artifacts.get()
+        approvals = current_approval_log.get()
         self._book.record_turn_provenance(
             subagent_events.get() or [],
             self._answering_model(conversation_id),
@@ -1217,6 +1222,7 @@ class TurnRunner:
             requests=requests.record() if requests is not None else None,
             toolsets=self._call_toolsets(conversation_id, user_index),
             artifacts=sink.items if sink is not None else None,
+            approvals=approvals.decisions if approvals is not None else None,
         )
 
     def _artifact_sink(self, conversation_id: str) -> ArtifactSink:
@@ -1423,6 +1429,7 @@ class TurnRunner:
         token = streaming_conversation.set(conversation_id)  # invariant 3
         collector_token = subagent_events.set([])
         artifacts_token = current_artifacts.set(self._artifact_sink(conversation_id))
+        approvals_token = current_approval_log.set(ApprovalLog())
         proactive_token = proactive_turn.set(True)  # gated tools auto-deny for the whole run
         # This firing's message bus, opened here rather than inside the body as `current_metrics`
         # is, for two reasons that scope does not have. The child task copies this context when it
@@ -1500,6 +1507,7 @@ class TurnRunner:
             proactive_turn.reset(proactive_token)
             subagent_events.reset(collector_token)
             current_artifacts.reset(artifacts_token)
+            current_approval_log.reset(approvals_token)
             streaming_conversation.reset(token)
         # These messages are already recorded, in the `finally` above and for the reason it gives.
         # Reached only by a firing that finished: a stop returns before this line and a failure raises

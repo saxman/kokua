@@ -83,6 +83,7 @@ class ChannelUI:
         self._stream_activity = getattr(channel, "stream_activity", None)
         self._begin_catch_up = getattr(channel, "begin_catch_up", None)
         self._end_catch_up = getattr(channel, "end_catch_up", None)
+        self._record_decision = getattr(channel, "record_decision", None)
         self._history = getattr(channel, "send_history", None)
         self._working = getattr(channel, "send_working", None)
         self._turn_saved = getattr(channel, "send_turn_saved", None)
@@ -566,3 +567,17 @@ class ChannelUI:
         turn ended without getting there). Called on both, so it must tolerate being called twice."""
         if self._end_catch_up is not None:
             self._end_catch_up(conversation_id)
+
+    async def note_decision(self, conversation_id: Optional[str], item: dict) -> None:
+        """Add an approval decision to the running turn's catch-up record, so a switch-in mid-turn shows it.
+
+        ``item`` is the replay item (``approval_record``) as a stored turn will replay it. A bookkeeping
+        call rather than a frame: what the user sees live is the prompt or the card the gate already sent,
+        and this only keeps the stand-in for the unsaved turn in step with what its store will hold. Silence
+        on a channel without catch-up, which has nothing to stand in for, and for a call with no
+        conversation, which has no record to add it to. The channel's half is synchronous, like
+        ``begin_catch_up``, so the gate's await here never yields, which is what lets it run inside the
+        gate's handling of a cancellation without being cut short.
+        """
+        if self._record_decision is not None and conversation_id is not None:
+            self._record_decision(conversation_id, item)

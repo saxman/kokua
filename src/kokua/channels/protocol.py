@@ -209,3 +209,8 @@ class RichChannel(Protocol):
 
     def end_catch_up(self, conversation_id: str) -> None:
         """Stop recording: the turn's output is in the store, or the turn ended without getting there."""
+
+    def record_decision(self, conversation_id: str, item: dict) -> None:
+        """Add an approval decision (an ``approval_record`` replay item) to the conversation's running
+        turn's catch-up record. Bookkeeping like ``begin_catch_up``, never a frame; a conversation with
+        no running turn has no record, and the item is dropped."""

@@ -23,7 +23,9 @@ import logging
 from typing import TYPE_CHECKING, Any, Awaitable, Callable, Generic, Optional, TypeVar, Union
 
 from aimu.tools import Denied
+from aimu.tools.approval import current_tool_call_id
 
+from kokua.core.approval_log import current_approval_log
 from kokua.core.auto_approval import AutoApproval, Outcome, review_call
 
 if TYPE_CHECKING:
@@ -463,7 +465,15 @@ class HumanGate:
         withholds, and every way it can fail, arrives at the prompt this method would have shown, and
         its escalation card is shown just before that prompt, once the conversation is on screen, so
         the two read together as they would have if the user had never left.
+
+        Every decision about a gated call is recorded under the call's id (``core/approval_log.py``) so
+        replay can say it beside the call: the unattended denial, a reviewer's approval or escalation,
+        the user's answer, and a cancellation while the call was undecided (``stopped``, recorded before
+        the cancellation propagates). An ungated call records nothing, since nothing was decided.
         """
+        # Read once, before anything awaits, so every record below files under the id AIMU set for this
+        # call, whatever a review or a wait leaves in the context by the time it ends.
+        call_id = current_tool_call_id.get()
         if self.policies is None:
             raise RuntimeError(
                 "the tool-approval gate was asked about a call before startup resolved "
@@ -473,68 +483,132 @@ class HumanGate:
         policy = self.policies.for_agent(agent)
         if name not in policy.gated:
             return True
-        if self._is_proactive():
-            return Denied(UNATTENDED_DENIAL)
         conversation = self._turn_conversation()
         label = self._label(agent, name)
-        key = next(self._keys)
-        escalation: Optional[Outcome] = None
-        if self.auto_approval is not None and name in policy.review:
-            # No `try`: `review_call` turns every failure into an outcome that escalates, so the wait
-            # below is the only thing a failed review can reach.
-            outcome = await review_call(self.auto_approval, tool=name, arguments=arguments)
-            if outcome.approved:
-                await self._report_auto_approval(
-                    outcome, label, arguments, agent=agent, conversation=conversation, key=key
-                )
-                return True
-            escalation = outcome
 
-        async def prompt(prompt_id: int) -> None:
-            if not self._shown(conversation):
-                raise _SwitchedAway
-            await self._ui.ask_approval(
-                label, arguments, agent=agent, conversation_id=conversation, prompt_id=prompt_id
+        async def record(by: str, outcome: str, reviewed: Optional[Outcome] = None) -> None:
+            await self._record_decision(
+                call_id,
+                conversation,
+                by=by,
+                outcome=outcome,
+                agent=agent,
+                name=name,
+                label=label,
+                arguments=arguments,
+                reviewed=reviewed,
             )
 
-        waiting = f"{conversation}:waiting:{key}"
-        self._waiting[key] = conversation
+        if self._is_proactive():
+            await record("unattended", "denied")
+            return Denied(UNATTENDED_DENIAL)
+        key = next(self._keys)
         try:
-            while True:
-                await self._wait_until_shown(
-                    conversation,
-                    waiting,
-                    f"A turn you switched away from is waiting for you to approve {label}. "
-                    "Open the conversation to answer it.",
+            escalation: Optional[Outcome] = None
+            if self.auto_approval is not None and name in policy.review:
+                # No `try`: `review_call` turns every failure into an outcome that escalates, so the wait
+                # below is the only thing a failed review can reach.
+                outcome = await review_call(self.auto_approval, tool=name, arguments=arguments)
+                # Recorded as the review returns rather than when its card is shown, which for an
+                # escalation can be much later, after a switch that a deferred record would not survive.
+                if outcome.approved:
+                    await record("reviewer", "allowed", outcome)
+                    await self._report_auto_approval(
+                        outcome, label, arguments, agent=agent, conversation=conversation, key=key
+                    )
+                    return True
+                await record("reviewer", "escalated", outcome)
+                escalation = outcome
+
+            async def prompt(prompt_id: int) -> None:
+                if not self._shown(conversation):
+                    raise _SwitchedAway
+                await self._ui.ask_approval(
+                    label, arguments, agent=agent, conversation_id=conversation, prompt_id=prompt_id
                 )
+
+            waiting = f"{conversation}:waiting:{key}"
+            self._waiting[key] = conversation
+            try:
+                while True:
+                    await self._wait_until_shown(
+                        conversation,
+                        waiting,
+                        f"A turn you switched away from is waiting for you to approve {label}. "
+                        "Open the conversation to answer it.",
+                    )
+                    await self._retire_alert(conversation, waiting)
+                    if escalation is not None:
+                        reviewed, escalation = escalation, None
+                        await self._ui.show_auto_approval(
+                            label,
+                            arguments,
+                            approved=False,
+                            reason=reviewed.reason,
+                            model=reviewed.model,
+                            conversation_id=conversation,
+                            agent=agent,
+                        )
+                    try:
+                        answer = await self.approval.ask(
+                            prompt, conversation_id=conversation, retire=self._ui.retire_prompt
+                        )
+                    except _SwitchedAway:
+                        continue
+                    if answer is not None:
+                        await record("user", "allowed" if answer else "denied")
+                        return answer
+            finally:
+                del self._waiting[key]
                 await self._retire_alert(conversation, waiting)
-                if escalation is not None:
-                    reviewed, escalation = escalation, None
-                    await self._ui.show_auto_approval(
-                        label,
-                        arguments,
-                        approved=False,
-                        reason=reviewed.reason,
-                        model=reviewed.model,
-                        conversation_id=conversation,
-                        agent=agent,
-                    )
-                try:
-                    answer = await self.approval.ask(
-                        prompt, conversation_id=conversation, retire=self._ui.retire_prompt
-                    )
-                except _SwitchedAway:
-                    continue
-                if answer is not None:
-                    return answer
-        finally:
-            del self._waiting[key]
-            await self._retire_alert(conversation, waiting)
+        except asyncio.CancelledError:
+            # The turn was stopped (or its conversation deleted, or the process shut down) with this call
+            # undecided, which is the one way a call ends without the user. The call does not run.
+            await record("stopped", "denied")
+            raise
 
     def _label(self, agent: str, name: str) -> str:
         """``name`` as the prompt shows it: ``toolset.tool``, or bare when no toolset is known."""
         toolset = self._toolset_of(agent, name)
         return f"{toolset}.{name}" if toolset else name
+
+    async def _record_decision(
+        self,
+        call_id: Optional[str],
+        conversation: Optional[str],
+        *,
+        by: str,
+        outcome: str,
+        agent: str,
+        name: str,
+        label: str,
+        arguments: dict,
+        reviewed: Optional[Outcome] = None,
+    ) -> None:
+        """File one decision in the running turn's log, and hand it to the channel's catch-up record.
+
+        Logged first and synchronously, so a cancellation landing in the channel call cannot lose the
+        record the store will keep. The channel's copy carries the call's name and arguments, which the
+        log leaves out, because a turn still running has no stored call yet for a switch-in to read them
+        from. No log (a gate asked outside any turn) records nothing.
+        """
+        log = current_approval_log.get()
+        if log is None:
+            return
+        event = log.record(
+            call_id,
+            by=by,
+            outcome=outcome,
+            agent=agent,
+            tool=label,
+            model=reviewed.model if reviewed is not None else None,
+            reason=reviewed.reason if reviewed is not None else None,
+        )
+        if event is None:
+            return
+        await self._ui.note_decision(
+            conversation, {"type": "approval_record", **event, "name": name, "arguments": arguments}
+        )
 
     async def _report_auto_approval(
         self, outcome: Outcome, label: str, arguments: dict, *, agent: str, conversation: Optional[str], key: int
