@@ -4423,9 +4423,10 @@ Locked by default.</p>
 </span><span id="__span-17-8"><a id="__codelineno-17-8" name="__codelineno-17-8" href="#__codelineno-17-8"></a>    index/&lt;collection&gt;/  each document collection's search index, a cache rebuilt from the folder
 </span><span id="__span-17-9"><a id="__codelineno-17-9" name="__codelineno-17-9" href="#__codelineno-17-9"></a>    skills/              installed skills
 </span><span id="__span-17-10"><a id="__codelineno-17-10" name="__codelineno-17-10" href="#__codelineno-17-10"></a>    images/              uploaded and generated images, served at /images
-</span><span id="__span-17-11"><a id="__codelineno-17-11" name="__codelineno-17-11" href="#__codelineno-17-11"></a>    payloads/            oversized sub-agent tool responses, served at /payloads
-</span><span id="__span-17-12"><a id="__codelineno-17-12" name="__codelineno-17-12" href="#__codelineno-17-12"></a>    downloads/           generated artifacts (PDFs, exported conversation Markdown), served at /download
-</span><span id="__span-17-13"><a id="__codelineno-17-13" name="__codelineno-17-13" href="#__codelineno-17-13"></a>    logs/kokua.log       the rotating diagnostic log
+</span><span id="__span-17-11"><a id="__codelineno-17-11" name="__codelineno-17-11" href="#__codelineno-17-11"></a>    attachments/         documents attached to a message, served at /attachments
+</span><span id="__span-17-12"><a id="__codelineno-17-12" name="__codelineno-17-12" href="#__codelineno-17-12"></a>    payloads/            oversized sub-agent tool responses, served at /payloads
+</span><span id="__span-17-13"><a id="__codelineno-17-13" name="__codelineno-17-13" href="#__codelineno-17-13"></a>    downloads/           generated artifacts (PDFs, exported conversation Markdown), served at /download
+</span><span id="__span-17-14"><a id="__codelineno-17-14" name="__codelineno-17-14" href="#__codelineno-17-14"></a>    logs/kokua.log       the rotating diagnostic log
 </span></code></pre></div>
 <p>Process-level: a <code>/reload</code> keeps the running value, and only <code>/restart</code> applies a new one, writing its
 outcome note to the new location.</p>
@@ -5044,6 +5045,13 @@ reference</a>.</p>
 through the web UI (upload or paste) or the CLI's <code>/attach &lt;path&gt;</code>. Uploaded and generated images are
 stored under <code>data/images</code> and served by the web UI at <code>/images</code>; a conversation keeps only a small
 reference, not inline data.</p>
+<p>Reading a document needs no variable either. The web UI's paperclip also takes a PDF, <code>.txt</code>, or <code>.md</code>
+file, and so does the CLI's <code>/attach &lt;path&gt;</code>; the model receives its text as part of your message, so it
+works with any model and any agent. One message carries at most 40,000 characters of document text (a
+longer document is cut, and the page or terminal says so), and on the web 10 MB of attachments in all. The file is stored under <code>data/attachments</code> and served at
+<code>/attachments</code>; the conversation keeps the text the model read. Because the entry agent does not trim its
+own history, every document stays in the context of each later turn in that conversation, so a few long
+ones can fill a small model's window: start a new conversation for the next document.</p>
 <h2 id="command-line-flags">Command-line flags<a class="headerlink" href="#command-line-flags" title="Permanent link">&para;</a></h2>
 <p>Flags override the file for one run and are never written back. They keep winning across a <code>/reload</code>,
 which re-resolves the file with the same command line, and across a <code>/restart</code>, which re-runs it; the
