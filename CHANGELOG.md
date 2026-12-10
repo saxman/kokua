@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **The web UI's paperclip attaches documents as well as images.** A PDF, `.txt`, or `.md` file rides the
+  message it was attached to, and the model answers from its text in that conversation: the text is part
+  of the message, so it works on any model and any agent, with no tool to call. The bubble shows a chip
+  naming the file, which opens it from the new `/attachments` route; the text itself appears nowhere on
+  screen, in titles, in search, or in the Markdown export, all of which name the document instead. One
+  message carries at most 40,000 characters of document text (a longer one is cut, and the page says how
+  much the model saw) and 10 MB of attachments, images included. A file with no readable text, such as a
+  scanned PDF, still sends, and the model is told why it could not read it. The auto-approval reviewer sees
+  only each document's name, never its text, so a document cannot speak for you there. Known limits: every
+  document stays in the context of later turns in its conversation, since the entry agent does not trim its
+  own history; a message sent while an approval is waiting is taken as its answer and loses its
+  attachments, as images already did; and `data/attachments` is not part of the GitHub backup, so after a
+  restore a chip's file link is gone while the text the model read remains. New:
+  `AssistantConfig.attachments_path`.
+
 - **`[[mcp.server]]` can launch a local MCP server.** Most MCP servers are programs speaking MCP over
   stdio rather than services at a URL, and Kokua could only reach the second kind. An entry now takes
   `command` (with optional `args`; `env`, a list of variable names passed through from Kokua's
