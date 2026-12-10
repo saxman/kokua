@@ -7,7 +7,9 @@ pair that is genuinely about the terminal: making up for what it cannot draw, an
 what the web composer offers as a control.
 
 The terminal can't render images, so ``/attach <path>`` stages a local image file onto the next message
-(``ChannelMessage.images``), which the model then reads. A generated image is published to the turn, and
+(``ChannelMessage.images``), which the model then reads. A PDF, ``.txt``, or ``.md`` path is staged as a
+document instead and read into ``ChannelMessage.metadata["documents"]`` the way the web UI reads one (see
+``kokua/attachments.py``), so the serve loop composes it into the message the same way for both. A generated image is published to the turn, and
 ``ChannelUI.show_artifact`` falls back here to an "Image saved: <path>" line naming the file under
 ``$KOKUA_HOME/data/images``.
 
@@ -42,6 +44,7 @@ from aimu.aio import CLIChannel as BaseCLIChannel
 from aimu.aio.channels.base import ChannelMessage
 from aimu.models import StreamChunk, StreamingContentType
 
+from kokua import attachments
 from kokua.channels.ui import ending_line
 
 _ATTACH_PREFIX = "/attach "
@@ -131,13 +134,16 @@ class CLIChannel(BaseCLIChannel):
     terminal needs to follow a turn (its number and how each tool loop ended), and each tool call shown
     as ``toolset.tool``."""
 
-    def __init__(self, **kwargs):
+    def __init__(self, *, attachments_path: Optional[Path] = None, **kwargs):
         super().__init__(**kwargs)
         self._stdin = _StdinLines(sys.stdin)
+        # Where an attached document is stored, as the web UI stores one; None refuses documents.
+        self._attachments_path = attachments_path
         # What `/attach` has staged and the effort `/think` set. On the channel rather than in `receive`,
         # because the terminal front end serves every assistant a reload builds on this one channel, each
         # with a receive loop of its own, and a setting the user typed must not end with the assistant.
         self._staged: list[str] = []
+        self._staged_documents: list[Path] = []
         self._thinking: Optional[str] = None
 
     @property
@@ -173,16 +179,38 @@ class CLIChannel(BaseCLIChannel):
     async def send_ending(self, ending: dict) -> None:
         await self.send(ending_line(ending))
 
+    async def _read_documents(self) -> list[attachments.Attachment]:
+        """Read the staged documents for the message they ride, printing why any will not reach the model
+        whole, as the web UI shows a notice. Off the event loop: a PDF can take seconds to extract."""
+        paths, self._staged_documents = self._staged_documents, []
+        files = []
+        for path in paths:
+            try:
+                files.append((path.name, path.read_bytes()))
+            except OSError as error:
+                print(f"[attach] could not read {path.name}: {error}", file=sys.stderr, flush=True)
+        if not files:
+            return []
+        documents, notices = await asyncio.to_thread(attachments.prepare, self._attachments_path, files)
+        for notice in notices:
+            print(f"[attach] {notice}", flush=True)
+        return documents
+
     async def receive(self) -> AsyncIterator[ChannelMessage]:
         async for message in self._messages():
             text = message.text
             if text.startswith(_ATTACH_PREFIX):
                 path = Path(text[len(_ATTACH_PREFIX) :].strip()).expanduser()
-                if path.is_file():
-                    self._staged.append(str(path))
-                    print(f"[attached] {path.name} (sent with your next message)", flush=True)
-                else:
+                if not path.is_file():
                     print(f"[attach] no such file: {path}", file=sys.stderr, flush=True)
+                elif attachments.allowed(path.name) and self._attachments_path is None:
+                    print(f"[attach] documents cannot be attached here: {path.name}", file=sys.stderr, flush=True)
+                else:
+                    if attachments.allowed(path.name):
+                        self._staged_documents.append(path)
+                    else:
+                        self._staged.append(str(path))
+                    print(f"[attached] {path.name} (sent with your next message)", flush=True)
                 continue
             stripped = text.strip()
             if stripped == _THINK_COMMAND or stripped.startswith(_THINK_COMMAND + " "):
@@ -190,6 +218,10 @@ class CLIChannel(BaseCLIChannel):
                 continue
             if self._staged:
                 message.images, self._staged = self._staged, []
+            if self._staged_documents:
+                documents = await self._read_documents()
+                if documents:
+                    message.metadata = {**(message.metadata or {}), "documents": documents}
             if self._thinking is not None:
                 # A fresh dict rather than a mutation, so nothing this channel does can be seen by a
                 # message object its caller still holds.

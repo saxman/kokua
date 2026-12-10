@@ -1638,9 +1638,9 @@ stored under `data/images` and served by the web UI at `/images`; a conversation
 reference, not inline data.
 
 Reading a document needs no variable either. The web UI's paperclip also takes a PDF, `.txt`, or `.md`
-file, and the model receives its text as part of your message, so it works with any model and any agent.
-One message carries at most 40,000 characters of document text (a longer document is cut, and the page
-says so) and 10 MB of attachments in all. The file is stored under `data/attachments` and served at
+file, and so does the CLI's `/attach <path>`; the model receives its text as part of your message, so it
+works with any model and any agent. One message carries at most 40,000 characters of document text (a
+longer document is cut, and the page or terminal says so), and on the web 10 MB of attachments in all. The file is stored under `data/attachments` and served at
 `/attachments`; the conversation keeps the text the model read. Because the entry agent does not trim its
 own history, every document stays in the context of each later turn in that conversation, so a few long
 ones can fill a small model's window: start a new conversation for the next document.

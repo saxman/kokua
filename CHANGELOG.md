@@ -2,14 +2,15 @@
 
 ## Unreleased
 
-- **The web UI's paperclip attaches documents as well as images.** A PDF, `.txt`, or `.md` file rides the
-  message it was attached to, and the model answers from its text in that conversation: the text is part
-  of the message, so it works on any model and any agent, with no tool to call. The bubble shows a chip
-  naming the file, and saying so when the model saw only part of it or none of it, which opens it from the
-  new `/attachments` route; the text itself appears nowhere on
-  screen, in titles, in search, or in the Markdown export, all of which name the document instead. One
-  message carries at most 40,000 characters of document text (a longer one is cut, and the page says how
-  much the model saw) and 10 MB of attachments, images included. A file with no readable text, such as a
+- **Attach documents as well as images.** The web UI's paperclip, and the CLI's `/attach <path>`, take a
+  PDF, `.txt`, or `.md` file, which rides the message it was attached to, and the model answers from its
+  text in that conversation: the text is part of the message, so it works on any model and any agent, with
+  no tool to call. The web bubble shows a chip naming the file, and saying so when the model saw only part
+  of it or none of it, which opens it from the new `/attachments` route. The text itself is not drawn in
+  the bubble, a title, a search result, or the Markdown export, all of which name the document instead;
+  only the round panel's record of what the model was sent (`[assistant].capture_requests`) shows it. One
+  message carries at most 40,000 characters of document text (a longer one is cut, and the page or terminal
+  says how much the model saw), and on the web 10 MB of attachments, images included. A file with no readable text, such as a
   scanned PDF, still sends, and the model is told why it could not read it. The auto-approval reviewer sees
   only each document's name, never its text, so a document cannot speak for you there. Known limits: every
   document stays in the context of later turns in its conversation, since the entry agent does not trim its
