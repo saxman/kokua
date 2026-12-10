@@ -1466,6 +1466,27 @@ function addImageBubble(src, cls, ts) {
   return el;
 }
 
+// A document attached to a user's message, shown by name and never by its text (the model has the
+// text; the bubble only says what was sent). `url` is its /attachments/<name> link once the server has
+// one, and null for the local echo drawn before the frame is sent.
+function addDocumentBubble(name, url, cls, ts) {
+  const el = document.createElement("div");
+  el.className = "bubble document " + (cls || "user");
+  const label = document.createElement(url ? "a" : "span");
+  label.className = "document-name";
+  label.textContent = "📄 " + name;
+  if (url) {
+    label.href = url;
+    label.target = "_blank";
+    label.rel = "noopener";
+  }
+  bubbleBody(el).appendChild(label);
+  stampBubble(el, ts);
+  appendToLog(el);
+  autoscroll();
+  return el;
+}
+
 // A file a tool made for the user (see core/artifacts.py), live or replayed. An image is drawn
 // inline; anything else is a link that saves under the artifact's own filename.
 function renderArtifact(item, ts) {
@@ -2637,6 +2658,13 @@ function handleFrame(event) {
         streamingBubble = addBubble("assistant", streamingText);
       }
       else if (item.type === "plan") renderPlan(item.text);
+      else if (item.type === "document") {
+        // Opens the turn when its message had no typed words, exactly as a user's image does below.
+        const bubble = addDocumentBubble(item.name, item.url, "user", item.ts);
+        addTurnBadge(bubble, item.turn);
+        stampTurnStart(bubble);
+        registerReplayedBubble(bubble, item);
+      }
       else if (item.type === "image") {
         const bubble = addImageBubble(item.url, item.from === "assistant" ? "assistant" : "user", item.ts);
         // An image the user uploaded can be a turn's opening bubble (an image-only message emits no
@@ -3130,6 +3158,21 @@ syncThinkingAccent();
 // Images staged for the next message, each {name, dataUrl}. Read client-side, sent inline in an
 // "input" frame; the server saves them to disk and hands the model the files.
 let attached = [];
+// Documents staged for the next message, each {name, dataUrl, size}. Sent beside the images; the server
+// reads their text into the message, since no model takes a document the way it takes an image.
+let attachedDocuments = [];
+// One message's attachments together, as the server counts them (kokua/attachments.py's
+// MAX_MESSAGE_BYTES): base64 inflates by 4/3 and the server drops a WebSocket frame past 16 MiB, so a
+// larger message would arrive as a disconnect rather than as an explanation.
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const DOCUMENT_SUFFIXES = [".pdf", ".txt", ".md"];
+function isDocument(file) {
+  const name = (file.name || "").toLowerCase();
+  return DOCUMENT_SUFFIXES.some((suffix) => name.endsWith(suffix));
+}
+function stagedBytes() {
+  return [...attached, ...attachedDocuments].reduce((total, item) => total + item.size, 0);
+}
 attachBtn.addEventListener("click", () => imageInput.click());
 imageInput.addEventListener("change", () => { addFiles(imageInput.files); imageInput.value = ""; });
 // Pasting an image into the message box attaches it too (screenshots, copied images).
@@ -3139,39 +3182,65 @@ input.addEventListener("paste", (e) => {
 });
 
 function addFiles(fileList) {
+  // Counted as each file is accepted rather than as each read finishes, so several files picked at once
+  // cannot each pass against a total that does not yet include the others.
+  let pending = stagedBytes();
   for (const file of fileList) {
-    if (!file || !file.type.startsWith("image/")) continue;
+    if (!file) continue;
+    const image = file.type.startsWith("image/");
+    if (!image && !isDocument(file)) {
+      notice(`${file.name} was not attached: only images, PDF, .txt, and .md files can be.`);
+      continue;
+    }
+    if (pending + file.size > MAX_ATTACHMENT_BYTES) {
+      notice(`${file.name} was not attached: a message's attachments are limited to 10 MB.`);
+      continue;
+    }
+    pending += file.size;
     const reader = new FileReader();
-    reader.onload = (ev) => { attached.push({ name: file.name, dataUrl: ev.target.result }); renderPreviews(); };
+    reader.onload = (ev) => {
+      const item = { name: file.name, dataUrl: ev.target.result, size: file.size };
+      (image ? attached : attachedDocuments).push(item);
+      renderPreviews();
+    };
     reader.readAsDataURL(file);
   }
 }
 
 function renderPreviews() {
   attachPreviews.innerHTML = "";
-  attachPreviews.classList.toggle("hidden", attached.length === 0);
-  attached.forEach((item, i) => {
+  attachPreviews.classList.toggle("hidden", attached.length + attachedDocuments.length === 0);
+  const addChip = (list, i, content, className) => {
     const chip = document.createElement("div");
-    chip.className = "chip";
-    const img = document.createElement("img");
-    img.src = item.dataUrl;
-    img.alt = item.name;
+    chip.className = className;
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "remove";
     remove.textContent = "×";
     remove.title = "Remove";
-    remove.addEventListener("click", () => { attached.splice(i, 1); renderPreviews(); });
-    chip.appendChild(img);
+    remove.addEventListener("click", () => { list.splice(i, 1); renderPreviews(); });
+    chip.appendChild(content);
     chip.appendChild(remove);
     attachPreviews.appendChild(chip);
+  };
+  attached.forEach((item, i) => {
+    const img = document.createElement("img");
+    img.src = item.dataUrl;
+    img.alt = item.name;
+    addChip(attached, i, img, "chip");
+  });
+  attachedDocuments.forEach((item, i) => {
+    const label = document.createElement("span");
+    label.className = "document-name";
+    label.textContent = "📄 " + item.name;
+    addChip(attachedDocuments, i, label, "chip document-chip");
   });
 }
 
 form.addEventListener("submit", (e) => {
   e.preventDefault();
   const text = input.value.trim();
-  if ((!text && attached.length === 0) || ws.readyState !== WebSocket.OPEN) return;
+  if ((!text && attached.length === 0 && attachedDocuments.length === 0) || ws.readyState !== WebSocket.OPEN) return;
   stickToBottom = true;  // sending snaps back to the bottom to follow the reply
   subagentCards = {};  // new turn: card ids (reviewer's plan-review-0, ... or a spawn's id) start fresh
   const now = new Date();
@@ -3182,6 +3251,10 @@ form.addEventListener("submit", (e) => {
   // buttons look past it to the output above (see ROUND_PASSTHROUGH).
   const sentMidTurn = !stopBtn.classList.contains("hidden");
   if (opening && sentMidTurn) opening.classList.add("sent-mid-turn");
+  for (const item of attachedDocuments) {
+    const bubble = addDocumentBubble(item.name, null, "user", now);  // echoed by name; the server assigns the link
+    if (!opening) opening = bubble;
+  }
   for (const item of attached) {
     const bubble = addImageBubble(item.dataUrl, "user", now);  // echo attachments locally
     if (!opening) opening = bubble;
@@ -3194,7 +3267,7 @@ form.addEventListener("submit", (e) => {
   // set `frame.thinking`: a future reasoning-effort option with a falsy non-null value must not go as
   // a frame with no `thinking` key while also silently keeping the /plan wrapper this line exists to
   // withhold from it.
-  const carriesExtras = attached.length > 0 || !!thinking;
+  const carriesExtras = attached.length > 0 || attachedDocuments.length > 0 || !!thinking;
   const outgoing = !carriesExtras && planNext && !/^\/plan(\s|$)/i.test(text) ? "/plan " + text : text;
   // The name this page and the server will both use for the bubble just drawn, until the server says
   // what became of it. Minted for every message, including text the server answers as a command and
@@ -3213,12 +3286,14 @@ form.addEventListener("submit", (e) => {
   // own controls are still bare text: those answer a turn rather than opening one, and draw no bubble.
   const frame = { type: "input", text: outgoing, token };
   if (attached.length) frame.images = attached.map(a => a.dataUrl);
+  if (attachedDocuments.length) frame.documents = attachedDocuments.map(d => ({ name: d.name, dataUrl: d.dataUrl }));
   if (thinking) frame.thinking = thinking;
   ws.send(JSON.stringify(frame));
   // The welcome's chips go once the user has spoken, as a replay drops them, whether or not a chip sent it.
   for (const chips of document.querySelectorAll(".welcome-chips")) chips.remove();
-  if (attached.length) {
+  if (attached.length || attachedDocuments.length) {
     attached = [];
+    attachedDocuments = [];
     renderPreviews();
   }
   input.value = "";

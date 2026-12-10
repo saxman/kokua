@@ -113,11 +113,11 @@
            ws.onclose manage; `.hidden` is the turn state. Two concerns, two attributes, so neither
            button has to work out which thing it currently is. -->
       <form id="form">
-        <input id="image-input" type="file" accept="image/*" multiple hidden />
+        <input id="image-input" type="file" accept="image/*,.pdf,.txt,.md,application/pdf,text/plain,text/markdown" multiple hidden />
         <textarea id="msg" rows="1" autocomplete="off"
                   placeholder="Message your assistant..." autofocus></textarea>
         <div id="composer-actions">
-          <button id="attach-btn" type="button" title="Attach image">📎</button>
+          <button id="attach-btn" type="button" title="Attach image or document">📎</button>
           <button id="plan-toggle" type="button" title="Plan this request before acting"
                   aria-pressed="false">Plan</button>
           <!-- Reasoning effort for the messages that follow. Sticky like the Plan toggle: it holds until
