@@ -42,6 +42,7 @@ ROUTE_PREFIX = "/attachments/"
 #: the way to the server, and uvicorn closes a WebSocket whose frame passes 16 MiB, so the limit is a
 #: per-message total: a per-file one would let two files overflow the frame.
 MAX_MESSAGE_BYTES = 10 * 1024 * 1024
+MESSAGE_LIMIT_WORDS = "a message's attachments are limited to 10 MB"
 
 #: Extracted text one message carries across all its documents: about 10k tokens, which leaves room for
 #: the tool block and a reply in a 32k window. A constant rather than a setting, since it is a context

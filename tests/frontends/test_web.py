@@ -3163,7 +3163,7 @@ def test_parse_input_reads_an_effort_off_a_frame_with_no_images():
 
     parsed = _parse_input('{"type": "input", "text": "hello", "thinking": "high"}')
 
-    assert parsed == ("hello", [], "high", None)
+    assert parsed == ("hello", [], "high", None, [])
 
 
 def test_parse_input_reads_images_and_an_effort_together():
@@ -3171,13 +3171,13 @@ def test_parse_input_reads_images_and_an_effort_together():
 
     parsed = _parse_input('{"type": "input", "text": "what is this?", "images": ["data:x"], "thinking": "off"}')
 
-    assert parsed == ("what is this?", ["data:x"], "off", None)
+    assert parsed == ("what is this?", ["data:x"], "off", None, [])
 
 
 def test_parse_input_returns_no_effort_when_the_frame_carries_none():
     from kokua.frontends.web import _parse_input
 
-    assert _parse_input('{"type": "input", "text": "hi", "images": ["data:x"]}') == ("hi", ["data:x"], None, None)
+    assert _parse_input('{"type": "input", "text": "hi", "images": ["data:x"]}') == ("hi", ["data:x"], None, None, [])
 
 
 def test_parse_input_ignores_a_non_string_effort():
@@ -3185,7 +3185,7 @@ def test_parse_input_ignores_a_non_string_effort():
     it here keeps a malformed frame from reaching the core at all."""
     from kokua.frontends.web import _parse_input
 
-    assert _parse_input('{"type": "input", "text": "hi", "thinking": 3}') == ("hi", [], None, None)
+    assert _parse_input('{"type": "input", "text": "hi", "thinking": 3}') == ("hi", [], None, None, [])
 
 
 def test_parse_input_reads_the_pages_bubble_token_off_a_frame():
@@ -3193,7 +3193,7 @@ def test_parse_input_reads_the_pages_bubble_token_off_a_frame():
     comes back carrying it."""
     from kokua.frontends.web import _parse_input
 
-    assert _parse_input('{"type": "input", "text": "hi", "token": "b7"}') == ("hi", [], None, "b7")
+    assert _parse_input('{"type": "input", "text": "hi", "token": "b7"}') == ("hi", [], None, "b7", [])
 
 
 def test_parse_input_ignores_a_non_string_token():
@@ -3201,7 +3201,7 @@ def test_parse_input_ignores_a_non_string_token():
     otherwise travel as far as the frame that echoes it."""
     from kokua.frontends.web import _parse_input
 
-    assert _parse_input('{"type": "input", "text": "hi", "token": 7}') == ("hi", [], None, None)
+    assert _parse_input('{"type": "input", "text": "hi", "token": 7}') == ("hi", [], None, None, [])
 
 
 def test_parse_input_declines_anything_that_is_not_an_input_frame():
@@ -4897,3 +4897,175 @@ def test_the_debug_access_summary_matches_uvicorns_lines(tmp_path, capsys):
     lines = capsys.readouterr().err.splitlines()
     assert any(line.startswith("INFO:     assistant: ") for line in lines)
     assert not any(line.startswith("assistant: ") for line in lines)
+
+
+# --- attached documents: the frame, the pump, the channel, and the route ----------------------------
+
+
+def _data_url(raw: bytes, mime: str = "application/octet-stream") -> str:
+    import base64
+
+    return f"data:{mime};base64," + base64.b64encode(raw).decode()
+
+
+def test_parse_input_reads_documents_beside_images():
+    import json
+
+    from kokua.frontends.web import _parse_input
+
+    frame = {
+        "type": "input",
+        "text": "read",
+        "images": ["data:x"],
+        "documents": [{"name": "r.pdf", "dataUrl": "data:application/pdf;base64,eA=="}, {"name": 3}, "nope"],
+    }
+
+    assert _parse_input(json.dumps(frame)) == (
+        "read",
+        ["data:x"],
+        None,
+        None,
+        [("r.pdf", "data:application/pdf;base64,eA==")],
+    )
+
+
+def test_web_channel_feed_input_puts_documents_on_the_message_metadata():
+    from kokua.attachments import Attachment
+
+    document = Attachment(name="n.md", src="/attachments/" + "a" * 64 + ".md", text="hi", total_chars=2)
+
+    async def run():
+        channel = WebChannel(_FakeWS())
+        await channel.feed_input("look", [], documents=[document])
+        await channel.feed_input("plain", [])
+        await channel.feed(None)
+        return [m async for m in channel.receive()]
+
+    with_documents, without = asyncio.run(run())
+
+    assert with_documents.metadata["documents"] == [document]
+    assert "documents" not in without.metadata
+
+
+def _capture_documents(monkeypatch) -> list:
+    """Every `documents` list the pump hands the channel, recorded on the way through."""
+    captured: list = []
+    original = WebChannel.feed_input
+
+    async def recording(self, text, image_paths, thinking=None, token=None, documents=None):
+        captured.append(documents)
+        await original(self, text, image_paths, thinking=thinking, token=token, documents=documents)
+
+    monkeypatch.setattr(WebChannel, "feed_input", recording)
+    return captured
+
+
+def _send_and_collect(app, frame: dict) -> list[dict]:
+    import json
+
+    from starlette.testclient import TestClient
+
+    frames = []
+    with TestClient(app).websocket_connect("/ws") as ws:
+        ws.send_text(json.dumps(frame))
+        while True:
+            received = ws.receive_json()
+            frames.append(received)
+            if received["type"] == "done":
+                return frames
+
+
+def test_a_documents_frame_reaches_the_channel_as_attachment_records(tmp_path, monkeypatch):
+    captured = _capture_documents(monkeypatch)
+    cfg = _config(tmp_path)
+    app = build_app(cfg, client=MockAsyncModelClient(["ok"]))
+
+    _send_and_collect(
+        app, {"type": "input", "text": "hi", "documents": [{"name": "n.txt", "dataUrl": _data_url(b"plain words")}]}
+    )
+
+    (documents,) = captured
+    assert documents[0].text == "plain words"
+    assert documents[0].src.startswith("/attachments/")
+    assert (cfg.attachments_path / documents[0].src.removeprefix("/attachments/")).read_bytes() == b"plain words"
+
+
+def test_a_document_over_the_message_limit_is_dropped_with_a_notice(tmp_path, monkeypatch):
+    import json
+
+    from kokua import attachments
+
+    monkeypatch.setattr(attachments, "MAX_MESSAGE_BYTES", 10)
+    captured = _capture_documents(monkeypatch)
+    app = build_app(_config(tmp_path), client=MockAsyncModelClient(["ok"]))
+    frame = {
+        "type": "input",
+        "text": "hi",
+        "documents": [
+            {"name": "small.txt", "dataUrl": _data_url(b"12345")},
+            {"name": "big.txt", "dataUrl": _data_url(b"123456")},
+        ],
+    }
+
+    frames = _send_and_collect(app, frame)
+
+    assert [document.name for document in captured[0]] == ["small.txt"]
+    assert any("big.txt" in json.dumps(f) and "10 MB" in json.dumps(f) for f in frames)
+
+
+def test_a_document_with_an_unlisted_suffix_is_dropped_with_a_notice(tmp_path, monkeypatch):
+    import json
+
+    captured = _capture_documents(monkeypatch)
+    cfg = _config(tmp_path)
+    app = build_app(cfg, client=MockAsyncModelClient(["ok"]))
+
+    frames = _send_and_collect(
+        app, {"type": "input", "text": "hi", "documents": [{"name": "x.html", "dataUrl": _data_url(b"<script>")}]}
+    )
+
+    assert captured == [None]
+    assert not cfg.attachments_path.exists() or not any(cfg.attachments_path.iterdir())
+    assert any("x.html" in json.dumps(f) and ".md" in json.dumps(f) for f in frames)
+
+
+def test_a_truncated_documents_notice_reaches_the_page(tmp_path):
+    import json
+
+    app = build_app(_config(tmp_path), client=MockAsyncModelClient(["ok"]))
+
+    frames = _send_and_collect(
+        app, {"type": "input", "text": "hi", "documents": [{"name": "long.txt", "dataUrl": _data_url(b"a" * 50_000)}]}
+    )
+
+    assert any("long.txt" in json.dumps(f) and "40,000" in json.dumps(f) for f in frames)
+
+
+def test_attachments_route_serves_an_allowed_file_with_its_type_and_nosniff(tmp_path):
+    from starlette.testclient import TestClient
+
+    from kokua import attachments
+
+    cfg = _config(tmp_path)
+    reference = attachments.save(cfg.attachments_path, "r.pdf", b"%PDF-1.4 fake")
+
+    response = TestClient(build_app(cfg, client=MockAsyncModelClient([]))).get(reference)
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/pdf"
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.content == b"%PDF-1.4 fake"
+
+
+def test_attachments_route_refuses_traversal_and_unlisted_names(tmp_path):
+    from starlette.testclient import TestClient
+
+    cfg = _config(tmp_path)
+    cfg.attachments_path.mkdir(parents=True)
+    planted = "b" * 64 + ".html"
+    (cfg.attachments_path / planted).write_text("<script>alert(1)</script>")
+    client = TestClient(build_app(cfg, client=MockAsyncModelClient([])))
+
+    assert client.get("/attachments/" + planted).status_code == 404
+    assert client.get("/attachments/..%2Fsessions.json").status_code == 404
+    assert client.get("/attachments/" + "c" * 64 + ".pdf").status_code == 404
