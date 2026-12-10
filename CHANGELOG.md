@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-10)
+
+Working with documents: attach a PDF, text, or Markdown file to a message, see the
+assistant's document collections in the web sidebar, and search a collection it adds at once, with no
+`/reload`. Also: local MCP servers launched as a command (Claude Code's `claude mcp serve` among them),
+`get_scheduled_task` reporting what a task can reach unattended, and AIMU 0.45.0 as the floor.
 
 - **Attach documents as well as images.** The web UI's paperclip, and the CLI's `/attach <path>`, take a
   PDF, `.txt`, or `.md` file, which rides the message it was attached to, and the model answers from its
@@ -325,7 +330,7 @@ Because there is no earlier release, this section describes what 0.1.0 *is* rath
 The pre-release development history is in the git log.
 
 Released requiring Python 3.14+ and [AIMU](https://github.com/saxman/aimu) 0.41.0; the current floor is under
-0.2.0. Apache-2.0.
+0.3.0. Apache-2.0.
 
 ### Package and entry points
 
