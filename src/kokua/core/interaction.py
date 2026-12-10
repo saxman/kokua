@@ -278,10 +278,24 @@ class _SwitchedAway(Exception):
 
     Flow control, not a failure: ``approve`` catches it and goes back to waiting for its conversation,
     and ``decide`` does the same. It travels as an exception because the prompt callable is where the
-    question has to be asked one last time: for a decision, the only code ``PendingRequest.ask`` runs while holding the lock that orders
-    the askers; for an approval, the first code ``PendingApprovals.ask`` runs once the call is
-    registered for ``HumanGate.leave`` to reach.
+    question has to be asked one last time: for a decision, the only code ``PendingRequest.ask`` runs
+    while holding the lock that orders the askers; for an approval, the first code
+    ``PendingApprovals.ask`` runs once the call is registered for ``HumanGate.leave`` to reach.
     """
+
+
+class DecisionWaiting(Exception):
+    """A settings save refused because an approval or a workflow decision is waiting on the user.
+
+    The save drains every turn in flight, and a turn waiting on the user does not finish until they
+    answer, so the save would wait on that answer while the click giving it queued behind the save on
+    the same socket. Refused before the hold is taken, as ``LifecyclePending`` is. ``titles`` names the
+    conversation each wait is in, oldest first, so the reply can say where the answer is wanted.
+    """
+
+    def __init__(self, titles: list[str]):
+        self.titles = titles
+        super().__init__(f"waiting for an answer in {', '.join(repr(title) for title in titles)}")
 
 
 class HumanGate:
@@ -380,6 +394,21 @@ class HumanGate:
         finally:
             if event is not None:
                 event.set()
+
+    async def forget(self, conversation_id: str) -> None:
+        """Drop what this gate keeps for a deleted conversation, and take down its cards still up.
+
+        Called once the conversation's turn has been cancelled and has settled, so none of its calls is
+        still waiting. What can remain is an off-screen auto-approval card, which only
+        :meth:`show_waiting` retires and which a deleted conversation will never get, so its Open control
+        would point at nothing; and the show and leave counts, which would otherwise accumulate one entry
+        per conversation for the life of the process.
+        """
+        self._shows.pop(conversation_id, None)
+        self._left_at.pop(conversation_id, None)
+        self._shown_events.pop(conversation_id, None)
+        for group in sorted(self._alert_groups.pop(conversation_id, set())):
+            await self._retire_alert_quietly(group)
 
     def waiting_conversations(self) -> list[str]:
         """The conversations with an approval or decision waiting on the user, prompted or not, oldest first.
@@ -606,10 +635,11 @@ class HumanGate:
     ) -> Any:
         """Ask the user something on a workflow's behalf and wait for the answer.
 
-        ``default`` is what the question answers with when the workflow's parser raised on the reply. A
-        question is never answered with it for a switch: it waits. It is passed per call rather than fixed at construction
-        because it is the workflow's safe answer, not the core's: "reject" for a plan review, but a
-        different word for the next workflow along.
+        ``default`` is the answer used when the workflow's parser raises on the user's reply
+        (``PendingRequest.abandon``), and never for a switch: a question the user left waits for them.
+        It is passed per call rather than fixed at construction because it is the workflow's safe
+        answer, not the core's: "reject" for a plan review, but a different word for the next workflow
+        along.
 
         **A question is only put to someone who is there to answer it**, which is the rule ``approve``
         follows, by the same machinery. A turn the user switched away from does not take its safe answer:

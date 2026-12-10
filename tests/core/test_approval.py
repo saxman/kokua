@@ -264,6 +264,44 @@ async def test_background_turn_waits_until_its_conversation_is_shown(tmp_path):
             await task
 
 
+async def test_deleting_a_conversation_takes_its_cards_down_and_the_gate_forgets_it(tmp_path):
+    """A deleted conversation is never shown again, so nothing else would retire a card pointing at it,
+    and the gate's per-conversation bookkeeping for it would outlive it."""
+    from kokua.channels.web import streaming_conversation
+
+    cfg = _config(tmp_path, agents=delegating_agents(), default_confirm=["compute.execute_python"])
+    channel = AlertCapturingChannel()
+    assistant = await Assistant.create(cfg, channel, client_factory=lambda cid: MockAsyncModelClient([]))
+    await assistant.start()
+    doomed = assistant._active_id
+    await assistant.new_conversation()
+    token = streaming_conversation.set(doomed)
+    try:
+        task = asyncio.create_task(assistant._gate_for("assistant")("execute_python", {}))
+    finally:
+        streaming_conversation.reset(token)
+
+    def cards() -> list[str]:
+        return [group for _, conversation, _, group in channel.alerts if conversation == doomed]
+
+    try:
+        async with asyncio.timeout(2.0):
+            while not cards():
+                await asyncio.sleep(0.001)
+        (card,) = cards()
+
+        await assistant.delete_conversation(doomed)
+
+        assert card in channel.retired_groups
+        gate = assistant._human
+        for state in (gate._alert_groups, gate._shows, gate._left_at, gate._shown_events):
+            assert doomed not in state
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
 async def test_foreground_turn_prompts_for_approval(tmp_path):
     from kokua.channels.web import streaming_conversation
 

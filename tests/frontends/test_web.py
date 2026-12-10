@@ -5127,3 +5127,142 @@ def test_a_message_whose_documents_all_drop_runs_no_turn(tmp_path, monkeypatch):
             pass
 
     assert captured == [None]
+
+
+# --- a backgrounded turn's gated call waits for the user --------------------------------------------
+
+
+def _gated_app(tmp_path, *, then=lambda conversation_id: MockAsyncModelClient([])):
+    """The app on a config gating ``config.update_config``, whose first conversation's turn calls it.
+
+    Every later conversation's client comes from ``then``.
+    """
+    from tests.fakes import _StreamsToolRequestOnce
+
+    clients = [_StreamsToolRequestOnce("update_config", {"section": "planning", "key": "plan_review", "value": "true"})]
+
+    def factory(conversation_id):
+        return clients.pop(0) if clients else then(conversation_id)
+
+    return build_app(
+        _config(tmp_path, default_confirm=["config.update_config"], generate_titles=False), client_factory=factory
+    )
+
+
+def _frames_of(sock: _AsgiSocket, kind: str, *, after: int = 0) -> list[dict]:
+    return [frame for frame in sock.frames()[after:] if frame["type"] == kind]
+
+
+async def _start_the_gated_turn(sock: _WatchedSocket) -> str:
+    """Send the message whose turn makes the gated call, and wait for its prompt. Returns its conversation."""
+    sock.type("turn planning review on")
+    await sock.until(lambda s: _frames_of(s, "approval"))
+    return _frames_of(sock, "approval")[0]["conversation_id"]
+
+
+async def _leave_a_waiting_call(sock: _WatchedSocket) -> str:
+    """Start the gated turn, then move to a new conversation. Returns the conversation left waiting."""
+    import json
+
+    waiting = await _start_the_gated_turn(sock)
+    sock.type(json.dumps({"type": "new"}))
+    await sock.until(lambda s: _frames_of(s, "notification"))  # the card saying a call waits there
+    return waiting
+
+
+async def test_switching_in_draws_a_waiting_prompt_after_the_history_frame(tmp_path):
+    """The history frame replaces the whole transcript, so a prompt sent ahead of it is wiped unseen and
+    the call waits with nothing on screen. The page's select asks after its repaint."""
+    import json
+
+    sock = _WatchedSocket()
+    serving = await _serve(_gated_app(tmp_path), sock)
+    try:
+        waiting = await _leave_a_waiting_call(sock)
+        mark = len(sock.frames())
+
+        sock.type(json.dumps({"type": "select", "id": waiting}))
+        await sock.until(lambda s: _frames_of(s, "approval", after=mark))
+
+        kinds = [frame["type"] for frame in sock.frames()[mark:]]
+        assert kinds.index("history") < kinds.index("approval")
+        assert _frames_of(sock, "approval", after=mark)[0]["conversation_id"] == waiting
+    finally:
+        serving.cancel()
+        await asyncio.gather(serving, return_exceptions=True)
+
+
+async def test_a_select_that_fails_to_build_asks_again_where_the_user_stayed(tmp_path):
+    """The select withdrew the prompt before the build failed, and the pointer reverted to the
+    conversation the user was on. Nothing repaints it, so the call is asked again there at once."""
+    import json
+
+    from kokua.core.assistant import ModelClientError
+
+    def unbuildable(conversation_id):
+        raise ModelClientError("model no longer available")
+
+    sock = _WatchedSocket()
+    serving = await _serve(_gated_app(tmp_path, then=unbuildable), sock)
+    try:
+        waiting = await _start_the_gated_turn(sock)
+        mark = len(sock.frames())
+
+        sock.type(json.dumps({"type": "select", "id": "no-such-conversation-yet"}))
+        await sock.until(lambda s: _frames_of(s, "approval", after=mark))
+
+        assert _frames_of(sock, "prompt_retired", after=mark)  # the switch took the first prompt down
+        assert any("could not be opened" in text for text in sock.texts())
+        assert _frames_of(sock, "approval", after=mark)[0]["conversation_id"] == waiting
+    finally:
+        serving.cancel()
+        await asyncio.gather(serving, return_exceptions=True)
+
+
+async def test_a_typed_y_in_another_conversation_starts_a_turn_there(tmp_path):
+    """A typed answer names no call, so it answers only a call in the conversation in view: a "y" meant
+    for what the user is reading starts a turn there, and the call waiting elsewhere still waits."""
+    import json
+
+    sock = _WatchedSocket()
+    serving = await _serve(_gated_app(tmp_path, then=lambda conversation_id: MockAsyncModelClient(["sure"])), sock)
+    try:
+        waiting = await _leave_a_waiting_call(sock)
+        mark = len(sock.frames())
+
+        sock.type("y")
+        await sock.until(lambda s: _frames_of(s, "done", after=mark))
+        assert {"type": "token", "text": "sure"} in sock.frames()[mark:]
+        assert not _frames_of(sock, "approval", after=mark)
+
+        mark = len(sock.frames())
+        sock.type(json.dumps({"type": "select", "id": waiting}))
+        await sock.until(lambda s: _frames_of(s, "approval", after=mark))  # still waiting, so asked again
+    finally:
+        serving.cancel()
+        await asyncio.gather(serving, return_exceptions=True)
+
+
+async def test_a_settings_save_while_a_call_waits_is_refused_and_puts_the_controls_back(tmp_path):
+    """Answered at once rather than queued behind the call, whose answer would arrive on this same
+    socket, and followed by the settings frame so the page's controls return to what is in force."""
+    import json
+
+    sock = _WatchedSocket()
+    serving = await _serve(_gated_app(tmp_path), sock)
+    try:
+        await _start_the_gated_turn(sock)
+        mark = len(sock.frames())
+
+        sock.type(json.dumps({"type": "settings", "values": {"planning.plan_review": True}}))
+        await sock.until(lambda s: _frames_of(s, "settings", after=mark))
+
+        (refusal,) = [frame["text"] for frame in _frames_of(sock, "message", after=mark)]
+        assert refusal == (
+            "Those settings were not applied: 'New conversation' is waiting for your answer. "
+            "Answer it, then save again."
+        )
+        assert _frames_of(sock, "settings", after=mark)[0]["values"]["planning.plan_review"] is False
+    finally:
+        serving.cancel()
+        await asyncio.gather(serving, return_exceptions=True)

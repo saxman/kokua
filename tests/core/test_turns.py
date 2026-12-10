@@ -32,7 +32,7 @@ from tests.channels import (
     planning_settings,
 )
 from kokua.core.interaction import UNATTENDED_DENIAL
-from tests.fakes import _BlockingStreamClient, _RequestsToolOnce, _SeedsSystemMessage
+from tests.fakes import _BlockingStreamClient, _RequestsToolOnce, _SeedsSystemMessage, _StreamsToolRequestOnce
 from tests.helpers import MockAsyncModelClient
 
 
@@ -548,20 +548,6 @@ async def test_stop_cancels_in_flight_turn(tmp_path):
     assert "(stopped)" in channel.sent
     # The partial turn was captured for resume (the agent snapshots in its finally).
     assert any(m.get("content") == "long task" for m in assistant._agent.model_client.messages)
-
-
-class _StreamsToolRequestOnce(_RequestsToolOnce):
-    """`_RequestsToolOnce` on the streamed path a reactive turn takes, so AIMU's own streamed dispatch
-    reaches the approval gate."""
-
-    async def _chat(self, user_message=None, generate_kwargs=None, use_tools=True, stream=False, **kwargs):
-        await super()._chat(user_message, generate_kwargs, use_tools, stream, **kwargs)
-
-        async def nothing():
-            return
-            yield
-
-        return nothing()
 
 
 async def test_a_turn_stopped_while_a_call_awaits_approval_answers_that_call(tmp_path):

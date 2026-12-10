@@ -1051,6 +1051,30 @@ async def test_an_off_screen_review_that_approves_runs_without_a_prompt(monkeypa
     assert ui.retired_alerts == [ui.alert_groups[0]]
 
 
+async def test_forgetting_a_deleted_conversation_takes_its_cards_down_and_drops_its_state(monkeypatch, in_turn):
+    """An auto-approval card is retired only by a show, which a deleted conversation never gets again, and
+    its Open control would point at nothing. Forgetting it takes the card down, and the bookkeeping kept
+    for it goes too, so a long-running process does not accumulate an entry per conversation ever left."""
+    monkeypatch.setattr("kokua.core.interaction.review_call", _answers(Outcome(True, "lists files", "ollama:b")))
+    ui = _UI()
+    viewing = {"id": "a"}
+    gate = _away_gate(ui, viewing, review={"run_command"})
+    gate.auto_approval = _auto()
+    gate.leave("a")
+    viewing["id"] = "b"
+    assert await _settle_without_a_prompt(gate, "run_command", {"command": "ls"}) is True
+    gate.leave("b")
+    await gate.show_waiting("b")
+    assert ui.alert_groups[0].startswith("a:auto:") and ui.retired_alerts == []
+
+    await gate.forget("a")
+
+    assert ui.retired_alerts == [ui.alert_groups[0]]
+    for state in (gate._alert_groups, gate._shows, gate._left_at, gate._shown_events):
+        assert "a" not in state
+    assert "b" in gate._shows  # only the deleted conversation's entries go
+
+
 async def test_an_off_screen_approval_with_no_reason_says_nothing_after_the_tool(monkeypatch, in_turn):
     monkeypatch.setattr("kokua.core.interaction.review_call", _answers(Outcome(True, "", "ollama:b")))
     ui = _UI()

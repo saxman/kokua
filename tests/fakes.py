@@ -122,6 +122,20 @@ class _RequestsToolOnce(MockAsyncModelClient):
         return "ok"
 
 
+class _StreamsToolRequestOnce(_RequestsToolOnce):
+    """`_RequestsToolOnce` on the streamed path a reactive turn takes, so AIMU's own streamed dispatch
+    reaches the approval gate."""
+
+    async def _chat(self, user_message=None, generate_kwargs=None, use_tools=True, stream=False, **kwargs):
+        await super()._chat(user_message, generate_kwargs, use_tools, stream, **kwargs)
+
+        async def nothing():
+            return
+            yield
+
+        return nothing()
+
+
 def shelf_toolset(builds: list | None = None, **kwargs):
     """A toolset granted whole as ``shelf`` or narrower as its parts ``a`` and ``b``, standing in for any
     capability whose parts the config derives. Its two tools, ``read_shelf`` and ``edit_shelf``, answer

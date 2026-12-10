@@ -26,7 +26,7 @@ from kokua.core.lifecycle import (
     prepare,
 )
 from tests.channels import FakeChannel, _config
-from tests.fakes import _RequestsToolOnce
+from tests.fakes import _StreamsToolRequestOnce
 from tests.helpers import BlockingModelClient, MockAsyncModelClient
 
 STARTUP = "[assistant]\ngenerate_titles = true\n"
@@ -548,20 +548,6 @@ async def test_synchronous_gate_taking_operations_refuse_while_pending(tmp_path)
 
     client.release.set()
     await asyncio.wait_for(run, timeout=5)
-
-
-class _StreamsToolRequestOnce(_RequestsToolOnce):
-    """`_RequestsToolOnce` on the streamed path a reactive turn takes, so AIMU's own dispatch reaches the
-    approval gate."""
-
-    async def _chat(self, user_message=None, generate_kwargs=None, use_tools=True, stream=False, **kwargs):
-        await super()._chat(user_message, generate_kwargs, use_tools, stream, **kwargs)
-
-        async def nothing():
-            return
-            yield
-
-        return nothing()
 
 
 async def test_an_approval_reply_still_reaches_a_waited_turn(tmp_path):

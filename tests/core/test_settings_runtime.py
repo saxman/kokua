@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import tomllib
 from pathlib import Path
 
@@ -103,6 +104,45 @@ async def test_apply_settings_updates_and_persists_to_config(tmp_path):
     assert assistant._config.toolset_settings["planning"]["plan_review"] is True
     saved = settings.load(str(cfg.config_path), table=assistant._settings_table)
     assert saved["toolset_settings"]["planning"]["plan_review"] is True
+
+
+async def test_a_settings_save_is_refused_while_a_call_waits(tmp_path):
+    """The apply drains every turn, and a turn waiting on the user never drains: the save would wait on
+    the call, and the click answering the call would queue behind the save on the same socket. Refused
+    instead, naming where the answer is wanted, with nothing applied."""
+    from kokua.channels.web import streaming_conversation
+    from kokua.core.interaction import DecisionWaiting
+
+    channel = FakeChannel()
+    assistant = await Assistant.create(
+        _config(tmp_path, default_confirm=["skills.add_skill_script"]),
+        channel,
+        client_factory=lambda conversation_id: MockAsyncModelClient([]),
+    )
+    await assistant.start()
+    await assistant._agent.load_tool_group("skills")
+    waiting = assistant._active_id
+    await assistant.rename_conversation(waiting, "Kokua project review", replacing=None)
+    await assistant.new_conversation()
+    token = streaming_conversation.set(waiting)
+    try:
+        asking = asyncio.create_task(assistant._gate_for("assistant")("add_skill_script", {}))
+    finally:
+        streaming_conversation.reset(token)
+    try:
+        async with asyncio.timeout(2.0):
+            while not assistant._human.waiting_conversations():
+                await asyncio.sleep(0.001)
+
+        with pytest.raises(DecisionWaiting) as raised:
+            await asyncio.wait_for(assistant.apply_settings({"planning.plan_review": True}), timeout=2.0)
+
+        assert raised.value.titles == ["Kokua project review"]
+        assert assistant._config.toolset_settings["planning"]["plan_review"] is False
+    finally:
+        asking.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await asking
 
 
 async def test_every_runtime_setting_round_trips_through_config_toml(tmp_path):
