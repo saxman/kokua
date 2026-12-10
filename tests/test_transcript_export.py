@@ -1341,3 +1341,22 @@ def test_export_renders_a_welcome_note_as_kokuas_with_no_messages():
 
     assert "**Kokua:**" in text and "Hello there." in text
     assert "no messages" not in text
+
+
+def _composed(typed="read this", name="r.pdf", body="secretword in the body"):
+    from kokua.attachments import Attachment, compose
+
+    return compose(
+        typed, [Attachment(name=name, src="/attachments/" + "e" * 64 + ".pdf", text=body, total_chars=len(body))]
+    )
+
+
+def test_export_shows_a_document_as_a_placeholder_and_never_its_text(tmp_path):
+    session = _session([{"role": "user", "content": _composed()}, {"role": "assistant", "content": "done"}])
+
+    out = render_markdown(session)
+
+    assert "read this" in out
+    assert "_[document: r.pdf (/attachments/" in out
+    assert "secretword" not in out
+    assert "secretword" not in render_turn_markdown(session, 1, payloads_path=tmp_path)

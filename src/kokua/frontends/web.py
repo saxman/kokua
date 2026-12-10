@@ -27,7 +27,7 @@ from starlette.responses import FileResponse, HTMLResponse, Response
 from starlette.routing import Route, WebSocketRoute
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 
-from kokua import images, payloads
+from kokua import attachments, images, payloads
 from kokua.core import lifecycle_commands
 from kokua.core.assistant import (
     Assistant,
@@ -217,9 +217,12 @@ def _is_approval_reply(raw: str) -> bool:
     return isinstance(obj, dict) and obj.get("type") == APPROVAL_REPLY
 
 
-def _parse_input(raw: str) -> Optional[tuple[str, list[str], Optional[str], Optional[str]]]:
-    """Return ``(text, image_data_urls, thinking, token)`` for an ``{"type": "input", ...}`` frame, else
-    None.
+def _parse_input(
+    raw: str,
+) -> Optional[tuple[str, list[str], Optional[str], Optional[str], list[tuple[str, str]]]]:
+    """Return ``(text, image_data_urls, thinking, token, documents)`` for an ``{"type": "input", ...}``
+    frame, else None. ``documents`` is ``(name, data_url)`` pairs, the name travelling because a document,
+    unlike an image, is shown and read under the name the user gave it.
 
     Every message the page composes has this shape, carrying whatever that message needs: attached
     images, a per-turn reasoning effort, the page's own id for the bubble it drew, or any combination.
@@ -242,12 +245,49 @@ def _parse_input(raw: str) -> Optional[tuple[str, list[str], Optional[str], Opti
     urls = [u for u in images_field if isinstance(u, str)] if isinstance(images_field, list) else []
     thinking = obj.get("thinking")
     token = obj.get("token")
+    documents_field = obj.get("documents")
+    documents = [
+        (entry["name"], entry["dataUrl"])
+        for entry in (documents_field if isinstance(documents_field, list) else [])
+        if isinstance(entry, dict) and isinstance(entry.get("name"), str) and isinstance(entry.get("dataUrl"), str)
+    ]
     return (
         str(obj.get("text", "")),
         urls,
         thinking if isinstance(thinking, str) else None,
         token if isinstance(token, str) else None,
+        documents,
     )
+
+
+async def _prepare_documents(
+    channel: WebChannel, attachments_path: Path, documents: list[tuple[str, str]], used_bytes: int
+) -> list[attachments.Attachment]:
+    """Save and read one message's documents, telling the user about each one that will not reach the model
+    whole. *used_bytes* is what the message's images already took of :data:`attachments.MAX_MESSAGE_BYTES`.
+
+    The page refuses an oversized message before sending it; this is the same limit for a frame that did
+    not come from the page."""
+    files: list[tuple[str, bytes]] = []
+    for name, data_url in documents:
+        raw = attachments.decode_data_url(data_url)
+        if raw is None:
+            await channel.send_notice(f"{name} was not attached: it did not arrive as a readable file.")
+            continue
+        # A suffix `prepare` will refuse costs nothing against the limit, so it cannot crowd out a document
+        # after it; `prepare` names it in its own notice.
+        if attachments.allowed(name):
+            if used_bytes + len(raw) > attachments.MAX_MESSAGE_BYTES:
+                await channel.send_notice(f"{name} was not attached: {attachments.MESSAGE_LIMIT_WORDS}.")
+                continue
+            used_bytes += len(raw)
+        files.append((name, raw))
+    if not files:
+        return []
+    prepared, notices = await asyncio.to_thread(attachments.prepare, attachments_path, files)
+    for notice in notices:
+        await channel.send_notice(notice)
+    return prepared
 
 
 async def _sync_view(channel: WebChannel, assistant: Assistant) -> None:
@@ -467,6 +507,22 @@ def build_app(
         if not path.is_file():
             return Response(status_code=404)
         return FileResponse(path)
+
+    async def attachment(request):
+        # Serve a document attached to a message. `attachments.reference_to_path` is the allowlist: only
+        # a name `attachments.save` could have produced resolves, so no traversal and no suffix outside
+        # PDF, text, and Markdown. Served with its own type and `nosniff`, so no browser can be talked
+        # into reading one as a page on this origin.
+        path = attachments.reference_to_path(
+            served.config.attachments_path, attachments.ROUTE_PREFIX + request.path_params["name"]
+        )
+        if path is None or not path.is_file():
+            return Response(status_code=404)
+        return FileResponse(
+            path,
+            media_type=attachments.CONTENT_TYPES[path.suffix],
+            headers={"X-Content-Type-Options": "nosniff"},
+        )
 
     async def payload(request):
         # Serve a stored oversized sub-agent tool response, fetched only when a reader expands a
@@ -728,7 +784,7 @@ def build_app(
                         continue
                     parsed = _parse_input(raw)
                     if parsed is not None:
-                        text, data_urls, thinking, token = parsed
+                        text, data_urls, thinking, token, document_urls = parsed
                         # Save each upload to disk, then hand the agent the filesystem paths (AIMU
                         # base64-inlines them for the model; persistence later compacts them back to the
                         # same /images/<hash> reference). Undecodable data URLs are dropped.
@@ -737,7 +793,20 @@ def build_app(
                             reference = images.save_data_url(connection_config.images_path, data_url)
                             if reference:
                                 paths.append(str(images.reference_to_path(connection_config.images_path, reference)))
-                        await channel.feed_input(text, paths, thinking=thinking, token=token)
+                        documents = await _prepare_documents(
+                            channel,
+                            connection_config.attachments_path,
+                            document_urls,
+                            sum(Path(path).stat().st_size for path in paths),
+                        )
+                        # A message that was only documents, all of them refused, has nothing left to
+                        # send: each refusal has already been told, and an empty turn would be a reply to
+                        # nothing.
+                        if not text.strip() and not paths and not documents:
+                            continue
+                        await channel.feed_input(
+                            text, paths, thinking=thinking, token=token, documents=documents or None
+                        )
                         continue
                     if _is_approval_reply(raw):
                         reply = _parse_approval_reply(raw)
@@ -1071,6 +1140,7 @@ def build_app(
             Route("/", index),
             Route("/download/{name:str}", download),  # generated files (e.g. markdown_to_pdf PDFs)
             Route("/images/{name:str}", image),  # uploaded + generated images
+            Route("/attachments/{name:str}", attachment),  # documents attached to a message
             Route("/payloads/{name:str}", payload),  # oversized sub-agent tool responses
             Route("/fonts/{name:str}", static_font),  # vendored KaTeX woff2 fonts
             Route("/{name:str}", static_asset),  # vendored marked / purify / katex js + css

@@ -11,7 +11,7 @@ from typing import Optional
 
 from aimu.models import PROVENANCE_CONTINUATION, PROVENANCE_FINAL_ANSWER, PROVENANCE_KEY
 
-from kokua import images
+from kokua import attachments, images
 
 
 # How much title a sidebar has room for: the placeholder is truncated to it and a generated title
@@ -119,7 +119,8 @@ def first_user_text(messages: list[dict]) -> Optional[str]:
     """
     for message in messages:
         if message.get("role") == "user":
-            text = message_text(message.get("content")).strip()
+            # Described, so an attached document is named in a title and its text never is.
+            text = attachments.describe(message_text(message.get("content")))
             if text:
                 return text
     return None

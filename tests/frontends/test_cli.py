@@ -63,7 +63,7 @@ async def test_run_builds_the_assistant_and_serves_until_the_channel_closes(tmp_
     assert "[notice]" in capsys.readouterr().err  # the no-sandbox warning reaches the user
 
 
-async def test_run_constructs_the_channel_with_no_arguments(tmp_path, monkeypatch):
+async def test_run_constructs_the_channel_with_only_where_attachments_go(tmp_path, monkeypatch):
     captured = {}
 
     class _Channel:
@@ -95,9 +95,10 @@ async def test_run_constructs_the_channel_with_no_arguments(tmp_path, monkeypatc
     )
     await cli_frontend.run(config, args=build_arg_parser().parse_args([]))
 
-    # Nothing to thread: what reaches the terminal is AIMU's channel default, not a Kokua setting. This
-    # fails the moment a flag is threaded back in without a config key and a doc to go with it.
-    assert captured == {}
+    # Nothing else to thread: what reaches the terminal is AIMU's channel default, not a Kokua setting,
+    # and the one argument is where `/attach` stores a document. This fails the moment a display flag is
+    # threaded back in without a config key and a doc to go with it.
+    assert captured == {"attachments_path": config.attachments_path}
 
 
 async def test_run_reports_an_unbuildable_model_and_exits_nonzero(tmp_path, monkeypatch, capsys):
@@ -162,7 +163,7 @@ def _terminal_session(monkeypatch, *, fail_starts=()):
         assistants.append(assistant)
         return assistant
 
-    monkeypatch.setattr(cli_frontend, "CLIChannel", lambda: terminal)
+    monkeypatch.setattr(cli_frontend, "CLIChannel", lambda **kwargs: terminal)
     monkeypatch.setattr(cli_frontend.Assistant, "create", create)
     monkeypatch.setattr(lifecycle, "_restart_requested", False)
     return terminal, builds, assistants

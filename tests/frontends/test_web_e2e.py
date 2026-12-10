@@ -3960,3 +3960,122 @@ def test_two_approvals_are_both_live_and_answered_independently(page, live_serve
     expect(cards).to_have_count(2)
     expect(first.locator("button").first).to_be_disabled()
     expect(first.locator("button").last).to_be_disabled()
+
+
+# --- attached documents ------------------------------------------------------------------------------
+
+
+def _record_sent(page) -> None:
+    page.evaluate(
+        "() => { window.__sent = []; const send = ws.send.bind(ws); ws.send = (d) => { window.__sent.push(d); send(d); }; }"
+    )
+
+
+def test_staging_a_document_shows_a_named_chip_and_sends_it(page, live_server):
+    _open(page, live_server(delay=0.0))
+    _record_sent(page)
+
+    page.set_input_files("#image-input", files=[{"name": "notes.md", "mimeType": "", "buffer": b"# Notes"}])
+    expect(page.locator("#attach-previews .document-chip", has_text="notes.md")).to_be_visible()
+    page.locator("#msg").fill("summarize")
+    page.locator("#msg").press("Enter")
+
+    expect(page.locator(".bubble.document", has_text="notes.md")).to_be_visible()
+    frames = [json.loads(d) for d in page.evaluate("() => window.__sent") if d.startswith("{")]
+    (sent,) = [f for f in frames if f.get("type") == "input"]
+    assert sent["text"] == "summarize"
+    assert [d["name"] for d in sent["documents"]] == ["notes.md"]
+    assert sent["documents"][0]["dataUrl"].startswith("data:")
+    expect(page.locator("#attach-previews .document-chip")).to_have_count(0)
+
+
+def test_attachments_over_ten_megabytes_are_refused_before_staging(page, live_server):
+    _open(page, live_server(delay=0.0))
+
+    page.set_input_files(
+        "#image-input", files=[{"name": "big.pdf", "mimeType": "application/pdf", "buffer": b"0" * (11 * 1024 * 1024)}]
+    )
+
+    expect(page.locator(".bubble.notice", has_text="big.pdf")).to_be_visible()
+    expect(page.locator("#attach-previews .document-chip")).to_have_count(0)
+
+
+def test_an_unlisted_file_type_is_refused_with_a_notice(page, live_server):
+    _open(page, live_server(delay=0.0))
+
+    page.set_input_files("#image-input", files=[{"name": "page.html", "mimeType": "text/html", "buffer": b"<p>"}])
+
+    expect(page.locator(".bubble.notice", has_text="page.html")).to_be_visible()
+    expect(page.locator("#attach-previews .chip")).to_have_count(0)
+
+
+def test_a_replayed_document_item_draws_a_linked_chip(page, live_server):
+    _open(page, live_server(delay=0.0))
+    url = "/attachments/" + "e" * 64 + ".pdf"
+
+    page.evaluate(
+        "(items) => handleFrame({ data: JSON.stringify({ type: 'history', items }) })",
+        [{"type": "document", "name": 'r "1".pdf', "url": url, "from": "user", "message_index": 1, "turn": 1}],
+    )
+
+    link = page.locator(".bubble.document a.document-name")
+    expect(link).to_have_text('📄 r "1".pdf')
+    assert link.get_attribute("href") == url
+
+
+def test_a_replayed_message_with_text_and_a_document_gets_one_set_of_turn_controls(page, live_server):
+    _open(page, live_server(delay=0.0))
+    url = "/attachments/" + "e" * 64 + ".pdf"
+
+    page.evaluate(
+        "(items) => handleFrame({ data: JSON.stringify({ type: 'history', items }) })",
+        [
+            {"type": "user", "text": "summarize", "message_index": 1, "turn": 1},
+            {"type": "document", "name": "r.pdf", "url": url, "from": "user", "message_index": 1, "turn": 1},
+        ],
+    )
+
+    expect(page.locator(".bubble.document")).to_have_count(1)
+    expect(page.locator(".bubble-retry")).to_have_count(1)
+
+
+def test_a_replayed_document_chip_says_it_was_cut_or_unreadable(page, live_server):
+    _open(page, live_server(delay=0.0))
+    url = "/attachments/" + "e" * 64 + ".pdf"
+
+    page.evaluate(
+        "(items) => handleFrame({ data: JSON.stringify({ type: 'history', items }) })",
+        [
+            {
+                "type": "document",
+                "name": "long.pdf",
+                "url": url,
+                "truncated": True,
+                "unreadable": None,
+                "from": "user",
+                "message_index": 1,
+                "turn": 1,
+            },
+            {
+                "type": "document",
+                "name": "scan.pdf",
+                "url": url,
+                "truncated": False,
+                "unreadable": "no text layer",
+                "from": "user",
+                "message_index": 3,
+                "turn": 2,
+            },
+        ],
+    )
+
+    expect(page.locator(".bubble.document", has_text="long.pdf")).to_contain_text("cut short")
+    expect(page.locator(".bubble.document", has_text="scan.pdf")).to_contain_text("could not be read")
+
+
+def test_a_notice_frame_draws_a_notice_not_a_proactive_message(page, live_server):
+    _open(page, live_server(delay=0.0))
+
+    page.evaluate("() => handleFrame({ data: JSON.stringify({ type: 'notice', text: 'long.txt was cut' }) })")
+
+    expect(page.locator(".bubble.notice", has_text="long.txt was cut")).to_be_visible()

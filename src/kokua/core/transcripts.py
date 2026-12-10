@@ -25,6 +25,7 @@ from typing import Any, Optional
 from aimu.models import PROVENANCE_KEY, PROVENANCE_PROACTIVE
 from aimu.sessions import Session
 
+from kokua import attachments
 from kokua.core.conversations import turn_numbers
 from kokua.core.messages import (
     INJECTED_USER_PROVENANCE,
@@ -91,7 +92,8 @@ def readable_messages(messages: list[dict]) -> list[tuple[str, object, str]]:
         if role == "user" and (provenance in INJECTED_USER_PROVENANCE or provenance == PROVENANCE_MIXED):
             continue
         content = message.get("content")
-        text = (message_text(content) + _image_placeholders(content)).strip()
+        # A document's text never reaches a read, a search, or a title: only its name does.
+        text = (attachments.describe(message_text(content)) + _image_placeholders(content)).strip()
         if not text:
             continue
         if len(text) > MAX_MESSAGE_CHARS:
@@ -318,7 +320,8 @@ def image_refs_of(content: Any) -> list[str]:
                 url = block.get("image_url", {}).get("url")
                 if url:
                     refs.append(url)
-    refs.extend(_IMAGE_REF_RE.findall(message_text(content)))
+    # The typed words only: an attached document is someone else's text, and a path in it is not an upload.
+    refs.extend(_IMAGE_REF_RE.findall(attachments.split(message_text(content))[0]))
     return list(dict.fromkeys(refs))  # de-dupe, preserving order
 
 
@@ -675,7 +678,7 @@ def replay_items(
                 pending_undelivered = (undelivered[str(index)], ts)
             turn_has_record = str(index) in artifacts
             pending_artifacts.extend((artifact, ts) for artifact in artifacts.get(str(index), []))
-            text = message_text(message.get("content"))
+            text, documents = attachments.split(message_text(message.get("content")))
             if text:
                 # Stamped with this message's position in the transcript, the key record_turn_provenance
                 # writes a turn's model, effort, usage, and failure under. A caller (the Markdown export)
@@ -687,6 +690,21 @@ def replay_items(
                     # turn-opening user item: the tag is for attribution, not for dropping the turn.
                     item["from"] = "kokua"
                 add(item, ts)
+            for document in documents:  # attached documents, a chip each under the bubble, never their text
+                # Opens the turn when the message carried no typed words, as an uploaded image does below.
+                add(
+                    {
+                        "type": "document",
+                        "name": document.name,
+                        "url": document.src,
+                        "truncated": document.truncated,
+                        "unreadable": document.unreadable,
+                        "from": "user",
+                        "message_index": index,
+                        "turn": turns[index],
+                    },
+                    ts,
+                )
             for url in image_refs_of(message.get("content")):  # uploaded images, replayed under the bubble
                 # Carries the same message_index as the text item above (or is the only item to carry
                 # it, when the user sent an image with no text): the renderer opens a turn at the first

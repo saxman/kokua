@@ -1182,6 +1182,7 @@ $KOKUA_HOME/
     index/<collection>/  each document collection's search index, a cache rebuilt from the folder
     skills/              installed skills
     images/              uploaded and generated images, served at /images
+    attachments/         documents attached to a message, served at /attachments
     payloads/            oversized sub-agent tool responses, served at /payloads
     downloads/           generated artifacts (PDFs, exported conversation Markdown), served at /download
     logs/kokua.log       the rotating diagnostic log
@@ -1635,6 +1636,14 @@ Reading images needs no variable, only a vision-capable model. The assistant rea
 through the web UI (upload or paste) or the CLI's `/attach <path>`. Uploaded and generated images are
 stored under `data/images` and served by the web UI at `/images`; a conversation keeps only a small
 reference, not inline data.
+
+Reading a document needs no variable either. The web UI's paperclip also takes a PDF, `.txt`, or `.md`
+file, and so does the CLI's `/attach <path>`; the model receives its text as part of your message, so it
+works with any model and any agent. One message carries at most 40,000 characters of document text (a
+longer document is cut, and the page or terminal says so), and on the web 10 MB of attachments in all. The file is stored under `data/attachments` and served at
+`/attachments`; the conversation keeps the text the model read. Because the entry agent does not trim its
+own history, every document stays in the context of each later turn in that conversation, so a few long
+ones can fill a small model's window: start a new conversation for the next document.
 
 ## Command-line flags
 

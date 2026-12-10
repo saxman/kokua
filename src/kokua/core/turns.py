@@ -383,6 +383,7 @@ from aimu.aio import ModelConnectionError, ModelNotInstalledError, ModelRefusalE
 from aimu.aio.channels.base import ChannelMessage
 from aimu.sessions import SessionSummary
 
+from kokua import attachments
 from kokua.channels.web import proactive_turn, streaming_conversation
 from kokua.config.file import thinking_request
 from kokua.core.auto_approval import ReviewContext, current_review_context
@@ -696,7 +697,9 @@ class TurnRunner:
         # The turn's auto-approval budget and request text, opened here so a gated tool call reached
         # from anywhere inside the turn can find both. Reactive only: an unattended turn auto-denies a
         # gated call before a reviewer is ever consulted, so a budget there would never be spent.
-        review_context = ReviewContext(request=msg.text)
+        # Described rather than the raw text: a reviewer reads `request` as the user's own words, so an
+        # attached document's text there would let the document speak for the user.
+        review_context = ReviewContext(request=attachments.describe(msg.text or ""))
         review_token = current_review_context.set(review_context)
         # The turn's message bus, open for its whole life so a message typed while it runs can
         # reach it rather than queuing behind it on the gate (invariant 9). Published before the first

@@ -24,6 +24,7 @@ src/kokua/
   cli.py               argparse surface, CLI-over-TOML merge, `config init`, main()
   plugins.py           entry-point discovery for front ends and toolsets
   images.py            the on-disk image store and the /images/<name> reference
+  attachments.py       documents attached to a message: stored, read as text, composed into the message
   payloads.py          the on-disk store for oversized tool responses and the /payloads/<name> reference
   logging_setup.py     rotating file log + a SIGUSR1 thread-stack dump
   transcript_export.py render_markdown: a saved conversation as Markdown a person can read and judge,
@@ -286,8 +287,8 @@ changes meaning: `/stop` still cancels, the conversation commands still switch, 
 plan verdict still consumes the reply, and a workflow command still starts a workflow turn of its own.
 It also declines in four shapes: there is no turn in flight on this conversation (or its handle has
 already finished, or it has not published its bus yet, which a burst the channel delivers in one
-loop step makes reachable); the bus has closed; the message carries an image, which has no defined
-place inside a loop; or the text is blank, since AIMU discards whitespace at the drain and accepting it
+loop step makes reachable); the bus has closed; the message carries an image or a document, neither of
+which has a defined place inside a loop; or the text is blank, since AIMU discards whitespace at the drain and accepting it
 would mean an empty follow-up turn.
 
 **A cursor per reader, not a queue.** The message goes to the entry agent *and* to every worker a
@@ -1807,6 +1808,35 @@ HuggingFace model, a `strength`. The image client starts from that file (image-t
 original's framing. The tool's shape is chosen at build time from AIMU's catalogue entry for the configured
 model (`toolsets.image.reference_support`, cached because the lookup imports the provider's library), so a
 model that cannot start from an image is never offered the argument.
+
+## Attached documents
+
+A document attached to a message takes a different route from an image, because no provider Kokua runs on
+accepts a document block the way every vision provider accepts an image block. `attachments.py` is the
+whole of it. The web pump saves each file under `attachments_path` by content, reads its text through
+AIMU's public `DocumentStore` (which converts a PDF to Markdown and says why a scan or an encrypted file
+has none), and shares a 40,000-character budget across the message's documents, sending the user a notice
+for each one cut short or unreadable. The records ride `ChannelMessage.metadata["documents"]`, and the
+serve loop composes them into the message's text (`attachments.compose`) after a workflow has taken its
+command word off and before anything else reads it, so a `/plan` turn and a plain one see the same words.
+
+So the model reads the document because it is in the message, not because it chose a tool: that works on
+every agent whatever it declares, and on a small model that would not think to look. The stored message is
+what the model saw, text included, the opposite of an image's reference, which is affordable because the
+budget keeps it small and which lets a retry resend it with no file to find. The cost is that the text
+rides every later request in the conversation, and the entry agent does not compact its own history.
+
+Each block is delimited by its length rather than its closing tag, so a document containing
+`</attachment>` cannot end its block early, and typed text that only looks like a block stays typed text.
+Two functions read it back. `split` is for whatever shows a message to a person (replay, the catch-up
+record, the Markdown export): the typed words in the bubble and a `document` item per file, never its
+text. `describe` is for whatever hands a message to judgment or search (`readable_messages`, and so
+transcript reads, search, and titles; the auto-approval reviewer's `request`): the typed words with a
+`[document: <name>]` placeholder each. The reviewer is why that split matters most: it reads `request` as
+the user's own words, and a document's text there would let the document speak for the user. The web
+server serves the files at `/attachments/<name>` only for a name `attachments.save` could have produced,
+with its own content type and `nosniff`, because the suffix comes from a name the client chose and an
+`.html` served from Kokua's origin would be a page able to drive its WebSocket.
 
 ## Payloads
 

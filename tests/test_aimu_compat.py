@@ -13,6 +13,7 @@ import pytest
 
 from kokua import aimu_compat
 from kokua.aimu_compat import AimuVersionError, MINIMUM_AIMU, _release, require_aimu
+from tests.helpers import minimal_pdf
 
 #: A version string that clears the floor, whatever the floor currently is. Derived rather than
 #: written out, because these tests exercise the probe rather than the floor: a literal here goes
@@ -255,35 +256,12 @@ def test_a_checkout_claiming_the_floor_without_the_module_is_sent_to_pypi(monkey
     assert "no AIMU release" not in message
 
 
-def _minimal_pdf(text: str) -> bytes:
-    """A one-page PDF with one line of Helvetica text, built literally so the fixture stays readable."""
-    stream = f"BT /F1 12 Tf 20 100 Td ({text}) Tj ET".encode()
-    objects = [
-        b"<< /Type /Catalog /Pages 2 0 R >>",
-        b"<< /Type /Pages /Kids [4 0 R] /Count 1 >>",
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 3 0 R >> >> "
-        b"/Contents 5 0 R >>",
-        b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream",
-    ]
-    out = bytearray(b"%PDF-1.4\n")
-    offsets = []
-    for number, body in enumerate(objects, start=1):
-        offsets.append(len(out))
-        out += f"{number} 0 obj\n".encode() + body + b"\nendobj\n"
-    xref = len(out)
-    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
-    out += b"".join(f"{offset:010d} 00000 n \n".encode() for offset in offsets)
-    out += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
-    return bytes(out)
-
-
 def test_the_floor_covers_a_document_store_that_reads_pdfs(tmp_path):
     """What a name lookup cannot see, and silent when missing: an older store skips a PDF as unreadable
     rather than raising, so a collection of papers simply comes back empty."""
     from aimu.memory import DocumentStore
 
-    (tmp_path / "paper.pdf").write_bytes(_minimal_pdf("Alpha results"))
+    (tmp_path / "paper.pdf").write_bytes(minimal_pdf("Alpha results"))
     store = DocumentStore(persist_path=str(tmp_path), extensions=(".md", ".pdf"))
     assert "/paper.pdf" in store.list_paths()
     assert "Alpha results" in store.read("/paper.pdf")

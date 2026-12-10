@@ -217,3 +217,16 @@ def test_answer_stranded_tool_calls_leaves_a_settled_transcript_alone():
         before = list(messages)
         assert answer_stranded_tool_calls(messages) == []
         assert messages == before
+
+
+def _composed(typed="read this", name="r.pdf", body="secretword in the body"):
+    from kokua.attachments import Attachment, compose
+
+    return compose(
+        typed, [Attachment(name=name, src="/attachments/" + "e" * 64 + ".pdf", text=body, total_chars=len(body))]
+    )
+
+
+def test_first_user_text_reads_typed_text_and_placeholders():
+    assert first_user_text([{"role": "user", "content": _composed(typed="")}]) == "[document: r.pdf]"
+    assert first_user_text([{"role": "user", "content": _composed()}]) == "read this [document: r.pdf]"

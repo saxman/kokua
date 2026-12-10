@@ -41,6 +41,7 @@ from aimu.aio.channels.base import ChannelMessage
 from aimu.aio.channels.web import WebChannel as BaseWebChannel
 from aimu.models import StreamChunk, StreamingContentType
 
+from kokua.attachments import Attachment, DocumentRef, split
 from kokua.images import ROUTE_PREFIX
 
 # The conversation id of the turn currently running in this task (and its awaited children), set by
@@ -163,7 +164,13 @@ class _CatchUpRecord:
         self._pending_tools: dict[str, dict] = {}
 
     def record_user(
-        self, text: str, image_references: list[str], ts: str, token: Optional[str] = None, opening: bool = False
+        self,
+        text: str,
+        image_references: list[str],
+        ts: str,
+        token: Optional[str] = None,
+        opening: bool = False,
+        documents: Optional[list[DocumentRef]] = None,
     ) -> None:
         """Open the record with the turn's own user bubble, which the page renders locally on send and
         so is the one item no frame ever carries.
@@ -180,6 +187,18 @@ class _CatchUpRecord:
             if opening:
                 item["from"] = "kokua"
             self._items.append(item)
+        for document in documents or []:
+            self._items.append(
+                {
+                    "type": "document",
+                    "name": document.name,
+                    "url": document.src,
+                    "truncated": document.truncated,
+                    "unreadable": document.unreadable,
+                    "from": "user",
+                    "ts": ts,
+                }
+            )
         for reference in image_references:
             self._items.append({"type": "image", "url": reference, "from": "user", "ts": ts})
         if token is not None and self._items:
@@ -280,7 +299,12 @@ class WebChannel(BaseWebChannel):
         an older record can only be a leftover from a turn that failed before it persisted.
         """
         record = _CatchUpRecord()
-        record.record_user(text, [ROUTE_PREFIX + Path(path).name for path in image_paths or []], _now(), token, opening)
+        # Split here, where the bubble is drawn: the core hands over the message as the model reads it,
+        # and only the typed words and a chip per document belong on screen.
+        typed, documents = split(text)
+        record.record_user(
+            typed, [ROUTE_PREFIX + Path(path).name for path in image_paths or []], _now(), token, opening, documents
+        )
         self._catch_up[conversation_id] = record
 
     def end_catch_up(self, conversation_id: str) -> None:
@@ -457,14 +481,19 @@ class WebChannel(BaseWebChannel):
         image_paths: list[str],
         thinking: Optional[str] = None,
         token: Optional[str] = None,
+        documents: Optional[list[Attachment]] = None,
     ) -> None:
         """Enqueue a user turn carrying attached image file paths, a per-turn reasoning effort, the
-        page's own id for the bubble it drew, or any combination (the web pump's ``input`` frame).
+        page's own id for the bubble it drew, attached documents already read, or any combination (the
+        web pump's ``input`` frame). Documents ride ``ChannelMessage.metadata["documents"]``, since AIMU's
+        ``ChannelMessage`` has no field for them; the serve loop composes them into the message's text.
 
         ``/stop`` still arrives through the base string ``feed`` and an approval reply through
         ``feed_approval``; only a message the page composed uses this richer path, so ``receive`` can
         populate ``ChannelMessage.images`` and ``ChannelMessage.metadata``."""
-        await self._inbound.put({"text": text, "images": image_paths, "thinking": thinking, "token": token})
+        await self._inbound.put(
+            {"text": text, "images": image_paths, "thinking": thinking, "token": token, "documents": documents or None}
+        )
 
     async def feed_approval(self, prompt_id: int, allowed: bool) -> None:
         """Enqueue the page's answer to one approval prompt (the web pump's ``approval_reply`` frame).
@@ -491,7 +520,11 @@ class WebChannel(BaseWebChannel):
                 # None: the core reads a missing effort as "use the configured one" and a missing token
                 # as "no bubble is waiting on this", and a present-but-None key would be a second
                 # spelling of the same thing for every reader to remember.
-                metadata = {key: item[key] for key in ("thinking", "token", "approval") if item.get(key) is not None}
+                metadata = {
+                    key: item[key]
+                    for key in ("thinking", "token", "approval", "documents")
+                    if item.get(key) is not None
+                }
                 yield ChannelMessage(
                     text=item.get("text", ""),
                     images=item.get("images") or None,
@@ -623,6 +656,14 @@ class WebChannel(BaseWebChannel):
         if record is not None:
             items.extend(record.items())
         await self.send_frame({"type": "history", "items": items})
+
+    async def send_notice(self, text: str) -> None:
+        """Tell the user something about what they just sent, as a notice rather than as a message.
+
+        A front-end concern like ``send_settings``: the web pump says why an attachment was refused or cut
+        before the turn that carries it starts. ``send`` would deliver it as an unprompted assistant
+        message, which the page labels proactive, the label for a scheduled task's push."""
+        await self.send_frame({"type": "notice", "text": text})
 
     async def send_settings(self, values: dict) -> None:
         """Send the current runtime settings, for a client that renders them.

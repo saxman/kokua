@@ -141,6 +141,7 @@ None of these is a mode. Each is the same declared machinery pointed at a differ
 ### Reaching outside the chat
 
 - **Images in and out.** Attach an image for a vision model. Set `$AIMU_IMAGE_MODEL` and the assistant can generate and refine images, and see what it made.
+- **Attach a document.** The web UI's paperclip (or the CLI's `/attach <path>`) takes a PDF, `.txt`, or `.md` file too, and the model answers from its text in that conversation.
 - **PDFs and email**, as skills: [`markdown-to-pdf`](https://github.com/saxman/kokua/tree/main/skills/markdown-to-pdf/) and [`email-report`](https://github.com/saxman/kokua/tree/main/skills/email-report/), which can only email you.
 - **[AIMU agents](https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/aimu_agents.py)** mounts AIMU's prebuilt orchestrators as tools, the worked example of bringing an AIMU agent into Kokua.
 - **[Backup](https://saxman.info/kokua/how-to/back-up-to-github/)** commits Kokua's own state to a private GitHub repository.
@@ -186,6 +187,7 @@ All state lives under `~/.kokua`:
     index/               # document search indexes, rebuilt from your folders
     downloads/           # generated files, served at /download
     images/              # uploaded and generated images, served at /images
+    attachments/         # documents attached to a message, served at /attachments
 ```
 
 ## Extending Kokua

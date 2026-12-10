@@ -200,3 +200,62 @@ async def test_an_effort_and_a_staged_file_outlive_the_receive_loop_a_reload_end
         assert after.images == [str(image)]
     finally:
         os.close(write_end)
+
+
+# --- /attach takes documents too -------------------------------------------------------------------
+
+
+def _attach(stdin: str, monkeypatch, attachments_path):
+    monkeypatch.setattr("sys.stdin", io.StringIO(stdin))
+
+    async def run():
+        return [m async for m in CLIChannel(attachments_path=attachments_path).receive()]
+
+    return asyncio.run(run())
+
+
+def test_attach_stages_a_document_onto_the_next_message(tmp_path, monkeypatch, capsys):
+    notes = tmp_path / "notes.md"
+    notes.write_text("# Notes\nremember the milk")
+
+    messages = _attach(f"/attach {notes}\nsummarize\n", monkeypatch, tmp_path / "attachments")
+
+    (message,) = messages
+    assert message.text == "summarize"
+    assert message.images is None
+    (document,) = message.metadata["documents"]
+    assert document.name == "notes.md"
+    assert document.text == "# Notes\nremember the milk"
+    assert "notes.md" in capsys.readouterr().out
+
+
+def test_attach_stages_an_image_and_a_document_onto_one_message(tmp_path, monkeypatch):
+    image = tmp_path / "photo.png"
+    image.write_bytes(b"\x89PNG fake")
+    notes = tmp_path / "notes.txt"
+    notes.write_text("words")
+
+    (message,) = _attach(f"/attach {image}\n/attach {notes}\nboth\n", monkeypatch, tmp_path / "attachments")
+
+    assert message.images == [str(image)]
+    assert [d.name for d in message.metadata["documents"]] == ["notes.txt"]
+
+
+def test_a_documents_notice_is_printed_when_it_is_cut(tmp_path, monkeypatch, capsys):
+    long = tmp_path / "long.txt"
+    long.write_text("a" * 50_000)
+
+    (message,) = _attach(f"/attach {long}\nread\n", monkeypatch, tmp_path / "attachments")
+
+    assert message.metadata["documents"][0].truncated
+    assert "40,000" in capsys.readouterr().out
+
+
+def test_a_staged_document_is_consumed_by_the_message_it_rides(tmp_path, monkeypatch):
+    notes = tmp_path / "notes.md"
+    notes.write_text("x")
+
+    first, second = _attach(f"/attach {notes}\none\ntwo\n", monkeypatch, tmp_path / "attachments")
+
+    assert first.metadata["documents"]
+    assert "documents" not in second.metadata
