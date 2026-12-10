@@ -336,7 +336,8 @@ class HumanGate:
         # How many times `show_waiting` has run for each conversation, and the count `leave` last saw.
         # The event alone would lose a wakeup: a waiter has to know whether a show already happened
         # between the moment it needed one and the moment it got around to waiting, and a count read
-        # beside the event answers that where an event that was already popped cannot.
+        # beside the event answers that where an event that was already popped cannot. The pair is also
+        # what `_shown` reads: a conversation left since its last show is not shown yet.
         self._shows: dict[str, int] = {}
         self._left_at: dict[str, int] = {}
         # The off-screen alert cards this gate has up, per conversation, so `show_waiting` can take down
@@ -407,10 +408,12 @@ class HumanGate:
         conversation is not on screen raises a card saying it is waiting (one card per call, in a group
         of its own, so a second call's card supersedes nothing) and sleeps until :meth:`show_waiting`
         says that conversation has been drawn, then prompts there. A switch away from a prompt already
-        up reaches it through :meth:`leave`, which takes the prompt back, and the call waits again. A
-        call withdrawn that way waits for the next :meth:`show_waiting` even if its conversation is back
-        on screen first, since the front end repaints after a switch and a prompt drawn before the
-        repaint would be wiped by it. A call stops waiting without the user only when its turn is
+        up reaches it through :meth:`leave`, which takes the prompt back, and the call waits again. "On
+        screen" is :meth:`_shown`, the same question for every call and every card: a conversation the
+        user left counts as shown again only once ``show_waiting`` has run for it, not as soon as it is
+        back in view, since the front end repaints after a switch and anything sent before the repaint
+        is wiped by it. That holds for a withdrawn call, for one whose review ends inside that window,
+        and for a fresh call arriving in it. A call stops waiting without the user only when its turn is
         cancelled (``/stop``, deleting the conversation, shutdown), and its card comes down then too.
 
         "On screen" is asked again as the call is registered to wait (the prompt callable, the first
@@ -460,23 +463,22 @@ class HumanGate:
             escalation = outcome
 
         async def prompt(prompt_id: int) -> None:
-            if conversation != self._active_id():
+            if not self._shown(conversation):
                 raise _SwitchedAway
             await self._ui.ask_approval(
                 label, arguments, agent=agent, conversation_id=conversation, prompt_id=prompt_id
             )
 
         waiting = f"{conversation}:waiting:{key}"
-        # The show count this call must see exceeded before it may prompt again, set when a switch takes
-        # its prompt back; None while nothing has.
-        withdrawn_at: Optional[int] = None
         self._waiting[key] = conversation
         try:
             while True:
                 shows = self._shows.get(conversation, 0)
-                on_screen = conversation == self._active_id()
-                if not on_screen or (withdrawn_at is not None and shows <= withdrawn_at):
-                    if not on_screen and waiting not in self._alert_groups.get(conversation, ()):
+                if not self._shown(conversation):
+                    # A card only when the user is elsewhere: a conversation in view that is waiting for its
+                    # repaint has nowhere else to point them.
+                    off_screen = conversation != self._active_id()
+                    if off_screen and waiting not in self._alert_groups.get(conversation, ()):
                         await self._raise_alert(
                             conversation,
                             waiting,
@@ -508,7 +510,6 @@ class HumanGate:
                     continue
                 if answer is not None:
                     return answer
-                withdrawn_at = self._left_at.get(conversation, 0)
         finally:
             del self._waiting[key]
             await self._retire_alert(conversation, waiting)
@@ -525,9 +526,10 @@ class HumanGate:
         conversation is on screen, otherwise as a card that stays up until they open it.
 
         The card rather than the live frame off screen because the live frame lands on a transcript
-        nobody is reading, and the history the user returns to does not carry it.
+        nobody is reading (or, in view but not yet repainted, one the repaint wipes), and the history
+        the user returns to does not carry it.
         """
-        if conversation == self._active_id():
+        if self._shown(conversation):
             await self._ui.show_auto_approval(
                 label,
                 arguments,
@@ -542,6 +544,18 @@ class HumanGate:
         await self._raise_alert(
             conversation, f"{conversation}:auto:{key}", f"{text}: {outcome.reason}" if outcome.reason else text
         )
+
+    def _shown(self, conversation: Optional[str]) -> bool:
+        """Whether ``conversation`` is drawn for the user, so a prompt or card sent for it now will be read.
+
+        In view is not enough once the user has left it: after a switch back the front end repaints, and
+        anything sent before that repaint is wiped by it, so a conversation that was left counts as shown
+        again only once :meth:`show_waiting` has run for it since. One never left (the user stayed where
+        the turn runs) is shown whenever it is in view, with no ``show_waiting`` needed.
+        """
+        if conversation != self._active_id():
+            return False
+        return self._left_at.get(conversation, -1) < self._shows.get(conversation, 0)
 
     def _shown_event(self, conversation: Optional[str]) -> asyncio.Event:
         return self._shown_events.setdefault(conversation, asyncio.Event())

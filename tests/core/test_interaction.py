@@ -1104,6 +1104,69 @@ async def test_switching_back_during_the_review_prompts_exactly_once(monkeypatch
     assert await asyncio.wait_for(task, timeout=_SETTLE_TIMEOUT) is True
 
 
+async def test_a_review_ending_between_the_switch_back_and_the_repaint_waits_for_the_repaint(monkeypatch, in_turn):
+    """The user went to B and came back to A while the reviewer thought, and the review ends after A is in
+    view but before the front end has repainted it. Anything drawn then lands ahead of the history frame
+    and is wiped by it, and `show_waiting` would find the call already prompted and redraw nothing."""
+    viewing = {"id": "a"}
+    review_may_end = asyncio.Event()
+    ui = _UI()
+    gate = _away_gate(ui, viewing, review={"run_command"})
+    gate.auto_approval = _auto()
+
+    async def slow_review(auto, *, tool, arguments):
+        await review_may_end.wait()
+        return Outcome(False, "cannot be undone", "ollama:b")
+
+    monkeypatch.setattr("kokua.core.interaction.review_call", slow_review)
+    task = asyncio.create_task(gate.approve("assistant", "run_command", {"command": "ls"}))
+    await asyncio.sleep(0)
+    gate.leave("a")
+    viewing["id"] = "b"
+    await gate.show_waiting("b")
+    gate.leave("b")
+    viewing["id"] = "a"  # selected, not yet repainted
+    review_may_end.set()
+    await asyncio.sleep(0.01)
+    assert ui.events == []  # neither the escalation nor the prompt reached a transcript about to be wiped
+
+    await gate.show_waiting("a")
+    await _wait_for_prompt(gate)
+    assert ui.events == ["auto_approval", "prompt"]
+    assert gate.resolve_reply("y", "y") is True
+    assert await asyncio.wait_for(task, timeout=_SETTLE_TIMEOUT) is True
+
+
+async def test_a_fresh_call_in_a_conversation_awaiting_its_repaint_waits_for_it(in_turn):
+    ui = _UI()
+    viewing = {"id": "a"}
+    gate = _away_gate(ui, viewing, confirm={"run_command"})
+    gate.leave("a")
+    viewing["id"] = "b"
+    gate.leave("b")
+    viewing["id"] = "a"  # back in view, not yet repainted
+
+    task = asyncio.create_task(gate.approve("assistant", "run_command", {"command": "ls"}))
+    await asyncio.sleep(0.01)
+    assert ui.asked == [] and ui.alerts == []  # nothing drawn ahead of the repaint, and no card for a view in use
+
+    await gate.show_waiting("a")
+    await _wait_for_prompt(gate)
+    assert gate.resolve_reply("y", "y") is True
+    assert await asyncio.wait_for(task, timeout=_SETTLE_TIMEOUT) is True
+
+
+async def test_a_conversation_never_left_prompts_without_being_shown(in_turn):
+    """The common case: the user stays where the turn runs, and no front end ever has to say so."""
+    ui = _UI()
+    gate = _away_gate(ui, {"id": "a"}, confirm={"run_command"})
+    task = asyncio.create_task(gate.approve("assistant", "run_command", {"command": "ls"}))
+    await _wait_for_prompt(gate)
+    assert ui.asked == ["approve:run_command"] and ui.alerts == []
+    assert gate.resolve_reply("y", "y") is True
+    assert await asyncio.wait_for(task, timeout=_SETTLE_TIMEOUT) is True
+
+
 async def test_a_switch_between_the_escalation_card_and_the_prompt_waits(monkeypatch, in_turn):
     """The card is an await, and a switch landing in it happens before the call is registered for
     `leave` to reach, so the prompt asks once more as it registers and the call waits instead of
