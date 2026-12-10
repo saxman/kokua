@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 
 import pytest
 
@@ -13,7 +14,7 @@ from kokua.config import ConfigError
 from kokua.config.schema import AgentConfig, AssistantConfig, ReviewerConfig
 from kokua.core.agents import build_registry
 from kokua.core.assistant import Assistant
-from kokua.core.interaction import UNATTENDED_DENIAL
+from kokua.core.interaction import _WITHDRAWN, UNATTENDED_DENIAL
 from tests.channels import AlertCapturingChannel, FakeChannel, _config, delegating_agents
 from tests.fakes import _RequestsToolOnce
 from tests.helpers import MockAsyncModelClient
@@ -70,8 +71,8 @@ async def test_approve_gated_tool_waits_for_routed_answer(tmp_path):
         streaming_conversation.reset(token)
 
 
-async def test_approve_backgrounded_auto_denies_without_prompting(tmp_path):
-    """The deny is immediate: the card that reports it is not a question, and nothing waits on a reply.
+async def test_approve_backgrounded_waits_without_prompting(tmp_path):
+    """A call whose turn is off screen waits for the user rather than being denied, and says so.
 
     A channel with no card surface (this one) prints the sentence instead, which is why the alert's
     text has to stand on its own.
@@ -87,12 +88,21 @@ async def test_approve_backgrounded_auto_denies_without_prompting(tmp_path):
     # Background: the calling turn's conversation ("elsewhere") isn't the one being viewed.
     token = streaming_conversation.set("elsewhere")
     try:
-        assert await assistant._gate_for("assistant")("add_skill_script", {}) is False
-        assert not assistant._human.approval.pending  # nothing is waiting on an answer
-        assert [s for s in channel.sent if "[approve]" in s] == []  # and nothing asked for one
-        assert any("add_skill_script" in s and "denied" in s for s in channel.sent)
+        task = asyncio.create_task(assistant._gate_for("assistant")("add_skill_script", {}))
     finally:
         streaming_conversation.reset(token)
+    try:
+        async with asyncio.timeout(2.0):
+            while not any("waiting" in s for s in channel.sent):
+                await asyncio.sleep(0.001)
+        assert not task.done()
+        assert not assistant._human.approval.pending  # nothing is prompted where nobody is reading
+        assert [s for s in channel.sent if "[approve]" in s] == []
+        assert any("add_skill_script" in s and "waiting" in s for s in channel.sent)
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
 
 
 async def test_serve_loop_routes_message_to_pending_approval(tmp_path):
@@ -151,21 +161,30 @@ async def test_the_serve_loop_routes_an_id_tagged_reply_to_its_own_approval(tmp_
     assert await newer is True
     assert not older.done()
     assert assistant._tracker.get(assistant._active_id) is None  # neither click started a turn
-    assistant._human.approval.abandon()
-    assert await older is False
+    assistant._human.leave(assistant._active_id)
+    assert await older is None
 
 
 async def test_denied_gated_tool_does_not_run(tmp_path):
+    from kokua.channels.web import streaming_conversation
+
     cfg = _config(tmp_path, default_confirm=["skills.add_skill_script"])
     client = _RequestsToolOnce("add_skill_script", {"skill_name": "disk", "filename": "u.py", "content": "print(1)\n"})
     assistant = await Assistant.create(cfg, FakeChannel(), client=client)
     await assistant.start()
     await assistant._agent.load_tool_group("skills")
-    # No streaming_conversation is set around this call, so it defaults to None -- not the viewed
-    # conversation -- making the gate auto-deny without an interactive prompt. That exercises the real
-    # dispatch path (the Agent's tool-loop engine + approval gate) via a normal run.
 
-    await assistant._agent.run("go")
+    # The user denies the call at its prompt, which exercises the real dispatch path (the Agent's
+    # tool-loop engine + approval gate) via a normal run.
+    async def deny(name, arguments, *, agent=None, conversation_id=None, prompt_id=None):
+        assistant._human.approval.resolve(False, prompt_id, conversation_id=conversation_id)
+
+    assistant._ui.ask_approval = deny
+    token = streaming_conversation.set(assistant._active_id)
+    try:
+        await asyncio.wait_for(assistant._agent.run("go"), timeout=5.0)
+    finally:
+        streaming_conversation.reset(token)
 
     denied = [m for m in client.messages if m.get("role") == "tool"]
     assert denied and denied[-1]["content"] == "Tool 'add_skill_script' was not approved."
@@ -212,7 +231,7 @@ async def test_concurrent_gated_calls_each_get_their_own_answer(tmp_path):
     assert set(order) == {"a", "b"}
 
 
-async def test_background_turn_auto_denies_gated_tool(tmp_path):
+async def test_background_turn_waits_until_its_conversation_is_shown(tmp_path):
     from kokua.channels.web import streaming_conversation
 
     cfg = _config(tmp_path, agents=delegating_agents(), default_confirm=["compute.execute_python"])
@@ -222,12 +241,27 @@ async def test_background_turn_auto_denies_gated_tool(tmp_path):
     await assistant.new_conversation()  # _active_id now the new (background) conversation
     background = assistant._active_id
     await assistant.select_conversation(viewed)  # make `viewed` active again
-    # A turn running in `background` is not the viewed conversation -> auto-deny.
+    # A turn running in `background` is not the viewed conversation, so its call waits for it.
     token = streaming_conversation.set(background)
     try:
-        assert await assistant._gate_for("assistant")("execute_python", {}) is False
+        task = asyncio.create_task(assistant._gate_for("assistant")("execute_python", {}))
     finally:
         streaming_conversation.reset(token)
+    try:
+        await asyncio.sleep(0.01)
+        assert not task.done() and not assistant._human.approval.pending
+
+        await assistant.select_conversation(background)
+        await assistant._human.show_waiting(background)  # what a front end does once it has repainted
+        async with asyncio.timeout(2.0):
+            while not assistant._human.approval.pending:
+                await asyncio.sleep(0.001)
+        assert assistant._human.resolve_reply("y", "y") is True
+        assert await asyncio.wait_for(task, timeout=2.0) is True
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
 
 
 async def test_foreground_turn_prompts_for_approval(tmp_path):
@@ -249,7 +283,7 @@ async def test_foreground_turn_prompts_for_approval(tmp_path):
         streaming_conversation.reset(token)
 
 
-async def test_switch_away_resolves_pending_approval_as_denied(tmp_path):
+async def test_switching_away_takes_a_waiting_approval_back(tmp_path):
     cfg = _config(tmp_path)
     assistant = await Assistant.create(cfg, FakeChannel(), client_factory=lambda cid: MockAsyncModelClient([]))
     asking = asyncio.create_task(
@@ -257,16 +291,16 @@ async def test_switch_away_resolves_pending_approval_as_denied(tmp_path):
     )
     await asyncio.sleep(0)
     await assistant.new_conversation()  # switching away
-    assert await asking is False
+    assert await asking is None  # withdrawn, for its caller to wait and ask again, not denied
 
 
-async def test_switch_away_resolves_a_pending_decision_with_its_default(tmp_path):
+async def test_switch_away_withdraws_a_pending_decision(tmp_path):
     cfg = _config(tmp_path)
     assistant = await Assistant.create(cfg, FakeChannel(), client_factory=lambda cid: MockAsyncModelClient([]))
     asking = asyncio.create_task(assistant._human.decision.ask(_noop_prompt, context="the plan", default=None))
     await asyncio.sleep(0)
     await assistant.select_conversation(assistant._active_id)  # switching (even to the same id)
-    assert await asking is None
+    assert await asking is _WITHDRAWN
 
 
 # --- what a gate entry is allowed to name -------------------------------------------------------
@@ -527,10 +561,10 @@ async def test_the_gate_cannot_run_before_startup_resolves_it(tmp_path):
         await gate.approve("assistant", "execute_python", {})
 
 
-async def test_background_auto_deny_raises_an_alert(tmp_path):
-    """The deny is silent from the user's side: the tool result saying so is on a transcript they are
-    not reading, and the turn carries on without the tool. The card is what makes it visible while
-    there is still something to do about it."""
+async def test_background_waiting_calls_raise_one_alert_each(tmp_path):
+    """A call waiting off screen is silent from the user's side: it is on a transcript they are not
+    reading. The card is what tells them a turn is waiting on them, and each call has its own, so
+    neither supersedes the other; opening the conversation takes both down."""
     from kokua.channels.web import streaming_conversation
 
     cfg = _config(
@@ -548,15 +582,31 @@ async def test_background_auto_deny_raises_an_alert(tmp_path):
 
     token = streaming_conversation.set(background)
     try:
-        assert await assistant._gate_for("assistant")("execute_python", {}) is False
-        assert await assistant._gate_for("assistant")("execute_python", {}) is False  # same tool, same card
+        first = asyncio.create_task(assistant._gate_for("assistant")("execute_python", {}))
+        second = asyncio.create_task(assistant._gate_for("assistant")("execute_python", {}))
     finally:
         streaming_conversation.reset(token)
+    try:
+        async with asyncio.timeout(2.0):
+            while len(channel.alerts) < 2:
+                await asyncio.sleep(0.001)
+        assert not first.done() and not second.done()
+        (text, conversation_id, url, _) = channel.alerts[-1]
+        assert "execute_python" in text and url is None
+        assert conversation_id == background
+        groups = [group for _, _, _, group in channel.alerts]
+        assert len(set(groups)) == 2  # one card per call
 
-    (text, conversation_id, url, group) = channel.alerts[-1]
-    assert "execute_python" in text and url is None
-    assert conversation_id == background
-    assert [g for _, _, _, g in channel.alerts] == [group, group]  # one group, so one card, not two
+        await assistant.select_conversation(background)
+        await assistant._human.show_waiting(background)
+        assert set(groups) <= set(channel.retired_groups)
+        async with asyncio.timeout(2.0):
+            while assistant._human.approval.count < 2:
+                await asyncio.sleep(0.001)
+    finally:
+        for task in (first, second):
+            task.cancel()
+        await asyncio.gather(first, second, return_exceptions=True)
 
 
 async def test_proactive_auto_deny_stays_silent(tmp_path):

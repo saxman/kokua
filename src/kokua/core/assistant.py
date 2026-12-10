@@ -823,7 +823,7 @@ class Assistant:
 
     async def new_conversation(self) -> str:
         """Start and switch to a new, empty conversation; returns its id."""
-        self._human.abandon_all()
+        self._human.leave(self._active_id)
         return self._book.create()
 
     async def select_conversation(self, conversation_id: str) -> None:
@@ -833,7 +833,7 @@ class Assistant:
         first select, which is when the user is first there to see it (see `_open_pending`). A start that
         lands on one runs it too, in `_serve_channel`.
         """
-        self._human.abandon_all()
+        self._human.leave(self._active_id)
         self._book.select(conversation_id)
         # The user is here now, so a card that pointed them here (an opened conversation's "is ready", a
         # background turn's completion) has done its job. Its "Open" button retires itself, but a click
@@ -844,17 +844,17 @@ class Assistant:
     async def branch_conversation(self, conversation_id: str, message_index: int) -> str:
         """Fork a conversation at one of its turns and switch to the copy; returns the copy's id.
 
-        Abandons a pending approval the way ``new_conversation`` and ``select_conversation`` do: the
-        question belonged to the conversation being left, and nothing here will ever answer it.
+        Takes the left conversation's prompts down the way ``new_conversation`` and
+        ``select_conversation`` do: they belong to the conversation being left, and wait for it.
         """
-        self._human.abandon_all()
+        self._human.leave(self._active_id)
         return self._book.branch(conversation_id, message_index)
 
     async def duplicate_conversation(self, conversation_id: str) -> str:
         """Copy a whole conversation into a new one, leaving the view where it is; returns the copy's id.
 
-        Abandons no pending approval, unlike ``branch_conversation``: the question belongs to the
-        conversation the user is still looking at, and copying another row is no reason to drop it.
+        Takes no prompt down, unlike ``branch_conversation``: the question belongs to the
+        conversation the user is still looking at, and copying another row is no reason to hide it.
         """
         return self._book.duplicate(conversation_id)
 
@@ -1002,7 +1002,7 @@ class Assistant:
         """Delete without the pending refusal, for a caller that is not a front end: a scheduled task
         pruning its old runs, which runs on its own job task and so has no socket to block."""
         if conversation_id == self._active_id:
-            self._human.abandon_all()
+            self._human.leave(conversation_id)
         await self._book.delete(conversation_id, cancel_turn=self._cancel_turn)
 
     async def rename_conversation(self, conversation_id: str, title: str, *, replacing: Optional[str]) -> bool:
@@ -1132,15 +1132,14 @@ class Assistant:
             # A turn still running (or queued) on the calling conversation is one the user is watching: an
             # image message or a workflow command sent during the calling turn is submitted as its own
             # turn and takes the gate as the caller releases it. Switching would take the user off its
-            # live reply and background it, so its gated calls would auto-deny. The tracker entry is added
-            # at submit time, so `turn_running` covers a turn still waiting on the gate too.
+            # live reply and background it, so its gated calls would wait off screen. The tracker entry is
+            # added at submit time, so `turn_running` covers a turn still waiting on the gate too.
             if self._active_id != calling_id or self.turn_running(calling_id):
                 await self._announce_ready(opening.title, new_id)
                 return
-            # Abandons every pending approval, as `select_conversation` does. Safe here because no turn
-            # can be waiting on one: a background turn's gated call auto-denies rather than prompting, and
-            # the viewed conversation (the calling one) has no turn running, as just checked.
-            self._human.abandon_all()
+            # Takes the calling conversation's prompts down, as `select_conversation` does. There are
+            # none to take: the calling conversation has no turn running, as just checked.
+            self._human.leave(calling_id)
             try:
                 self._book.select(new_id)
             except ModelClientError:
@@ -1679,7 +1678,7 @@ class Assistant:
                     continue
                 # The conversation commands sit above the pending-answer check for the reason `/stop`
                 # does: someone who types `/new` while a question is on screen is asking to leave that
-                # question behind, and switching abandons it (`HumanGate.abandon_all`) exactly as the
+                # question behind, and switching takes it down (`HumanGate.leave`) exactly as the
                 # web UI's sidebar does. These three words are reserved from a workflow
                 # for the same reason `/stop` is (`core/agents.py`'s `RESERVED_COMMANDS`).
                 if word in conversation_commands.COMMANDS:

@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any, Awaitable, Callable, Generic, Optional, T
 
 from aimu.tools import Denied
 
-from kokua.core.auto_approval import AutoApproval, review_call
+from kokua.core.auto_approval import AutoApproval, Outcome, review_call
 
 if TYPE_CHECKING:
     from kokua.core.approval import ApprovalPolicies
@@ -54,10 +54,10 @@ UNATTENDED_DENIAL = (
 class PendingRequest(Generic[T]):
     """One outstanding human decision.
 
-    ``default`` is the answer used when the request is abandoned (the user navigated away from the
-    turn that raised it) -- deny for approval, or whichever safe answer the current asker chose for a
-    workflow decision. Abandoning rather than leaving it pending is what keeps a backgrounded turn
-    from waiting forever, and keeps the next message the user types from being misrouted into it.
+    ``default`` is the answer used when the request is abandoned (the asker's parser raised on the
+    reply it was given), whichever safe answer the current asker chose. A conversation switch does not
+    abandon: it withdraws (:meth:`withdraw`), which hands the asker ``_WITHDRAWN`` so it can decide for
+    itself what a question nobody is looking at should become.
     """
 
     def __init__(self, default: T):
@@ -76,7 +76,9 @@ class PendingRequest(Generic[T]):
     def conversation_id(self) -> Optional[str]:
         """The conversation whose turn asked the outstanding question, None when nothing is pending or the
         asker named none. A reply may only answer a question belonging to the conversation on screen."""
-        return self._conversation_id
+        # Checked rather than relied on: an answered question keeps its asker's slot until that asker
+        # resumes, and it is filed under nothing from the moment it is answered.
+        return self._conversation_id if self.pending else None
 
     @property
     def context(self) -> Any:
@@ -92,7 +94,7 @@ class PendingRequest(Generic[T]):
         default: Any = _UNSET,
         retire: Optional[Callable[[], Awaitable[None]]] = None,
         conversation_id: Optional[str] = None,
-    ) -> T:
+    ) -> Union[T, object]:  # `object` admits `_WITHDRAWN`, which is no T by construction
         """Send ``prompt`` and wait for the answer, serialized against any other asker.
 
         ``parse`` turns the user's reply into the answer, and is the asker's rather than this class's:
@@ -104,14 +106,14 @@ class PendingRequest(Generic[T]):
         pending request behind.
 
         ``retire`` takes back what ``prompt`` put up, and runs once this request is no longer
-        outstanding *however* it stopped being outstanding: answered, abandoned by a switch, or
-        cancelled with the turn that raised it. It is the asker's too, and it is paired with ``prompt``
+        outstanding *however* it stopped being outstanding: answered, withdrawn by a switch, abandoned,
+        or cancelled with the turn that raised it. It is the asker's too, and it is paired with ``prompt``
         rather than left to the answering paths because there are four of those and every one of them
         leaves the same live question on a page that has no other way to learn it is closed. A front
         end whose prompt is a printed line has nothing to take back and passes none.
 
         Two details of the pairing matter. Nothing is retired when ``prompt`` itself raised, since
-        nothing was put up (``HumanGate.approve`` raises there for a call whose turn left the screen).
+        nothing was put up (``HumanGate.decide`` raises there for a question whose turn left the screen).
         And a ``retire`` that fails is logged rather than raised: it runs in a ``finally``, where an
         exception would replace the answer this call is returning, and a channel that could not be
         told is not a reason to lose a decision the user already made.
@@ -179,8 +181,8 @@ class PendingApprovals:
     Each call is filed under the conversation whose turn raised it, and a reply answers only a call of
     the conversation it was typed in: a call waiting off screen must never be answered by a "y" meant for
     what is on screen. A switch takes a conversation's calls back with :meth:`withdraw`, which resolves
-    them with None so the caller can wait and ask again; :meth:`abandon` (deny everything) remains for
-    the gate's own switch handling.
+    them with None so the caller can wait and ask again. Nothing here denies a call on the user's
+    behalf: a call stops waiting only when it is answered, or when its turn is cancelled.
     """
 
     def __init__(self) -> None:
@@ -270,21 +272,16 @@ class PendingApprovals:
         future.set_result(allowed)
         return True
 
-    def abandon(self) -> None:
-        """Deny every waiting call."""
-        for _, future in self._waiting.values():
-            if not future.done():
-                future.set_result(False)
-
 
 class _SwitchedAway(Exception):
     """The viewed conversation moved on before a question could be put up.
 
-    Flow control, not a failure: ``approve`` and ``decide`` catch it and deny the way they do for a
-    switch noticed earlier. It travels as an exception because the prompt callable is where the
-    question has to be asked one last time: for a decision, the only code ``PendingRequest.ask`` runs
-    while holding the lock that orders the askers; for an approval, the first code
-    ``PendingApprovals.ask`` runs once the call is registered for ``abandon_all`` to reach.
+    Flow control, not a failure: ``approve`` catches it and goes back to waiting for its conversation,
+    and ``decide`` answers with its safe default, each the way it does for a switch noticed earlier. It
+    travels as an exception because the prompt callable is where the question has to be asked one last
+    time: for a decision, the only code ``PendingRequest.ask`` runs while holding the lock that orders
+    the askers; for an approval, the first code ``PendingApprovals.ask`` runs once the call is
+    registered for ``HumanGate.leave`` to reach.
     """
 
 
@@ -327,17 +324,69 @@ class HumanGate:
         # waits until the first is answered, so the serve loop can never resolve the wrong waiter. Unlike
         # approvals, one turn never raises two of these at once.
         self.decision: PendingRequest[Any] = PendingRequest(default=None)
+        # Every approval and decision past its review and not yet answered, under a key from
+        # `self._keys`, naming its conversation. Insertion order is age, which is what "oldest first"
+        # means to `waiting_conversations`. The same key names a call's alert cards, so a card stays
+        # in one group however many times its call goes back to waiting.
+        self._keys = itertools.count(1)
+        self._waiting: dict[int, Optional[str]] = {}
+        # What a call waiting for its conversation to be shown sleeps on: `show_waiting` pops and sets
+        # it, and the next waiter makes a fresh one.
+        self._shown_events: dict[str, asyncio.Event] = {}
+        # How many times `show_waiting` has run for each conversation, and the count `leave` last saw.
+        # The event alone would lose a wakeup: a waiter has to know whether a show already happened
+        # between the moment it needed one and the moment it got around to waiting, and a count read
+        # beside the event answers that where an event that was already popped cannot.
+        self._shows: dict[str, int] = {}
+        self._left_at: dict[str, int] = {}
+        # The off-screen alert cards this gate has up, per conversation, so `show_waiting` can take down
+        # every one of them when the user arrives. A group is filed once its card is raised and removed
+        # by whichever retires it, so a card is retired exactly once.
+        self._alert_groups: dict[str, set[str]] = {}
 
-    def abandon_all(self) -> None:
-        """Resolve any pending approval or workflow decision as denied/rejected.
+    def leave(self, conversation_id: Optional[str]) -> None:
+        """Take the prompts of the conversation being left back down; its calls go back to waiting.
 
-        Called before switching the viewed conversation away from the turn that raised them: that
-        turn keeps running in the background (switching does not cancel it), so without this its
-        awaited future would hang forever, and a reply the user types after switching could
-        otherwise be misrouted to it instead of starting a new turn.
+        Called before the view moves off ``conversation_id``. Its turn keeps running in the background
+        (switching does not cancel it), and its gated calls keep waiting for the user rather than being
+        answered for them: each prompt is retired, and each call waits until :meth:`show_waiting` says
+        the conversation has been drawn again, then asks under a fresh prompt id, so a click on the old
+        prompt answers nothing. A workflow decision filed under it is withdrawn too (one filed under no
+        conversation belongs to whatever is on screen, so leaving takes that one back as well).
         """
-        self.approval.abandon()
-        self.decision.abandon()
+        if conversation_id is not None:
+            self._left_at[conversation_id] = self._shows.get(conversation_id, 0)
+        self.approval.withdraw(conversation_id)
+        if self.decision.pending and self.decision.conversation_id in (None, conversation_id):
+            self.decision.withdraw()
+
+    async def show_waiting(self, conversation_id: str) -> None:
+        """Say that ``conversation_id`` is now drawn for the user, so whatever waits on them there asks.
+
+        A front end calls this after it repaints the conversation, not as the switch begins: a prompt
+        drawn before the repaint would be wiped by it. Every waiting call of the conversation then
+        prompts, and every off-screen card this gate raised for it is retired, since the user is now
+        where those cards pointed. Idempotent: a call already prompted is not prompted again.
+
+        The cards are retired before the waiters wake, so a waiter that finds itself off screen again
+        and re-raises its card under the same group cannot have that new card taken down by this call.
+        """
+        self._shows[conversation_id] = self._shows.get(conversation_id, 0) + 1
+        event = self._shown_events.pop(conversation_id, None)
+        groups = self._alert_groups.pop(conversation_id, set())
+        try:
+            for group in sorted(groups):
+                await self._retire_alert_quietly(group)
+        finally:
+            if event is not None:
+                event.set()
+
+    def waiting_conversations(self) -> list[str]:
+        """The conversations with an approval or decision waiting on the user, prompted or not, oldest first.
+
+        A call under review is not listed: it is waiting on the reviewer, and may never reach the user.
+        """
+        return list(dict.fromkeys(conversation for conversation in self._waiting.values() if conversation is not None))
 
     async def approve(self, agent: str, name: str, arguments: dict) -> Union[bool, Denied]:
         """Tool-approval gate run before each tool call (published to the model client per run).
@@ -346,36 +395,43 @@ class HumanGate:
         call is judged by that agent's own policy. Ungated tools pass, and what is gated is that
         policy's ``gated`` set: the tool names startup resolved its ``confirm`` and ``review`` entries
         to, not the config entries themselves, which name a toolset each.
-        A proactive/scheduled turn always auto-denies a gated tool: it is
-        unattended, so nobody is watching to confirm, and a firing that fell back to the viewed
-        conversation would otherwise look foreground (its turn conversation equals the viewed one) and
-        wrongly prompt. That denial is a ``Denied`` carrying :data:`UNATTENDED_DENIAL`, which AIMU writes
-        into the tool result, so the model learns why rather than only that; it is falsy like ``False``.
-        Otherwise a reactive turn is approved only if its conversation is the one the user is
-        currently viewing; a turn backgrounded by a switch auto-denies. Otherwise prompt over the
-        channel and await the answer, which the serve loop routes here.
 
-        **That one question is asked at all three points where the answer can have gone stale**: on
-        arrival, after the review's model call, and as the call is registered to wait. After that last
-        one, a switch reaches the call through ``abandon_all``, which denies every waiting call at once,
-        so the question never needs asking again however long the user takes to answer. Every waiting
-        call is prompted immediately and answered on its own (``PendingApprovals``), so a gated call
-        never waits behind another call's prompt.
+        A proactive/scheduled turn always denies a gated tool: it is unattended, so nobody will ever
+        come to confirm it, and a firing that fell back to the viewed conversation would otherwise look
+        foreground (its turn conversation equals the viewed one) and wrongly prompt. That denial is a
+        ``Denied`` carrying :data:`UNATTENDED_DENIAL`, which AIMU writes into the tool result, so the
+        model learns why rather than only that; it is falsy like ``False``.
 
-        A gated tool in the agent's ``review`` list is reviewed (when ``[security.auto_approval]`` is on) just before that prompt, and
-        only there: both auto-denials above run first, so a review happens exactly where a human would
-        otherwise have been asked and nowhere else, and the switched-away one is asked again after the
-        review, since a review is a model call the user can switch conversations during. The ordering
-        is one of two independent guarantees of that, since a reactive turn is also the only path that
-        opens a review context, so a call in an unattended turn reaching here would fail closed inside
-        ``review_call`` anyway. A review can
-        only remove the prompt, never the capability: anything it withholds, and every way it can
-        fail, arrives at the same prompt this method would have shown, with one exception: a switch
-        away during the review itself denies rather than prompts, since nobody is left watching the
-        turn a prompt would appear on. That denial is narrower than a prompt, not wider, and it is the
-        same answer the check above already gives for a switch that happened earlier. Both outcomes
-        are reported as a card, because an auto-approval nobody saw is a decision made on the user's
-        behalf in silence.
+        **A reactive turn's gated call waits for the user, and is never denied on their behalf.**
+        Approving a call means reading it, so it is only asked where it can be read: a call whose
+        conversation is not on screen raises a card saying it is waiting (one card per call, in a group
+        of its own, so a second call's card supersedes nothing) and sleeps until :meth:`show_waiting`
+        says that conversation has been drawn, then prompts there. A switch away from a prompt already
+        up reaches it through :meth:`leave`, which takes the prompt back, and the call waits again. A
+        call withdrawn that way waits for the next :meth:`show_waiting` even if its conversation is back
+        on screen first, since the front end repaints after a switch and a prompt drawn before the
+        repaint would be wiped by it. A call stops waiting without the user only when its turn is
+        cancelled (``/stop``, deleting the conversation, shutdown), and its card comes down then too.
+
+        "On screen" is asked again as the call is registered to wait (the prompt callable, the first
+        code ``PendingApprovals.ask`` runs once the call is registered), because every await between
+        the loop's own check and that registration is one a switch can land in, and a switch there
+        reaches no registered call for ``leave`` to withdraw. After the registration, ``leave`` reaches
+        it. Every waiting call is prompted as soon as it can be and answered on its own
+        (``PendingApprovals``), so a gated call never waits behind another call's prompt.
+
+        A gated tool in the agent's ``review`` list is reviewed first (when ``[security.auto_approval]``
+        is on), whether or not its conversation is on screen: the reviewer answers in the user's place,
+        and it needs nobody watching to do that. Only a reactive turn gets here, by two independent
+        guarantees: the unattended denial above runs first, and a reactive turn is the only path that
+        opens a review context, so a call in an unattended turn reaching ``review_call`` would fail
+        closed anyway. An approval returns True once it is reported, because an auto-approval nobody saw
+        is a decision made on the user's behalf in silence: a live card if the conversation is on
+        screen, otherwise an alert card carrying the model and reason that stays up until the user
+        opens the conversation. A review can only remove the prompt, never the capability: anything it
+        withholds, and every way it can fail, arrives at the prompt this method would have shown, and
+        its escalation card is shown just before that prompt, once the conversation is on screen, so
+        the two read together as they would have if the user had never left.
         """
         if self.policies is None:
             raise RuntimeError(
@@ -388,81 +444,137 @@ class HumanGate:
             return True
         if self._is_proactive():
             return Denied(UNATTENDED_DENIAL)
-        turn_conversation = self._turn_conversation()
-        if turn_conversation != self._active_id():
-            return await self._deny_switched_away(name, turn_conversation)
+        conversation = self._turn_conversation()
+        label = self._label(agent, name)
+        key = next(self._keys)
+        escalation: Optional[Outcome] = None
         if self.auto_approval is not None and name in policy.review:
-            # No `try`: `review_call` turns every failure into an outcome that escalates, so the fall
-            # through below is the only thing a failed review can reach.
+            # No `try`: `review_call` turns every failure into an outcome that escalates, so the wait
+            # below is the only thing a failed review can reach.
             outcome = await review_call(self.auto_approval, tool=name, arguments=arguments)
-            # Asked again, because a review takes a model call (up to `timeout_seconds`, 10 by default)
-            # and the check above is that old by the time it returns. A user who switched conversations
-            # inside that window is owed the same answer they would have got without the feature: the
-            # reviewer may approve, and the tool would then run on a turn that is no longer on screen,
-            # which is the one thing that check exists to prevent. The denial comes before the card
-            # rather than after it on purpose: an "auto-approved" card beside a call that was denied
-            # would be a false record, and the alert below reports what actually happened. The review
-            # itself is not lost either way, since `review_call` already logged what the reviewer
-            # answered, whether or not this re-check goes on to deny the call.
-            if self._turn_conversation() != self._active_id():
-                return await self._deny_switched_away(name, turn_conversation)
-            await self._ui.show_auto_approval(
-                self._label(agent, name),
-                arguments,
-                approved=outcome.approved,
-                reason=outcome.reason,
-                model=outcome.model,
-                conversation_id=turn_conversation,
-                agent=agent,
-            )
             if outcome.approved:
+                await self._report_auto_approval(
+                    outcome, label, arguments, agent=agent, conversation=conversation, key=key
+                )
                 return True
+            escalation = outcome
 
         async def prompt(prompt_id: int) -> None:
-            # Asked a third time, here rather than above, because `PendingApprovals.ask` registers this
-            # call and then runs this before any other await, so a switch either happened before the
-            # registration (caught here) or after it (reached by `abandon_all`). The card above is an
-            # await, and a switch landing in it would otherwise leave this call registered too late for
-            # `abandon_all` and prompting the wrong reader: an `approval` frame is never muted, so the
-            # page would draw it into whatever transcript is on screen.
-            if self._turn_conversation() != self._active_id():
+            if conversation != self._active_id():
                 raise _SwitchedAway
             await self._ui.ask_approval(
-                self._label(agent, name), arguments, agent=agent, conversation_id=turn_conversation, prompt_id=prompt_id
+                label, arguments, agent=agent, conversation_id=conversation, prompt_id=prompt_id
             )
 
+        waiting = f"{conversation}:waiting:{key}"
+        # The show count this call must see exceeded before it may prompt again, set when a switch takes
+        # its prompt back; None while nothing has.
+        withdrawn_at: Optional[int] = None
+        self._waiting[key] = conversation
         try:
-            return await self.approval.ask(prompt, conversation_id=turn_conversation, retire=self._ui.retire_prompt)
-        except _SwitchedAway:
-            return await self._deny_switched_away(name, turn_conversation)
+            while True:
+                shows = self._shows.get(conversation, 0)
+                on_screen = conversation == self._active_id()
+                if not on_screen or (withdrawn_at is not None and shows <= withdrawn_at):
+                    if not on_screen and waiting not in self._alert_groups.get(conversation, ()):
+                        await self._raise_alert(
+                            conversation,
+                            waiting,
+                            f"A turn you switched away from is waiting for you to approve {label}. "
+                            "Open the conversation to answer it.",
+                        )
+                    # Re-read after the card's await: a show landing inside it has already popped the
+                    # event this would otherwise wait on.
+                    if self._shows.get(conversation, 0) == shows:
+                        await self._shown_event(conversation).wait()
+                    continue
+                await self._retire_alert(conversation, waiting)
+                if escalation is not None:
+                    reviewed, escalation = escalation, None
+                    await self._ui.show_auto_approval(
+                        label,
+                        arguments,
+                        approved=False,
+                        reason=reviewed.reason,
+                        model=reviewed.model,
+                        conversation_id=conversation,
+                        agent=agent,
+                    )
+                try:
+                    answer = await self.approval.ask(
+                        prompt, conversation_id=conversation, retire=self._ui.retire_prompt
+                    )
+                except _SwitchedAway:
+                    continue
+                if answer is not None:
+                    return answer
+                withdrawn_at = self._left_at.get(conversation, 0)
+        finally:
+            del self._waiting[key]
+            await self._retire_alert(conversation, waiting)
 
     def _label(self, agent: str, name: str) -> str:
         """``name`` as the prompt shows it: ``toolset.tool``, or bare when no toolset is known."""
         toolset = self._toolset_of(agent, name)
         return f"{toolset}.{name}" if toolset else name
 
-    async def _deny_switched_away(self, name: str, turn_conversation: Optional[str]) -> bool:
-        """Deny a gated call whose turn is not the conversation on screen, and say so. Always False.
+    async def _report_auto_approval(
+        self, outcome: Outcome, label: str, arguments: dict, *, agent: str, conversation: Optional[str], key: int
+    ) -> None:
+        """Report a reviewer's approval where the user will see it: live beside the call when its
+        conversation is on screen, otherwise as a card that stays up until they open it.
 
-        Raised rather than denied in silence: the tool result recording the refusal lands on a
-        transcript the user is not reading, and the turn carries on without the tool, so nothing tells
-        them their own turn lost a capability by their switching away. Not raised for a proactive
-        firing, which reports itself when it ends and would otherwise raise one of these on every
-        firing.
-
-        One method, three callers, because all three are the same event at different times: the switch
-        may have happened before the call reached the gate, during the review the gate ran, or between
-        the review's card and the call being registered to wait.
+        The card rather than the live frame off screen because the live frame lands on a transcript
+        nobody is reading, and the history the user returns to does not carry it.
         """
-        await self._ui.alert(
-            f"A turn you switched away from asked to run {name}. It was denied automatically, "
-            "because approving a tool call means reading it, and that turn is not on screen.",
-            conversation_id=turn_conversation,
-            # One card per tool per conversation: a loop retrying the same call must not stack a
-            # card per attempt, while a second, different tool is genuinely something else to know.
-            group=f"{turn_conversation}:{name}",
+        if conversation == self._active_id():
+            await self._ui.show_auto_approval(
+                label,
+                arguments,
+                approved=True,
+                reason=outcome.reason,
+                model=outcome.model,
+                conversation_id=conversation,
+                agent=agent,
+            )
+            return
+        text = f"While you were elsewhere, {outcome.model} approved {label}"
+        await self._raise_alert(
+            conversation, f"{conversation}:auto:{key}", f"{text}: {outcome.reason}" if outcome.reason else text
         )
-        return False
+
+    def _shown_event(self, conversation: Optional[str]) -> asyncio.Event:
+        return self._shown_events.setdefault(conversation, asyncio.Event())
+
+    async def _raise_alert(self, conversation: Optional[str], group: str, text: str) -> None:
+        """Raise an off-screen card for ``conversation``, filed so ``show_waiting`` can take it down.
+
+        Filed once the send returns (or is interrupted) rather than before it: a ``show_waiting`` landing
+        while the card is on its way would otherwise retire it before it arrived, and the card would then
+        stand with nothing left to take it down.
+        """
+        try:
+            await self._ui.alert(text, conversation_id=conversation, group=group)
+        finally:
+            self._alert_groups.setdefault(conversation, set()).add(group)
+
+    async def _retire_alert(self, conversation: Optional[str], group: str) -> None:
+        """Take down ``group`` if this gate still has it up; a card ``show_waiting`` retired is left alone."""
+        groups = self._alert_groups.get(conversation)
+        if groups is None or group not in groups:
+            return
+        groups.discard(group)
+        if not groups:
+            del self._alert_groups[conversation]
+        await self._retire_alert_quietly(group)
+
+    async def _retire_alert_quietly(self, group: str) -> None:
+        # Logged rather than raised: this runs in `approve`'s `finally`, where an exception would replace
+        # the answer the user gave, and a channel that could not be told is no reason to lose it.
+        try:
+            await self._ui.retire_alert(group)
+        except Exception:
+            logger.warning("Could not retire the alert card %r", group, exc_info=True)
 
     async def decide(
         self,
@@ -475,15 +587,17 @@ class HumanGate:
     ) -> Any:
         """Ask the user something on a workflow's behalf and wait for the answer.
 
-        ``default`` is what an abandoned request answers with (the user navigated away from the turn
-        that raised it). It is passed per call rather than fixed at construction because it is the
-        workflow's safe answer, not the core's: "reject" for a plan review, but a different word for
-        the next workflow along.
+        ``default`` is what the question answers with when the user navigated away from the turn that
+        raised it (whether before it was asked or, through :meth:`leave`, while it was up), or when the
+        workflow's parser raised on the reply. It is passed per call rather than fixed at construction
+        because it is the workflow's safe answer, not the core's: "reject" for a plan review, but a
+        different word for the next workflow along.
 
         **A question is only put to someone who is there to answer it**, which is the rule
-        ``approve`` follows and this one now follows too, in the same two conditions: nobody is at
-        the keyboard (an unattended turn), or the keyboard is showing something else (a turn the
-        user switched away from). The consequences differ, and the unattended one is the worse of
+        ``approve`` follows too, in the same two conditions: nobody is at the keyboard (an unattended
+        turn), or the keyboard is showing something else (a turn the user switched away from).
+        ``approve`` waits out the second condition; this one still takes its safe answer there. The
+        consequences differ, and the unattended one is the worse of
         the two: a switched-away question drawn anyway would be put to the wrong reader (a
         ``plan_review`` frame is no more muted than an ``approval`` one), while an unattended one
         would not be answered at all and would hold the firing open until the process restarted. No
@@ -516,8 +630,10 @@ class HumanGate:
                 raise _SwitchedAway
             await prompt()
 
+        key = next(self._keys)
+        self._waiting[key] = turn_conversation
         try:
-            return await self.decision.ask(
+            answer = await self.decision.ask(
                 prompt_unless_switched_away,
                 context=context,
                 parse=parse,
@@ -527,14 +643,17 @@ class HumanGate:
             )
         except _SwitchedAway:
             return await self._answer_switched_away(about, turn_conversation, default)
+        finally:
+            del self._waiting[key]
+        if answer is _WITHDRAWN:  # `leave` took the question back for a switch
+            return await self._answer_switched_away(about, turn_conversation, default)
+        return answer
 
     async def _answer_switched_away(self, about: str, turn_conversation: Optional[str], default: Any) -> Any:
         """Answer a workflow's question with its own safe answer, because its turn left the screen.
 
-        The counterpart to :meth:`_deny_switched_away`, and separate from it because the two say
-        different true things: that one denies a capability the core named, this one answers a
-        question whose words belong to the workflow that asked it, so the card can only repeat what
-        the asker said it was about.
+        The card can only repeat what the asker said the question was about: its words belong to the
+        workflow that asked it, where an approval's card names a tool the core knows.
         """
         await self._ui.alert(
             f"A turn you switched away from asked you {about}. It took its own safe answer, "

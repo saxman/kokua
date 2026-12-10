@@ -277,11 +277,12 @@ async def test_the_commands_never_reach_the_model(tmp_path, command):
     assert "a reply nobody asked for" not in _transcript(channel)
 
 
-async def test_new_abandons_a_waiting_approval_rather_than_leaving_it_hanging(tmp_path):
-    """Leaving a conversation answers the question it was asking, the way the sidebar's New does.
+async def test_new_takes_a_waiting_approval_down_and_the_call_waits_for_its_conversation(tmp_path):
+    """Leaving a conversation takes its prompt down, the way the sidebar's New does, and the call waits.
 
-    Without it the tool call's waiter would never be resolved: the turn it belongs to keeps running in
-    the background, where nothing will prompt for it again.
+    Without the takedown the prompt would stay live while another conversation is on screen; without
+    the wait, leaving a turn running would cost it the tool. The call is asked again once its
+    conversation is shown.
     """
     from kokua.channels.web import streaming_conversation
 
@@ -291,7 +292,8 @@ async def test_new_abandons_a_waiting_approval_rather_than_leaving_it_hanging(tm
     )
     await assistant.start()
     await assistant._agent.load_tool_group("skills")
-    token = streaming_conversation.set(assistant._active_id)
+    original = assistant._active_id
+    token = streaming_conversation.set(original)
     try:
         asking = asyncio.create_task(assistant._gate_for("assistant")("add_skill_script", {"skill_name": "x"}))
         await asyncio.sleep(0)  # let it register as pending before the loop reads "/new"
@@ -299,10 +301,16 @@ async def test_new_abandons_a_waiting_approval_rather_than_leaving_it_hanging(tm
 
         await _serve(assistant)
 
-        # Checked before the await, so a branch that forgot to abandon fails here rather than hanging
-        # this test on a future nothing will ever resolve.
         assert not assistant._human.approval.pending
-        assert await asking is False  # denied, not left waiting
+        assert not asking.done()  # waiting for the conversation it belongs to, not denied
+
+        await assistant.select_conversation(original)
+        await assistant._human.show_waiting(original)
+        async with asyncio.timeout(2.0):
+            while not assistant._human.approval.pending:
+                await asyncio.sleep(0.001)
+        assert assistant._human.resolve_reply("y", "y") is True
+        assert await asyncio.wait_for(asking, timeout=2.0) is True
     finally:
         asking.cancel()
         streaming_conversation.reset(token)

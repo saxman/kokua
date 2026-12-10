@@ -99,8 +99,8 @@ async def test_a_second_askers_default_does_not_leak_onto_the_first():
     A starts an ask with its own default and is still inside its prompt (holding the lock) when B's
     ask is created and blocks acquiring that same lock. If B's default took effect as soon as `ask` is
     called, rather than once B actually holds the slot, an abandon at this point would answer A's
-    waiter with B's safe answer instead of A's own -- exactly what a conversation switch's
-    `abandon_all()` does on every overlap, not just a contrived one.
+    waiter with B's safe answer instead of A's own, and an abandon (a parser that raised on A's reply)
+    can land on any overlap, not just a contrived one.
     """
     request: PendingRequest[str] = PendingRequest(default="unset")
     a_is_prompting = asyncio.Event()
@@ -242,9 +242,8 @@ async def test_two_quick_unnamed_replies_answer_two_calls():
     await asyncio.sleep(0)
 
     assert approvals.resolve(True, conversation_id="a") is True
-    assert (
-        approvals.resolve(False, conversation_id="a") is True
-    )  # no yield in between: the first is answered, not yet gone
+    # No yield in between: the first is answered, not yet gone.
+    assert approvals.resolve(False, conversation_id="a") is True
     assert await first is True and await second is False
 
 
@@ -321,6 +320,8 @@ async def test_a_withdrawn_decision_returns_the_sentinel_and_frees_the_slot():
     await _until(lambda: request.pending)
     assert request.conversation_id == "a"
     request.withdraw()
+    # No yield yet, so the asker has not cleared its slot; an answered question is filed under nothing.
+    assert request.conversation_id is None
     assert await asking is _WITHDRAWN
     assert not request.pending and request.conversation_id is None
 
@@ -353,9 +354,14 @@ class _UI:
         self.auto_approvals: list[tuple[str, dict, bool, str, str, str]] = []
         self.auto_approval_agents: list[str | None] = []
         self.alerts: list[str] = []
+        self.alert_groups: list[str | None] = []
+        self.alert_conversations: list[str | None] = []
+        self.retired_alerts: list[str] = []
         self.retired = 0
         self.prompt_ids: list[int | None] = []
         self.retired_ids: list[int | None] = []
+        # Every card-shaped thing in the order it reached the channel, so a test can say which came first.
+        self.events: list[str] = []
 
     async def retire_prompt(self, prompt_id=None):
         self.retired += 1
@@ -366,13 +372,21 @@ class _UI:
         self.asked_by.append(agent)
         self.asked_for.append(conversation_id)
         self.prompt_ids.append(prompt_id)
+        self.events.append("prompt")
 
     async def show_auto_approval(self, name, arguments, *, approved, reason, model, conversation_id=None, agent=None):
         self.auto_approvals.append((name, arguments, approved, reason, model, conversation_id))
         self.auto_approval_agents.append(agent)
+        self.events.append("auto_approval")
 
     async def alert(self, text, *, conversation_id=None, group=None):
         self.alerts.append(text)
+        self.alert_groups.append(group)
+        self.alert_conversations.append(conversation_id)
+        self.events.append("alert")
+
+    async def retire_alert(self, group):
+        self.retired_alerts.append(group)
 
 
 def _policies(*, confirm=(), review=()) -> ApprovalPolicies:
@@ -422,7 +436,7 @@ async def test_the_parser_can_read_the_context_it_was_given():
     assert await task == "the plan"
 
 
-async def test_abandoning_a_decision_answers_with_its_default():
+async def test_leaving_a_conversation_answers_its_decision_with_its_default():
     gate = _gate(_UI())
 
     async def prompt():
@@ -430,7 +444,7 @@ async def test_abandoning_a_decision_answers_with_its_default():
 
     task = asyncio.create_task(gate.decide(prompt, lambda raw, text: "parsed", default="fallback"))
     await asyncio.sleep(0)
-    gate.abandon_all()
+    gate.leave("c1")
     assert await task == "fallback"
 
 
@@ -489,7 +503,7 @@ async def test_a_decision_queued_behind_another_rechecks_the_switch():
             await asyncio.sleep(0.001)
 
     viewing["id"] = "c2"
-    gate.abandon_all()
+    gate.leave("c1")
 
     assert await holds_the_slot == "rejected"
     try:
@@ -497,7 +511,7 @@ async def test_a_decision_queued_behind_another_rechecks_the_switch():
     except TimeoutError:
         raise AssertionError("the queued question was put to the conversation the user switched to") from None
     assert asked == ["asked"]  # the one prompt, raised before the switch
-    assert len(ui.alerts) == 1
+    assert len(ui.alerts) == 2  # each question says it took its safe answer
 
 
 async def test_approval_takes_precedence_over_a_waiting_decision():
@@ -513,7 +527,7 @@ async def test_approval_takes_precedence_over_a_waiting_decision():
 
     assert gate.resolve_reply("y", "y") is True
     assert await approval is True
-    gate.abandon_all()
+    gate.leave("c1")
     assert await decision is None
 
 
@@ -828,82 +842,11 @@ async def test_an_unattended_turn_is_refused_a_gated_tool_and_told_why():
     assert ui.asked == []
 
 
-async def test_a_turn_switched_away_from_is_never_reviewed(monkeypatch, in_turn):
-    """Approving a call means reading it, and that turn is not on screen."""
-    monkeypatch.setattr("kokua.core.interaction.review_call", _never_called("a backgrounded turn is not reviewable"))
-    ui = _UI()
-    gate = HumanGate(ui, active_id=lambda: "c1", is_proactive=lambda: False, turn_conversation=lambda: "elsewhere")
-    gate.policies = _policies(review={"run_command"})
-    gate.auto_approval = _auto()
-
-    assert await _settle_without_a_prompt(gate, "run_command", {"command": "ls"}) is False
-
-    assert ui.asked == []
-    assert ui.auto_approvals == []
-    assert len(ui.alerts) == 1  # the switched-away card, which says the call was denied
-
-
-async def test_a_switch_during_the_review_denies_instead_of_approving(monkeypatch, in_turn):
-    """The check above `review_call` is as old as the review by the time it answers.
-
-    A review is a model call, up to `timeout_seconds` (10 by default), and the user can switch
-    conversations inside that window. An approval reaching the tool then would run it on a turn that is
-    not on screen, which is precisely what the switched-away denial exists to prevent, so the question
-    is asked again afterwards. No card either: one saying "auto-approved" beside a call that was denied
-    would be a false record, and the alert is the true one.
-    """
-    viewing = {"id": "c1"}
-
-    async def switch_away_then_approve(auto, *, tool, arguments):
-        viewing["id"] = "another-conversation"
-        return Outcome(True, "runs the test suite", "ollama:b")
-
-    monkeypatch.setattr("kokua.core.interaction.review_call", switch_away_then_approve)
-    ui = _UI()
-    gate = HumanGate(ui, active_id=lambda: viewing["id"], is_proactive=lambda: False, turn_conversation=lambda: "c1")
-    gate.policies = _policies(review={"run_command"})
-    gate.auto_approval = _auto()
-
-    assert await _settle_without_a_prompt(gate, "run_command", {"command": "rm -rf build"}) is False
-
-    assert ui.asked == []
-    assert ui.auto_approvals == []
-    assert len(ui.alerts) == 1
-    assert "denied automatically" in ui.alerts[0]
-
-
 async def _wait_for_prompts(gate, count: int) -> None:
     """Wait, bounded, until `count` approvals are waiting at once. Raises `TimeoutError` if they never are."""
     async with asyncio.timeout(_SETTLE_TIMEOUT):
         while gate.approval.count < count:
             await asyncio.sleep(0.001)
-
-
-async def test_a_switch_denies_every_waiting_approval(in_turn):
-    """A conversation switch reaches every waiting call at once, so none can be answered by the wrong reader.
-
-    AIMU dispatches a round's tool calls concurrently (`[assistant].concurrent_tools`, on by default), so
-    two gated calls reach the gate at once and both are asked. A switch abandons both: an `approval` frame
-    is never muted, so a prompt left live would sit in the conversation now on screen, and a yes there
-    would run the tool on a turn nobody is watching.
-    """
-    viewing = {"id": "c1"}
-    ui = _UI()
-    gate = HumanGate(ui, active_id=lambda: viewing["id"], is_proactive=lambda: False, turn_conversation=lambda: "c1")
-    gate.policies = _policies(confirm={"run_command"})
-
-    first = asyncio.create_task(gate.approve("assistant", "run_command", {"command": "one"}))
-    second = asyncio.create_task(gate.approve("assistant", "run_command", {"command": "two"}))
-    await _wait_for_prompts(gate, 2)
-
-    viewing["id"] = "c2"
-    gate.abandon_all()  # what a conversation switch does
-
-    assert await asyncio.wait_for(first, timeout=_SETTLE_TIMEOUT) is False
-    assert await asyncio.wait_for(second, timeout=_SETTLE_TIMEOUT) is False
-    assert ui.asked_for == ["c1", "c1"]  # both filed against the turn's conversation, not the reader's
-    assert sorted(ui.retired_ids) == sorted(ui.prompt_ids)  # each prompt retired, by its own id
-    assert not gate.approval.pending
 
 
 async def test_two_waiting_approvals_are_both_asked_before_either_is_answered(in_turn):
@@ -966,19 +909,6 @@ async def test_a_gate_with_no_auto_approval_prompts_as_before(monkeypatch, in_tu
     assert ui.retired == 1  # the answer closed the question, so the buttons stop being usable
 
 
-async def test_a_denial_that_never_asked_retires_nothing(monkeypatch, in_turn):
-    """A call denied before the prompt put nothing on screen, so there is nothing to take back."""
-    monkeypatch.setattr("kokua.core.interaction.review_call", _never_called("a backgrounded turn is not reviewable"))
-    ui = _UI()
-    gate = HumanGate(ui, active_id=lambda: "c1", is_proactive=lambda: False, turn_conversation=lambda: "elsewhere")
-    gate.policies = _policies(confirm={"run_command"})
-
-    assert await _settle_without_a_prompt(gate, "run_command", {"command": "ls"}) is False
-
-    assert ui.asked == []
-    assert ui.retired == 0
-
-
 class _ApprovingClient:
     """Stands in for the reviewer's own model client: only `chat(..., schema=...)` is ever called."""
 
@@ -1010,3 +940,350 @@ async def test_an_approving_reviewer_removes_the_prompt_through_the_whole_chain(
     assert ui.auto_approvals == [
         ("run_command", {"command": "uv run pytest -q"}, True, "runs the test suite", "ollama:b", "c1")
     ]
+
+
+# --- a call whose conversation is not on screen waits for it -------------------------------------
+
+
+def _away_gate(ui, viewing: dict, *, turn=lambda: "a", confirm=(), review=()) -> HumanGate:
+    """A gate whose calls belong to `turn()` while the user views `viewing["id"]`, which a test moves."""
+    gate = HumanGate(ui, active_id=lambda: viewing["id"], is_proactive=lambda: False, turn_conversation=turn)
+    gate.policies = _policies(confirm=confirm, review=review)
+    return gate
+
+
+async def test_a_switched_away_call_waits_and_prompts_once_shown(in_turn):
+    """Approving a call means reading it, so a call whose turn is off screen waits for the user to come
+    back rather than being denied for having been left: leaving a turn running is not a refusal."""
+    ui = _UI()
+    viewing = {"id": "b"}
+    gate = _away_gate(ui, viewing, confirm={"run_command"})
+
+    task = asyncio.create_task(gate.approve("assistant", "run_command", {"command": "ls"}))
+    await _until(lambda: len(ui.alerts) == 1)
+    assert ui.asked == [] and not task.done()
+    assert ui.alerts == [
+        "A turn you switched away from is waiting for you to approve run_command. Open the conversation to answer it."
+    ]
+    assert ui.alert_conversations == ["a"]  # so the card offers to open the conversation that is waiting
+    assert ui.alert_groups[0].startswith("a:waiting:")
+    assert gate.waiting_conversations() == ["a"]
+
+    viewing["id"] = "a"
+    await gate.show_waiting("a")
+    await _wait_for_prompt(gate)
+    assert ui.retired_alerts == [ui.alert_groups[0]]
+    assert ui.asked_for == ["a"]
+
+    assert gate.resolve_reply("y", "y") is True
+    assert await asyncio.wait_for(task, timeout=_SETTLE_TIMEOUT) is True
+    assert ui.retired_alerts == [ui.alert_groups[0]]  # retired once, not again as the call ended
+    assert gate.waiting_conversations() == []
+
+
+async def test_an_off_screen_review_that_approves_runs_without_a_prompt(monkeypatch, in_turn):
+    """The reviewer answers in the user's place whether or not they are watching, and what it decided is
+    raised as a card rather than drawn into a transcript nobody is reading."""
+    monkeypatch.setattr("kokua.core.interaction.review_call", _answers(Outcome(True, "lists files", "ollama:b")))
+    ui = _UI()
+    gate = _away_gate(ui, {"id": "b"}, review={"run_command"})
+    gate.auto_approval = _auto()
+
+    assert await _settle_without_a_prompt(gate, "run_command", {"command": "ls"}) is True
+
+    assert ui.asked == []
+    assert ui.auto_approvals == []
+    assert ui.alerts == ["While you were elsewhere, ollama:b approved run_command: lists files"]
+    assert ui.alert_groups[0].startswith("a:auto:")
+    assert ui.alert_conversations == ["a"]
+    assert ui.retired_alerts == []  # it stays up until the user opens the conversation
+    await gate.show_waiting("a")
+    assert ui.retired_alerts == [ui.alert_groups[0]]
+
+
+async def test_an_off_screen_approval_with_no_reason_says_nothing_after_the_tool(monkeypatch, in_turn):
+    monkeypatch.setattr("kokua.core.interaction.review_call", _answers(Outcome(True, "", "ollama:b")))
+    ui = _UI()
+    gate = _away_gate(ui, {"id": "b"}, review={"run_command"})
+    gate.auto_approval = _auto()
+
+    assert await _settle_without_a_prompt(gate, "run_command", {"command": "ls"}) is True
+    assert ui.alerts == ["While you were elsewhere, ollama:b approved run_command"]
+
+
+async def test_an_off_screen_escalation_waits_for_the_user(monkeypatch, in_turn):
+    """The escalation is shown where its prompt is, once the user is there: a reviewer that withheld its
+    approval is the preface to a prompt, so the two arrive together, as they do on screen."""
+    monkeypatch.setattr("kokua.core.interaction.review_call", _answers(Outcome(False, "cannot be undone", "ollama:b")))
+    ui = _UI()
+    viewing = {"id": "b"}
+    gate = _away_gate(ui, viewing, review={"run_command"})
+    gate.auto_approval = _auto()
+
+    task = asyncio.create_task(gate.approve("assistant", "run_command", {"command": "rm -rf build"}))
+    await _until(lambda: len(ui.alerts) == 1)
+    assert not task.done()
+    assert ui.alert_groups[0].startswith("a:waiting:")
+    assert ui.auto_approvals == [] and ui.asked == []
+
+    viewing["id"] = "a"
+    await gate.show_waiting("a")
+    await _wait_for_prompt(gate)
+    assert ui.auto_approvals == [
+        ("run_command", {"command": "rm -rf build"}, False, "cannot be undone", "ollama:b", "a")
+    ]
+    assert ui.events == ["alert", "auto_approval", "prompt"]
+
+    assert gate.resolve_reply("n", "n") is True
+    assert await asyncio.wait_for(task, timeout=_SETTLE_TIMEOUT) is False
+
+
+async def test_leaving_a_conversation_puts_its_prompts_back_to_waiting(in_turn):
+    """Two calls from one round, both on screen, then the user leaves. Each prompt is taken down, each
+    call raises a card of its own (so neither supersedes the other), and coming back asks both again,
+    under fresh ids, so a click on a prompt from before the switch answers nothing."""
+    ui = _UI()
+    viewing = {"id": "a"}
+    gate = _away_gate(ui, viewing, confirm={"run_command"})
+
+    first = asyncio.create_task(gate.approve("assistant", "run_command", {"command": "one"}))
+    second = asyncio.create_task(gate.approve("assistant", "run_command", {"command": "two"}))
+    await _wait_for_prompts(gate, 2)
+    before = list(ui.prompt_ids)
+
+    viewing["id"] = "b"
+    gate.leave("a")
+    await _until(lambda: len(ui.alerts) == 2)
+    assert sorted(ui.retired_ids) == sorted(before)
+    assert not first.done() and not second.done()
+    assert not gate.approval.pending
+    assert len(set(ui.alert_groups)) == 2 and all(group.startswith("a:waiting:") for group in ui.alert_groups)
+    assert gate.waiting_conversations() == ["a"]
+
+    viewing["id"] = "a"
+    await gate.show_waiting("a")
+    await _wait_for_prompts(gate, 2)
+    fresh = ui.prompt_ids[2:]
+    assert len(fresh) == 2 and not set(fresh) & set(before)
+    assert sorted(ui.retired_alerts) == sorted(ui.alert_groups)
+
+    assert gate.resolve_reply("y", "y", approval_id=before[0]) is True  # consumed, and answers nothing
+    assert gate.approval.count == 2
+    assert gate.resolve_reply("y", "y", approval_id=fresh[0]) is True
+    await _until(lambda: first.done() or second.done())
+    assert not (first.done() and second.done())  # answering one leaves the other waiting
+    assert gate.resolve_reply("n", "n") is True
+    assert sorted([await first, await second]) == [False, True]
+
+
+async def test_switching_back_during_the_review_prompts_exactly_once(monkeypatch, in_turn):
+    """A to B and back to A while the reviewer is still thinking: one prompt, and nothing raised while
+    B was on screen, since no call of A's was waiting to be shown then."""
+    viewing = {"id": "a"}
+    ui = _UI()
+    gate = _away_gate(ui, viewing, review={"run_command"})
+    gate.auto_approval = _auto()
+
+    async def away_and_back(auto, *, tool, arguments):
+        viewing["id"] = "b"
+        gate.leave("a")
+        await asyncio.sleep(0)
+        viewing["id"] = "a"
+        await gate.show_waiting("a")
+        return Outcome(False, "cannot be undone", "ollama:b")
+
+    monkeypatch.setattr("kokua.core.interaction.review_call", away_and_back)
+    task = asyncio.create_task(gate.approve("assistant", "run_command", {"command": "ls"}))
+    await _wait_for_prompt(gate)
+    await asyncio.sleep(0.01)  # a second prompt, had one been coming, would be drawn by now
+
+    assert ui.asked == ["approve:run_command"]
+    assert len(ui.auto_approvals) == 1
+    assert ui.alerts == []
+    assert gate.resolve_reply("y", "y") is True
+    assert await asyncio.wait_for(task, timeout=_SETTLE_TIMEOUT) is True
+
+
+async def test_a_switch_between_the_escalation_card_and_the_prompt_waits(monkeypatch, in_turn):
+    """The card is an await, and a switch landing in it happens before the call is registered for
+    `leave` to reach, so the prompt asks once more as it registers and the call waits instead of
+    drawing a prompt into the conversation the user moved to."""
+    monkeypatch.setattr("kokua.core.interaction.review_call", _answers(Outcome(False, "cannot be undone", "ollama:b")))
+    viewing = {"id": "a"}
+
+    class _SwitchingUI(_UI):
+        async def show_auto_approval(self, *args, **kwargs):
+            await super().show_auto_approval(*args, **kwargs)
+            viewing["id"] = "b"
+            gate.leave("a")
+
+    ui = _SwitchingUI()
+    gate = _away_gate(ui, viewing, review={"run_command"})
+    gate.auto_approval = _auto()
+
+    task = asyncio.create_task(gate.approve("assistant", "run_command", {"command": "ls"}))
+    await _until(lambda: len(ui.alerts) == 1)
+    assert ui.asked == []
+
+    viewing["id"] = "a"
+    await gate.show_waiting("a")
+    await _wait_for_prompt(gate)
+    assert ui.asked == ["approve:run_command"]
+    assert len(ui.auto_approvals) == 1  # the escalation was already shown, so it is not shown twice
+    assert gate.resolve_reply("y", "y") is True
+    assert await asyncio.wait_for(task, timeout=_SETTLE_TIMEOUT) is True
+
+
+async def test_a_withdrawn_call_waits_for_the_repaint_even_when_its_conversation_is_still_in_view(in_turn):
+    """Selecting the conversation already in view leaves it and lands back on it at once, and the page
+    repaints it after the switch. A prompt drawn before `show_waiting` would land ahead of that repaint and
+    be wiped by it, leaving a call waiting with nothing on screen to answer."""
+    ui = _UI()
+    gate = _away_gate(ui, {"id": "a"}, confirm={"run_command"})
+    task = asyncio.create_task(gate.approve("assistant", "run_command", {"command": "ls"}))
+    await _wait_for_prompt(gate)
+
+    gate.leave("a")
+    await _until(lambda: ui.retired_ids == ui.prompt_ids)
+    await asyncio.sleep(0.01)
+    assert len(ui.asked) == 1 and not gate.approval.pending
+    assert ui.alerts == []  # the conversation is in view, so there is nowhere else to point the user
+
+    await gate.show_waiting("a")
+    await _wait_for_prompt(gate)
+    assert len(ui.asked) == 2
+    assert gate.resolve_reply("y", "y") is True
+    assert await asyncio.wait_for(task, timeout=_SETTLE_TIMEOUT) is True
+
+
+async def test_showing_a_conversation_again_does_not_prompt_twice(in_turn):
+    ui = _UI()
+    gate = _away_gate(ui, {"id": "a"}, confirm={"run_command"})
+    task = asyncio.create_task(gate.approve("assistant", "run_command", {"command": "ls"}))
+    await _wait_for_prompt(gate)
+
+    await gate.show_waiting("a")
+    await gate.show_waiting("a")
+    await asyncio.sleep(0.01)
+
+    assert ui.asked == ["approve:run_command"]
+    assert gate.resolve_reply("y", "y") is True
+    assert await asyncio.wait_for(task, timeout=_SETTLE_TIMEOUT) is True
+
+
+async def test_a_stopped_turn_retires_its_waiting_card(in_turn):
+    """A `/stop` (or deleting the conversation) is the one way a waiting call ends without the user, and
+    a card left standing would point them at a question nothing is asking any more."""
+    ui = _UI()
+    gate = _away_gate(ui, {"id": "b"}, confirm={"run_command"})
+    task = asyncio.create_task(gate.approve("assistant", "run_command", {"command": "ls"}))
+    await _until(lambda: len(ui.alerts) == 1)
+
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert ui.retired_alerts == [ui.alert_groups[0]]
+    assert ui.retired_ids == []  # no prompt was ever put up, so none is taken back
+    assert gate.waiting_conversations() == []
+
+
+async def test_an_unattended_turn_is_still_denied_and_never_waits(monkeypatch):
+    """Nobody will come back to a scheduled task's turn, so waiting for them would hold the firing open
+    until the process restarted."""
+    monkeypatch.setattr("kokua.core.interaction.review_call", _never_called("an unattended turn is not reviewable"))
+    ui = _UI()
+    gate = HumanGate(ui, active_id=lambda: "b", is_proactive=lambda: True, turn_conversation=lambda: "a")
+    gate.policies = _policies(review={"run_command"})
+    gate.auto_approval = _auto()
+
+    assert await _settle_without_a_prompt(gate, "run_command", {"command": "ls"}) == Denied(UNATTENDED_DENIAL)
+    assert ui.alerts == [] and ui.asked == [] and ui.auto_approvals == []
+    assert gate.waiting_conversations() == []
+
+
+async def test_waiting_conversations_are_listed_oldest_first(in_turn):
+    ui = _UI()
+    turn = {"id": "c"}
+    gate = _away_gate(ui, {"id": "b"}, turn=lambda: turn["id"], confirm={"run_command"})
+
+    older = asyncio.create_task(gate.approve("assistant", "run_command", {}))
+    await _until(lambda: len(ui.alerts) == 1)
+    turn["id"] = "a"
+    newer = asyncio.create_task(gate.approve("assistant", "run_command", {}))
+    await _until(lambda: len(ui.alerts) == 2)
+
+    assert gate.waiting_conversations() == ["c", "a"]
+    for task in (older, newer):
+        task.cancel()
+    await asyncio.gather(older, newer, return_exceptions=True)
+
+
+async def test_leaving_one_conversation_leaves_another_conversations_decision_alone():
+    gate = _gate(_UI())
+
+    async def prompt():
+        return None
+
+    task = asyncio.create_task(gate.decide(prompt, lambda raw, text: text, default="fallback"))
+    await _until(lambda: gate.decision.pending)
+    gate.leave("elsewhere")
+    await asyncio.sleep(0)
+    assert gate.decision.pending
+    assert gate.resolve_reply("yes", "yes") is True
+    assert await asyncio.wait_for(task, timeout=_SETTLE_TIMEOUT) == "yes"
+
+
+# --- which conversation a reply may answer --------------------------------------------------------
+
+
+async def test_a_typed_y_in_another_conversation_leaves_the_call_waiting(in_turn):
+    viewing = {"id": "a"}
+    gate = _away_gate(_UI(), viewing, confirm={"run_command"})
+    task = asyncio.create_task(gate.approve("assistant", "run_command", {"command": "ls"}))
+    await _wait_for_prompt(gate)
+
+    viewing["id"] = "b"
+    assert gate.resolve_reply("y", "y") is False  # an ordinary message in b, not an answer for a
+    assert gate.approval.count == 1 and not task.done()
+
+    viewing["id"] = "a"
+    assert gate.resolve_reply("y", "y") is True
+    assert await asyncio.wait_for(task, timeout=_SETTLE_TIMEOUT) is True
+
+
+async def test_a_decision_filed_under_another_conversation_is_not_answered():
+    viewing = {"id": "a"}
+    gate = _away_gate(_UI(), viewing)
+
+    async def prompt():
+        return None
+
+    task = asyncio.create_task(gate.decide(prompt, lambda raw, text: text, default="fallback"))
+    await _until(lambda: gate.decision.pending)
+
+    viewing["id"] = "b"
+    assert gate.resolve_reply("approve", "approve") is False
+    assert gate.decision.pending
+
+    viewing["id"] = "a"
+    assert gate.resolve_reply("approve", "approve") is True
+    assert await asyncio.wait_for(task, timeout=_SETTLE_TIMEOUT) == "approve"
+
+
+async def test_a_reply_naming_another_conversations_prompt_is_consumed_and_answers_nothing(in_turn):
+    """A click names its prompt, and a click on one from a conversation no longer on screen must neither
+    answer it nor start a turn saying "y"."""
+    viewing = {"id": "a"}
+    ui = _UI()
+    gate = _away_gate(ui, viewing, confirm={"run_command"})
+    task = asyncio.create_task(gate.approve("assistant", "run_command", {"command": "ls"}))
+    await _wait_for_prompt(gate)
+
+    viewing["id"] = "b"
+    assert gate.resolve_reply("y", "y", approval_id=ui.prompt_ids[0]) is True
+    assert gate.approval.count == 1 and not task.done()
+
+    viewing["id"] = "a"
+    assert gate.resolve_reply("y", "y", approval_id=ui.prompt_ids[0]) is True
+    assert await asyncio.wait_for(task, timeout=_SETTLE_TIMEOUT) is True

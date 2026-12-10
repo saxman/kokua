@@ -182,5 +182,5 @@ async def test_diag_counts_the_approvals_waiting(tmp_path):
     ]
     await asyncio.sleep(0)
     assert "- pending approvals: 2 |" in assistant._diag_report()
-    assistant._human.approval.abandon()
+    assistant._human.leave(assistant._active_id)
     await asyncio.gather(*waiting)
