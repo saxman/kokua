@@ -591,6 +591,13 @@ class AssistantConfig:
         return self.data_dir / "images"
 
     @property
+    def attachments_path(self) -> Path:
+        """Documents attached to a message, served by the web UI at /attachments. Kept out of
+        ``documents_path`` because they belong to the message they rode, not to a collection, and are
+        never indexed or searched; see ``kokua/attachments.py``."""
+        return self.data_dir / "attachments"
+
+    @property
     def payloads_path(self) -> Path:
         """Oversized sub-agent tool responses the web UI serves at /payloads. Sessions store a short
         ``/payloads/<name>`` reference plus a preview, never the whole response, so ``sessions.json``
