@@ -2603,12 +2603,13 @@ serve loop, and little else. It owns:</p>
 <li><strong><code>ConversationBook</code></strong> -- the session store, the per-conversation agent cache, and which
   conversation is being viewed. These move together on a switch, which is why they are one object.</li>
 <li><strong><code>TurnRunner</code></strong> -- reactive turns (the user sent something) and proactive turns (a scheduled task
-  fired). The eleven concurrency invariants are documented at the top of that module.</li>
+  fired). The twelve concurrency invariants are documented at the top of that module.</li>
 <li><strong><code>HumanGate</code></strong> -- tool approval and a workflow's own decision, which the serve loop resolves with the
   user's reply. Every waiting gated call is asked at once under its own prompt id (<code>PendingApprovals</code>);
   a workflow decision is a lock-guarded single slot, since one turn never asks two. With
   <a href="../../reference/configuration/#securityauto_approval"><code>[security.auto_approval]</code></a> on, a gated call
-  named there is reviewed by a declared model reviewer just before that prompt, and only there.</li>
+  named there is reviewed by a declared model reviewer as it arrives, on screen or not, in a turn the
+  user asked for.</li>
 <li><strong><code>SettingsApplier</code></strong> -- reading, applying, and persisting the runtime-mutable settings.</li>
 <li><strong><code>ChannelUI</code></strong> -- the only view of the outside world.</li>
 </ul>
@@ -2617,34 +2618,67 @@ the channel keeps reading during a turn. That is what lets a <code>/stop</code> 
 what lets a web approval reply be routed back to the waiting tool call. Switching conversations does
 <strong>not</strong> cancel a running turn: each conversation owns its own agent and client, so a backgrounded turn
 persists to its own conversation, streams muted, and raises an alert card when it finishes. Only
-<code>delete_conversation</code> cancels, and only the deleted conversation's own turn.</p>
+<code>delete_conversation</code> cancels, and it cancels every turn on the deleted conversation.</p>
 <p>Anything that stops to ask the user something therefore has one question to keep asking first: is the
-turn it belongs to still the conversation on screen? A gated tool call asks it most often, and a
-workflow's own question (a plan review) asks it too, since a <code>plan_review</code> frame is no more muted than
-an <code>approval</code> one and would otherwise put one turn's question to another turn's reader; a workflow
-that cannot ask takes the safe answer it named for an abandoned request, and says so on a card in the
-words the workflow supplied, since only the asker knows what it was asking.</p>
-<p>For a gated call, <code>HumanGate.approve</code> asks at each of the three points the answer can have gone
-stale: when the call arrives, after the reviewer's model call, and as the call is registered to wait.
-After that a switch reaches it through <code>abandon_all</code>, which denies every waiting call at once, so the
-question never needs asking again however long the user takes. Tool calls in a round are dispatched
-concurrently (<code>[assistant].concurrent_tools</code>), and every gated call among them is asked at once, each
-under its own prompt id. They used to queue behind one approval slot, which showed only the oldest
-prompt, so a prompt the user had scrolled past held every call behind it with nothing on screen to
-answer. Now a button's reply names the call it answers, a typed <code>y</code> answers the oldest one waiting,
-and a reply naming a call that is no longer waiting is consumed rather than read as a turn saying
-"y". An <code>approval</code> frame is never muted, so it carries its conversation for the reason an
-<code>auto_approval</code> card does: a prompt that raced the last check is dropped by the page rather than shown
-to the wrong reader.</p>
+turn it belongs to the conversation on screen? If not, it waits until it is (invariant 12 in
+<a href="https://github.com/saxman/kokua/blob/main/src/kokua/core/turns.py"><code>core/turns.py</code></a>). A gated tool
+call asks it most often, and a workflow's own question (a plan review) asks it too, since a
+<code>plan_review</code> frame is no more muted than an <code>approval</code> one and would otherwise put one turn's question
+to another turn's reader. Either one, waiting off screen, raises an alert card saying what it waits
+for (one per gated call, so three waiting calls are three cards), and the card's Open control takes
+the user there. A turn the user left keeps its capability rather than losing every gated call to a
+denial they never made; only an unattended turn, which nobody will come back to, is denied.</p>
+<p>"On screen" means <em>drawn</em>, not merely selected. A front end repaints the transcript after a switch,
+and a prompt sent ahead of that repaint is wiped by it, so <code>HumanGate</code> counts a conversation the user
+left as shown again only once the front end calls <code>Assistant.show_waiting_prompts</code> after repainting
+(the web front end's <code>_sync_view</code>, after the history frame; the terminal's switch report, after its
+own reply). The call names the conversation whose history was just sent, and a show for one the user
+has already left again does nothing: another move can land between the repaint and the show, and
+brings a repaint of its own. Then every waiting call there prompts under a fresh prompt id, and the conversation's alert
+cards come down. <code>HumanGate.approve</code> asks the question at every point the answer can have gone stale:
+when the call arrives, after the reviewer's model call, and as the call is registered to wait. After
+that a switch reaches it through <code>HumanGate.leave</code>, which takes the prompt back down and sends the call
+back to waiting, so a click on the old prompt answers nothing. A call stops waiting without the user
+only when its turn is cancelled (<code>/stop</code>, deleting the conversation, shutdown, or the web connection
+closing, since each connection owns its assistant; keeping turns alive across a reconnect is
+<a href="https://github.com/saxman/kokua/issues/62">#62</a>).</p>
+<p>Tool calls in a round are dispatched concurrently (<code>[assistant].concurrent_tools</code>), and every gated
+call among them is asked at once, each under its own prompt id. They used to queue behind one approval
+slot, which showed only the oldest prompt, so a prompt the user had scrolled past held every call
+behind it with nothing on screen to answer. Now a button's reply names the call it answers, a typed <code>y</code>
+answers the oldest one waiting <em>in the conversation on screen</em> (never a call in another one), and a
+reply naming a call that is no longer waiting, or one in another conversation, is consumed rather than
+read as a turn saying "y". An <code>approval</code> frame is never muted, so it carries its conversation for the
+reason an <code>auto_approval</code> card does: a prompt that raced the last check is dropped by the page rather
+than shown to the wrong reader.</p>
+<p>A waiting call holds its turn, and so holds anything that drains turns. A reload or restart waits for
+it as it would for a prompt on screen (invariant 11). A settings save is refused outright while
+anything waits (<code>DecisionWaiting</code>), because the save drains turns on the same socket task that would
+carry the answer, so the answer would queue behind a save waiting for it. That refusal is a snapshot,
+not a guarantee (a call still under review is not yet waiting), and letting a save apply without
+draining turns is <a href="https://github.com/saxman/kokua/issues/61">#61</a>.</p>
+<p>Every decision about a gated call is recorded under the call's id, which AIMU sets while it asks the
+gate (<code>aimu.tools.approval.current_tool_call_id</code>, AIMU 0.46.0): the user's answer, a reviewer's
+approval or escalation, an unattended denial, and a cancellation while the call was undecided.
+<a href="https://github.com/saxman/kokua/blob/main/src/kokua/core/approval_log.py"><code>core/approval_log.py</code></a> is
+the per-turn sink, set and reset beside <code>current_artifacts</code> (invariant 3), and the turn's record
+persists it under <code>metadata["approvals"]</code>, keyed by user-message index and then by call id, so a
+branch or truncation carries it like the turn's other provenance. Replay (<code>core/transcripts.py</code>'s
+<code>replay_items</code>) emits each decision as an <code>approval_record</code> item beside the call it belongs to (a
+worker's decisions go right after its spawn's card rather than inside it, where live a worker's prompt
+is drawn outside the card too), and a running turn's catch-up record gets the same items as they happen; the page draws them as static decision bubbles and <code>kokua export --full</code> as one line each.
+The join is the call id or nothing: matching by name and arguments could not tell two identical calls
+apart.</p>
 <p>The approval gate has one optional layer above it, off by default:
 <a href="https://github.com/saxman/kokua/blob/main/src/kokua/core/auto_approval.py"><code>core/auto_approval.py</code></a>.
 A declared reviewer answers three questions and writes one sentence about a gated call, and
 <code>decide()</code> computes the outcome from those answers, so the policy is code rather than a model's
-verdict. It sits where it does for a reason worth knowing before changing this module: both
-auto-denials (a proactive turn, and a turn the user switched away from) run <em>first</em>, so a review
-happens exactly where a human would otherwise have been asked and nowhere else, and the per-turn
-budget is a context variable a reactive turn opens and an unattended one does not, so an unattended
-turn fails closed a second way. A review can only turn a prompt into an approval: there is no deny
+verdict. It sits where it does for a reason worth knowing before changing this module: the
+unattended denial runs <em>first</em>, so a review happens only in a turn the user asked for, and the
+per-turn budget is a context variable a reactive turn opens and an unattended one does not, so an
+unattended turn fails closed a second way. Within a reactive turn the review runs whether or not its
+conversation is on screen: an approval runs the call at once and, off screen, raises an alert card of
+its own, while an escalation joins the calls waiting for the user. A review can only turn a prompt into an approval: there is no deny
 verdict, and every way a review can fall short arrives at the same prompt. It is a convenience layer
 rather than a boundary, and <a href="../auto-approval/">Auto-approval</a> is the argument for it, including what
 it does not do.</p>
@@ -2654,8 +2688,8 @@ the web UI's sidebar buttons call. They are core commands rather than terminal o
 conversation is a core concept, a channel has no route to the book that owns one, and the alternative
 would have been a second implementation living in <code>channels/cli.py</code> with its own idea of what a switch
 means. Two consequences follow from putting them here. They sit <em>above</em> the pending-answer check, so
-typing <code>/new</code> while an approval prompt is on screen leaves that question behind
-(<code>HumanGate.abandon_all</code>) exactly as clicking New does. And because a switch made by the core is one
+typing <code>/new</code> while an approval prompt is on screen takes that prompt down and leaves its call
+waiting for the conversation (<code>HumanGate.leave</code>), exactly as clicking New does. And because a switch made by the core is one
 a front end did not initiate, the core repaints: <code>ChannelUI.push_conversations</code> refreshes a sidebar and
 <code>ChannelUI.show_history</code> replaces what a page is displaying, with <code>ChannelUI.show_working</code> behind it
 because that repaint clears the page's "a turn is already running here" indicator, all three no-ops on
@@ -2665,7 +2699,8 @@ either edge of that gap loses something. What the terminal gets instead is that 
 else, because muting is the one part of a background turn it cannot do:
 <code>ChannelUI.mutes_background_turns</code> is false there, so the reply to <code>/new</code> says the turn you left keeps
 printing here, that <code>/stop</code> now reaches the conversation you moved to, and that a tool call needing
-approval is denied meanwhile.
+approval waits there and is asked when you return. Waiting prompts are asked after that sentence, last
+of all (<code>Assistant.show_waiting_prompts</code>), for the reason the history frame gives.
 The wording of all three replies lives in <code>core/conversation_commands.py</code>, for the reason
 <code>core/diagnostics.py</code> holds the <code>/diag</code> report.</p>
 <p>A turn's spawned sub-agents surface the same way. <code>core/subagents.py</code>'s <code>SubagentReporter</code> implements
@@ -3690,7 +3725,7 @@ new one and its opening turn is submitted, a reactive turn whose first message K
 page has a bubble to draw. A user who moved elsewhere is not switched (the reason invariant 4 gives for a
 scheduled firing), and nor is one watching another turn on the calling conversation, such as an image
 message sent during the calling turn and run as its own turn once the caller releases the gate: switching
-would take them off its live reply and auto-deny its gated calls. Either way an alert says the conversation
+would take them off its live reply and leave its gated calls waiting behind cards. Either way an alert says the conversation
 is ready, and <code>select_conversation</code> runs the opening turn the first time they open it, retiring that
 alert (it shares the conversation's group) so a sidebar click leaves no stale card. A start that
 lands on such a conversation runs it too, as <code>_serve_channel</code> begins, and repaints so the page has the
@@ -3983,7 +4018,13 @@ name lookup, structurally a half-step deeper than its predecessors since the sym
 now: the method has a default implementation on the ABC (read everything, keep the metadata, drop the
 messages), correct anywhere and slow where a full read is expensive, so a name lookup cannot tell
 <code>TinyDBSessionStore</code>'s override from a plain inheritance of the default.</p>
-<p>The floor is now <strong><code>aimu&gt;=0.45.0</code></strong>, for collections that grow while agents run: <code>make_collection_tools</code>
+<p>The floor is now <strong><code>aimu&gt;=0.46.0</code></strong>, for <code>aimu.tools.approval.current_tool_call_id</code>, the id of the tool
+call an approval policy is being asked about, which AIMU's loops set around each policy call. Kokua records
+every approval decision under that id and replays it beside its call, and the join is the call id or
+nothing. <code>core/interaction.py</code> imports the variable at module scope, so an older AIMU fails loudly on
+import and the probe stays where 0.42.0 put it; what only the floor covers is AIMU actually setting it,
+which <code>tests/test_aimu_compat.py</code> pins by behavior through the loop's real dispatch.</p>
+<p>Before it, the floor was <code>aimu&gt;=0.45.0</code>, for collections that grow while agents run: <code>make_collection_tools</code>
 reads its collections from a callable once per tool call, so a collection <code>add_document_collection</code> adds
 reaches a whole <code>documents</code> grant's tools already built. An older AIMU raises <code>TypeError</code> building those
 tools, which is loud, so the probe stays where 0.42.0 put it.</p>
@@ -4442,7 +4483,7 @@ a closed prompt would become a turn saying "approve". An approval's reply names 
 consumed whether or not that prompt is still waiting, so a stale Allow does nothing. The <code>prompt_retired</code>
 frame is what closes a card, carrying the prompt id for an approval. It is sent from the <code>finally</code> in
 <code>PendingApprovals.ask</code> and <code>PendingRequest.ask</code>, so it covers all four ways a question stops waiting
-(answered by a click, answered by a typed reply, abandoned by a switch, cancelled with its turn by
+(answered by a click, answered by a typed reply, withdrawn by a switch, cancelled with its turn by
 <code>/stop</code>) rather than the one the page can see for itself, and the page disables the card's controls
 without removing the card, which is the record of what was asked. A channel that prompts by printing a line has nothing to take back,
 so <code>ChannelUI.retire_prompt</code> is silence there.</p>
@@ -4678,10 +4719,11 @@ switch into a background turn count on from its real age instead of restarting a
 on the wire keeps a boolean, because that is what the page branches on, with <code>elapsed</code> riding along
 only when there is a turn to time.</p>
 <h3 id="the-alert-layer">The alert layer<a class="headerlink" href="#the-alert-layer" title="Permanent link">&para;</a></h3>
-<p>Four things happen outside the conversation on screen: a scheduled task finishes, a background turn
-finishes, an MCP connect needs an authorization, and a backgrounded turn's gated tool call is
-auto-denied. All four used to arrive as text. Three of them were pushed with <code>Channel.send</code>, and AIMU's
-<code>WebChannel</code> turns a string sent with no <code>reply_to</code> into a <code>message</code> frame marked <code>proactive</code>, so they
+<p>Five things happen outside the conversation on screen: a scheduled task finishes, a background turn
+finishes, an MCP connect needs an authorization, a backgrounded turn's gated tool call (or plan review)
+starts waiting for the user, and the auto-approval reviewer approves a backgrounded turn's call. The
+first four used to arrive as text (the waiting call was then a denial). Three of them were pushed with
+<code>Channel.send</code>, and AIMU's <code>WebChannel</code> turns a string sent with no <code>reply_to</code> into a <code>message</code> frame marked <code>proactive</code>, so they
 were rendered as bubbles in whichever conversation the user happened to be reading. A scheduled task's
 "open the 'Digest' conversation to review" could therefore land in the middle of an unrelated
 conversation, or inside 'Digest' itself, where it names the thing already on screen.</p>
@@ -4704,11 +4746,15 @@ button trains the user to approve unread, which is the one thing the gate exists
 <li><strong>Non-blocking.</strong> The layer takes no pointer events; the cards do. A scheduled task fires whether or
   not anyone is at the keyboard, so a modal here would let an unattended process seize the composer.</li>
 <li><strong>Grouped.</strong> A card supersedes an earlier card with the same <code>group</code>: the task for a firing's report,
-  the conversation for a completion, the conversation and tool name for a denial. Ungrouped, a task
-  firing every ten minutes overnight greets the user with a card per firing.</li>
+  the conversation for a completion, and the conversation and the call for a waiting call or an
+  off-screen auto-approval, so each call has a card of its own that supersedes nothing else. Ungrouped,
+  a task firing every ten minutes overnight greets the user with a card per firing.</li>
 <li><strong>Retired when nothing waits on it.</strong> <code>ChannelUI.retire_alert(group)</code> sends an <code>alert_retired</code> frame,
   never muted, and the page drops that group's card. Nothing else expires, so a card pointing at
-  something already finished is one the user dismisses by hand for no reason. The MCP authorization card
+  something already finished is one the user dismisses by hand for no reason. A waiting call's card is
+  retired when the call is answered or stops waiting, and every card the approval gate raised for a
+  conversation comes down when the user opens it, since the prompts and the recorded decisions are
+  there. The MCP authorization card
   is the case: <code>ChatOAuth</code> groups it per server, retires it when the callback arrives, and replaces it
   with the reason when the flow times out or is refused. The token exchange after the callback can still
   fail; that is reported where any connect failure is, since by then the card has nothing to ask.</li>

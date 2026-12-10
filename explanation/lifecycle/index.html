@@ -2155,8 +2155,9 @@ reason about. The report names it.</p>
 <h2 id="waiting-for-turns">Waiting for turns<a class="headerlink" href="#waiting-for-turns" title="Permanent link">&para;</a></h2>
 <p>The request runs once every turn has finished: the turn that asked, which saves its reply first, every
 other conversation's turn, the sub-agents inside them, and a scheduled firing already running. There is
-no timeout. A turn waiting on an approval waits as long as the approval does, and <code>/stop</code> is how you cut
-the wait short.</p>
+no timeout. A turn waiting on an approval waits as long as the approval does, including one in a
+conversation you are not viewing (its alert card takes you there to answer it), and <code>/stop</code> is how you
+cut the wait short.</p>
 <h3 id="why-the-wait-runs-outside-the-turn">Why the wait runs outside the turn<a class="headerlink" href="#why-the-wait-runs-outside-the-turn" title="Permanent link">&para;</a></h3>
 <p>The wait is <code>TurnGate.exclusive()</code>, the same hold a settings change takes, which is granted when no turn is
 reading. The lifecycle tool asks from inside a turn, and that turn holds a reader for its whole length, so

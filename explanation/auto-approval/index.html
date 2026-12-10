@@ -1430,6 +1430,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#when-you-are-in-another-conversation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When you are in another conversation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-you-see" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1703,6 +1714,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#when-you-are-in-another-conversation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When you are in another conversation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-you-see" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1935,19 +1957,35 @@ nine return a value rather than raise, so no caller can forget to handle one.</p
 <p>A reviewer that answers and withholds approval is not one of these. That is the feature working: the
 call goes to the prompt, carrying the reviewer's sentence.</p>
 <h2 id="why-an-unattended-turn-is-never-auto-approved">Why an unattended turn is never auto-approved<a class="headerlink" href="#why-an-unattended-turn-is-never-auto-approved" title="Permanent link">&para;</a></h2>
-<p>A scheduled task, or anything else the assistant starts unprompted, already auto-denies every gated
-tool: nobody is at the keyboard, and approving a call means reading it. Auto-approval does not change
-that, and it is excluded twice over, on purpose.</p>
+<p>A scheduled task, or anything else the assistant starts unprompted, already denies every gated tool:
+nobody will ever come to approve the call, and approving a call means reading it. Auto-approval does
+not change that, and it is excluded twice over, on purpose.</p>
 <p>The first guard is ordering.
 <a href="https://github.com/saxman/kokua/blob/main/src/kokua/core/interaction.py"><code>HumanGate.approve</code></a> runs
-both auto-denials (proactive, and a turn you switched away from) <em>before</em> it consults a reviewer, so a
-review happens exactly where a human would otherwise have been asked and nowhere else.</p>
+the unattended denial <em>before</em> it consults a reviewer, so a review happens only in a turn you asked
+for, where you would otherwise have been asked.</p>
 <p>The second is structural. The per-turn budget is a context variable opened only by a reactive turn
 (invariant 8 in <a href="https://github.com/saxman/kokua/blob/main/src/kokua/core/turns.py"><code>core/turns.py</code></a>),
 so a gated call in an unattended turn has no budget to spend and takes fail-closed path 1 above. The
 asymmetry is the feature, and it is worth naming the edit that would remove it, because it looks like
 tidying: opening a review context on the unattended path would make those calls reviewable, and a
-reviewer may approve one, so a shell command would run in a turn nobody is watching.</p>
+reviewer may approve one, so a shell command would run in a turn nobody asked for.</p>
+<h2 id="when-you-are-in-another-conversation">When you are in another conversation<a class="headerlink" href="#when-you-are-in-another-conversation" title="Permanent link">&para;</a></h2>
+<p>A turn you asked for and then left is different: you are coming back to it, so its gated calls wait
+for you instead of being denied, and the reviewer runs as each call arrives, whether or not its
+conversation is on screen. This is where the feature changes the most, so it is worth being exact.</p>
+<ul>
+<li><strong>An approval runs the call at once, while you are elsewhere,</strong> and raises its own alert card naming
+  the conversation, the tool, the reviewer's model, and its reason. The card stays up until you open
+  the conversation, where the same decision is drawn beside the call.</li>
+<li><strong>An escalation, or any of the failures above, leaves the call waiting for you,</strong> behind the card
+  every waiting call raises. When you open the conversation the escalation card is shown with the
+  ordinary prompt right behind it, as if you had never left.</li>
+</ul>
+<p>So the claim at the top of this page holds off screen too: the reviewer still cannot deny anything,
+and everything it does not approve comes to you. What changes is that an approval can land while you
+are not looking, which is why each one raises a card rather than only being drawn into a transcript
+you are not reading. <code>max_per_turn</code> bounds how many one turn can raise.</p>
 <h2 id="what-you-see">What you see<a class="headerlink" href="#what-you-see" title="Permanent link">&para;</a></h2>
 <p>Both outcomes are reported, every time. An approval and an escalation each arrive as a card naming the
 tool, its arguments, the model that answered, and its sentence. Where a quorum was asked and agreed,
@@ -1958,11 +1996,14 @@ absence would mean a gated tool ran on your machine with no record anywhere you 
 <p>The two read differently on purpose. An approval is a record of something that already happened. An
 escalation is not a refusal: it is the preface to the ordinary approval prompt arriving right behind
 it.</p>
-<p><strong>And both are written down.</strong> A card is a channel frame rather than part of the saved transcript, so
-a reload leaves only a tool card indistinguishable from one you approved yourself. Every outcome is
-also logged at <code>INFO</code> to <code>kokua.log</code> under <code>logs_path</code>, naming the tool, the reviewer's model, and its
-reason. That is the half of the record that outlives the page, and it is what you would read to answer
-"did I approve this, or did something else?" a day later.</p>
+<p><strong>And both are written down.</strong> Every decision about a gated call, the reviewer's and yours, is saved
+with the conversation under that call's id, and the web page draws it beside the call whenever the
+conversation is shown again, after a switch or a reload: you allowed or denied it, a model
+auto-approved it or asked you to approve it (with its reason), or the turn stopped before it ran. A call can carry two (an escalation, then your answer), and the last is what happened to it.
+<code>kokua export --full</code> writes the same lines; the default export leaves them out. Every reviewer
+outcome is also logged at <code>INFO</code> to <code>kokua.log</code> under <code>logs_path</code>, naming the tool, the reviewer's
+model, and its reason. Between them, that is what you would read to answer "did I approve this, or did
+something else?" a day later.</p>
 <h2 id="what-this-does-not-do">What this does not do<a class="headerlink" href="#what-this-does-not-do" title="Permanent link">&para;</a></h2>
 <p>Five admissions, and they matter more than the feature's own description.</p>
 <p><strong>There is no sandbox under it, and no shell parser in front of it.</strong> The reviewer reads a raw command

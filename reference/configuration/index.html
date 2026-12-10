@@ -3582,6 +3582,8 @@ availability is declared per agent and never defaulted. The two lists must not n
 <p>Tools that require interactive confirmation before each call: a terminal <code>y/N</code>, or Allow/Deny in the web
 UI. Set to <code>[]</code> to clear this list; calls in <code>review</code> still prompt, so turning approval off entirely means emptying both <code>confirm</code> and <code>review</code>. Proactive turns (scheduled tasks, anything the assistant
 starts unprompted) <strong>auto-deny</strong> a gated call regardless, since there is no one at the keyboard to ask.
+A turn you started and then switched away from is not one of them: its gated calls wait until you open
+its conversation, where they are asked as usual.
 <code>--confirm-tools</code> overrides this key for one run.</p>
 <p>The shipped entries each reach past the model: <code>config.update_config</code> rewrites this file (except the
 locked keys it can never change, and this table is one of them by default), <code>skills.add_skill_script</code>

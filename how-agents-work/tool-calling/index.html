@@ -1865,9 +1865,9 @@ and a forced wrap-up.</p>
 stop and ask before running, each with the toolset that provides it in front, and the shipped default
 includes <code>compute.execute_python</code>, <code>compute.run_command</code>, and <code>config.update_config</code>, since those run
 with full access to your machine. A bare <code>compute</code> there would gate that whole capability instead. The cost is real and it is human
-latency, not compute: the turn is blocked on you, and a turn nobody is watching, such as a scheduled
-one, auto-denies rather than hanging forever. <em>Humans in the loop</em>, later in this catalogue, is that
-mechanism in full.</p>
+latency, not compute: the turn is blocked on you. A turn nobody asked for, such as a scheduled one,
+denies rather than hanging forever, and a turn you switched away from waits for you to come back to it.
+<em>Humans in the loop</em>, later in this catalogue, is that mechanism in full.</p>
 <h2 id="go-deeper">Go deeper<a class="headerlink" href="#go-deeper" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="../the-turn-loop/">The turn loop</a>: the loop this dispatch happens inside, and what the round budget
