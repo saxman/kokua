@@ -79,6 +79,7 @@ TURN_KEYED_METADATA = (
     "toolsets",
     "artifacts",
     "workflow",
+    "approvals",
 )
 
 
@@ -712,9 +713,10 @@ class ConversationBook:
         """Delete a conversation, switching away from it if it was the active one.
 
         Returns whether the deleted conversation was the active one (so the caller knows a switch
-        happened). ``cancel_turn`` cancels that conversation's in-flight turn: unlike select/create
-        this DOES cancel, but only the deleted conversation's own, because there is no conversation
-        left for it to keep persisting to.
+        happened). ``cancel_turn`` cancels that conversation's in-flight turns, displaced ones
+        included, since any of them can hold the slot this waits on: unlike select/create this DOES
+        cancel, but only the deleted conversation's own, because there is no conversation left for them
+        to keep persisting to.
 
         On a failure to build the replacement's agent, ``_activate`` reverts the pointer to the
         just-deleted id. Its store record and registry entry are already gone by then (the delete is
@@ -850,6 +852,7 @@ class ConversationBook:
         requests: Optional[dict] = None,
         toolsets: Optional[dict[str, str]] = None,
         artifacts: Optional[list[dict]] = None,
+        approvals: Optional[dict[str, list[dict]]] = None,
     ) -> None:
         """Persist what produced a turn's output: its sub-agent activity, the model that answered, the
         reasoning effort it ran at, why it stopped early if it did, what it cost, which of its
@@ -905,6 +908,13 @@ class ConversationBook:
         plain turn. It is what a retry reads to rerun the same workflow, and it has to be its own record:
         a workflow turn stores the bare task as its user message, and the ``trace`` beside it is written
         only when ``[planning].show_reasoning`` is on, so neither says the turn was a workflow turn.
+
+        ``approvals`` is what the approval gate decided about each of the turn's gated calls, the
+        entry agent's and its workers' alike, keyed by tool call id, each id's decisions in order
+        (``core/approval_log.py``). It is metadata for ``failure``'s reason, and an empty map stays out
+        of the file like an empty ``messages``: a turn that gated nothing has nothing to replay. Copied,
+        and written whole rather than merged, because the log it comes from is cumulative for the turn
+        and still open while an earlier record call of the same turn runs.
         """
         if user_index < 0 or not (
             events
@@ -917,6 +927,7 @@ class ConversationBook:
             or requests
             or toolsets
             or artifacts is not None
+            or approvals
         ):
             return
         session = self._store.get(conversation_id)
@@ -940,6 +951,10 @@ class ConversationBook:
             session.metadata.setdefault("toolsets", {})[str(user_index)] = dict(toolsets)
         if artifacts is not None:
             session.metadata.setdefault("artifacts", {}).setdefault(str(user_index), []).extend(artifacts)
+        if approvals:
+            session.metadata.setdefault("approvals", {})[str(user_index)] = {
+                call_id: [dict(event) for event in events] for call_id, events in approvals.items()
+            }
         self._store.save(session)
 
     def record_undelivered(self, conversation_id: str, user_index: int, reports: list[dict]) -> None:

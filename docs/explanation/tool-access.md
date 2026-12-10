@@ -230,7 +230,7 @@ still loadable.
 
 Only a load that succeeded comes back, judged by the result stored beside the call. The call alone is
 not evidence, because it is stored whether or not it ran: if you gate `core.load_tools` and deny a load,
-or a turn nobody is watching has it auto-denied, the transcript still holds the call, and restoring
+or an unattended turn has it denied, the transcript still holds the call, and restoring
 from calls would hand you the toolset you refused at the next restart. A denied load has to stay
 denied. A load that failed, or that a cancelled turn left without a result, is left out too, and stays
 loadable.
@@ -560,6 +560,23 @@ are how the gate tells a declared agent from a composed one and from the default
 The approval prompt says which agent is asking ("Allow coder to run ..."), because with several agents
 holding different policies, a bare tool name no longer tells you whose call you are approving.
 
+### Where and when you are asked
+
+A prompt is shown only in the conversation the call belongs to, and only while that conversation is on
+screen. If you switch away while a turn is running, it keeps running, and a gated call it makes waits
+for you: an alert card says which conversation is waiting and for which tool, one card per call, and
+its Open control takes you there, where each call's prompt is drawn and answered as usual. Switching
+away from a prompt already up puts it back to waiting rather than answering it. A reply only ever
+answers a call in the conversation you are looking at, so a `y` typed in one conversation never approves
+a call in another. A waiting call stops waiting without you only when its turn is stopped (`/stop`,
+deleting the conversation, closing or reloading the web page, or shutting Kokua down), and it does not
+run.
+
+Every decision is recorded with the conversation under its call: yours, the auto-approval reviewer's,
+an unattended denial, and a call that never ran because its turn stopped. The web page draws each one
+beside its call whenever the conversation is shown again, so a switch or a reload no longer hides how a
+call was decided, and `kokua export --full` writes them too.
+
 ### What startup checks
 
 A gate that holds nothing back is the one mistake whose symptom is the absence of a symptom, so each of
@@ -576,7 +593,7 @@ is not a skill the entry agent already holds) is the one exception to "at startu
 [What a load checks](#what-a-load-checks-approval-before-any-tool-is-callable)).
 
 With auto-approval off, `review` entries prompt you exactly as `confirm` ones do: turning it off never
-ungates a call. Unattended turns still auto-deny every gated call, whichever list holds it, and the
+ungates a call. Unattended turns still deny every gated call, whichever list holds it, and the
 denial tells the model why (nobody is there to approve it, so carry on and report what it would have
 done), so a scheduled run does not retry a refused call or leave it out of its report.
 

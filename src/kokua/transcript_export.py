@@ -201,6 +201,7 @@ def render_markdown(
         artifacts=metadata.get("artifacts"),
         lifecycle=metadata.get("lifecycle"),
         welcome=metadata.get("welcome"),
+        approvals=metadata.get("approvals"),
     )
     lines.extend(_render_body(items, metadata, max_payload_chars, payloads_path))
     return "\n".join(lines) + "\n"
@@ -564,7 +565,8 @@ def _render_item(item: dict, max_payload_chars: Optional[int], payloads_path: Op
 
     ``subagent`` items are handled by ``_render_body`` before an item ever reaches here, since a
     spawn's several lifecycle events have to be grouped by id into one card rather than rendered
-    line by line. Every other type ``replay_items`` can emit is named here; a type this function
+    line by line. So are ``approval_record`` items (see :func:`_approval_line`), since whether one can
+    say "this call" depends on the item before it. Every other type ``replay_items`` can emit is named here; a type this function
     doesn't recognize at all (grown after this was written) gets a visible placeholder rather than
     vanishing from the export with nothing to show it was ever there.
     """
@@ -632,6 +634,33 @@ def _render_item(item: dict, max_payload_chars: Optional[int], payloads_path: Op
         # A blockquote like `notice`: the assistant reporting on itself, not on the turn above it.
         return [f"> {line}" for line in item.get("text", "").splitlines()] or ["> "]
     return [f"_(unrendered item type: {item_type})_"]
+
+
+def _approval_line(item: dict, *, beneath: bool) -> str:
+    """One recorded approval decision (an ``approval_record`` item) as an italic line.
+
+    ``beneath`` says the line sits directly under the tool call it is about, which it can then call
+    "this call". Anywhere else (after a worker's card, before a spawn's, or at the end of a turn whose
+    call was never stored) it names the agent and the ``toolset.tool`` label instead, since the line
+    above is some other call. The wording follows the page's replayed decision, so the two read alike.
+    """
+    call = "this call" if beneath else f"{item.get('agent', '')}'s `{item.get('tool', '')}` call"
+    by = item.get("by")
+    if by == "user":
+        sentence = f"you {item.get('outcome', 'decided')} {call}"
+    elif by == "reviewer":
+        verb = "auto-approved" if item.get("outcome") == "allowed" else "asked you to approve"
+        # One line, and no doubled full stop: the reason is the reviewer's own prose.
+        reason = " ".join(str(item.get("reason") or "").split()).rstrip(".")
+        sentence = f"{item.get('model', 'the reviewer')} {verb} {call}" + (f": {reason}" if reason else "")
+    elif by == "unattended":
+        sentence = f"denied, because nobody was there to approve {call}"
+    elif by == "stopped":
+        # True whether or not someone answered first: a stop can land after an approval, before the run.
+        sentence = f"not run: the turn stopped before {call} ran"
+    else:
+        sentence = f"{item.get('outcome', 'decided')} ({by}) {call}"
+    return f"_Approval: {sentence}._"
 
 
 def _render_subagent_run(
@@ -704,9 +733,24 @@ def _render_body(
     previous_prompts: dict[str, str] = {}
     requests = metadata.get("requests") or {}
     open_index: object = object()  # sentinel: no real message_index (an int, or None) ever equals it
+    # The call id of the tool a decision placed right here would be directly under. An id rather than a
+    # name: a spawn whose card never opened replays as a plain call, and the next spawn's decision, placed
+    # just before its own card, lands right under it with the same name.
+    beneath: Optional[str] = None
     index = 0
     while index < len(items):
         item = items[index]
+        if item["type"] == "approval_record":
+            # Who allowed each call is evidence for judging a run, not part of what the run said or did, so
+            # only an export that asked for everything carries it. Skipped before the blank line below, so
+            # the default export reads exactly as it did before decisions were recorded.
+            if max_payload_chars is None:
+                call_id = item.get("call_id")
+                lines.append("")
+                lines.append(_approval_line(item, beneath=call_id is not None and call_id == beneath))
+            index += 1
+            continue
+        beneath = item.get("id") if item["type"] == "tool" else None
         if item["type"] == "subagent":
             card_lines, index = _render_subagent_run(items, index, max_payload_chars, payloads_path)
             lines.extend(card_lines)

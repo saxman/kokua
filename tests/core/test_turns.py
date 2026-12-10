@@ -32,7 +32,7 @@ from tests.channels import (
     planning_settings,
 )
 from kokua.core.interaction import UNATTENDED_DENIAL
-from tests.fakes import _BlockingStreamClient, _RequestsToolOnce, _SeedsSystemMessage
+from tests.fakes import _BlockingStreamClient, _RequestsToolOnce, _SeedsSystemMessage, _StreamsToolRequestOnce
 from tests.helpers import MockAsyncModelClient
 
 
@@ -550,20 +550,6 @@ async def test_stop_cancels_in_flight_turn(tmp_path):
     assert any(m.get("content") == "long task" for m in assistant._agent.model_client.messages)
 
 
-class _StreamsToolRequestOnce(_RequestsToolOnce):
-    """`_RequestsToolOnce` on the streamed path a reactive turn takes, so AIMU's own streamed dispatch
-    reaches the approval gate."""
-
-    async def _chat(self, user_message=None, generate_kwargs=None, use_tools=True, stream=False, **kwargs):
-        await super()._chat(user_message, generate_kwargs, use_tools, stream, **kwargs)
-
-        async def nothing():
-            return
-            yield
-
-        return nothing()
-
-
 async def test_a_turn_stopped_while_a_call_awaits_approval_answers_that_call(tmp_path):
     """A stop during tool dispatch used to save the assistant's tool call with no result after it, and
     every later message in that conversation then failed: Anthropic rejects such a transcript with
@@ -593,6 +579,13 @@ async def test_a_turn_stopped_while_a_call_awaits_approval_answers_that_call(tmp
     assert answers[0]["name"] == "update_config"
     assert "stopped" in answers[0]["content"] and "may or may not have run" in answers[0]["content"]
     assert stored.index(answers[0]) == next(i for i, m in enumerate(stored) if m.get("tool_calls")) + 1
+    # And the stop is the decision on record for the call, through a real `/stop` and the turn's save.
+    approvals = assistant._store.get(assistant._active_id).metadata["approvals"]
+    ((index, decided),) = approvals.items()
+    assert stored[int(index)]["role"] == "user"
+    assert [(event["by"], event["outcome"], event["tool"]) for event in decided["x"]] == [
+        ("stopped", "denied", "config.update_config")
+    ]
 
 
 class _StreamsTwoToolRequests(MockAsyncModelClient):
@@ -3029,7 +3022,7 @@ async def test_a_pending_approval_still_takes_the_message_rather_than_the_runnin
     assistant = await Assistant.create(_config(tmp_path), channel, client=MockAsyncModelClient([]))
     bus = MessageBus()
     track_running_turn(assistant, bus)
-    asking = asyncio.create_task(assistant._human.approval.ask(noop_prompt))
+    asking = asyncio.create_task(assistant._human.approval.ask(noop_prompt, conversation_id=assistant._active_id))
     await asyncio.sleep(0)  # let it register as pending before the loop reads the "y"
 
     await assistant._serve_channel()
@@ -3599,6 +3592,50 @@ async def test_two_conversations_concurrent_artifacts_stay_isolated(tmp_path):
     }
     assert all(len(found) == 1 for found in urls.values())
     assert sorted(found[0] for found in urls.values()) == ["/images/0.png", "/images/1.png"]
+
+
+def _user_index(session) -> int:
+    return next(index for index, message in enumerate(session.messages) if message.get("role") == "user")
+
+
+async def test_a_turns_decisions_are_saved_under_its_user_index(tmp_path):
+    """Through AIMU's real streamed dispatch, which is what sets the call id the gate records under."""
+    cfg = _config(tmp_path, default_confirm=["config.update_config"])
+    client = _StreamsToolRequestOnce("update_config", {"section": "planning", "key": "plan_review", "value": "true"})
+    assistant = await Assistant.create(cfg, FakeChannel(), client=client)
+    await assistant.start()
+
+    async def answer(name, arguments, *, agent=None, conversation_id=None, prompt_id=None):
+        assistant._human.approval.resolve(True, prompt_id, conversation_id=conversation_id)
+
+    assistant._ui.ask_approval = answer
+    await assistant._handle(ChannelMessage(text="do it", channel="fake"), conversation_id=assistant._active_id)
+
+    session = assistant._store.get(assistant._active_id)
+    (event,) = session.metadata["approvals"][str(_user_index(session))]["x"]
+    assert (event["by"], event["outcome"], event["agent"]) == ("user", "allowed", "assistant")
+    assert event["tool"] == "config.update_config"
+
+
+async def test_a_turn_that_decided_nothing_stores_no_approvals(tmp_path):
+    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient(["hi."]))
+
+    await assistant._handle(ChannelMessage(text="hello", channel="fake"), conversation_id=assistant._active_id)
+
+    assert "approvals" not in assistant._store.get(assistant._active_id).metadata
+
+
+async def test_an_unattended_turns_denials_are_saved_under_its_user_index(tmp_path):
+    cfg = _config(tmp_path, default_confirm=["config.update_config"])
+    client = _RequestsToolOnce("update_config", {"section": "planning", "key": "plan_review", "value": "true"})
+    assistant = await Assistant.create(cfg, FakeChannel(), client=client)
+    await assistant.start()
+
+    await asyncio.wait_for(assistant._proactive("do it"), timeout=2.0)
+
+    session = assistant._store.get(assistant._active_id)
+    (event,) = session.metadata["approvals"][str(_user_index(session))]["x"]
+    assert (event["by"], event["outcome"]) == ("unattended", "denied")
 
 
 class _DelegatingRecordingClient(_RecordingClient):

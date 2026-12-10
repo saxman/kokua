@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 from importlib.metadata import PackageNotFoundError
 import tempfile
@@ -707,10 +708,53 @@ def test_the_floor_covers_the_skill_agent_parameter_the_probe_no_longer_grips():
     assert "steering" not in inspect.signature(SkillAgent.run).parameters
 
 
-def test_the_floor_is_0_45_0():
+def test_the_floor_is_0_46_0():
     from kokua.aimu_compat import MINIMUM_AIMU
 
-    assert MINIMUM_AIMU == (0, 45, 0)
+    assert MINIMUM_AIMU == (0, 46, 0)
+
+
+@pytest.mark.parametrize("awaited", [False, True], ids=["plain", "coroutine"])
+async def test_aimus_tool_loop_tells_the_policy_which_call_it_judges(awaited):
+    """0.46.0's capability, which the probe does not grip because ``core/interaction.py`` imports the
+    variable at module scope, so an older AIMU fails loudly. What no import can show is that AIMU's loop
+    actually *sets* it around the policy call: an AIMU exporting the variable and never setting it would
+    leave every decision with no call to be recorded under, and ``HumanGate.approve`` would record
+    nothing. Driven through the loop's real dispatch, since the setting happens there and nowhere else.
+
+    The coroutine case is the one Kokua runs: its gate is ``HumanGate.approve`` bound with a partial, a
+    coroutine function whose body (and so its read of the variable) runs only when AIMU awaits it. A loop
+    that reset the variable between calling the policy and awaiting the result would pass the plain case
+    and still leave Kokua recording nothing."""
+    from aimu.aio._tool_loop import _AsyncToolLoop
+    from aimu.tools import tool as aimu_tool
+    from aimu.tools.approval import current_tool_call_id
+
+    from tests.helpers import MockAsyncModelClient
+
+    @aimu_tool
+    def gated() -> str:
+        """A tool for the policy to judge."""
+        return "ran"
+
+    seen: list[Optional[str]] = []
+
+    def plain_policy(name: str, arguments: dict) -> bool:
+        seen.append(current_tool_call_id.get())
+        return True
+
+    async def coroutine_policy(name: str, arguments: dict) -> bool:
+        await asyncio.sleep(0)
+        seen.append(current_tool_call_id.get())
+        return True
+
+    policy = coroutine_policy if awaited else plain_policy
+    loop = _AsyncToolLoop(MockAsyncModelClient([]), [gated], agent_name="a", tool_approval=policy)
+    result = await loop._call_plain_tool({"name": "gated", "arguments": {}}, "toolu_x")
+
+    assert result["content"] == "ran"
+    assert seen == ["toolu_x"]
+    assert current_tool_call_id.get() is None
 
 
 def test_the_floor_reads_a_callable_collection_source_on_every_call():

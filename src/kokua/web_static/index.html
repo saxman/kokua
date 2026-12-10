@@ -144,7 +144,7 @@
 
   <!-- The alert layer, over the whole page rather than inside the transcript: everything raised here
        happened outside the conversation on screen (a scheduled task, an authorization a connect is
-       waiting on, a tool call a backgrounded turn was denied). Non-blocking on purpose, since an
+       waiting on, a backgrounded turn's tool call waiting for you to approve it). Non-blocking on purpose, since an
        unattended task must not be able to seize the page; nothing here times out either, so a card
        stays until it is dismissed. -->
   <div id="alerts" role="region" aria-label="Alerts" aria-live="assertive"></div>

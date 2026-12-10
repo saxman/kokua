@@ -13,8 +13,9 @@ running that turn); :meth:`WebChannel._foreground` compares it against
 :attr:`WebChannel.active_conversation_id` (the viewed conversation) to decide whether to emit. ``None``
 means "no turn context" (e.g. a direct push, or the CLI channel, which has no muting at all) and is
 always treated as foreground. ``HumanGate.approve`` reads the same contextvar (against
-``Assistant._active_id`` rather than this channel's ``active_conversation_id``) to gate tool approval on
-foreground: a background turn auto-denies a gated tool since no user is watching to confirm it.
+``Assistant._active_id`` rather than this channel's ``active_conversation_id``) to decide where a gated
+tool call is asked: a background turn's call waits, behind an alert card, until the user opens its
+conversation, since a prompt drawn into a transcript nobody is reading would ask the wrong reader.
 
 **That decision is made per frame, in :meth:`WebChannel.send_frame`, not once per send.** The viewed
 conversation changes mid-turn -- that is the whole point of backgrounding one -- so a check hoisted out
@@ -52,8 +53,8 @@ streaming_conversation: ContextVar[Optional[str]] = ContextVar("streaming_conver
 # True while a proactive/scheduled turn runs in this task (set by Assistant._proactive /
 # _run_in_new_session). Unlike streaming_conversation, this does not depend on which conversation is
 # viewed: a firing on a channel with no conversation list runs in the viewed conversation and would
-# otherwise look foreground, so HumanGate.approve reads this to auto-deny a
-# gated tool for any proactive turn (nobody is watching to confirm an unattended full-access call).
+# otherwise look foreground, so HumanGate.approve reads this to deny a gated tool for any proactive
+# turn (nobody will ever come to confirm an unattended full-access call, so waiting would never end).
 proactive_turn: ContextVar[bool] = ContextVar("proactive_turn", default=False)
 
 # Frames that belong to a running turn, and so are muted when that turn is not the conversation being
@@ -249,6 +250,13 @@ class _CatchUpRecord:
         item = {**frame, "ts": ts}
         self._items.append(item)
 
+    def add_item(self, item: dict) -> None:
+        """Append an item the core built itself rather than one folded from a frame (an approval decision,
+        which no frame carries). It closes the thinking block as any non-thinking item does, and leaves
+        the answer bubble open, as a tool card does."""
+        self._thinking = None
+        self._items.append(item)
+
     def _close_partial(self, ts: str) -> None:
         """Finish the open answer segment, in place, as the finished bubble it now is.
 
@@ -311,6 +319,18 @@ class WebChannel(BaseWebChannel):
         """Drop a conversation's record, once the store holds what it stood in for (or the turn is over
         without ever getting there). Idempotent, since the core calls it on both of those events."""
         self._catch_up.pop(conversation_id, None)
+
+    def record_decision(self, conversation_id: str, item: dict) -> None:
+        """Add an approval decision to a running turn's catch-up record, sending nothing.
+
+        No frame, because what the user sees live is the prompt or card the gate sent; this keeps the
+        stand-in for the unsaved turn in step with what the store will replay. A conversation with no
+        record has no running turn to stand in for (or its turn has already persisted), so the item is
+        dropped.
+        """
+        record = self._catch_up.get(conversation_id)
+        if record is not None:
+            record.add_item(item)
 
     def _foreground(self) -> bool:
         """Whether the running turn's frames belong to the conversation this socket is viewing.
@@ -626,8 +646,9 @@ class WebChannel(BaseWebChannel):
         (non-verbose turns), its ``trace`` map replays the raw verbose trace (verbose turns), its
         ``failure`` map closes a turn that ended in an error with the reason, its ``messages`` map says
         which of a turn's messages the user sent into it while it ran rather than as turns of their
-        own, and its ``undelivered`` map says what one of a turn's own agents sent that nobody read,
-        which never became a stored message at all and so has no other route to this frame.
+        own, its ``undelivered`` map says what one of a turn's own agents sent that nobody read,
+        which never became a stored message at all and so has no other route to this frame, and its
+        ``approvals`` map says who allowed or denied each gated call, drawn beside the call.
 
         A turn in flight on this conversation contributes its catch-up items (see
         :class:`_CatchUpRecord`) on the end of the same frame. One frame rather than a replay of separate
@@ -651,6 +672,7 @@ class WebChannel(BaseWebChannel):
             artifacts=meta.get("artifacts"),
             lifecycle=meta.get("lifecycle"),
             welcome=meta.get("welcome"),
+            approvals=meta.get("approvals"),
         )
         record = self._catch_up.get(self.active_conversation_id)
         if record is not None:
@@ -773,7 +795,7 @@ class WebChannel(BaseWebChannel):
         Never muted (``approval`` is not in ``_TURN_FRAMES``), and it carries its conversation
         instead, for the reasons ``send_auto_approval`` below carries one: the core only prompts for
         the conversation being viewed, and muting the question a turn is blocked on would hang that
-        turn until something abandoned it. The conversation id is what lets the page drop a prompt that
+        turn on a prompt nobody could see. The conversation id is what lets the page drop a prompt that
         raced a switch, rather than asking one conversation's reader about another conversation's call.
         """
         frame: dict[str, Any] = {

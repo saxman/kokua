@@ -51,7 +51,7 @@ Line length is 120 (configured in `pyproject.toml`). Run lint + tests before com
 
 ## AIMU dependency (important)
 
-Kokua is built on the [AIMU](https://github.com/saxman/aimu) library and requires `aimu>=0.45.0`. That
+Kokua is built on the [AIMU](https://github.com/saxman/aimu) library and requires `aimu>=0.46.0`. That
 floor is the requirement that ships in the wheel. Separately, `[tool.uv.sources]` points AIMU at
 `{ path = "../aimu", editable = true }`, so `uv sync` here installs the sibling checkout live: the two
 projects are developed together and architectural changes move code across the boundary.
@@ -60,7 +60,7 @@ Consequences for working in this repo:
 
 - **The version floor does not constrain your sibling checkout.** uv installs a path source without
   checking it against the specifier (a declared `aimu>=0.99.0` installs a 0.13.1 sibling and locks it
-  without complaint), so `>=0.45.0` governs an installed Kokua and nothing about your working copy.
+  without complaint), so `>=0.46.0` governs an installed Kokua and nothing about your working copy.
   Do not read the pin as a guarantee about the AIMU you are running.
 - **So a sibling on an older branch is the failure mode to expect, and the startup preflight is what
   catches it.** `kokua.aimu_compat` checks the version floor plus one capability probe, and prints the
@@ -476,13 +476,24 @@ Consequences for working in this repo:
   both are loud on an older checkout (an unknown-model `ValueError`, a template error on the turn), so the
   0.28.0 reasoning keeps the probe slot on a silent capability. The mapping is private in AIMU anyway.
   `make_collection_tools` became the floor's job then.
-  **AIMU 0.45.0 is the current floor, for collections that grow while agents run, and the probe still stays
-  on `SemanticMemoryStore.close`.** `make_collection_tools` takes its `stores` and `descriptions` as
+  **AIMU 0.45.0 was the floor until 0.46.0, for collections that grow while agents run, and the probe
+  stayed on `SemanticMemoryStore.close`.** `make_collection_tools` takes its `stores` and `descriptions` as
   callables, each read once per tool call, so a collection `add_document_collection` adds reaches the tools a
   whole `documents` grant already holds, in the same run (`toolsets/documents.py`'s `_build`); a part grant
   still passes a fixed mapping, so it never grows. It is the 0.28.0 case: an older AIMU `dict()`s the
   callable and raises `TypeError` the moment a whole grant's tools are built, which is loud, so the probe
-  slot stays on a silent capability. `tests/test_aimu_compat.py` pins the per-call read.
+  slot stayed on a silent capability. `tests/test_aimu_compat.py` pins the per-call read.
+  **AIMU 0.46.0 is the current floor, for `aimu.tools.approval.current_tool_call_id`, and the probe still
+  stays on `SemanticMemoryStore.close`.** AIMU's tool loops set that `ContextVar` to the id of the call the
+  approval policy is being asked about, around the policy call and in the call's own task, so concurrent
+  dispatch cannot cross ids. Kokua records every approval decision under it (`core/approval_log.py`) and
+  replays each beside its call, and the join is the call id or nothing: matching by name and arguments
+  cannot tell two identical calls apart. It is the 0.28.0 case again: `core/interaction.py` imports the
+  variable at module scope, so an older AIMU raises `ImportError` when the core is imported, which is loud.
+  What only the floor covers is AIMU actually *setting* it, since a checkout that exported the variable and
+  never set it would record no decision, with nothing in the UI and only a log warning per decision;
+  `tests/test_aimu_compat.py` pins that by behavior through `_AsyncToolLoop`'s real non-streaming dispatch,
+  for a plain and a coroutine policy (Kokua's gate is the second).
 - **Without `../aimu`** (CI, a fresh clone, or just running Kokua), `uv sync --no-sources` resolves AIMU
   from PyPI. Nothing in `pyproject.toml` needs editing for that any more.
 - **Both console scripts route through `kokua.cli`** so they share that preflight. `kokua-web` is
@@ -571,7 +582,7 @@ change. Full rationale, with the code that backs each claim, is in
    not Kokua's state, so the index lives here and never inside one.
    Declared scheduled tasks are the one stated exception, living in `config.toml` rather than under
    `data/`, because a task is a declaration a user should be able to write and comment.
-5. **A single user, one process, with concurrency rules written down.** The eleven turn invariants live
+5. **A single user, one process, with concurrency rules written down.** The twelve turn invariants live
    at the top of `core/turns.py`, each naming the bug it prevents. Update them in the same commit as
    any change to turn concurrency.
 6. **Security is explicit and user controlled.** Capability stays real; a control is added beside it

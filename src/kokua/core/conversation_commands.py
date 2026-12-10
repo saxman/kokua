@@ -83,9 +83,9 @@ def left_running(title: str, conversation_id: str, *, muted: bool) -> str:
     output, which differs between front ends: a channel that tracks the viewed conversation stops
     drawing it, and one that does not (the terminal) keeps printing it here.
 
-    The third consequence is the one a user cannot undo, so it is stated rather than left to be
-    discovered: a backgrounded turn's gated tool calls auto-deny, because ``HumanGate.approve`` will not
-    prompt for a turn nobody is watching (see invariant 3 in ``core/turns.py``).
+    The third consequence is the one a user would otherwise find out only by coming back, so it is
+    stated: a backgrounded turn's gated tool calls wait for the user, because ``HumanGate.approve`` will
+    not prompt where nobody is reading, and that turn stays unfinished until they return to answer.
     """
     fate = (
         "its output no longer draws here"
@@ -95,6 +95,6 @@ def left_running(title: str, conversation_id: str, *, muted: bool) -> str:
     return (
         f" A turn is still running in {title!r} ({short_id(conversation_id)}): it keeps going "
         f"and saves there, and {fate}. /stop now reaches this conversation, so stopping that one means "
-        f"/switch {short_id(conversation_id)} first, and until you do, a tool call it makes that needs "
-        f"your approval is denied rather than asked about."
+        f"/switch {short_id(conversation_id)} first. A tool call it makes that needs your approval "
+        f"waits for you there and is asked when you return."
     )

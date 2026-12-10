@@ -137,6 +137,14 @@ class TurnTracker:
         record it makes while unwinding raises out of a task nobody is watching."""
         return [handle for _, handle in self._live if not handle.done]
 
+    def live_on(self, conversation_id: str) -> list[RunHandle]:
+        """Every turn still running on ``conversation_id``, displaced ones included.
+
+        What deleting a conversation has to cancel: a displaced turn can hold the conversation's slot
+        while it waits on the user, and the delete waits on that slot, so cancelling only the entry's
+        turn would leave the delete waiting on a question nobody can be shown any more."""
+        return [handle for cid, handle in self._live if cid == conversation_id and not handle.done]
+
     def live_conversations(self) -> list[str]:
         """The conversations with a turn still running, each once, in the order their first live turn started.
 

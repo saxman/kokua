@@ -31,6 +31,7 @@ from kokua import attachments, images, payloads
 from kokua.core import lifecycle_commands
 from kokua.core.assistant import (
     Assistant,
+    DecisionWaiting,
     ImagesUnavailable,
     LifecyclePending,
     ModelClientError,
@@ -172,6 +173,15 @@ def _pending_refusal(error: LifecyclePending, outcome: str) -> str:
     return f"A {error.action} is pending, so {outcome}. Try again once the {error.action} is done."
 
 
+def _waiting_refusal(error: DecisionWaiting) -> str:
+    """The reply to a settings save refused while an answer is waiting, naming where it is wanted."""
+    titles = ", ".join(repr(title) for title in error.titles)
+    verb, pronoun = ("is", "it") if len(error.titles) == 1 else ("are", "them")
+    return (
+        f"Those settings were not applied: {titles} {verb} waiting for your answer. Answer {pronoun}, then save again."
+    )
+
+
 def _parse_control(raw: str) -> Optional[dict]:
     """Return a control object ({"type": "new"/"select"/"delete"/"branch"/"truncate"/"retry"/"duplicate"/
     "rename"/"retitle"/"settings"/"task"/"export"/...}), else None.
@@ -302,13 +312,20 @@ async def _sync_view(channel: WebChannel, assistant: Assistant) -> None:
     If the conversation being switched into already has an in-flight turn (started before this switch,
     still running in the background), tell the page so it shows a "working" indicator instead of looking
     idle until that turn's next frame arrives.
+
+    Whatever waits on the user in that conversation (a gated call, a plan review) is asked last, once the
+    history frame has replaced the transcript: a prompt sent before it would be wiped unseen.
     """
     channel.active_conversation_id = assistant.active_id
     await channel.send_conversations(assistant.list_conversations())
-    await channel.send_history(*assistant.history_view())
-    elapsed = assistant.turn_elapsed(assistant.active_id)
+    # Read together, with no await between, so the id passed on below names the history sent: a move
+    # landing during these awaits brings its own repaint, and this one must not show its prompts early.
+    repainted, history = assistant.active_id, assistant.history_view()
+    await channel.send_history(*history)
+    elapsed = assistant.turn_elapsed(repainted)
     if elapsed is not None:
         await channel.send_working(elapsed)
+    await assistant.show_waiting_prompts(repainted)
 
 
 # How many words of a conversation's title become its exported filename's slug. Enough to tell two
@@ -830,6 +847,8 @@ def build_app(
                         except LifecyclePending as error:
                             # Falls through to the settings frame, which puts the page's controls back.
                             await channel.send(_pending_refusal(error, "those settings were not applied"))
+                        except DecisionWaiting as error:
+                            await channel.send(_waiting_refusal(error))
                         except Exception:
                             logger.warning("Could not apply settings", exc_info=True)
                             await channel.send("Sorry, those settings could not be applied.")

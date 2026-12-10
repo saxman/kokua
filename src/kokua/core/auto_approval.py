@@ -511,11 +511,10 @@ async def review_call(auto: AutoApproval, *, tool: str, arguments: dict) -> Outc
     arguments are left out: the call itself is in the conversation the user can read, and what this
     adds is that nobody was asked.
 
-    **The line reports what the reviewer answered, not what the gate did with it.** This is written
-    before ``HumanGate.approve`` re-checks whether the user switched conversations during the review,
-    which can still deny a call this line calls approved. Framing it as the reviewer's answer keeps the
-    line true at the moment it is written; the gate's own denial, when it happens, reaches the user
-    through the alert ``_deny_switched_away`` raises, not through a second log call here.
+    **The line reports what the reviewer answered, not what the gate did with it.** An approval here
+    runs the call, whether or not its conversation is on screen, but an escalation is only the start of
+    a prompt that may wait for the user and may be answered either way. Framing the line as the
+    reviewer's answer keeps it true at the moment it is written, whatever the user goes on to decide.
     """
     outcome = await _outcome_for(auto, tool=tool, arguments=arguments)
     verb = "recommended approving" if outcome.approved else "escalated"

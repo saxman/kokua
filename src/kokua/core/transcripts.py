@@ -267,13 +267,20 @@ def spawn_task(name: Optional[str], arguments: Any) -> Optional[str]:
     """
     if name not in SPAWN_TOOL_NAMES:
         return None
-    if isinstance(arguments, str):
-        try:
-            arguments = json.loads(arguments)
-        except ValueError:
-            return None
+    arguments = _parsed_arguments(arguments)
     task = arguments.get("task") if isinstance(arguments, dict) else None
     return task if isinstance(task, str) else None
+
+
+def _parsed_arguments(arguments: Any) -> Any:
+    """A tool call's arguments as the dict a live chunk carries, decoding an older stored message's JSON
+    string, and otherwise exactly as given (a string that is not JSON is still what the call was sent)."""
+    if isinstance(arguments, str):
+        try:
+            return json.loads(arguments)
+        except ValueError:
+            return arguments
+    return arguments
 
 
 def _spawn_lineages(events: list[dict]) -> tuple[list[list[dict]], list[dict]]:
@@ -355,6 +362,7 @@ def replay_items(
     artifacts: Optional[dict] = None,
     lifecycle: Optional[list[dict]] = None,
     welcome: Optional[dict] = None,
+    approvals: Optional[dict] = None,
 ) -> list[dict]:
     """Flatten stored conversation messages into ordered display items the page replays on reload.
 
@@ -367,7 +375,9 @@ def replay_items(
     call it answers (see :func:`tool_results_by_call_id`) and rides that call's item as ``response``, so
     a replayed tool card carries the output a live one showed. ``response`` is ``None`` where no result
     message exists -- a transcript stored before results were replayed, or a turn cut short mid-dispatch
-    -- and the page then renders the card exactly as it always did.
+    -- and the page then renders the card exactly as it always did. A tool item also carries its call's
+    ``id``, as a running turn's catch-up item does, which is what joins it to the call's
+    ``approval_record`` items: two calls of one name are otherwise indistinguishable.
 
     Two per-turn maps key a user-message index (as a string) to that turn's recorded reviewer activity:
       - ``subagent``: summary verdict cards (non-verbose turns), right after the user bubble, and the
@@ -469,11 +479,28 @@ def replay_items(
     once the conversation holds a user message: they are offers to a user who has not yet said anything, and
     a chip still sitting there after they replied would read as a question nobody answered.
 
+    ``approvals`` is keyed the same way, then by tool call id, and holds what the approval gate decided
+    about each of the turn's gated calls (``core/approval_log.py``): an ordered list of events per call,
+    since a reviewer can escalate before the user answers. Each event becomes one ``approval_record``
+    item, in stored order, shaped as the catch-up record's copy of a decision made while the turn ran
+    (``HumanGate``), so the page draws a replayed decision and a caught-up one alike: the event, its
+    ``call_id``, and the call's ``name`` and ``arguments``. The *last* event is the call's outcome, which
+    matters when a ``stopped`` event follows an ``allowed`` one: the stop landed after the approval, and
+    the call never ran. An entry-agent call's decisions go right after that call's ``tool`` item. A spawn
+    call's own go just before the card standing in for it, since the worker only started once the call
+    was allowed. A worker's go right after its spawn's card (found by the ``call_id`` on the card's
+    ``append`` events) rather than inside it, because live a worker's prompt is drawn as its own bubble
+    outside the card. A call found in neither (a turn stopped before its call was stored) goes at the
+    turn's end, before its ending and any ``notice``, with no ``name`` or ``arguments`` to show, since
+    the event keeps only the ``toolset.tool`` label. Each item keeps its event's own ``ts``, the time the
+    decision was made.
+
     Every item opening a turn carries ``turn``, its ordinal from
     :func:`kokua.core.conversations.turn_numbers`.
     """
     subagent = subagent or {}
     artifacts = artifacts or {}
+    approvals = approvals or {}
     trace = trace or {}
     failure = failure or {}
     undelivered = undelivered or {}
@@ -522,6 +549,8 @@ def replay_items(
     # endings; placed by `emit_request_group` and `flush_turn_end` with the turn's timestamp.
     pending_request_groups: list[list[dict]] = []
     pending_endings: list[dict] = []
+    # The turn's approval decisions not yet placed, by call id, in the order the calls were first decided.
+    pending_decisions: dict[str, list[dict]] = {}
     current_turn_ts: object = None
 
     def add(item: dict, timestamp) -> None:
@@ -533,21 +562,40 @@ def replay_items(
             item["ts"] = timestamp
         items.append(item)
 
+    def add_decisions(call_id: Optional[str], call: Optional[dict]) -> None:
+        """Place every pending decision about ``call_id``; ``call`` (a ``name`` and ``arguments``) is
+        None when the transcript holds no such call."""
+        for event in pending_decisions.pop(call_id, []) if call_id else []:
+            item = {"type": "approval_record", **event, "call_id": call_id}
+            if call is not None:
+                item["name"] = call.get("name")
+                item["arguments"] = _parsed_arguments(call.get("arguments"))
+            add(item, None)  # None keeps the event's own ts: when it was decided, not when its turn began
+
     def add_lineage(lineage: list[dict], timestamp) -> None:
+        worker_calls: dict[str, dict] = {}
         for event in lineage:
             add({"type": "subagent", **event}, timestamp)
+            append = event.get("append")
+            if isinstance(append, dict) and append.get("call_id"):
+                worker_calls.setdefault(append["call_id"], append)
+        for call_id in [call_id for call_id in pending_decisions if call_id in worker_calls]:
+            add_decisions(call_id, worker_calls[call_id])
 
     def add_artifact(record: dict, timestamp) -> None:
         add({"type": "artifact", **{key: record.get(key) for key in ("url", "filename", "mime")}}, timestamp)
 
-    def place_card_for(task: Optional[str], timestamp) -> bool:
-        """Place the first pending card opened for ``task``, if there is one, and say whether one was.
+    def place_card_for(call: dict, timestamp) -> bool:
+        """Place the first pending card a spawn ``call`` opened, if there is one, and say whether one was.
         First, so two spawns given the same task pair with their calls in the order they were made."""
+        function = call.get("function", {})
+        task = spawn_task(function.get("name"), function.get("arguments"))
         if task is None:
             return False
         for position, (lineage, _) in enumerate(pending_cards):
             if lineage[0].get("task") == task:
                 del pending_cards[position]
+                add_decisions(call.get("id"), function)
                 add_lineage(lineage, timestamp)
                 return True
         return False
@@ -580,6 +628,8 @@ def replay_items(
         pending_artifacts.clear()
         while pending_request_groups:
             emit_request_group(current_turn_ts)
+        for call_id in list(pending_decisions):
+            add_decisions(call_id, None)
         for ending in pending_endings:
             add({"type": "ending", **ending}, current_turn_ts)
         pending_endings.clear()
@@ -678,6 +728,7 @@ def replay_items(
                 pending_undelivered = (undelivered[str(index)], ts)
             turn_has_record = str(index) in artifacts
             pending_artifacts.extend((artifact, ts) for artifact in artifacts.get(str(index), []))
+            pending_decisions.update(approvals.get(str(index)) or {})
             text, documents = attachments.split(message_text(message.get("content")))
             if text:
                 # Stamped with this message's position in the transcript, the key record_turn_provenance
@@ -740,7 +791,7 @@ def replay_items(
             for call in message.get("tool_calls") or []:
                 fn = call.get("function", {})
                 name = fn.get("name")
-                if place_card_for(spawn_task(name, fn.get("arguments")), ts):
+                if place_card_for(call, ts):
                     continue  # the card stands in for its call; see SPAWN_TOOL_NAMES
                 item = {
                     "type": "tool",
@@ -748,9 +799,14 @@ def replay_items(
                     "arguments": fn.get("arguments"),
                     "response": results.get(call.get("id")),
                 }
+                # The call id, as a running turn's catch-up item carries it, so a reader can join the
+                # call to its decisions; absent rather than None when the stored call has none.
+                if call.get("id"):
+                    item["id"] = call["id"]
                 if call.get("id") in call_toolsets:
                     item["toolset"] = call_toolsets[call["id"]]
                 add(item, ts)
+                add_decisions(call.get("id"), fn)
             emit_request_group(ts)
             # After the round's request marker: live, the marker is sent when the model call returns,
             # and a file is published later, while the tool that round asked for runs.

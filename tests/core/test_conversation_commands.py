@@ -277,11 +277,12 @@ async def test_the_commands_never_reach_the_model(tmp_path, command):
     assert "a reply nobody asked for" not in _transcript(channel)
 
 
-async def test_new_abandons_a_waiting_approval_rather_than_leaving_it_hanging(tmp_path):
-    """Leaving a conversation answers the question it was asking, the way the sidebar's New does.
+async def test_new_takes_a_waiting_approval_down_and_the_call_waits_for_its_conversation(tmp_path):
+    """Leaving a conversation takes its prompt down, the way the sidebar's New does, and the call waits.
 
-    Without it the tool call's waiter would never be resolved: the turn it belongs to keeps running in
-    the background, where nothing will prompt for it again.
+    Without the takedown the prompt would stay live while another conversation is on screen; without
+    the wait, leaving a turn running would cost it the tool. The call is asked again once its
+    conversation is shown.
     """
     from kokua.channels.web import streaming_conversation
 
@@ -291,7 +292,8 @@ async def test_new_abandons_a_waiting_approval_rather_than_leaving_it_hanging(tm
     )
     await assistant.start()
     await assistant._agent.load_tool_group("skills")
-    token = streaming_conversation.set(assistant._active_id)
+    original = assistant._active_id
+    token = streaming_conversation.set(original)
     try:
         asking = asyncio.create_task(assistant._gate_for("assistant")("add_skill_script", {"skill_name": "x"}))
         await asyncio.sleep(0)  # let it register as pending before the loop reads "/new"
@@ -299,13 +301,103 @@ async def test_new_abandons_a_waiting_approval_rather_than_leaving_it_hanging(tm
 
         await _serve(assistant)
 
-        # Checked before the await, so a branch that forgot to abandon fails here rather than hanging
-        # this test on a future nothing will ever resolve.
         assert not assistant._human.approval.pending
-        assert await asking is False  # denied, not left waiting
+        assert not asking.done()  # waiting for the conversation it belongs to, not denied
+
+        await assistant.select_conversation(original)
+        await assistant._human.show_waiting(original)
+        async with asyncio.timeout(2.0):
+            while not assistant._human.approval.pending:
+                await asyncio.sleep(0.001)
+        assert assistant._human.resolve_reply("y", "y") is True
+        assert await asyncio.wait_for(asking, timeout=2.0) is True
     finally:
         asking.cancel()
         streaming_conversation.reset(token)
+
+
+async def _waiting_call(assistant: Assistant, conversation_id: str) -> asyncio.Task:
+    """A gated call made by a turn in ``conversation_id``, as AIMU's dispatch would make it."""
+    from kokua.channels.web import streaming_conversation
+
+    await assistant._agent.load_tool_group("skills")
+    token = streaming_conversation.set(conversation_id)
+    try:
+        return asyncio.create_task(assistant._gate_for("assistant")("add_skill_script", {"skill_name": "x"}))
+    finally:
+        streaming_conversation.reset(token)
+
+
+async def _until_prompted(assistant: Assistant) -> None:
+    async with asyncio.timeout(2.0):
+        while not assistant._human.approval.pending:
+            await asyncio.sleep(0.001)
+
+
+async def test_switching_back_asks_a_waiting_call_again_after_the_switch_notice(tmp_path):
+    """`/switch` is a repaint on a page, so the call it brings back into view asks after it: a prompt sent
+    before the history frame would be wiped by it. The terminal reads the same in this order."""
+    channel = FakeChannel(["/new"])
+    assistant = await Assistant.create(
+        _config(tmp_path, default_confirm=["skills.add_skill_script"]), channel, client=MockAsyncModelClient([])
+    )
+    await assistant.start()
+    original = assistant._active_id
+    asking = await _waiting_call(assistant, original)
+    try:
+        await _until_prompted(assistant)
+        await _serve(assistant)
+        assert not assistant._human.approval.pending
+
+        channel._inbound = [f"/switch {original[:6]}"]
+        await _serve(assistant)
+        await _until_prompted(assistant)
+
+        notice = next(i for i, text in enumerate(channel.sent) if text.startswith("Now in"))
+        prompts = [i for i, text in enumerate(channel.sent) if text.startswith("[approve]")]
+        assert len(prompts) == 2 and prompts[0] < notice < prompts[1]
+        assert assistant._human.resolve_reply("y", "y") is True
+        assert await asyncio.wait_for(asking, timeout=2.0) is True
+    finally:
+        asking.cancel()
+
+
+async def test_a_switch_that_fails_to_build_asks_the_left_call_again_where_the_user_stayed(tmp_path):
+    """A switch withdraws the prompts it leaves before it builds anything, so a build that fails puts
+    the user back where they were with the prompt gone. Nothing repaints there, so the call is asked
+    again at once, or it would wait with nothing on screen and no card to say so."""
+    built: list[str] = []
+
+    def factory(conversation_id):
+        built.append(conversation_id)
+        if len(built) > 1:
+            raise ModelClientError("no model")
+        return MockAsyncModelClient([])
+
+    channel = FakeChannel([])
+    assistant = await Assistant.create(
+        _config(tmp_path, default_confirm=["skills.add_skill_script"]), channel, client_factory=factory
+    )
+    await assistant.start()
+    original = assistant._active_id
+    other = assistant._book.new_session().key
+    asking = await _waiting_call(assistant, original)
+    try:
+        await _until_prompted(assistant)
+        channel._inbound = [f"/switch {other[:6]}"]
+        await _serve(assistant)
+
+        assert assistant._active_id == original
+        assert "could not be opened" in _transcript(channel)
+        await _until_prompted(assistant)
+        assert assistant._human.resolve_reply("y", "y") is True
+        assert await asyncio.wait_for(asking, timeout=2.0) is True
+    finally:
+        asking.cancel()
+
+
+async def test_a_switch_report_says_the_left_turns_calls_will_wait():
+    assert "wait" in conversation_commands.left_running("T", "id", muted=True)
 
 
 async def test_switch_to_the_conversation_already_in_view_says_so(tmp_path):
@@ -329,4 +421,4 @@ def test_the_left_running_notice_reads_differently_on_a_channel_that_mutes():
     assert "still prints here" in printing
     for notice in (muting, printing):
         assert "/switch aaaaaa" in notice  # how to get back to the turn you left
-        assert "denied" in notice  # its gated tool calls auto-deny while nobody is watching
+        assert "waits for you" in notice  # its gated tool calls wait for the user to come back

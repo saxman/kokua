@@ -212,8 +212,9 @@ Two things follow:
 - `add_skill_script` is gated because it is arbitrary code execution with a delay: the script is written
   in one turn and may be invoked in any later one, including an unattended scheduled turn. Approving it
   approves every future call.
-- Proactive and backgrounded turns auto-deny every gated tool, so the assistant cannot author and run a
-  new script while you are not watching. It can still call scripts that already exist.
+- Scheduled and other proactive turns deny every gated tool, so the assistant cannot author and run a
+  new script unattended. A turn you switched away from waits for you to approve it instead. It can
+  still call scripts that already exist.
 - A gate naming a skill bare (`confirm = ["weekly-digest"]`) covers every script it has, including one
   added after startup: the gate grows before any agent can call the new script.
 

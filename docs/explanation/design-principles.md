@@ -240,14 +240,16 @@ can attach a debugger to, rather than a request landing in whichever worker happ
 The invariants block is a teaching artifact as much as a safety one.
 
 *How this cashes out:* [`core/turns.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/turns.py) opens with a
-`## Concurrency invariants` block of eleven rules, each stating what breaks without it, including a
+`## Concurrency invariants` block of twelve rules, each stating what breaks without it, including a
 deadlock that a regression test still guards. [`TurnGate`](https://github.com/saxman/kokua/blob/main/src/kokua/core/turn_gate.py) is a
 documented writer-preferring readers-writer gate: turns read, a settings change writes, and which side an
 operation belongs on follows from its reach rather than from whether it mutates (a conversation delete
 mutates and still reads, taking only the deleted conversation's slot).
 [`AgentRegistry`](https://github.com/saxman/kokua/blob/main/src/kokua/core/agent_registry.py) gives each conversation its own agent and
-model client, with LRU eviction and a pin held for the duration of any in-flight turn. A background
-or scheduled turn auto-denies a gated tool because nobody is watching it. Every human decision has a
+model client, with LRU eviction and a pin held for the duration of any in-flight turn. A scheduled turn
+denies a gated tool because nobody will come to approve it, while a turn the user switched away from
+keeps its gated calls waiting until they open its conversation, and only that conversation's replies
+answer them. Every human decision has a
 waiter of its own ([`core/interaction.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/interaction.py)): a workflow decision is a
 lock-guarded single slot, and each gated tool call waits under its own prompt id, so concurrent calls
 cannot clobber each other's prompt and none waits behind another's. The web front end refuses a second connection.

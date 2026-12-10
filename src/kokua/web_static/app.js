@@ -31,10 +31,11 @@ const convHeading = document.getElementById("conv-heading");
 const modelLabel = document.getElementById("model-label");
 
 // Alert cards ("notification" frames): work the user is not watching, raised over the page instead of
-// written into the transcript, because none of it is about the conversation on screen. Three things
-// produce one today (a scheduled task's report, an authorization an MCP connect is waiting on, and a
-// gated tool a backgrounded turn was denied), and each is a pointer rather than a place to act: the
-// deciding happens in the conversation, or in the browser tab the link opens.
+// written into the transcript, because none of it is about the conversation on screen. Five things
+// produce one today (a scheduled task's report, a background turn finishing, an authorization an MCP
+// connect is waiting on, a backgrounded turn's gated call or plan review waiting for an answer, and the
+// auto-approval reviewer approving a backgrounded turn's call), and each is a pointer rather than a
+// place to act: the deciding happens in the conversation, or in the browser tab the link opens.
 //
 // Newest first, and nothing expires. A card leaves when it is dismissed, when a later card supersedes
 // it (same `group`, one card), or when an "alert_retired" frame names its group because nothing is
@@ -2510,8 +2511,9 @@ function handleFrame(event) {
     }
   } else if (frame.type === "notification") {
     // Something happened outside the conversation on screen: a background turn finished, a scheduled
-    // task reported, an authorization is waiting, a backgrounded turn's gated tool was denied. It goes
-    // to the alert layer, so this view and its working indicator are left exactly as they are.
+    // task reported, an authorization is waiting, a backgrounded turn's gated call is waiting for you
+    // to approve it or was auto-approved. It goes to the alert layer, so this view and its working
+    // indicator are left exactly as they are.
     raiseAlert(frame);
   } else if (frame.type === "alert_retired") {
     retireAlert(frame.group);
@@ -2524,7 +2526,7 @@ function handleFrame(event) {
     renderApproval(frame);
   } else if (frame.type === "prompt_retired") {
     // A question this page is showing is no longer waiting on an answer, however it stopped
-    // waiting: answered here, answered by a typed reply, abandoned by a switch, or cancelled with
+    // waiting: answered here, answered by a typed reply, withdrawn by a switch, or cancelled with
     // its turn. Only the controls change; the card stays as the record of what was asked. An id
     // names an approval prompt; no id is the plan review.
     if (frame.id != null) retireApproval(frame.id);
@@ -2738,6 +2740,7 @@ function handleFrame(event) {
       // selector after it are what a reader can act on, the same two facts the live sentence and the
       // Markdown export both lead with.
       else if (item.type === "undelivered") addBubble("notice", `Undelivered: ${item.sender} -> ${item.to}: ${item.text}`, item.ts);
+      else if (item.type === "approval_record") renderApprovalRecord(item);
     }
     autoscroll();
   } else if (frame.type === "starting") {
@@ -2855,8 +2858,8 @@ function renderApproval(frame) {
 function renderAutoApproval(frame) {
   // The decision belongs to one turn, so a card that raced a conversation switch is dropped rather
   // than drawn into the transcript now on screen. The server already re-checks this after the review
-  // and sends nothing for a turn you switched away from; this covers the gap between that check and
-  // the frame arriving. Same shape as `turn_saved` above.
+  // and raises an alert card instead for a turn you switched away from; this covers the gap between
+  // that check and the frame arriving. Same shape as `turn_saved` above.
   const active = lastConversations.find((item) => item.active);
   if (frame.conversation_id && active && active.id !== frame.conversation_id) return;
   const el = document.createElement("div");
@@ -2877,6 +2880,43 @@ function renderAutoApproval(frame) {
   el.appendChild(prompt);
   appendToLog(el);
   autoscroll();
+}
+
+// A decision already made about a gated call, replayed from the store or from a running turn's catch-up
+// record (`approval_record`, see `replay_items`): who allowed or denied it, as a static form of the live
+// cards above, with nothing to answer. A reviewer's row keeps the auto-approval card's modifier classes
+// so it reads as the same kind of decision. A call the transcript never stored arrives with no
+// arguments, and then only its `toolset.tool` label can be shown. A call can have several rows (an
+// escalation, then the user's answer, or a stop that landed after an approval), and the last is what
+// happened to it.
+function renderApprovalRecord(item) {
+  const el = document.createElement("div");
+  el.className = "bubble approval";
+  const prompt = document.createElement("div");
+  prompt.className = "prompt";
+  const code = document.createElement("code");
+  code.textContent = item.arguments === undefined ? item.tool || "tool" : toolLine(item.name, item.arguments);
+  const call = item.agent ? `${item.agent}'s ` : "";
+  let before = "";
+  let after = "";
+  if (item.by === "user") before = item.outcome === "allowed" ? `You allowed ${call}` : `You denied ${call}`;
+  else if (item.by === "reviewer") {
+    el.classList.add(item.outcome === "allowed" ? "auto-approved" : "auto-escalated");
+    before = item.outcome === "allowed" ? `${item.model} auto-approved ${call}` : `${item.model} asked you to approve ${call}`;
+    if (item.reason) after = `: ${item.reason}`;
+  }
+  else if (item.by === "unattended") before = `Denied, because nobody was there to approve ${call}`;
+  // Worded to hold whether or not someone answered first: a stop can land after an approval, before the run.
+  else if (item.by === "stopped") {
+    before = `Not run: the turn stopped before ${call}`;
+    after = " ran";
+  }
+  else before = `${item.outcome || "Decided"}: ${call}`;
+  prompt.appendChild(document.createTextNode(before));
+  prompt.appendChild(code);
+  if (after) prompt.appendChild(document.createTextNode(after));
+  el.appendChild(prompt);
+  appendToLog(el);
 }
 
 // Deep planning review: show Approve / Edit / Reject. Replies are plain "approve"/"reject"/"edit: <text>"

@@ -49,7 +49,7 @@ from kokua.core import conversation_commands, lifecycle_commands, welcome
 from kokua.core.auto_approval import resolve_auto_approval
 from kokua.core.conversations import UNTITLED, ConversationBook, TurnInFlight
 from kokua.core.diagnostics import diag_report
-from kokua.core.interaction import HumanGate
+from kokua.core.interaction import DecisionWaiting, HumanGate
 from kokua.core.lifecycle import (
     Action,
     AlreadyPending,
@@ -95,6 +95,7 @@ logger = logging.getLogger(__name__)
 # `assistant.ModelRefusalError` (the model was reached and declined, also from AIMU).
 __all__ = [
     "Assistant",
+    "DecisionWaiting",
     "ImagesUnavailable",
     "LifecyclePending",
     "ModelClientError",
@@ -322,6 +323,7 @@ class Assistant:
             is_proactive=proactive_turn.get,
             turn_conversation=streaming_conversation.get,
             toolset_of=self._toolset_of,
+            title_of=self._title_if_known,
         )
         # Reads, applies, and persists the runtime-mutable settings. Reaches the live state through a
         # callback rather than holding it, since it does not exist yet (see create()).
@@ -821,10 +823,40 @@ class Assistant:
             except Exception:
                 pass
 
+    async def _move_view[T](self, move: Callable[[], T]) -> T:
+        """Leave the viewed conversation, then run ``move``, the book operation that switches the view.
+
+        Leaving comes first because a prompt left up while another conversation is drawn would be
+        answered from the wrong transcript. A ``move`` that raises (a model client that cannot be built,
+        a branch point that is not saved) leaves the pointer where it was, and nothing repaints there,
+        so the conversation is shown again at once: otherwise the calls ``leave`` withdrew would wait
+        with nothing on screen and no card, since the user never went anywhere for a card to point back
+        from.
+        """
+        leaving = self._active_id
+        self._human.leave(leaving)
+        try:
+            return move()
+        except Exception:
+            await self.show_waiting_prompts(leaving)
+            raise
+
+    async def show_waiting_prompts(self, conversation_id: str) -> None:
+        """Ask whatever waits on the user in ``conversation_id``, the conversation just repainted.
+
+        A front end that repaints the view calls this after the repaint, never before it: the repaint
+        replaces the transcript, so a prompt drawn ahead of it is wiped unseen. Until it is called, a
+        conversation the user left and came back to draws no prompt (see ``HumanGate.show_waiting``).
+
+        The caller names the conversation whose history it sent rather than this reading the active
+        one, since another move can land between that send and this call; a conversation no longer in
+        view is then shown nothing, and its own repaint, which that move brings, asks its prompts.
+        """
+        await self._human.show_waiting(conversation_id)
+
     async def new_conversation(self) -> str:
         """Start and switch to a new, empty conversation; returns its id."""
-        self._human.abandon_all()
-        return self._book.create()
+        return await self._move_view(self._book.create)
 
     async def select_conversation(self, conversation_id: str) -> None:
         """Switch the active conversation to an existing one; its agent (re)builds from the store.
@@ -833,8 +865,7 @@ class Assistant:
         first select, which is when the user is first there to see it (see `_open_pending`). A start that
         lands on one runs it too, in `_serve_channel`.
         """
-        self._human.abandon_all()
-        self._book.select(conversation_id)
+        await self._move_view(lambda: self._book.select(conversation_id))
         # The user is here now, so a card that pointed them here (an opened conversation's "is ready", a
         # background turn's completion) has done its job. Its "Open" button retires itself, but a click
         # on the sidebar would otherwise leave it standing.
@@ -844,17 +875,16 @@ class Assistant:
     async def branch_conversation(self, conversation_id: str, message_index: int) -> str:
         """Fork a conversation at one of its turns and switch to the copy; returns the copy's id.
 
-        Abandons a pending approval the way ``new_conversation`` and ``select_conversation`` do: the
-        question belonged to the conversation being left, and nothing here will ever answer it.
+        Takes the left conversation's prompts down the way ``new_conversation`` and
+        ``select_conversation`` do: they belong to the conversation being left, and wait for it.
         """
-        self._human.abandon_all()
-        return self._book.branch(conversation_id, message_index)
+        return await self._move_view(lambda: self._book.branch(conversation_id, message_index))
 
     async def duplicate_conversation(self, conversation_id: str) -> str:
         """Copy a whole conversation into a new one, leaving the view where it is; returns the copy's id.
 
-        Abandons no pending approval, unlike ``branch_conversation``: the question belongs to the
-        conversation the user is still looking at, and copying another row is no reason to drop it.
+        Takes no prompt down, unlike ``branch_conversation``: the question belongs to the
+        conversation the user is still looking at, and copying another row is no reason to hide it.
         """
         return self._book.duplicate(conversation_id)
 
@@ -887,9 +917,10 @@ class Assistant:
         check here is made before an ``await``, and a turn already in flight when it ran could otherwise
         slip through the window between the check and the hold.
 
-        Unlike the conversation operations around it, this abandons no pending approval and switches no
-        conversation. A pending question belongs to a turn in flight, which this refuses outright, and
-        the conversation being edited is the one already in view.
+        Unlike the conversation operations around it, this withdraws no waiting prompt and switches no
+        conversation (they take the left conversation's prompts down, to be asked again when it is shown).
+        A waiting question belongs to a turn in flight, which this refuses outright, and the conversation
+        being edited is the one already in view.
 
         Raises ``LifecyclePending`` while a reload or restart waits, for the reason
         :meth:`_refuse_while_pending` gives.
@@ -1000,10 +1031,23 @@ class Assistant:
 
     async def _delete_conversation(self, conversation_id: str) -> None:
         """Delete without the pending refusal, for a caller that is not a front end: a scheduled task
-        pruning its old runs, which runs on its own job task and so has no socket to block."""
+        pruning its old runs, which runs on its own job task and so has no socket to block.
+
+        Every turn on the conversation is cancelled, displaced ones included, not only the newest the
+        tracker's entry names: an older turn can hold the conversation's slot while its gated call waits
+        for the user, the book's delete waits on that slot, and on the web the select that would show the
+        call queues behind the delete on the same task, so sparing it would wedge the page. The book's
+        wait on the slot is what awaits them. The gate forgets the conversation once they have settled,
+        so no waiting call of it is left to raise a card the forgetting would miss. In a ``finally``
+        because a replacement that fails to build raises after the delete has happened.
+        """
         if conversation_id == self._active_id:
-            self._human.abandon_all()
-        await self._book.delete(conversation_id, cancel_turn=self._cancel_turn)
+            self._human.leave(conversation_id)
+        try:
+            await self._book.delete(conversation_id, cancel_turn=self._cancel_every_turn)
+        finally:
+            if not self._book.exists(conversation_id):
+                await self._human.forget(conversation_id)
 
     async def rename_conversation(self, conversation_id: str, title: str, *, replacing: Optional[str]) -> bool:
         """Give a conversation a title someone asked for. Returns whether it wrote.
@@ -1132,17 +1176,16 @@ class Assistant:
             # A turn still running (or queued) on the calling conversation is one the user is watching: an
             # image message or a workflow command sent during the calling turn is submitted as its own
             # turn and takes the gate as the caller releases it. Switching would take the user off its
-            # live reply and background it, so its gated calls would auto-deny. The tracker entry is added
-            # at submit time, so `turn_running` covers a turn still waiting on the gate too.
+            # live reply and background it, so its gated calls would wait off screen. The tracker entry is
+            # added at submit time, so `turn_running` covers a turn still waiting on the gate too.
             if self._active_id != calling_id or self.turn_running(calling_id):
                 await self._announce_ready(opening.title, new_id)
                 return
-            # Abandons every pending approval, as `select_conversation` does. Safe here because no turn
-            # can be waiting on one: a background turn's gated call auto-denies rather than prompting, and
-            # the viewed conversation (the calling one) has no turn running, as just checked.
-            self._human.abandon_all()
+            # Leaves the calling conversation (the one in view, as just checked) as `select_conversation`
+            # does. It has no prompts to take down, having no turn running, but leaving still counts it
+            # unshown until a show, which a failed build here gives it before the announcement.
             try:
-                self._book.select(new_id)
+                await self._move_view(lambda: self._book.select(new_id))
             except ModelClientError:
                 logger.warning("Could not build the agent for an opened conversation", exc_info=True)
                 await self._announce_ready(opening.title, new_id)
@@ -1242,6 +1285,11 @@ class Assistant:
         if info is not None and not info.handle.done:
             info.handle.cancel()
 
+    def _cancel_every_turn(self, conversation_id: str) -> None:
+        """Cancel every turn still running on a conversation, displaced ones included, without awaiting."""
+        for handle in self._tracker.live_on(conversation_id):
+            handle.cancel()
+
     def current_settings(self) -> dict:
         """The effective runtime settings, in the wire shape a settings client reads."""
         return self._settings.current()
@@ -1261,8 +1309,21 @@ class Assistant:
 
         Raises ``LifecyclePending`` while a reload or restart waits, for the reason
         :meth:`_refuse_while_pending` gives: the apply takes the exclusive hold, which the drain owns.
+
+        Raises ``DecisionWaiting`` while any approval or workflow decision waits on the user, in any
+        conversation, for the same shape of reason: the hold drains every turn, a turn waiting on the
+        user does not finish until they answer, and their answer would queue behind this save. Both
+        refusals precede the hold, so neither waits.
+
+        The waiting check is a snapshot, not a guarantee. A call still under review is not yet waiting
+        on the user and is not counted, and a turn can reach a gate while the drain waits on it; either
+        can still leave the save waiting on an answer that queues behind it, which a page reload breaks.
+        Letting a save apply without draining turns at all is the real fix, filed as saxman/kokua#61.
         """
         self._refuse_while_pending()
+        waiting = self._human.waiting_conversations()
+        if waiting:
+            raise DecisionWaiting([self._conversation_title(conversation) for conversation in waiting])
         await self._settings.apply_and_persist(incoming)
 
     def list_tasks(self) -> list[dict]:
@@ -1679,7 +1740,7 @@ class Assistant:
                     continue
                 # The conversation commands sit above the pending-answer check for the reason `/stop`
                 # does: someone who types `/new` while a question is on screen is asking to leave that
-                # question behind, and switching abandons it (`HumanGate.abandon_all`) exactly as the
+                # question behind, and switching takes it down (`HumanGate.leave`) exactly as the
                 # web UI's sidebar does. These three words are reserved from a workflow
                 # for the same reason `/stop` is (`core/agents.py`'s `RESERVED_COMMANDS`).
                 if word in conversation_commands.COMMANDS:
@@ -1875,6 +1936,13 @@ class Assistant:
         """A conversation's title as a user sees it, placeholder included."""
         return self._book.get(conversation_id).metadata.get("title") or UNTITLED
 
+    def _title_if_known(self, conversation_id: Optional[str]) -> Optional[str]:
+        """:meth:`_conversation_title`, or None for no conversation or one no longer stored, for the gate's
+        off-screen cards, which fall back to wording that names no conversation."""
+        if conversation_id is None or not self._book.exists(conversation_id):
+            return None
+        return self._conversation_title(conversation_id)
+
     async def _report_switch(self, headline: str, leaving: str) -> None:
         """Announce a conversation change, say what became of any turn left running, and repaint.
 
@@ -1885,7 +1953,9 @@ class Assistant:
         (`frontends/web.py`'s `_sync_view`), because a switch the core made is one the front end did not
         initiate. The working indicator is not optional among them: `show_history` clears it as it
         repaints, so leaving it out would have a typed `/switch` into a conversation with a live turn
-        report it as idle. That repaint is also why the notice is sent where it is, in the middle.
+        report it as idle. That repaint is also why the notice is sent where it is, in the middle, and
+        why the waiting prompts are asked last (:meth:`show_waiting_prompts`), as `_sync_view` asks
+        them: a prompt sent before the history frame is wiped by it.
         """
         items = self.list_conversations()
         left = next((item for item in items if item["id"] == leaving), None)
@@ -1894,14 +1964,18 @@ class Assistant:
                 self._conversation_title(leaving), leaving, muted=self._ui.mutes_background_turns
             )
         await self._ui.push_conversations(items)
-        await self._ui.show_history(*self.history_view())
+        # Read together, with no await between, so the id passed on below names the history sent.
+        repainted, history = self._active_id, self.history_view()
+        await self._ui.show_history(*history)
         # The notice goes between the two, and the order is load-bearing at both ends. A page replaces
         # its whole transcript on a history frame, so a notice sent before it is wiped unseen, taking
-        # the auto-deny warning with it; and a page treats an ordinary message as the end of a turn and
-        # clears the working indicator, so the notice has to precede the frame that re-lights it. A
-        # channel that prints as it goes has neither behavior and reads the same in any order.
+        # with it the warning that the left turn's gated calls will wait; and a page treats an ordinary
+        # message as the end of a turn and clears the working indicator, so the notice has to precede
+        # the frame that re-lights it. A channel that prints as it goes has neither behavior and reads
+        # the same in any order.
         await self._ui.send(headline)
-        await self._ui.show_working(self.turn_elapsed(self._active_id))
+        await self._ui.show_working(self.turn_elapsed(repainted))
+        await self.show_waiting_prompts(repainted)
 
     def _stop_active_turn(self) -> None:
         """Cancel the viewed conversation's tracked turn (if any); the /stop branch's helper."""
