@@ -4306,6 +4306,11 @@ stdio by <code>command</code>. An array of tables: one <code>[[mcp.server]]</cod
 <td>a list of environment variable <em>names</em> passed through to the process</td>
 </tr>
 <tr>
+<td><code>cwd</code></td>
+<td>no (command only)</td>
+<td>the directory the process starts in; <code>~</code> is expanded, and it must be absolute</td>
+</tr>
+<tr>
 <td><code>name</code></td>
 <td>yes</td>
 <td>how the server enters the toolset namespace</td>
@@ -4346,13 +4351,15 @@ server an agent defers. It must be a string.</p>
 </span><span id="__span-14-13"><a id="__codelineno-14-13" name="__codelineno-14-13" href="#__codelineno-14-13"></a><span class="n">args</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"mcp"</span><span class="p">,</span><span class="w"> </span><span class="s2">"serve"</span><span class="p">]</span>
 </span><span id="__span-14-14"><a id="__codelineno-14-14" name="__codelineno-14-14" href="#__codelineno-14-14"></a><span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"claude_code"</span>
 </span></code></pre></div>
-<p>A command server starts when Kokua does and stops on reload, restart, and shutdown. Without <code>env</code>, it
+<p>Kokua starts the process whenever it builds an assistant, and stops it when that assistant closes: once at startup in the terminal, and once per open page in the web front end, so two open tabs run two copies and a page reload restarts it. Without <code>cwd</code>, it starts in Kokua's own working directory. Without <code>env</code>, it
 gets the MCP SDK's minimal environment (<code>HOME</code>, <code>PATH</code>, <code>USER</code>, <code>SHELL</code>, <code>TERM</code>, <code>LOGNAME</code>); <code>env</code> names
 more variables to pass through, and like <code>token_env</code> it holds names, never values. <strong>A command server can
 only be added by editing this file.</strong> The <code>add_mcp_server</code> tool and the <code>--mcp</code> flag take a URL and nothing
 else, because a server the assistant could add as a command would let it run any program with no gate in
 front of it. A local server's tools reach the shell as surely as <code>run_command</code> does, so name the server in
-an approval list (see <a href="#assistanttools"><code>[assistant.tools]</code></a>) unless you mean its tools to run unasked.</p>
+an approval list (see <a href="#assistanttools"><code>[assistant.tools]</code></a>) unless you mean its tools to run unasked.
+Keep secrets out of <code>args</code>, which the startup log prints and the default <code>description</code> shows the model; a
+secret belongs in <code>env</code>.</p>
 <p>Servers added at runtime with the <code>add_mcp_server</code> tool are appended here automatically, with a <code>name</code>
 derived from the host and a numeric suffix if that name is taken (by another server, or by any toolset,
 skill, or collection), so the file always loads. Nothing can use that server until the assistant is

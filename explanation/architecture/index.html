@@ -4272,7 +4272,9 @@ is however long the person takes to approve it, not network time, so a second se
 link is not even posted until the first server's flow completes.</p>
 <p>A server is remote (<code>url</code>) or a local command (<code>command</code>), which Kokua launches as a child process and
 reaches over stdio through <code>mcp.connect_command</code>, built with FastMCP's <code>keep_alive</code> off so closing the
-client at reload or shutdown ends the process too. The two kinds are told apart in one place,
+client at reload or shutdown ends the process too. The process belongs to an assistant, not to the Kokua
+process: <code>reconnect_mcp_servers</code> runs in <code>Assistant.start</code>, and the web front end builds and starts an assistant
+per connection, so each open page has its own child. The two kinds are told apart in one place,
 <code>mcp.connection_for</code>, which is how the build finds a configured server's live connection: a remote one by
 URL (a runtime add has no name until config.toml gives it one), a command one by name (it has no URL). A
 command server can only come from a hand edit; <code>add_mcp_server</code> takes a URL and nothing else, because a

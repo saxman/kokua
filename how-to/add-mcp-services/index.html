@@ -1880,14 +1880,18 @@ load while it is disconnected, and stays loadable, because a load is recorded as
 would stay empty after the server came back.</p>
 <h2 id="local-command-servers">Local command servers<a class="headerlink" href="#local-command-servers" title="Permanent link">&para;</a></h2>
 <p>Many MCP servers are not services at all but programs you run, speaking MCP over stdin and stdout. Give
-one a <code>command</code> instead of a <code>url</code>, and Kokua launches it at startup and stops it on reload, restart, and
-shutdown:</p>
+one a <code>command</code> instead of a <code>url</code>:</p>
 <div class="language-toml highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">[[mcp.server]]</span>
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"claude_code"</span>
 </span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">command</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"claude"</span>
 </span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">args</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"mcp"</span><span class="p">,</span><span class="w"> </span><span class="s2">"serve"</span><span class="p">]</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">cwd</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"~/devel/myproject"</span>
 </span></code></pre></div>
-<p><code>command</code> is found on Kokua's <code>PATH</code>, and <code>args</code> is a list of strings. The process gets the MCP SDK's
+<p>Kokua starts the process whenever it builds an assistant, and stops it when that assistant closes: once at startup in the terminal, and once per open page in the web front end, so two open tabs run two copies and a page reload restarts it. Reload, restart, and shutdown all stop it.</p>
+<p><code>command</code> is found on Kokua's <code>PATH</code>, and <code>args</code> is a list of strings. Keep secrets out of <code>args</code>: the
+command line is written to the log and, unless you give the server a <code>description</code>, shown to the model as
+the server's catalogue line. <code>cwd</code> is the directory the process starts in (<code>~</code> is expanded, and it must be
+absolute); unset, it is Kokua's own working directory. The process gets the MCP SDK's
 minimal environment (<code>HOME</code>, <code>PATH</code>, <code>USER</code>, <code>SHELL</code>, <code>TERM</code>, <code>LOGNAME</code>); to pass more, list the variable
 <em>names</em> in <code>env</code> (<code>env = ["ANTHROPIC_API_KEY"]</code>), whose values are read from Kokua's own environment, so
 no secret enters <code>config.toml</code>. A command that is missing, exits at once, or does not answer the MCP
@@ -1897,6 +1901,9 @@ holds resident. That gate would hold back nothing, and Kokua treats a gate holdi
 mistake rather than a no-op, so it refuses to start until the command works or the entry goes. Leave a
 gated command server out of the agent's <code>resident</code> list, so it loads on demand, and a missing command
 costs only that server.</p>
+<p>Whatever the process writes to stderr appears in the terminal Kokua runs in, interleaved with Kokua's own
+output (and, in the terminal front end, with the chat). Most servers are quiet; for a noisy one, a wrapper
+script that redirects its stderr to a file is the way out for now.</p>
 <p><strong>A command server can only come from this file.</strong> <code>add_mcp_server</code> and the <code>--mcp</code> flag take a URL and
 nothing else, because a server the assistant could add as a command would let it run any program it
 liked, with no gate in front of it.</p>
@@ -1911,7 +1918,9 @@ gate the server before any agent holds it:</p>
 </span></code></pre></div>
 <p>An agent declaring <code>available = "all"</code> picks the server up on the next restart, gated or not. <code>claude</code>
 must be installed and logged in on the machine Kokua runs on, which is not necessarily the one your
-browser is on. Claude Code's <code>Agent</code> sub-agent cannot ask you anything through MCP: what it may do on its
+browser is on. <code>cwd</code> matters more for this server than most: it is the project Claude Code's <code>Bash</code>,
+<code>Read</code>, <code>Edit</code>, and <code>Write</code> act in, and whose <code>.claude/settings.json</code> decides what it may do without
+asking. Claude Code's <code>Agent</code> sub-agent cannot ask you anything through MCP: what it may do on its
 own is decided by Claude Code's permission settings, not by Kokua's approval gate, which sees only the
 <code>Agent</code> call itself.</p>
 <h2 id="authentication">Authentication<a class="headerlink" href="#authentication" title="Permanent link">&para;</a></h2>

@@ -2258,10 +2258,11 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 <li>
 <p><strong><code>[[mcp.server]]</code> can launch a local MCP server.</strong> Most MCP servers are programs speaking MCP over
   stdio rather than services at a URL, and Kokua could only reach the second kind. An entry now takes
-  <code>command</code> (with optional <code>args</code>, and <code>env</code>, a list of variable names passed through from Kokua's
-  environment) in place of <code>url</code>; Kokua starts the process at boot and stops it on reload, restart, and
-  shutdown, and skips one that does not answer the MCP handshake within 30 seconds. A command server comes from <code>config.toml</code> alone: <code>add_mcp_server</code> and <code>--mcp</code> still take only
-  a URL, because a server the assistant could add as a command would let it run any program with no gate.
+  <code>command</code> (with optional <code>args</code>; <code>env</code>, a list of variable names passed through from Kokua's
+  environment; and <code>cwd</code>, the directory it starts in) in place of <code>url</code>. Kokua starts the process when it
+  builds an assistant (at startup in the terminal, per open page on the web) and stops it when that
+  assistant closes, and skips one that does not answer the MCP handshake within 30 seconds. A command
+  server comes from <code>config.toml</code> alone: <code>add_mcp_server</code> and <code>--mcp</code> still take only a URL, because a server the assistant could add as a command would let it run any program with no gate.
   Claude Code's <code>claude mcp serve</code> is the worked example in
   <a href="https://saxman.info/kokua/how-to/add-mcp-services/#local-command-servers">Add an MCP service</a>. New:
   <code>mcp.connect_command</code>, <code>mcp.connection_for</code>, <code>MCPServerConfig.source</code>.</p>
