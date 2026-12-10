@@ -911,9 +911,10 @@ class Assistant:
         check here is made before an ``await``, and a turn already in flight when it ran could otherwise
         slip through the window between the check and the hold.
 
-        Unlike the conversation operations around it, this abandons no pending approval and switches no
-        conversation. A pending question belongs to a turn in flight, which this refuses outright, and
-        the conversation being edited is the one already in view.
+        Unlike the conversation operations around it, this withdraws no waiting prompt and switches no
+        conversation (they take the left conversation's prompts down, to be asked again when it is shown).
+        A waiting question belongs to a turn in flight, which this refuses outright, and the conversation
+        being edited is the one already in view.
 
         Raises ``LifecyclePending`` while a reload or restart waits, for the reason
         :meth:`_refuse_while_pending` gives.
@@ -1307,6 +1308,11 @@ class Assistant:
         conversation, for the same shape of reason: the hold drains every turn, a turn waiting on the
         user does not finish until they answer, and their answer would queue behind this save. Both
         refusals precede the hold, so neither waits.
+
+        The waiting check is a snapshot, not a guarantee. A call still under review is not yet waiting
+        on the user and is not counted, and a turn can reach a gate while the drain waits on it; either
+        can still leave the save waiting on an answer that queues behind it, which a page reload breaks.
+        Letting a save apply without draining turns at all is the real fix, filed as saxman/kokua#61.
         """
         self._refuse_while_pending()
         waiting = self._human.waiting_conversations()

@@ -1,5 +1,49 @@
 # Changelog
 
+## Unreleased
+
+- **A turn you switch away from keeps its tools: a gated call waits for you instead of being denied.**
+  Leaving a conversation while its turn ran used to deny every gated call the turn made, on arrival and
+  for any prompt already up, and the only trace was a card that read like a request but reported a
+  denial already made, so the turn carried on without `run_command` or `execute_python` and worked
+  around them badly. Now each waiting call raises its own card naming the conversation and the tool,
+  and opening the conversation shows its prompt there, answerable as usual. Switching away from a prompt
+  already up puts it back to waiting rather than answering it, and a reply only answers a call in the
+  conversation you are looking at, so a `y` typed in one conversation never approves a call in another.
+  A plan review waits the same way rather than taking its default. A waiting call stops waiting without
+  you only when its turn is stopped: `/stop`, deleting the conversation (which now cancels every turn on
+  it), shutdown, or closing or reloading the web page, since each page owns its assistant
+  ([#62](https://github.com/saxman/kokua/issues/62) is keeping turns alive across a reconnect). Scheduled
+  turns still deny every gated call. With `[security.auto_approval]` on, the reviewer runs as each call
+  arrives, on screen or not: an approval runs the call at once and, off screen, raises a card naming the
+  call, the reviewer's model, and its reason; an escalation leaves the call waiting for you. A waiting
+  call holds its turn, so a reload or restart waits for it as it would for a prompt on screen. Closes
+  [#7](https://github.com/saxman/kokua/issues/7). New: `Assistant.show_waiting_prompts` (a front end
+  calls it after repainting a conversation, so a prompt is never drawn ahead of the repaint that would
+  wipe it), `HumanGate.leave` (replacing `abandon_all`), `HumanGate.show_waiting`, `HumanGate.forget`,
+  `HumanGate.waiting_conversations`, and `TurnTracker.live_on`. Turn invariants 3, 4, 8, and 11 are
+  updated, and invariant 12 states the rule.
+- **Every approval decision is recorded and shown again afterwards.** Who decided each gated call (you,
+  the reviewer, an unattended denial, or a turn stopped before anyone answered) is saved with the
+  conversation under the call's id, in `metadata["approvals"]`, keyed by user-message index and then by
+  call id. The web page draws each decision beside its call, as a static card with nothing to answer,
+  whenever the conversation is shown again: after a switch, after a reload, and for a turn still
+  running. `kokua export --full` writes one line per decision; the default export is unchanged. New:
+  `core/approval_log.py` (`ApprovalLog`, `current_approval_log`), the `approval_record` replay item, and
+  `ChannelUI.note_decision`.
+- **A settings save is refused while an approval or plan review is waiting.** The save drains every
+  running turn, a turn waiting on you does not finish until you answer, and on the web your answer
+  queued behind the save on the same connection, so the page locked until reloaded. That could already
+  happen with a prompt on screen, and waiting background calls would have made it common. The save now
+  says which conversation is waiting and changes nothing. The check is a snapshot, so a call still under
+  review can still make a save wait; letting a save apply without draining turns is
+  [#61](https://github.com/saxman/kokua/issues/61). New: `DecisionWaiting`.
+- **Requires [AIMU](https://github.com/saxman/aimu) 0.46.0 or newer.** Today the floor is **0.46.0**, whose
+  tool loops set `aimu.tools.approval.current_tool_call_id` while they ask the approval policy, which is
+  how each decision above is filed under its call. An older AIMU fails loudly (Kokua imports the variable
+  at module scope), so the preflight's probe stays on `SemanticMemoryStore.close`;
+  `tests/test_aimu_compat.py` pins that AIMU actually sets it.
+
 ## 0.3.0 (2026-12-10)
 
 Working with documents: attach a PDF, text, or Markdown file to a message, see the
@@ -54,7 +98,7 @@ assistant's document collections in the web sidebar, and search a collection it 
   helper is public now, so the reach can tell a disabled composition apart. New:
   `core.approval.unattended_reach`, `Assistant.unattended_reach`, and `LiveState.unattended_reach`.
   ([#57](https://github.com/saxman/kokua/issues/57))
-- **Requires [AIMU](https://github.com/saxman/aimu) 0.45.0 or newer.** Today the floor is **0.45.0**, whose
+- **The AIMU floor was 0.45.0 at this release**, whose
   `make_collection_tools` reads its collections once per tool call, which is what lets a collection added
   through chat be searched at once (below). An older AIMU fails loudly, so the preflight's probe stays on
   `SemanticMemoryStore.close`.
@@ -329,8 +373,8 @@ installable, modular application: a small transport-agnostic core with capabilit
 Because there is no earlier release, this section describes what 0.1.0 *is* rather than what changed.
 The pre-release development history is in the git log.
 
-Released requiring Python 3.14+ and [AIMU](https://github.com/saxman/aimu) 0.41.0; the current floor is under
-0.3.0. Apache-2.0.
+Released requiring Python 3.14+ and [AIMU](https://github.com/saxman/aimu) 0.41.0; the current floor is in
+the newest section above. Apache-2.0.
 
 ### Package and entry points
 

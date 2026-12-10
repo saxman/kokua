@@ -398,8 +398,8 @@ def loaded_toolsets_in(messages: list[dict]) -> list[str]:
 
     Only a load that succeeded counts, judged by the result stored for its call, which AIMU opens with
     ``Loaded '<name>':`` and nothing else does. The call alone is not evidence: AIMU stores it whether or
-    not it ran, so a load the approval gate refused (by the user, or auto-denied in a turn nobody was
-    watching) would otherwise come back at the next restart, eviction, or truncation, and a denied load
+    not it ran, so a load the approval gate refused (by the user, or denied in an unattended turn) would
+    otherwise come back at the next restart, eviction, or truncation, and a denied load
     has to stay denied. A load that failed, named nothing loadable, or has no result (a turn cancelled
     mid-call) is left out as well, so the model can load it again and read whatever happens then. A repeat
     answered "already loaded" or "resident" is left out too, and loses nothing: the load that made it so

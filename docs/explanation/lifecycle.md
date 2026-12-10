@@ -159,8 +159,9 @@ reason about. The report names it.
 
 The request runs once every turn has finished: the turn that asked, which saves its reply first, every
 other conversation's turn, the sub-agents inside them, and a scheduled firing already running. There is
-no timeout. A turn waiting on an approval waits as long as the approval does, and `/stop` is how you cut
-the wait short.
+no timeout. A turn waiting on an approval waits as long as the approval does, including one in a
+conversation you are not viewing (its alert card takes you there to answer it), and `/stop` is how you
+cut the wait short.
 
 ### Why the wait runs outside the turn
 

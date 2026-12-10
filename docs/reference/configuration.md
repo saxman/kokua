@@ -480,6 +480,8 @@ availability is declared per agent and never defaulted. The two lists must not n
 Tools that require interactive confirmation before each call: a terminal `y/N`, or Allow/Deny in the web
 UI. Set to `[]` to clear this list; calls in `review` still prompt, so turning approval off entirely means emptying both `confirm` and `review`. Proactive turns (scheduled tasks, anything the assistant
 starts unprompted) **auto-deny** a gated call regardless, since there is no one at the keyboard to ask.
+A turn you started and then switched away from is not one of them: its gated calls wait until you open
+its conversation, where they are asked as usual.
 `--confirm-tools` overrides this key for one run.
 
 The shipped entries each reach past the model: `config.update_config` rewrites this file (except the

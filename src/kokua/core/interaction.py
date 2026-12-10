@@ -293,6 +293,10 @@ class DecisionWaiting(Exception):
     answer, so the save would wait on that answer while the click giving it queued behind the save on
     the same socket. Refused before the hold is taken, as ``LifecyclePending`` is. ``titles`` names the
     conversation each wait is in, oldest first, so the reply can say where the answer is wanted.
+
+    A snapshot of what waits at the moment of the save: a call still under review, or a turn that
+    reaches a gate during the drain, can still make a save wait (saxman/kokua#61 is the fix that
+    removes the drain instead).
     """
 
     def __init__(self, titles: list[str]):

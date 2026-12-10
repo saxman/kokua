@@ -2524,7 +2524,7 @@ function handleFrame(event) {
     renderApproval(frame);
   } else if (frame.type === "prompt_retired") {
     // A question this page is showing is no longer waiting on an answer, however it stopped
-    // waiting: answered here, answered by a typed reply, abandoned by a switch, or cancelled with
+    // waiting: answered here, answered by a typed reply, withdrawn by a switch, or cancelled with
     // its turn. Only the controls change; the card stays as the record of what was asked. An id
     // names an approval prompt; no id is the plan review.
     if (frame.id != null) retireApproval(frame.id);
@@ -2856,8 +2856,8 @@ function renderApproval(frame) {
 function renderAutoApproval(frame) {
   // The decision belongs to one turn, so a card that raced a conversation switch is dropped rather
   // than drawn into the transcript now on screen. The server already re-checks this after the review
-  // and sends nothing for a turn you switched away from; this covers the gap between that check and
-  // the frame arriving. Same shape as `turn_saved` above.
+  // and raises an alert card instead for a turn you switched away from; this covers the gap between
+  // that check and the frame arriving. Same shape as `turn_saved` above.
   const active = lastConversations.find((item) => item.active);
   if (frame.conversation_id && active && active.id !== frame.conversation_id) return;
   const el = document.createElement("div");

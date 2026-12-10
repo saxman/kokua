@@ -349,7 +349,7 @@ class ChannelUI:
 
     async def retire_prompt(self, prompt_id: Optional[int] = None) -> None:
         """Say that the outstanding question is closed, however it closed: answered here, answered by
-        a typed reply, abandoned by a switch, or cancelled with its turn.
+        a typed reply, withdrawn by a switch (its call waits to be asked again), or cancelled with its turn.
 
         For a channel whose prompt is a *control* (the web page's Allow/Deny, a plan review's
         Approve/Edit/Reject), which is the only kind that can still be used after the question is

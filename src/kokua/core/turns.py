@@ -47,12 +47,12 @@ Every rule here was learned from a bug. Read them before changing anything in th
 
 3. **``streaming_conversation`` is set for every turn, unconditionally.** Two readers depend on it:
    the web channel mutes frames from a turn that isn't the conversation being viewed, and the
-   approval gate auto-denies a gated tool whose turn isn't being watched. Every channel needs it
-   set, the terminal included, so that a turn on the conversation in view reads as foreground rather
-   than as a background turn. Note what the terminal's conversation commands (``/new``, ``/switch``)
-   made reachable there: a CLI turn the user switched away from now auto-denies a gated tool exactly as
-   a web one does, since ``HumanGate.approve`` compares the turn's conversation against the viewed one
-   and no longer against the only one there was. The first reader behaves differently between the two,
+   approval gate holds a gated call until that turn's conversation is shown (invariant 12). Every
+   channel needs it set, the terminal included, so that a turn on the conversation in view reads as
+   foreground rather than as a background turn. Note what the terminal's conversation commands
+   (``/new``, ``/switch``) made reachable there: a gated call in a CLI turn the user switched away from
+   now waits for them exactly as a web one does, since ``HumanGate.approve`` compares the turn's
+   conversation against the viewed one and no longer against the only one there was. The first reader behaves differently between the two,
    and that asymmetry is deliberate: the terminal has no second place to put a background turn's frames,
    so it keeps printing them where the user now is, which is what the command's own reply says.
    ``subagent_events`` is installed the same way, for the same reason on the recording side: it must
@@ -82,10 +82,12 @@ Every rule here was learned from a bug. Read them before changing anything in th
 
 4. **A proactive run never touches the active pointer.** It is not "switching" to a conversation,
    just running a turn on one -- the registry looks up any conversation's agent by id. Leaving the
-   pointer alone is what makes everything else consistent: the run's gated tool calls auto-deny
-   (nobody is watching a conversation the user isn't viewing), a message the user sends during the
-   run still binds to the conversation they are actually looking at, and there is no active id for a
-   concurrent switch to race or for a ``finally`` to clobber back.
+   pointer alone is what makes everything else consistent: a message the user sends during the run
+   still binds to the conversation they are actually looking at, and there is no active id for a
+   concurrent switch to race or for a ``finally`` to clobber back. The run's gated tool calls are
+   denied by ``proactive_turn``, not by which conversation is in view: a backgrounded reactive turn's
+   calls wait for the user (invariant 12), but a firing has nobody to wait for, and one that fell back
+   to the viewed conversation would otherwise look foreground and prompt.
 
 5. **Record a turn's sub-agent events before its own notification send, in every branch.**
    ``_record_provenance`` is synchronous, but that only protects it from a cancellation that arrives
@@ -171,7 +173,9 @@ Every rule here was learned from a bug. Read them before changing anything in th
    per gate, because concurrent turns on different conversations would otherwise share one counter and
    one conversation's retry loop could spend another's. Absent in an unattended turn on purpose: a
    gated call there is denied before a reviewer is asked, so the missing context is a second, structural
-   reason nothing is auto-approved while nobody is watching.
+   reason nothing is auto-approved in a turn nobody asked for. (A reactive turn the user has switched
+   away from does open one, and is reviewed off screen: someone asked for it, and invariant 12 says
+   what they are shown.)
 
 9. **A message typed mid-turn reaches the running turn or becomes the next one, never both and never
    neither.** ``MessageBus.send`` and ``close`` are both synchronous and asyncio is single-threaded,
@@ -335,7 +339,10 @@ Every rule here was learned from a bug. Read them before changing anything in th
     message or a workflow command with a reply (above the mid-turn delivery to ``_offer_message`` and the
     submit), and ``Assistant.retry_turn``, which submits from a front end's control task, raises
     ``LifecyclePending``. Approval and decision replies still pass, since a turn being waited on may be
-    waiting on one, and ``/stop`` then reaches every live turn rather than the viewed one.
+    waiting on one, and ``/stop`` then reaches every live turn rather than the viewed one. A backgrounded
+    turn whose gated call waits for its conversation to be shown (invariant 12) holds the drain exactly
+    as a prompt on screen does, since it is the same wait: selecting a conversation is not refused, so
+    the drain ends once the user opens that conversation and answers, or stops the turn.
     The same refusal covers every other front-end operation that takes the gate (deleting, truncating,
     or renaming a conversation, regenerating a title, applying settings, running a task now), through
     ``Assistant._refuse_while_pending``. Writer preference would queue each behind the drain, and the web
@@ -364,6 +371,41 @@ Every rule here was learned from a bug. Read them before changing anything in th
     ``test_an_approval_reply_still_reaches_a_waited_turn``, ``test_gate_taking_operations_refuse_while_pending``,
     ``test_a_firing_arriving_while_pending_mints_no_conversation``,
     ``test_a_firing_refused_while_pending_raises_an_alert_naming_the_task``.)
+
+12. **A gated call waits for its own conversation to be shown, and only the shown conversation's replies
+    answer it.** Switching away never cancels a reactive turn, and it no longer costs the turn its
+    capability: ``HumanGate.approve`` raises one card per waiting call and sleeps until
+    ``HumanGate.show_waiting`` says that conversation has been drawn, then prompts there. Denying such a
+    call instead, as the gate once did, lost every tool a backgrounded turn asked for, and the user came
+    back to calls "not approved" by a decision they never made. Two halves keep the wait honest.
+    *Shown* is not *in view*: a front end repaints after a switch and a prompt sent before the repaint
+    is wiped by it, so a conversation the user left counts as shown again only once its front end has
+    called ``Assistant.show_waiting_prompts`` after that repaint (the web front end's ``_sync_view``, the
+    core's switch report on the terminal). And *answered* is scoped to the screen: a typed reply naming
+    no prompt answers only the oldest waiting call of the conversation in view, and a reply naming
+    another conversation's prompt is consumed and answers nothing, since a "y" typed in one
+    conversation must never approve a call in another. A switch away puts a prompt back to waiting
+    (``HumanGate.leave``) rather than answering it, and a call stops waiting without the user only when
+    its turn is cancelled (``/stop``, deleting its conversation, shutdown, or the web connection
+    closing), which records it as ``stopped``. The auto-approval reviewer is the one decider that needs
+    no view: it runs as the call arrives, on screen or not, inside invariant 8's budget, and an
+    off-screen approval raises its own card. A workflow decision waits by the same rule. A waiting call
+    holds its turn, which has two consequences elsewhere: it holds a pending reload (invariant 11), and
+    it would hold a settings save's drain while the answer that ends it queued behind the save, so
+    ``Assistant.apply_settings`` refuses with ``DecisionWaiting`` while anything waits; and deleting a
+    conversation cancels every turn on it, displaced ones included, since an older turn waiting on a
+    gated call holds the slot the delete waits for.
+    (Regressions: ``test_background_turn_waits_until_its_conversation_is_shown``,
+    ``test_approve_backgrounded_waits_without_prompting``,
+    ``test_switching_away_takes_a_waiting_approval_back``,
+    ``test_a_typed_reply_never_answers_another_conversations_call``,
+    ``test_a_reply_naming_another_conversations_prompt_answers_nothing``,
+    ``test_a_typed_y_in_another_conversation_leaves_the_call_waiting``,
+    ``test_a_review_ending_between_the_switch_back_and_the_repaint_waits_for_the_repaint``,
+    ``test_a_switched_away_decision_waits_and_asks_once_shown``,
+    ``test_switching_in_draws_a_waiting_prompt_after_the_history_frame``,
+    ``test_a_settings_save_is_refused_while_a_call_waits``,
+    ``test_deleting_a_conversation_ends_a_displaced_turn_waiting_on_a_gated_call``.)
 
 Request and ending frames (``TurnRequests``' ``notify``) are scheduled from AIMU's synchronous sink
 onto the event loop as tasks that copy the turn's context. Markers are emitted when a call completes, so
@@ -600,8 +642,8 @@ class TurnRunner:
         # vocabulary.
         self._decide = decide
         self._push_conversations = push_conversations
-        # The assistant's own delete, not the book's: it also abandons a pending approval and switches
-        # the view away, which matters when a firing prunes the run the user is reading.
+        # The assistant's own delete, not the book's: it also cancels the conversation's turns, takes its
+        # cards down, and switches the view away, which matters when a firing prunes the run the user is reading.
         self._delete_conversation = delete_conversation
         # Starts the background write of a generated title, once a conversation has derived its
         # placeholder one. The assistant's, because the task outlives this turn and shutdown has to be

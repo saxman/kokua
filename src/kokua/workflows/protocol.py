@@ -86,13 +86,14 @@ class WorkflowContext:
     invariants at the top of ``kokua.core.turns``).
 
     ``decide`` asks the user something and waits: it takes a prompt coroutine factory, a parser from
-    the raw reply to the answer, the answer to use when the request is abandoned, and ``about``, a
-    phrase completing "asked you ..." for the card raised if the question cannot be put to the user
-    at all. The vocabulary is the workflow's throughout, so the core stays free of any one workflow's
-    reply words. Two callers never get to ask: an unattended turn, which has nobody at the keyboard,
-    and a turn the user switched away from, which would put the question to the wrong reader. Both
-    answer with the abandoned-request answer, so a workflow that names a safe one is never surprised
-    by either.
+    the raw reply to the answer, the answer to use when the request is abandoned (the parser raised
+    on the reply), and ``about``, a phrase completing "waiting for you to answer ..." on the card
+    raised while the question waits for the user. The vocabulary is the workflow's throughout, so the
+    core stays free of any one workflow's reply words. An unattended turn never gets to ask, since
+    nobody is at the keyboard, and answers with the abandoned-request answer, so a workflow that names
+    a safe one is never surprised by it. A turn the user switched away from does ask, once they come
+    back: the question waits behind a card until its conversation is shown, rather than being put to
+    whoever is reading another one.
 
     ``commit_user_message`` publishes this turn's committed user message: the core resolves where it
     landed, rewrites the workflow's scaffolding prompt back to the user's own words, and records the

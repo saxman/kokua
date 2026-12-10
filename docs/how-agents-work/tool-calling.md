@@ -243,9 +243,9 @@ and a forced wrap-up.
 stop and ask before running, each with the toolset that provides it in front, and the shipped default
 includes `compute.execute_python`, `compute.run_command`, and `config.update_config`, since those run
 with full access to your machine. A bare `compute` there would gate that whole capability instead. The cost is real and it is human
-latency, not compute: the turn is blocked on you, and a turn nobody is watching, such as a scheduled
-one, auto-denies rather than hanging forever. *Humans in the loop*, later in this catalogue, is that
-mechanism in full.
+latency, not compute: the turn is blocked on you. A turn nobody asked for, such as a scheduled one,
+denies rather than hanging forever, and a turn you switched away from waits for you to come back to it.
+*Humans in the loop*, later in this catalogue, is that mechanism in full.
 
 ## Go deeper
 

@@ -32,11 +32,20 @@ things stay your decision.
 
 A report is in scope if it shows one of these barriers failing.
 
-**The tool-approval gate.** `[security] confirm_tools` names the tools that need your confirmation
-before each call. A gated tool that runs without approval is a vulnerability. So is a proactive,
-scheduled, or backgrounded turn reaching a gated tool at all, since nobody is watching those and they
-are supposed to auto-deny. Gating is by tool name and binds a sub-agent's call as much as the entry
-agent's, so a worker slipping a gated call past you is in scope.
+**The tool-approval gate.** The `confirm` and `review` lists of `[assistant.tools]` (or of an agent's
+own `[agents.<name>.tools]`) name the tools that need your approval before each call. A gated tool that
+runs without approval is a vulnerability. Nothing gated runs unattended: a scheduled or proactive turn
+has nobody who will ever come to approve its calls, so it denies every gated call outright, before any
+reviewer is consulted and with no review budget opened for it (invariants 4 and 8 in
+[`core/turns.py`](src/kokua/core/turns.py)), and a gated call that runs in one is in scope. A turn you
+started and then switched away from is different, because you are coming back to it: its gated calls
+wait, and are asked only in their own conversation once you open it, so a reply that answers a call in a
+conversation you are not looking at is in scope. With `[security.auto_approval]` enabled, a reviewer may
+approve a call in a `review` list while you are in another conversation; every such approval raises an
+alert card naming the call and the reviewer's reason, and is recorded on the conversation beside the
+call, so an off-screen auto-approval with no card or no record is in scope too. Gating is by tool name
+and binds a sub-agent's call as much as the entry agent's, so a worker slipping a gated call past you is
+in scope.
 
 **The config write policy.** `[security] locked_config_keys` decides which keys the assistant's own
 `update_config` may write, and the key holding that list is locked unconditionally so the assistant

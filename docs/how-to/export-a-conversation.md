@@ -59,6 +59,12 @@ shape (its own ending line included): its own reasoning, tool calls, and answer.
 denied, a reviewer sent it back for revision, an error cut it off), the reason appears as a quoted
 note where the turn stopped.
 
+A `--full` export also writes how each gated tool call was decided, as an italic line beside the call:
+`_Approval: you allowed this call._`, a reviewer's approval or escalation with its model and reason, a
+denial because the turn was unattended, or a call that never ran because its turn stopped first. A call
+can have two lines (a reviewer escalated, then you answered), and the last is what happened. A plain
+export leaves these lines out.
+
 A turn's block also shows the system prompt each agent ran under, as a `**System prompt (agent):**`
 heading and a fenced block, but only where it is news: the first time that agent appears in the
 conversation, and again whenever it differs from that agent's previous one. The entry agent and each

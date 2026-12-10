@@ -13,8 +13,9 @@ running that turn); :meth:`WebChannel._foreground` compares it against
 :attr:`WebChannel.active_conversation_id` (the viewed conversation) to decide whether to emit. ``None``
 means "no turn context" (e.g. a direct push, or the CLI channel, which has no muting at all) and is
 always treated as foreground. ``HumanGate.approve`` reads the same contextvar (against
-``Assistant._active_id`` rather than this channel's ``active_conversation_id``) to gate tool approval on
-foreground: a background turn auto-denies a gated tool since no user is watching to confirm it.
+``Assistant._active_id`` rather than this channel's ``active_conversation_id``) to decide where a gated
+tool call is asked: a background turn's call waits, behind an alert card, until the user opens its
+conversation, since a prompt drawn into a transcript nobody is reading would ask the wrong reader.
 
 **That decision is made per frame, in :meth:`WebChannel.send_frame`, not once per send.** The viewed
 conversation changes mid-turn -- that is the whole point of backgrounding one -- so a check hoisted out
@@ -52,8 +53,8 @@ streaming_conversation: ContextVar[Optional[str]] = ContextVar("streaming_conver
 # True while a proactive/scheduled turn runs in this task (set by Assistant._proactive /
 # _run_in_new_session). Unlike streaming_conversation, this does not depend on which conversation is
 # viewed: a firing on a channel with no conversation list runs in the viewed conversation and would
-# otherwise look foreground, so HumanGate.approve reads this to auto-deny a
-# gated tool for any proactive turn (nobody is watching to confirm an unattended full-access call).
+# otherwise look foreground, so HumanGate.approve reads this to deny a gated tool for any proactive
+# turn (nobody will ever come to confirm an unattended full-access call, so waiting would never end).
 proactive_turn: ContextVar[bool] = ContextVar("proactive_turn", default=False)
 
 # Frames that belong to a running turn, and so are muted when that turn is not the conversation being
@@ -794,7 +795,7 @@ class WebChannel(BaseWebChannel):
         Never muted (``approval`` is not in ``_TURN_FRAMES``), and it carries its conversation
         instead, for the reasons ``send_auto_approval`` below carries one: the core only prompts for
         the conversation being viewed, and muting the question a turn is blocked on would hang that
-        turn until something abandoned it. The conversation id is what lets the page drop a prompt that
+        turn on a prompt nobody could see. The conversation id is what lets the page drop a prompt that
         raced a switch, rather than asking one conversation's reader about another conversation's call.
         """
         frame: dict[str, Any] = {

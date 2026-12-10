@@ -144,21 +144,39 @@ call goes to the prompt, carrying the reviewer's sentence.
 
 ## Why an unattended turn is never auto-approved
 
-A scheduled task, or anything else the assistant starts unprompted, already auto-denies every gated
-tool: nobody is at the keyboard, and approving a call means reading it. Auto-approval does not change
-that, and it is excluded twice over, on purpose.
+A scheduled task, or anything else the assistant starts unprompted, already denies every gated tool:
+nobody will ever come to approve the call, and approving a call means reading it. Auto-approval does
+not change that, and it is excluded twice over, on purpose.
 
 The first guard is ordering.
 [`HumanGate.approve`](https://github.com/saxman/kokua/blob/main/src/kokua/core/interaction.py) runs
-both auto-denials (proactive, and a turn you switched away from) *before* it consults a reviewer, so a
-review happens exactly where a human would otherwise have been asked and nowhere else.
+the unattended denial *before* it consults a reviewer, so a review happens only in a turn you asked
+for, where you would otherwise have been asked.
 
 The second is structural. The per-turn budget is a context variable opened only by a reactive turn
 (invariant 8 in [`core/turns.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/turns.py)),
 so a gated call in an unattended turn has no budget to spend and takes fail-closed path 1 above. The
 asymmetry is the feature, and it is worth naming the edit that would remove it, because it looks like
 tidying: opening a review context on the unattended path would make those calls reviewable, and a
-reviewer may approve one, so a shell command would run in a turn nobody is watching.
+reviewer may approve one, so a shell command would run in a turn nobody asked for.
+
+## When you are in another conversation
+
+A turn you asked for and then left is different: you are coming back to it, so its gated calls wait
+for you instead of being denied, and the reviewer runs as each call arrives, whether or not its
+conversation is on screen. This is where the feature changes the most, so it is worth being exact.
+
+- **An approval runs the call at once, while you are elsewhere,** and raises its own alert card naming
+  the conversation, the tool, the reviewer's model, and its reason. The card stays up until you open
+  the conversation, where the same decision is drawn beside the call.
+- **An escalation, or any of the failures above, leaves the call waiting for you,** behind the card
+  every waiting call raises. When you open the conversation the escalation card is shown with the
+  ordinary prompt right behind it, as if you had never left.
+
+So the claim at the top of this page holds off screen too: the reviewer still cannot deny anything,
+and everything it does not approve comes to you. What changes is that an approval can land while you
+are not looking, which is why each one raises a card rather than only being drawn into a transcript
+you are not reading. `max_per_turn` bounds how many one turn can raise.
 
 ## What you see
 
@@ -173,11 +191,15 @@ The two read differently on purpose. An approval is a record of something that a
 escalation is not a refusal: it is the preface to the ordinary approval prompt arriving right behind
 it.
 
-**And both are written down.** A card is a channel frame rather than part of the saved transcript, so
-a reload leaves only a tool card indistinguishable from one you approved yourself. Every outcome is
-also logged at `INFO` to `kokua.log` under `logs_path`, naming the tool, the reviewer's model, and its
-reason. That is the half of the record that outlives the page, and it is what you would read to answer
-"did I approve this, or did something else?" a day later.
+**And both are written down.** Every decision about a gated call, the reviewer's and yours, is saved
+with the conversation under that call's id, and the web page draws it beside the call whenever the
+conversation is shown again, after a switch or a reload: you allowed or denied it, a model
+auto-approved it or asked you to approve it (with its reason), or the turn stopped before anyone
+answered. A call can carry two (an escalation, then your answer), and the last is what happened to it.
+`kokua export --full` writes the same lines; the default export leaves them out. Every reviewer
+outcome is also logged at `INFO` to `kokua.log` under `logs_path`, naming the tool, the reviewer's
+model, and its reason. Between them, that is what you would read to answer "did I approve this, or did
+something else?" a day later.
 
 ## What this does not do
 
