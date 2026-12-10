@@ -2738,6 +2738,7 @@ function handleFrame(event) {
       // selector after it are what a reader can act on, the same two facts the live sentence and the
       // Markdown export both lead with.
       else if (item.type === "undelivered") addBubble("notice", `Undelivered: ${item.sender} -> ${item.to}: ${item.text}`, item.ts);
+      else if (item.type === "approval_record") renderApprovalRecord(item);
     }
     autoscroll();
   } else if (frame.type === "starting") {
@@ -2877,6 +2878,42 @@ function renderAutoApproval(frame) {
   el.appendChild(prompt);
   appendToLog(el);
   autoscroll();
+}
+
+// A decision already made about a gated call, replayed from the store or from a running turn's catch-up
+// record (`approval_record`, see `replay_items`): who allowed or denied it, as a static form of the live
+// cards above, with nothing to answer. A reviewer's row keeps the auto-approval card's modifier classes
+// so it reads as the same kind of decision. A call the transcript never stored arrives with no
+// arguments, and then only its `toolset.tool` label can be shown. A call can have several rows (an
+// escalation, then the user's answer, or a stop that landed after an approval), and the last is what
+// happened to it.
+function renderApprovalRecord(item) {
+  const el = document.createElement("div");
+  el.className = "bubble approval";
+  const prompt = document.createElement("div");
+  prompt.className = "prompt";
+  const code = document.createElement("code");
+  code.textContent = item.arguments === undefined ? item.tool || "tool" : toolLine(item.name, item.arguments);
+  const call = item.agent ? `${item.agent}'s ` : "";
+  let before = "";
+  let after = "";
+  if (item.by === "user") before = item.outcome === "allowed" ? `You allowed ${call}` : `You denied ${call}`;
+  else if (item.by === "reviewer") {
+    el.classList.add(item.outcome === "allowed" ? "auto-approved" : "auto-escalated");
+    before = item.outcome === "allowed" ? `${item.model} auto-approved ${call}` : `${item.model} asked you to approve ${call}`;
+    if (item.reason) after = `: ${item.reason}`;
+  }
+  else if (item.by === "unattended") before = `Denied, because nobody was there to approve ${call}`;
+  else if (item.by === "stopped") {
+    before = `Not run: the turn stopped before ${call}`;
+    after = " was answered";
+  }
+  else before = `${item.outcome || "Decided"}: ${call}`;
+  prompt.appendChild(document.createTextNode(before));
+  prompt.appendChild(code);
+  if (after) prompt.appendChild(document.createTextNode(after));
+  el.appendChild(prompt);
+  appendToLog(el);
 }
 
 // Deep planning review: show Approve / Edit / Reject. Replies are plain "approve"/"reject"/"edit: <text>"

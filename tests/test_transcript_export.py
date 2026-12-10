@@ -6,7 +6,13 @@ from aimu.models import PROVENANCE_KEY
 from aimu.sessions import Session
 
 from kokua.core.messages import PROVENANCE_AGENT, PROVENANCE_MIXED, PROVENANCE_OPENING
-from kokua.transcript_export import _render_item, _render_subagent, render_markdown, render_turn_markdown
+from kokua.transcript_export import (
+    _approval_line,
+    _render_item,
+    _render_subagent,
+    render_markdown,
+    render_turn_markdown,
+)
 
 
 def _session(messages, metadata=None):
@@ -1360,3 +1366,97 @@ def test_export_shows_a_document_as_a_placeholder_and_never_its_text(tmp_path):
     assert "_[document: r.pdf (/attachments/" in out
     assert "secretword" not in out
     assert "secretword" not in render_turn_markdown(session, 1, payloads_path=tmp_path)
+
+
+def _gated_session():
+    call = {"id": "toolu_1", "function": {"name": "run_command", "arguments": '{"command": "pytest"}'}}
+    decision = {"agent": "assistant", "tool": "compute.run_command", "ts": "2026-12-10T09:00:00"}
+    worker_events = [
+        {"id": "w-1", "role": "coder", "task": "fix it", "status": "running"},
+        {
+            "id": "w-1",
+            "append": {"kind": "tool", "name": "write_file", "arguments": {"path": "a.py"}, "call_id": "toolu_w"},
+        },
+        {"id": "w-1", "status": "done", "append": {"kind": "answer", "text": "Fixed."}},
+    ]
+    spawn = {
+        "id": "s1",
+        "function": {"name": "spawn_subagent", "arguments": '{"agent_type": "coder", "task": "fix it"}'},
+    }
+    return _session(
+        [
+            {"role": "user", "content": "run the tests"},
+            {"role": "assistant", "content": "", "tool_calls": [call, spawn]},
+            {"role": "tool", "tool_call_id": "toolu_1", "content": "3 passed"},
+            {"role": "tool", "tool_call_id": "s1", "content": "Fixed."},
+            {"role": "assistant", "content": "All green."},
+        ],
+        {
+            "subagent": {"0": worker_events},
+            "approvals": {
+                "0": {
+                    "toolu_1": [
+                        {
+                            **decision,
+                            "by": "reviewer",
+                            "outcome": "allowed",
+                            "model": "ollama:b",
+                            "reason": "runs the test suite.",
+                        },
+                    ],
+                    "toolu_w": [
+                        {
+                            **decision,
+                            "agent": "coder",
+                            "tool": "fs_write.write_file",
+                            "by": "user",
+                            "outcome": "allowed",
+                        }
+                    ],
+                }
+            },
+        },
+    )
+
+
+def test_only_a_full_export_shows_decisions():
+    """The default export is what was said and done; who allowed each call is evidence for a full one."""
+    session = _gated_session()
+    full = render_markdown(session, max_payload_chars=None)
+    assert "_Approval: ollama:b auto-approved this call: runs the test suite._" in full
+    assert full.index("3 passed") < full.index("_Approval: ollama:b")
+    # Not under its own tool, so it names the call it is about.
+    assert "_Approval: you allowed coder's `fs_write.write_file` call._" in full
+
+    default = render_markdown(session)
+    assert "Approval" not in default
+    assert "unrendered" not in default
+    # A decision skipped by the default export leaves no blank line where it would have been.
+    without = dict(session.metadata)
+    del without["approvals"]
+    assert default == render_markdown(_session(session.messages, without))
+
+
+def test_each_kind_of_decision_has_its_own_line():
+    base = {"type": "approval_record", "agent": "assistant", "tool": "compute.run_command", "name": "run_command"}
+    cases = [
+        ({"by": "user", "outcome": "allowed"}, "_Approval: you allowed this call._"),
+        ({"by": "user", "outcome": "denied"}, "_Approval: you denied this call._"),
+        (
+            {"by": "reviewer", "outcome": "escalated", "model": "ollama:b", "reason": "deletes files"},
+            "_Approval: ollama:b asked you to approve this call: deletes files._",
+        ),
+        (
+            {"by": "unattended", "outcome": "denied"},
+            "_Approval: denied, because nobody was there to approve this call._",
+        ),
+        (
+            {"by": "stopped", "outcome": "denied"},
+            "_Approval: not run: the turn stopped before this call was answered._",
+        ),
+    ]
+    for event, line in cases:
+        assert _approval_line({**base, **event}, beneath=True) == line
+    assert _approval_line({**base, "by": "user", "outcome": "denied"}, beneath=False) == (
+        "_Approval: you denied assistant's `compute.run_command` call._"
+    )

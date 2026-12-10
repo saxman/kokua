@@ -1569,6 +1569,63 @@ def test_tool_card_shows_what_the_call_returned(page, live_server):
     expect(output.locator(".output-text")).to_have_text("the page body")
 
 
+def test_a_replayed_decision_draws_a_static_bubble_with_no_buttons(page, live_server):
+    """A decision already made is a record, not a question: it sits right below its call, says who
+    decided, and offers nothing to click. A call the transcript never stored shows its tool label."""
+    from aimu.sessions import Session, TinyDBSessionStore
+
+    event = {"agent": "assistant", "tool": "compute.run_command", "ts": "2026-12-10T09:00:00"}
+    reviewed = {**event, "by": "reviewer", "outcome": "allowed", "model": "ollama:b", "reason": "lists files"}
+
+    def seed(config):
+        TinyDBSessionStore(str(config.sessions_path)).save(
+            Session(
+                key="seeded",
+                messages=[
+                    {"role": "user", "content": "list the files"},
+                    {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [
+                            {"id": "t1", "function": {"name": "run_command", "arguments": {"command": "ls"}}},
+                            {"id": "t2", "function": {"name": "calculate", "arguments": {"expression": "1"}}},
+                        ],
+                    },
+                    {"role": "tool", "tool_call_id": "t1", "content": "a.txt"},
+                    {"role": "tool", "tool_call_id": "t2", "content": "1"},
+                    {"role": "assistant", "content": "One file."},
+                ],
+                metadata={
+                    "title": "seeded",
+                    "created_at": "2026-12-10T00:00:00",
+                    "updated_at": "2026-12-10T00:00:00",
+                    "approvals": {
+                        "0": {
+                            "t1": [{**event, "by": "user", "outcome": "allowed"}],
+                            "t2": [reviewed],
+                            "gone": [{**event, "by": "stopped", "outcome": "denied"}],
+                        }
+                    },
+                },
+            )
+        )
+
+    _open(page, live_server(delay=0.0, seed=seed))
+    records = page.locator("#log > .bubble.approval")
+    expect(records).to_have_count(3)
+    expect(records.locator("button")).to_have_count(0)
+    expect(records.nth(0)).to_have_text('You allowed assistant\'s run_command(command="ls")')
+    expect(records.nth(1)).to_have_class(re.compile(r"\bauto-approved\b"))
+    expect(records.nth(1)).to_have_text('ollama:b auto-approved assistant\'s calculate(expression="1"): lists files')
+    expect(records.nth(2)).to_have_text("Not run: the turn stopped before assistant's compute.run_command was answered")
+    order = page.eval_on_selector_all(
+        "#log > .bubble",
+        "blocks => blocks.map((b) => b.classList.contains('approval') ? 'decision' : "
+        "b.classList.contains('tool') ? 'tool' : 'other')",
+    )
+    assert order[order.index("tool") : order.index("tool") + 4] == ["tool", "decision", "tool", "decision"]
+
+
 def test_a_large_tool_output_is_clamped_until_asked_for(page, live_server):
     """Output travels whole but renders clamped: a multi-megabyte result must not become a
     multi-megabyte DOM node just because someone opened its card."""

@@ -645,8 +645,9 @@ class WebChannel(BaseWebChannel):
         (non-verbose turns), its ``trace`` map replays the raw verbose trace (verbose turns), its
         ``failure`` map closes a turn that ended in an error with the reason, its ``messages`` map says
         which of a turn's messages the user sent into it while it ran rather than as turns of their
-        own, and its ``undelivered`` map says what one of a turn's own agents sent that nobody read,
-        which never became a stored message at all and so has no other route to this frame.
+        own, its ``undelivered`` map says what one of a turn's own agents sent that nobody read,
+        which never became a stored message at all and so has no other route to this frame, and its
+        ``approvals`` map says who allowed or denied each gated call, drawn beside the call.
 
         A turn in flight on this conversation contributes its catch-up items (see
         :class:`_CatchUpRecord`) on the end of the same frame. One frame rather than a replay of separate
@@ -670,6 +671,7 @@ class WebChannel(BaseWebChannel):
             artifacts=meta.get("artifacts"),
             lifecycle=meta.get("lifecycle"),
             welcome=meta.get("welcome"),
+            approvals=meta.get("approvals"),
         )
         record = self._catch_up.get(self.active_conversation_id)
         if record is not None:

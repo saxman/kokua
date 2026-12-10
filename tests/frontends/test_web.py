@@ -4197,6 +4197,20 @@ async def test_a_background_decision_reaches_the_catch_up_record():
     assert ws.frames[-1]["items"][-1] == _DECISION
 
 
+async def test_a_stored_decision_replays_in_the_history_frame():
+    """Once the turn persists, the store is what replays a decision, so the history frame reads it."""
+    ws = _FakeWS()
+    channel = WebChannel(ws)
+    call = {"id": "toolu_1", "function": {"name": "run_command", "arguments": '{"command": "ls"}'}}
+    messages = [
+        {"role": "user", "content": "list the files"},
+        {"role": "assistant", "content": "", "tool_calls": [call]},
+    ]
+    event = {key: _DECISION[key] for key in ("by", "outcome", "agent", "tool", "model", "reason", "ts")}
+    await channel.send_history(messages, {"approvals": {"0": {"toolu_1": [event]}}})
+    assert ws.frames[-1]["items"][-1] == _DECISION
+
+
 def test_a_decision_for_a_conversation_with_no_running_turn_is_dropped():
     """No record means the turn has persisted (or never caught up), so the store holds what replays."""
     ws = _FakeWS()

@@ -629,3 +629,131 @@ def test_a_replayed_document_says_whether_it_was_cut_or_unreadable():
     documents = [item for item in replay_items([_said("user", composed)]) if item["type"] == "document"]
 
     assert [(d["truncated"], d["unreadable"]) for d in documents] == [(True, None), (False, "no text layer")]
+
+
+# --- approval decisions ---------------------------------------------------------------------------
+
+
+def _decision(by="user", outcome="allowed", **extra):
+    return {"by": by, "outcome": outcome, "agent": "assistant", "tool": "compute.run_command", "ts": "T", **extra}
+
+
+def _gated_turn():
+    return [
+        {"role": "user", "content": "list the files"},  # 0
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {"id": "toolu_1", "function": {"name": "run_command", "arguments": '{"command": "ls"}'}},
+                {"id": "toolu_2", "function": {"name": "calculate", "arguments": '{"expression": "1+1"}'}},
+            ],
+        },
+        {"role": "tool", "tool_call_id": "toolu_1", "content": "a.txt"},
+        {"role": "tool", "tool_call_id": "toolu_2", "content": "2"},
+        {"role": "assistant", "content": "One file."},
+    ]
+
+
+def test_a_decision_replays_right_after_its_calls_card():
+    """Beside the call it decided, with the call's name and arguments, so it reads as the live prompt did."""
+    items = replay_items(_gated_turn(), approvals={"0": {"toolu_1": [_decision()]}})
+    types = [item["type"] for item in items]
+    assert types == ["user", "tool", "approval_record", "tool", "message"]
+    assert items[2] == {
+        "type": "approval_record",
+        **_decision(),
+        "call_id": "toolu_1",
+        "name": "run_command",
+        "arguments": {"command": "ls"},
+    }
+
+
+def test_every_decision_about_a_call_replays_in_the_order_it_was_made():
+    """An escalation and the user's answer, then a stop that landed after the approval: the last event
+    is the call's outcome, so dropping any of them would replay a different ending."""
+    events = [
+        _decision("reviewer", "escalated", model="ollama:b", reason="deletes files"),
+        _decision("user", "allowed"),
+        _decision("stopped", "denied"),
+    ]
+    items = replay_items(_gated_turn(), approvals={"0": {"toolu_1": events}})
+    records = [item for item in items if item["type"] == "approval_record"]
+    assert [(r["by"], r["outcome"]) for r in records] == [
+        ("reviewer", "escalated"),
+        ("user", "allowed"),
+        ("stopped", "denied"),
+    ]
+    assert records[0]["model"] == "ollama:b" and records[0]["reason"] == "deletes files"
+
+
+def _delegating_turn():
+    spawn = {
+        "id": "s1",
+        "function": {"name": "spawn_subagent", "arguments": '{"agent_type": "coder", "task": "fix it"}'},
+    }
+    return [
+        {"role": "user", "content": "fix the bug"},  # 0
+        {"role": "assistant", "content": "", "tool_calls": [spawn]},  # 1
+        {"role": "tool", "tool_call_id": "s1", "content": "Fixed."},
+        {"role": "assistant", "content": "Done."},
+    ]
+
+
+_WORKER_EVENTS = {
+    "0": [
+        {"id": "w-1", "role": "coder", "task": "fix it", "status": "running"},
+        {
+            "id": "w-1",
+            "append": {"kind": "tool", "name": "write_file", "arguments": {"path": "a.py"}, "call_id": "toolu_w"},
+        },
+        {"id": "w-1", "status": "done", "append": {"kind": "answer", "text": "Fixed."}},
+    ]
+}
+
+
+def test_a_workers_decision_replays_after_its_spawn_card():
+    """After the card rather than inside it, because live the worker's prompt is its own bubble outside
+    the card; the call's name and arguments come from the worker's tool row."""
+    worker = {**_decision(), "agent": "coder", "tool": "fs_write.write_file"}
+    items = replay_items(_delegating_turn(), subagent=_WORKER_EVENTS, approvals={"0": {"toolu_w": [worker]}})
+    types = [item["type"] for item in items]
+    assert types == ["user", "subagent", "subagent", "subagent", "approval_record", "message"]
+    assert items[4]["name"] == "write_file"
+    assert items[4]["arguments"] == {"path": "a.py"}
+    assert items[4]["call_id"] == "toolu_w"
+
+
+def test_a_gated_spawns_own_decision_replays_ahead_of_the_card_it_let_open():
+    """The card stands in for the spawn call, and live the prompt came first: the worker only started
+    once the call was allowed."""
+    spawn_decision = {**_decision(), "tool": "core.spawn_subagent"}
+    items = replay_items(_delegating_turn(), subagent=_WORKER_EVENTS, approvals={"0": {"s1": [spawn_decision]}})
+    types = [item["type"] for item in items]
+    assert types == ["user", "approval_record", "subagent", "subagent", "subagent", "message"]
+    assert items[1]["name"] == "spawn_subagent"
+    assert items[1]["arguments"] == {"agent_type": "coder", "task": "fix it"}
+
+
+def test_a_decision_for_an_unknown_call_replays_at_the_turns_end():
+    """A call the transcript never stored (a turn stopped mid-dispatch) still had its decision; it goes
+    at the end of its own turn, before the notice saying why the turn stopped, with no arguments to show."""
+    messages = [*_gated_turn(), {"role": "user", "content": "next"}]
+    items = replay_items(
+        messages,
+        approvals={"0": {"toolu_gone": [_decision("stopped", "denied")]}},
+        failure={"0": "Stopped."},
+    )
+    types = [item["type"] for item in items]
+    assert types == ["user", "tool", "tool", "message", "approval_record", "notice", "user"]
+    assert items[4]["call_id"] == "toolu_gone"
+    assert "arguments" not in items[4] and "name" not in items[4]
+
+
+def test_a_decision_belongs_to_its_own_turn_only():
+    """Keyed by the turn's user message, so a later turn's call ids are never searched for it."""
+    messages = [*_gated_turn(), {"role": "user", "content": "again"}, *_gated_turn()[1:]]
+    items = replay_items(messages, approvals={"5": {"toolu_1": [_decision("user", "denied")]}})
+    records = [index for index, item in enumerate(items) if item["type"] == "approval_record"]
+    assert len(records) == 1
+    assert records[0] > [item["type"] for item in items].index("user", 1)
