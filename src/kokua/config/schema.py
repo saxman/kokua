@@ -215,7 +215,9 @@ class MCPServerConfig:
     Exactly one of ``url`` and ``command`` is set. A command server is one Kokua launches as a child
     process speaking MCP over stdio, with ``args`` as its arguments. It can only come from a hand edit to
     config.toml, never from ``add_mcp_server``: a server the model could add would let it run any
-    program it liked with no gate in front of it.
+    program it liked with no gate in front of it. ``cwd`` is the directory it starts in (Kokua's own when
+    unset), already expanded and absolute; for a server like Claude Code's it decides which project the
+    server's file and shell tools act on.
 
     ``name`` is how the server enters the toolset namespace, so an agent declares it exactly as it
     declares any other capability. It is required: a server no agent can name reaches no agent, not even
@@ -235,6 +237,7 @@ class MCPServerConfig:
     command: Optional[str] = None
     args: tuple[str, ...] = ()
     env: tuple[str, ...] = ()
+    cwd: Optional[str] = None
     token_env: Optional[str] = None
     description: Optional[str] = None
 

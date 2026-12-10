@@ -4,10 +4,11 @@
 
 - **`[[mcp.server]]` can launch a local MCP server.** Most MCP servers are programs speaking MCP over
   stdio rather than services at a URL, and Kokua could only reach the second kind. An entry now takes
-  `command` (with optional `args`, and `env`, a list of variable names passed through from Kokua's
-  environment) in place of `url`; Kokua starts the process at boot and stops it on reload, restart, and
-  shutdown, and skips one that does not answer the MCP handshake within 30 seconds. A command server comes from `config.toml` alone: `add_mcp_server` and `--mcp` still take only
-  a URL, because a server the assistant could add as a command would let it run any program with no gate.
+  `command` (with optional `args`; `env`, a list of variable names passed through from Kokua's
+  environment; and `cwd`, the directory it starts in) in place of `url`. Kokua starts the process when it
+  builds an assistant (at startup in the terminal, per open page on the web) and stops it when that
+  assistant closes, and skips one that does not answer the MCP handshake within 30 seconds. A command
+  server comes from `config.toml` alone: `add_mcp_server` and `--mcp` still take only a URL, because a server the assistant could add as a command would let it run any program with no gate.
   Claude Code's `claude mcp serve` is the worked example in
   [Add an MCP service](https://saxman.info/kokua/how-to/add-mcp-services/#local-command-servers). New:
   `mcp.connect_command`, `mcp.connection_for`, `MCPServerConfig.source`.

@@ -369,7 +369,7 @@ def test_mcp_server_unknown_key_raises(tmp_path):
     "body, error",
     [
         ('url = "https://x/mcp"\n', None),
-        ('command = "claude"\nargs = ["mcp", "serve"]\nenv = ["ANTHROPIC_API_KEY"]\n', None),
+        ('command = "claude"\nargs = ["mcp", "serve"]\nenv = ["ANTHROPIC_API_KEY"]\ncwd = "~/projects"\n', None),
         ('url = "https://x/mcp"\ncommand = "claude"\n', "exactly one of 'url' or 'command'"),
         ("", "exactly one of 'url' or 'command'"),
         ('url = "https://x/mcp"\nargs = ["a"]\n', "'args' applies only to a command server"),
@@ -377,6 +377,8 @@ def test_mcp_server_unknown_key_raises(tmp_path):
         ('command = "claude"\ntoken_env = "T"\n', "'token_env' applies only to a url server"),
         ('command = "claude"\nargs = "mcp serve"\n', "'args' must be a list of strings"),
         ('command = "claude"\nenv = [1]\n', "'env' must be a list of strings"),
+        ('url = "https://x/mcp"\ncwd = "/tmp"\n', "'cwd' applies only to a command server"),
+        ('command = "claude"\ncwd = "projects"\n', "'cwd' must be an absolute path"),
     ],
 )
 def test_mcp_server_shape_is_validated(tmp_path, body, error):
@@ -392,6 +394,7 @@ def test_mcp_server_shape_is_validated(tmp_path, body, error):
     else:
         assert (server.command, server.args, server.env) == ("claude", ("mcp", "serve"), ("ANTHROPIC_API_KEY",))
         assert server.source == "claude mcp serve"
+        assert server.cwd == str(Path.home() / "projects")
 
 
 def test_mcp_oauth_callback_keys_parse(tmp_path):

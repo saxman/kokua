@@ -511,6 +511,8 @@ async def test_a_command_server_connects_serves_its_tools_and_exits_on_close(mon
     monkeypatch.setenv("KOKUA_TEST_MCP_VALUE", "passed-through")
     started = tmp_path / "started"
     script = Path(__file__).with_name("stdio_server.py")
+    workdir = tmp_path / "work"
+    workdir.mkdir()
     config = AssistantConfig(
         mcp_servers=[
             MCPServerConfig(
@@ -518,6 +520,7 @@ async def test_a_command_server_connects_serves_its_tools_and_exits_on_close(mon
                 command=sys.executable,
                 args=(str(script), str(started)),
                 env=("KOKUA_TEST_MCP_VALUE",),
+                cwd=str(workdir),
             ),
             MCPServerConfig(name="broken", command=str(tmp_path / "no-such-binary"), env=("KOKUA_TEST_MCP_VALUE",)),
             MCPServerConfig(name="silent", command=sys.executable, args=("-c", "import time; time.sleep(30)")),
@@ -544,8 +547,9 @@ async def test_a_command_server_connects_serves_its_tools_and_exits_on_close(mon
     assert mcp.connection_for(config.mcp_servers[0], connections).tools == ["echo"]
     built = mcp_toolsets(config)[0].build(SimpleNamespace(state=SimpleNamespace(connections=connections)))
     assert [tool.__name__ for tool in built] == ["echo"]
-    pid_line, value = started.read_text(encoding="utf-8").splitlines()
+    pid_line, value, cwd = started.read_text(encoding="utf-8").splitlines()
     assert value == "passed-through"
+    assert os.path.realpath(cwd) == os.path.realpath(workdir)
 
     await connections[0].client.aclose()
 

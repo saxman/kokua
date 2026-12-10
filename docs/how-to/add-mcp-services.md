@@ -63,17 +63,22 @@ would stay empty after the server came back.
 ## Local command servers
 
 Many MCP servers are not services at all but programs you run, speaking MCP over stdin and stdout. Give
-one a `command` instead of a `url`, and Kokua launches it at startup and stops it on reload, restart, and
-shutdown:
+one a `command` instead of a `url`:
 
 ```toml
 [[mcp.server]]
 name = "claude_code"
 command = "claude"
 args = ["mcp", "serve"]
+cwd = "~/devel/myproject"
 ```
 
-`command` is found on Kokua's `PATH`, and `args` is a list of strings. The process gets the MCP SDK's
+Kokua starts the process whenever it builds an assistant, and stops it when that assistant closes: once at startup in the terminal, and once per open page in the web front end, so two open tabs run two copies and a page reload restarts it. Reload, restart, and shutdown all stop it.
+
+`command` is found on Kokua's `PATH`, and `args` is a list of strings. Keep secrets out of `args`: the
+command line is written to the log and, unless you give the server a `description`, shown to the model as
+the server's catalogue line. `cwd` is the directory the process starts in (`~` is expanded, and it must be
+absolute); unset, it is Kokua's own working directory. The process gets the MCP SDK's
 minimal environment (`HOME`, `PATH`, `USER`, `SHELL`, `TERM`, `LOGNAME`); to pass more, list the variable
 *names* in `env` (`env = ["ANTHROPIC_API_KEY"]`), whose values are read from Kokua's own environment, so
 no secret enters `config.toml`. A command that is missing, exits at once, or does not answer the MCP
@@ -83,6 +88,10 @@ holds resident. That gate would hold back nothing, and Kokua treats a gate holdi
 mistake rather than a no-op, so it refuses to start until the command works or the entry goes. Leave a
 gated command server out of the agent's `resident` list, so it loads on demand, and a missing command
 costs only that server.
+
+Whatever the process writes to stderr appears in the terminal Kokua runs in, interleaved with Kokua's own
+output (and, in the terminal front end, with the chat). Most servers are quiet; for a noisy one, a wrapper
+script that redirects its stderr to a file is the way out for now.
 
 **A command server can only come from this file.** `add_mcp_server` and the `--mcp` flag take a URL and
 nothing else, because a server the assistant could add as a command would let it run any program it
@@ -102,7 +111,9 @@ review = ["compute.run_command", "claude_code"]   # alongside whatever your list
 
 An agent declaring `available = "all"` picks the server up on the next restart, gated or not. `claude`
 must be installed and logged in on the machine Kokua runs on, which is not necessarily the one your
-browser is on. Claude Code's `Agent` sub-agent cannot ask you anything through MCP: what it may do on its
+browser is on. `cwd` matters more for this server than most: it is the project Claude Code's `Bash`,
+`Read`, `Edit`, and `Write` act in, and whose `.claude/settings.json` decides what it may do without
+asking. Claude Code's `Agent` sub-agent cannot ask you anything through MCP: what it may do on its
 own is decided by Claude Code's permission settings, not by Kokua's approval gate, which sees only the
 `Agent` call itself.
 
