@@ -189,7 +189,15 @@ class _CatchUpRecord:
             self._items.append(item)
         for document in documents or []:
             self._items.append(
-                {"type": "document", "name": document.name, "url": document.src, "from": "user", "ts": ts}
+                {
+                    "type": "document",
+                    "name": document.name,
+                    "url": document.src,
+                    "truncated": document.truncated,
+                    "unreadable": document.unreadable,
+                    "from": "user",
+                    "ts": ts,
+                }
             )
         for reference in image_references:
             self._items.append({"type": "image", "url": reference, "from": "user", "ts": ts})
@@ -648,6 +656,14 @@ class WebChannel(BaseWebChannel):
         if record is not None:
             items.extend(record.items())
         await self.send_frame({"type": "history", "items": items})
+
+    async def send_notice(self, text: str) -> None:
+        """Tell the user something about what they just sent, as a notice rather than as a message.
+
+        A front-end concern like ``send_settings``: the web pump says why an attachment was refused or cut
+        before the turn that carries it starts. ``send`` would deliver it as an unprompted assistant
+        message, which the page labels proactive, the label for a scheduled task's push."""
+        await self.send_frame({"type": "notice", "text": text})
 
     async def send_settings(self, values: dict) -> None:
         """Send the current runtime settings, for a client that renders them.

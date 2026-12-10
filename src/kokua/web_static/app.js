@@ -1469,7 +1469,9 @@ function addImageBubble(src, cls, ts) {
 // A document attached to a user's message, shown by name and never by its text (the model has the
 // text; the bubble only says what was sent). `url` is its /attachments/<name> link once the server has
 // one, and null for the local echo drawn before the frame is sent.
-function addDocumentBubble(name, url, cls, ts) {
+// `state` is what replay knows and the local echo does not yet: whether the model saw only part of
+// the document, or none of it, which the chip keeps saying after the live notice is gone.
+function addDocumentBubble(name, url, cls, ts, state) {
   const el = document.createElement("div");
   el.className = "bubble document " + (cls || "user");
   const label = document.createElement(url ? "a" : "span");
@@ -1481,6 +1483,14 @@ function addDocumentBubble(name, url, cls, ts) {
     label.rel = "noopener";
   }
   bubbleBody(el).appendChild(label);
+  const condition = state && state.unreadable ? "could not be read" : state && state.truncated ? "cut short" : null;
+  if (condition) {
+    const note = document.createElement("span");
+    note.className = "document-state";
+    note.textContent = ` (${condition})`;
+    if (state.unreadable) note.title = state.unreadable;
+    bubbleBody(el).appendChild(note);
+  }
   stampBubble(el, ts);
   appendToLog(el);
   autoscroll();
@@ -2422,6 +2432,12 @@ function handleFrame(event) {
     checkPageVersion(frame.version);
     return;
   }
+  // Something the server says about what the user just sent (an attachment refused or cut short),
+  // before the turn carrying it starts. Not a message: nobody said it.
+  if (frame.type === "notice") {
+    notice(frame.text);
+    return;
+  }
   // Blocks are appended in arrival order (thinking -> tool -> answer, possibly several
   // rounds per turn). A tool call or answer token closes any open thinking block.
   if (frame.type === "thinking") {
@@ -2624,7 +2640,8 @@ function handleFrame(event) {
     const replayConversationId = (lastConversations.find((item) => item.active) || {}).id;
     // The turn being replayed, and whether its controls have been placed. Its controls all go on the
     // first bubble of the turn, so they are placed as soon as one appears rather than at the turn's
-    // end, and a turn drawing several bubbles (a message with text and images) stamps only the first.
+    // end, and a turn drawing several bubbles (a message with text, documents, and images) stamps only
+    // the first: every one of them carries the same message_index, which is what keeps it the same turn.
     let replayTurnIndex = -1;
     let replayTurnStamped = false;
     // An in-flight turn's opening bubble, replayed from its catch-up record, carries the token the turn
@@ -2640,7 +2657,7 @@ function handleFrame(event) {
       replayTurnStamped = true;
     };
     for (const item of frame.items) {
-      if (Number.isInteger(item.message_index)) {
+      if (Number.isInteger(item.message_index) && item.message_index !== replayTurnIndex) {
         replayTurnIndex = item.message_index;
         replayTurnStamped = false;
       }
@@ -2660,7 +2677,7 @@ function handleFrame(event) {
       else if (item.type === "plan") renderPlan(item.text);
       else if (item.type === "document") {
         // Opens the turn when its message had no typed words, exactly as a user's image does below.
-        const bubble = addDocumentBubble(item.name, item.url, "user", item.ts);
+        const bubble = addDocumentBubble(item.name, item.url, "user", item.ts, item);
         addTurnBadge(bubble, item.turn);
         stampTurnStart(bubble);
         registerReplayedBubble(bubble, item);

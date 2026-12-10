@@ -5088,3 +5088,42 @@ async def test_catch_up_records_typed_text_and_document_items():
     ]
     assert items[1]["url"] == document.src and items[1]["from"] == "user"
     assert "secretword" not in str(ws.frames[-1])
+
+
+async def test_send_notice_emits_a_notice_frame_not_a_proactive_message():
+    ws = _FakeWS()
+    channel = WebChannel(ws)
+
+    await channel.send_notice("long.txt is longer than one message can carry")
+
+    assert ws.frames == [{"type": "notice", "text": "long.txt is longer than one message can carry"}]
+
+
+async def test_catch_up_document_items_say_whether_they_were_cut():
+    from kokua.attachments import Attachment, compose
+
+    document = Attachment(name="long.pdf", src="/attachments/" + "e" * 64 + ".pdf", text="x", total_chars=9)
+    ws = _FakeWS()
+    channel = WebChannel(ws)
+    channel.begin_catch_up("running", compose("hi", [document]), [])
+    channel.active_conversation_id = "running"
+    await channel.send_history([], {})
+
+    (item,) = [item for item in ws.frames[-1]["items"] if item["type"] == "document"]
+    assert item["truncated"] is True and item["unreadable"] is None
+
+
+def test_a_message_whose_documents_all_drop_runs_no_turn(tmp_path, monkeypatch):
+    import json
+
+    from starlette.testclient import TestClient
+
+    captured = _capture_documents(monkeypatch)
+    app = build_app(_config(tmp_path), client=MockAsyncModelClient(["ok"]))
+    with TestClient(app).websocket_connect("/ws") as ws:
+        ws.send_text(json.dumps({"type": "input", "text": "", "documents": [{"name": "a.txt", "dataUrl": "garbage"}]}))
+        ws.send_text(json.dumps({"type": "input", "text": "hi"}))
+        while ws.receive_json()["type"] != "done":
+            pass
+
+    assert captured == [None]

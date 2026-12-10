@@ -5,7 +5,8 @@
 - **The web UI's paperclip attaches documents as well as images.** A PDF, `.txt`, or `.md` file rides the
   message it was attached to, and the model answers from its text in that conversation: the text is part
   of the message, so it works on any model and any agent, with no tool to call. The bubble shows a chip
-  naming the file, which opens it from the new `/attachments` route; the text itself appears nowhere on
+  naming the file, and saying so when the model saw only part of it or none of it, which opens it from the
+  new `/attachments` route; the text itself appears nowhere on
   screen, in titles, in search, or in the Markdown export, all of which name the document instead. One
   message carries at most 40,000 characters of document text (a longer one is cut, and the page says how
   much the model saw) and 10 MB of attachments, images included. A file with no readable text, such as a

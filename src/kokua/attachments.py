@@ -67,8 +67,12 @@ _STORED_NAME_RE = re.compile(_STORED_NAME)
 _DATA_URL_RE = re.compile(r"^data:[^;,]*;base64,(?P<data>.*)$", re.DOTALL)
 _OPENING_RE = re.compile(
     r'<attachment name="(?P<name>[^"]*)" src="(?P<src>' + re.escape(ROUTE_PREFIX) + _STORED_NAME + r')"'
-    r' chars="(?P<chars>\d+)"(?: truncated="(?P<truncated>\d+)")?(?: unreadable="(?P<unreadable>[^"]*)")?>\n'
+    # Bounded digit runs: Python refuses to parse an integer string past 4,300 digits, and a pasted
+    # lookalike with a longer one would otherwise raise from every reader of the message.
+    r' chars="(?P<chars>\d{1,9})"(?: truncated="(?P<truncated>\d{1,9})")?(?: unreadable="(?P<unreadable>[^"]*)")?>\n'
 )
+#: A document's name as its placeholder shows it, at most this long.
+_PLACEHOLDER_NAME_CHARS = 80
 _OPENING = "<attachment "
 _CLOSING = "\n</attachment>"
 _SEPARATOR = "\n\n"
@@ -105,6 +109,8 @@ class DocumentRef:
 def decode_data_url(data_url: str) -> Optional[bytes]:
     """The bytes of a base64 data URL of any type, or None. Any type, because browsers label a ``.md``
     file ``application/octet-stream`` or nothing at all; the name's suffix is what is checked."""
+    if data_url == "data:":  # what a browser reads an empty file as
+        return b""
     match = _DATA_URL_RE.match(data_url)
     if match is None:
         return None
@@ -265,7 +271,17 @@ def split(text: str) -> tuple[str, list[DocumentRef]]:
     return text, []
 
 
+def _placeholder_name(name: str) -> str:
+    """*name* as a placeholder may show it: on one line, short, and with no bracket that could close the
+    placeholder early. A file's name is chosen by whoever made the file, and the reviewer reads the
+    placeholder as part of what the user asked, so the name must stay inside its brackets."""
+    shown = " ".join(name.replace("[", "(").replace("]", ")").split())
+    if len(shown) > _PLACEHOLDER_NAME_CHARS:
+        shown = shown[: _PLACEHOLDER_NAME_CHARS - 3] + "..."
+    return shown
+
+
 def describe(text: str) -> str:
     """*text* with each document's block replaced by a ``[document: <name>]`` placeholder."""
     typed, refs = split(text)
-    return (typed + "".join(f" [document: {ref.name}]" for ref in refs)).strip()
+    return (typed + "".join(f" [document: {_placeholder_name(ref.name)}]" for ref in refs)).strip()

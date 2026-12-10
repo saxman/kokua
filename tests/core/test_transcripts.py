@@ -587,6 +587,8 @@ def test_replay_shows_typed_text_and_a_document_item():
         "type": "document",
         "name": "r.pdf",
         "url": "/attachments/" + "e" * 64 + ".pdf",
+        "truncated": False,
+        "unreadable": None,
         "from": "user",
         "message_index": 1,
         "turn": user[0]["turn"],
@@ -610,3 +612,20 @@ def test_search_does_not_find_a_documents_contents():
     hits, _ = _search(_session("a", _said("user", _composed())), query="secretword")
 
     assert hits == []
+
+
+def test_a_replayed_document_says_whether_it_was_cut_or_unreadable():
+    from kokua.attachments import Attachment, compose
+
+    src = "/attachments/" + "e" * 64 + ".pdf"
+    composed = compose(
+        "",
+        [
+            Attachment(name="long.pdf", src=src, text="start", total_chars=90_000),
+            Attachment(name="scan.pdf", src=src, text="", total_chars=0, unreadable="no text layer"),
+        ],
+    )
+
+    documents = [item for item in replay_items([_said("user", composed)]) if item["type"] == "document"]
+
+    assert [(d["truncated"], d["unreadable"]) for d in documents] == [(True, None), (False, "no text layer")]

@@ -697,6 +697,8 @@ def replay_items(
                         "type": "document",
                         "name": document.name,
                         "url": document.src,
+                        "truncated": document.truncated,
+                        "unreadable": document.unreadable,
                         "from": "user",
                         "message_index": index,
                         "turn": turns[index],

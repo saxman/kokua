@@ -272,13 +272,13 @@ async def _prepare_documents(
     for name, data_url in documents:
         raw = attachments.decode_data_url(data_url)
         if raw is None:
-            await channel.send(f"{name} was not attached: it did not arrive as a readable file.")
+            await channel.send_notice(f"{name} was not attached: it did not arrive as a readable file.")
             continue
         # A suffix `prepare` will refuse costs nothing against the limit, so it cannot crowd out a document
         # after it; `prepare` names it in its own notice.
         if attachments.allowed(name):
             if used_bytes + len(raw) > attachments.MAX_MESSAGE_BYTES:
-                await channel.send(f"{name} was not attached: {attachments.MESSAGE_LIMIT_WORDS}.")
+                await channel.send_notice(f"{name} was not attached: {attachments.MESSAGE_LIMIT_WORDS}.")
                 continue
             used_bytes += len(raw)
         files.append((name, raw))
@@ -286,7 +286,7 @@ async def _prepare_documents(
         return []
     prepared, notices = await asyncio.to_thread(attachments.prepare, attachments_path, files)
     for notice in notices:
-        await channel.send(notice)
+        await channel.send_notice(notice)
     return prepared
 
 
@@ -799,6 +799,11 @@ def build_app(
                             document_urls,
                             sum(Path(path).stat().st_size for path in paths),
                         )
+                        # A message that was only documents, all of them refused, has nothing left to
+                        # send: each refusal has already been told, and an empty turn would be a reply to
+                        # nothing.
+                        if not text.strip() and not paths and not documents:
+                            continue
                         await channel.feed_input(
                             text, paths, thinking=thinking, token=token, documents=documents or None
                         )

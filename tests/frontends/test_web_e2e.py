@@ -4021,3 +4021,61 @@ def test_a_replayed_document_item_draws_a_linked_chip(page, live_server):
     link = page.locator(".bubble.document a.document-name")
     expect(link).to_have_text('📄 r "1".pdf')
     assert link.get_attribute("href") == url
+
+
+def test_a_replayed_message_with_text_and_a_document_gets_one_set_of_turn_controls(page, live_server):
+    _open(page, live_server(delay=0.0))
+    url = "/attachments/" + "e" * 64 + ".pdf"
+
+    page.evaluate(
+        "(items) => handleFrame({ data: JSON.stringify({ type: 'history', items }) })",
+        [
+            {"type": "user", "text": "summarize", "message_index": 1, "turn": 1},
+            {"type": "document", "name": "r.pdf", "url": url, "from": "user", "message_index": 1, "turn": 1},
+        ],
+    )
+
+    expect(page.locator(".bubble.document")).to_have_count(1)
+    expect(page.locator(".bubble-retry")).to_have_count(1)
+
+
+def test_a_replayed_document_chip_says_it_was_cut_or_unreadable(page, live_server):
+    _open(page, live_server(delay=0.0))
+    url = "/attachments/" + "e" * 64 + ".pdf"
+
+    page.evaluate(
+        "(items) => handleFrame({ data: JSON.stringify({ type: 'history', items }) })",
+        [
+            {
+                "type": "document",
+                "name": "long.pdf",
+                "url": url,
+                "truncated": True,
+                "unreadable": None,
+                "from": "user",
+                "message_index": 1,
+                "turn": 1,
+            },
+            {
+                "type": "document",
+                "name": "scan.pdf",
+                "url": url,
+                "truncated": False,
+                "unreadable": "no text layer",
+                "from": "user",
+                "message_index": 3,
+                "turn": 2,
+            },
+        ],
+    )
+
+    expect(page.locator(".bubble.document", has_text="long.pdf")).to_contain_text("cut short")
+    expect(page.locator(".bubble.document", has_text="scan.pdf")).to_contain_text("could not be read")
+
+
+def test_a_notice_frame_draws_a_notice_not_a_proactive_message(page, live_server):
+    _open(page, live_server(delay=0.0))
+
+    page.evaluate("() => handleFrame({ data: JSON.stringify({ type: 'notice', text: 'long.txt was cut' }) })")
+
+    expect(page.locator(".bubble.notice", has_text="long.txt was cut")).to_be_visible()
