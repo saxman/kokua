@@ -1576,7 +1576,13 @@ async def test_each_recorded_decision_reaches_the_channel_with_its_call(in_turn,
     ((conversation, item),) = ui.decisions
     assert conversation == "c1"
     event = approval_log.decisions["toolu_1"][0]
-    assert item == {"type": "approval_record", **event, "name": "execute_python", "arguments": {"code": "1"}}
+    assert item == {
+        "type": "approval_record",
+        **event,
+        "call_id": "toolu_1",
+        "name": "execute_python",
+        "arguments": {"code": "1"},
+    }
 
 
 async def test_the_call_id_is_the_one_set_when_the_gate_was_asked(monkeypatch, in_turn, approval_log):

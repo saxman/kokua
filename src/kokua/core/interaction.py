@@ -588,9 +588,11 @@ class HumanGate:
         """File one decision in the running turn's log, and hand it to the channel's catch-up record.
 
         Logged first and synchronously, so a cancellation landing in the channel call cannot lose the
-        record the store will keep. The channel's copy carries the call's name and arguments, which the
-        log leaves out, because a turn still running has no stored call yet for a switch-in to read them
-        from. No log (a gate asked outside any turn) records nothing.
+        record the store will keep. The channel's copy carries the call id, which is what joins it to its
+        call's card (the catch-up record keeps items in arrival order, so two calls of one round decided
+        in turn sit after both cards), and the call's name and arguments, which the log leaves out,
+        because a turn still running has no stored call yet for a switch-in to read them from. No log (a
+        gate asked outside any turn) records nothing.
         """
         log = current_approval_log.get()
         if log is None:
@@ -607,7 +609,8 @@ class HumanGate:
         if event is None:
             return
         await self._ui.note_decision(
-            conversation, {"type": "approval_record", **event, "name": name, "arguments": arguments}
+            conversation,
+            {"type": "approval_record", **event, "call_id": call_id, "name": name, "arguments": arguments},
         )
 
     async def _report_auto_approval(

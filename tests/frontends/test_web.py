@@ -4175,6 +4175,7 @@ _DECISION = {
     "model": "ollama:b",
     "reason": "harmless",
     "ts": "2026-12-10T09:00:00",
+    "call_id": "toolu_1",
     "name": "run_command",
     "arguments": {"command": "ls"},
 }
