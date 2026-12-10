@@ -121,6 +121,17 @@ def test_live_drops_a_displaced_turn_once_it_finishes():
     assert tracker.get("c1").handle is second, "clearing a displaced turn must not evict the live entry"
 
 
+def test_live_on_names_every_running_turn_of_one_conversation_displaced_ones_included():
+    tracker = TurnTracker()
+    first, second, elsewhere = _handle(), _handle(), _handle()
+    tracker.add("c1", TurnInfo(handle=first, started=1.0, preview="first"))
+    tracker.add("c2", TurnInfo(handle=elsewhere, started=1.5, preview="elsewhere"))
+    tracker.add("c1", TurnInfo(handle=second, started=2.0, preview="second"))
+    tracker.add("c1", TurnInfo(handle=_handle(done=True), started=3.0, preview="finished"))
+
+    assert tracker.live_on("c1") == [first, second]
+
+
 def test_live_omits_a_turn_that_has_already_finished():
     tracker = TurnTracker()
     tracker.add("c1", TurnInfo(handle=_handle(done=True), started=1.0, preview="done"))

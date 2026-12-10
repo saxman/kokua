@@ -398,8 +398,8 @@ class HumanGate:
     async def forget(self, conversation_id: str) -> None:
         """Drop what this gate keeps for a deleted conversation, and take down its cards still up.
 
-        Called once the conversation's turn has been cancelled and has settled, so none of its calls is
-        still waiting. What can remain is an off-screen auto-approval card, which only
+        Called once every turn on the conversation (displaced ones included) has been cancelled and has
+        settled, so none of its calls is still waiting. What can remain is an off-screen auto-approval card, which only
         :meth:`show_waiting` retires and which a deleted conversation will never get, so its Open control
         would point at nothing; and the show and leave counts, which would otherwise accumulate one entry
         per conversation for the life of the process.

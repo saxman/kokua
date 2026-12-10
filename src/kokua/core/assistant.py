@@ -1026,14 +1026,18 @@ class Assistant:
         """Delete without the pending refusal, for a caller that is not a front end: a scheduled task
         pruning its old runs, which runs on its own job task and so has no socket to block.
 
-        The gate forgets the conversation once its turn is cancelled and settled (the book waits for
-        that), so no waiting call of it is left to raise a card the forgetting would miss. In a
-        ``finally`` because a replacement that fails to build raises after the delete has happened.
+        Every turn on the conversation is cancelled, displaced ones included, not only the newest the
+        tracker's entry names: an older turn can hold the conversation's slot while its gated call waits
+        for the user, the book's delete waits on that slot, and on the web the select that would show the
+        call queues behind the delete on the same task, so sparing it would wedge the page. The book's
+        wait on the slot is what awaits them. The gate forgets the conversation once they have settled,
+        so no waiting call of it is left to raise a card the forgetting would miss. In a ``finally``
+        because a replacement that fails to build raises after the delete has happened.
         """
         if conversation_id == self._active_id:
             self._human.leave(conversation_id)
         try:
-            await self._book.delete(conversation_id, cancel_turn=self._cancel_turn)
+            await self._book.delete(conversation_id, cancel_turn=self._cancel_every_turn)
         finally:
             if not self._book.exists(conversation_id):
                 await self._human.forget(conversation_id)
@@ -1273,6 +1277,11 @@ class Assistant:
         info = self._tracker.get(conversation_id)
         if info is not None and not info.handle.done:
             info.handle.cancel()
+
+    def _cancel_every_turn(self, conversation_id: str) -> None:
+        """Cancel every turn still running on a conversation, displaced ones included, without awaiting."""
+        for handle in self._tracker.live_on(conversation_id):
+            handle.cancel()
 
     def current_settings(self) -> dict:
         """The effective runtime settings, in the wire shape a settings client reads."""

@@ -712,9 +712,10 @@ class ConversationBook:
         """Delete a conversation, switching away from it if it was the active one.
 
         Returns whether the deleted conversation was the active one (so the caller knows a switch
-        happened). ``cancel_turn`` cancels that conversation's in-flight turn: unlike select/create
-        this DOES cancel, but only the deleted conversation's own, because there is no conversation
-        left for it to keep persisting to.
+        happened). ``cancel_turn`` cancels that conversation's in-flight turns, displaced ones
+        included, since any of them can hold the slot this waits on: unlike select/create this DOES
+        cancel, but only the deleted conversation's own, because there is no conversation left for them
+        to keep persisting to.
 
         On a failure to build the replacement's agent, ``_activate`` reverts the pointer to the
         just-deleted id. Its store record and registry entry are already gone by then (the delete is

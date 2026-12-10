@@ -302,6 +302,33 @@ async def test_deleting_a_conversation_takes_its_cards_down_and_the_gate_forgets
             await task
 
 
+async def test_deleting_a_conversation_ends_a_displaced_turn_waiting_on_a_gated_call(tmp_path):
+    """The older of two turns on one conversation holds its slot while its call waits, and the delete
+    waits on that slot. Cancelling only the newer turn (the one the tracker's entry names) left the
+    delete waiting on a question the leave had just taken down, which wedged the web page's controls."""
+    from tests.fakes import _StreamsToolRequestOnce
+
+    client = _StreamsToolRequestOnce("update_config", {"section": "planning", "key": "plan_review", "value": "true"})
+    assistant = await Assistant.create(
+        _config(tmp_path, default_confirm=["config.update_config"]), FakeChannel(), client=client
+    )
+    await assistant.start()
+    conversation = assistant._active_id
+    assistant._submit_turn(ChannelMessage(text="turn planning review on", channel="fake"), conversation)
+    older = assistant._tracker.get(conversation).handle
+    async with asyncio.timeout(2.0):
+        while not assistant._human.approval.pending:
+            await asyncio.sleep(0.001)
+    assistant._submit_turn(ChannelMessage(text="/plan something else", channel="fake"), conversation)
+    newer = assistant._tracker.get(conversation).handle
+    assert newer is not older
+
+    await asyncio.wait_for(assistant.delete_conversation(conversation), timeout=2.0)
+
+    assert older.done and newer.done
+    assert not assistant._book.exists(conversation)
+
+
 async def test_foreground_turn_prompts_for_approval(tmp_path):
     from kokua.channels.web import streaming_conversation
 
