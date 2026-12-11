@@ -3,19 +3,24 @@
 ## Unreleased
 
 - **`kokua config check` reads your config.toml and tells you what is wrong with it.** Three groups:
-  whether the file is valid (the agent graph, the reviewers, the document collections, and the shape of
-  every approval entry, through the validators startup itself runs); what it leaves ungated that a fresh
-  install asks about (a writable collection with no document writer gated, an ungated profile write or
+  whether the file is valid (the agent graph, the reviewers, the document collections, the shape of
+  every approval entry, and whether each names a toolset its holders declare, as startup requires);
+  what it leaves ungated that a fresh install asks about (a writable collection with no document writer gated, an ungated profile write or
   collection add, a toolset section no agent declares), which are the startup notices read without
   starting; and where it has fallen behind the shipped defaults, since Kokua never rewrites your config.
   That last group is the one you could not get any other way: entries later releases added to
   `[security].locked_config_keys` and `[security].never_auto_approve`, and the `lifecycle` gate an entry
-  agent declaring `available = "all"` needs. It exits 0 clean, 1 with advisories, 2 when the file is
-  missing or would not start, and takes `--path` like `config init`. It builds no model client, no
-  toolset, and no session store, so it answers with your model server down. It is read-only: there is no
-  `--fix` and no migration command, because every line it reports is a decision about how much the
-  assistant may do unasked. New: `kokua.core.config_check`, and `confirm_advice` / `covering_entries` /
-  `toml_list_block` in `kokua.core.approval`, which the startup notices and the check now share.
+  agent declaring `available = "all"` needs. It never suggests a line that would fail startup: no floor
+  entry for a toolset no agent declares, and none a `review` list already reaches. It exits 0 clean or
+  with drift alone (a list you shortened on purpose stays drift, and you may loosen as well as tighten),
+  1 with a safety gap, 2 when the file is missing or would not start, and takes `--path` like
+  `config init`. It builds no model client, no toolset, and no session store, so it answers with your
+  model server down. It is read-only: there is no `--fix` and no migration command, because every line
+  it reports is a decision about how much the assistant may do unasked. New: `kokua.core.config_check`,
+  and `confirm_advice` / `toml_list_block` in `kokua.core.approval`, which the startup notices and the
+  check now share.
+- **A startup refusal for an approval entry no longer prints a doubled full stop** ("drop the gate.. An
+  entry matching no tool..."), where a fault ending in its own sentence met the join's.
 - **The scaffolded config no longer writes a `[github_backup]` header nothing reads.** The shipped
   `[agents.assistant]` does not declare that toolset, so every fresh install logged the
   configured-but-undeclared warning for it at startup, and the new check reported it. The header is

@@ -71,7 +71,10 @@ Reads the file and reports on it, in three groups.
 
 1. **Validity.** The file parses, and the agent graph, the reviewers, the document collections, and the
    shape of every approval entry check out. These are the same validators startup runs, called rather
-   than copied, so a refusal here is the sentence startup would have given.
+   than copied, so a refusal here is the sentence startup would have given. An approval entry naming an
+   installed toolset that its holders do not declare is refused too, as startup refuses it: in
+   `[assistant.tools]` or the `never_auto_approve` floor (the floor only with auto-approval on) when no
+   agent declares the toolset, and in an agent's own pair when that agent does not.
 2. **Safety gaps.** What this file leaves open that a fresh install asks about: an agent that can write
    a `writable` collection with neither document writer in its policy, one that can rewrite the profile
    or add a collection unasked, and a toolset section no agent declares, so nothing reads its settings.
@@ -81,10 +84,15 @@ Reads the file and reports on it, in three groups.
    [`[security].never_auto_approve`](#never_auto_approve) that your file never got, because Kokua never
    rewrites your config, and the `lifecycle` gate an entry agent declaring `available = "all"` needs
    (that agent was handed `reload` and `restart` by an upgrade, with nothing in its config to show it).
-   Safety-relevant lists only: this is not a diff of your file against the shipped example.
+   Safety-relevant lists only: this is not a diff of your file against the shipped example. It never
+   suggests an entry that would fail startup: no floor entry for a toolset no agent declares, and none a
+   `review` list already reaches. A list naming each tool of a toolset counts as having decided about it,
+   so `"lifecycle.reload"` and `"lifecycle.restart"` gate `lifecycle` as far as this check is concerned.
 
-It exits **0** when there is nothing to report, **1** when the file is valid and something is worth
-saying, and **2** when the file is missing or would not start. Each report names the line to add.
+It exits **0** when there is nothing to report or only drift, **1** when the file is valid and has a
+safety gap, and **2** when the file is missing or would not start. Drift alone does not fail the check
+because you may loosen as well as tighten: a list you shortened on purpose is drift for good, and a
+check that could never pass would teach a script to ignore it. Each report names the line to add.
 
 **It builds nothing and writes nothing.** No model client, no toolset, no session store, and no
 connection to an MCP server, so it answers with your model server down; and it never edits

@@ -299,7 +299,11 @@ def _init_config(args: argparse.Namespace) -> int:
 
 
 def _check_config(args: argparse.Namespace) -> int:
-    """Report on the config file: 0 clean, 1 with advisories, 2 when it would not start.
+    """Report on the config file: 0 clean or drift only, 1 with safety gaps, 2 when it would not start.
+
+    Drift alone exits 0 because a list shortened on purpose (design principle 6: loosening is the user's
+    call) is drift for good, and a check that could never pass for a deliberate choice teaches a script
+    to ignore its exit code.
 
     Reads and writes nothing else. There is no ``--fix`` and no migrate command: every drift this
     reports is a line a user has to decide about, and a rewrite of a hand-edited file is a worse
@@ -322,16 +326,40 @@ def _check_config(args: argparse.Namespace) -> int:
         print(f"{report.path} would not start:", file=sys.stderr)
         print(report.invalid, file=sys.stderr)
         return 2
-    if report.malformed:
-        count = len(report.malformed)
-        noun = "entry is" if count == 1 else "entries are"
-        print(f"{report.path} would not start: {count} approval {noun} malformed.", file=sys.stderr)
-        for entry in report.malformed:
-            print(f"  {entry.setting}: {entry.fault}", file=sys.stderr)
+    if report.malformed or report.unheld:
+        print("\n".join(format_refusals(report)), file=sys.stderr)
         return 2
 
     print("\n".join(format_check(report)))
-    return 1 if report.advisories else 0
+    return 1 if report.gaps else 0
+
+
+def format_refusals(report: "ConfigCheck") -> list[str]:
+    """The lines ``kokua config check`` prints for approval entries startup would refuse."""
+    count = len(report.malformed) + len(report.unheld)
+    noun = "entry" if count == 1 else "entries"
+    lines = [f"{report.path} would not start: startup refuses {count} approval {noun}."]
+    lines += [f"  {entry.setting}: {entry.fault}" for entry in report.malformed]
+    for unheld in report.unheld:
+        if unheld.agent is not None:
+            reason = (
+                f"{unheld.entry!r} names the {unheld.toolset!r} toolset, which {unheld.agent!r} does not hold, "
+                f"so this pair cannot gate it. Add {unheld.toolset!r} to [agents.{unheld.agent}.tools].available, "
+                "or drop the entry."
+            )
+        elif unheld.on_code_default:
+            reason = (
+                f"{unheld.entry!r} is in the built-in list, which applies because config.toml declares none, and "
+                f"names the {unheld.toolset!r} toolset, which no agent declares, so it holds nothing back. "
+                f"Declare {unheld.toolset!r} for an agent, or write the list to config.toml without it."
+            )
+        else:
+            reason = (
+                f"{unheld.entry!r} names the {unheld.toolset!r} toolset, which no agent declares, so it holds "
+                f"nothing back. Add {unheld.toolset!r} to an [agents.<name>.tools].available list, or drop the entry."
+            )
+        lines.append(f"  {unheld.setting}: {reason}")
+    return lines
 
 
 #: What the check cannot see, said in the output rather than left for a reader to infer: it starts
@@ -364,8 +392,8 @@ def format_check(report: "ConfigCheck") -> list[str]:
 
     lines = [f"Checked {report.path}", ""]
     lines += [
-        "Validity: the file parses, and every agent, reviewer, document collection, and approval entry "
-        "shape checks out.",
+        "Validity: the file parses, every agent, reviewer, and document collection checks out, and every "
+        "approval entry is well formed and names a toolset its holders declare.",
         _STARTUP_ONLY,
         "",
     ]

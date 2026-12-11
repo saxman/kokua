@@ -1428,7 +1428,9 @@ def resolve_gate_entries(
             names.update(resolved)
     if faults:
         noun = "entry" if len(faults) == 1 else "entries"
-        raise ConfigError(f"{setting} has {len(faults)} {noun} that would {effect}: {'; '.join(faults)}. {remedy}")
+        # A fault may end in a full stop (several end in `_GATE_GRAMMAR`), and the join supplies its own.
+        listed = "; ".join(fault.removesuffix(".") for fault in faults)
+        raise ConfigError(f"{setting} has {len(faults)} {noun} that would {effect}: {listed}. {remedy}")
     return frozenset(names)
 
 

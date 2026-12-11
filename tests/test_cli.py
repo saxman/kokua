@@ -385,14 +385,17 @@ def test_config_check_reports_nothing_for_a_fresh_init_file(monkeypatch, tmp_pat
     assert "Startup checks all three." in out  # says what it cannot see, having started nothing
 
 
-def test_config_check_reports_drift_and_exits_1(monkeypatch, tmp_path, capsys):
+def test_config_check_reports_drift_and_exits_0(monkeypatch, tmp_path, capsys):
+    """Drift is reported but does not fail the check: a list shortened on purpose is drift for good,
+    and a check that could never pass for a deliberate choice teaches a script to ignore it."""
+
     def behind(text: str) -> str:
         return text.replace('    "documents.embedding_model",\n', "", 1)
 
     code = _check(monkeypatch, tmp_path, behind)
 
     out = capsys.readouterr().out
-    assert code == 1
+    assert code == 0
     assert "Drift from the shipped defaults (1)" in out
     assert '[security].locked_config_keys does not cover "documents.embedding_model"' in out
     assert "there is no migration command" in out
@@ -415,6 +418,18 @@ def test_config_check_exits_2_naming_what_would_fail_startup(monkeypatch, tmp_pa
     captured = capsys.readouterr()
     assert code == 2
     assert "would not start" in captured.err and "nope" in captured.err
+    assert captured.out == ""
+
+
+def test_config_check_exits_2_for_an_entry_naming_a_toolset_no_agent_declares(monkeypatch, tmp_path, capsys):
+    code = _check(monkeypatch, tmp_path, lambda text: text.replace('"config", "mcp", ', '"config", ', 1))
+
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "would not start: startup refuses 1 approval entry." in captured.err
+    assert "[assistant.tools].confirm: 'mcp.add_mcp_server' names the 'mcp' toolset, which no agent declares" in (
+        captured.err
+    )
     assert captured.out == ""
 
 
