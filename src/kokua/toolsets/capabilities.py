@@ -83,7 +83,7 @@ def _compose_spec(
     # module alone (which is all `discover_toolsets` does to find `TOOLSET`) leaves `kokua.core` out
     # of `sys.modules` entirely, since nothing at this module's own top level reaches for it. A
     # module-scope import here would pull in `kokua.core.__init__`, which imports `assistant.py`, which
-    # (through `core/build.py`) reaches back into `toolsets/` -- the same cycle `compaction_for_window`'s
+    # (through `core/build.py`) reaches back into `toolsets/` -- the same cycle `make_worker_spawn_tool`'s
     # import below is deferred to dodge.
     from kokua.core.messaging import WORKER_SOURCE
     from kokua.registry.context import ToolsetContext
@@ -137,6 +137,9 @@ def _compose_spec(
     # composed it. `WORKER_SOURCE`, never `ENTRY_SOURCE`, for the same reason it is a worker's choice
     # there: this is an independent run, not the conversation's own cursor.
     spec["inbox"] = WORKER_SOURCE
+    # The label cannot equal a declared agent's name (validate_agents refuses ':' in one), so a composed
+    # worker always gets the default tier.
+    spec["tool_approval"] = state.gate_for(_SELECT_LABEL.format(name=name))
     if model:
         spec["model"] = model
     # Resolved rather than declared, for the reason `build_agent_specs` resolves them: AIMU reads a
@@ -276,42 +279,15 @@ def _make_compose_tool(state: "LiveState", *, remaining_depth: int | None, model
             if state.alert_soon is not None:
                 state.alert_soon(f"Composing {label} failed: {error}")
             return f"Could not compose {label!r}: {error}"
-        # Imported here rather than at module scope because aimu.aio.tools.builtin is the AIMU surface
-        # aimu_compat.require_aimu probes, and this module is reached whenever config is resolved (the
-        # settings table collects what every installed toolset declares), which happens on invocations
-        # that run before the preflight does. A module-scope import would turn a stale AIMU into a bare
-        # ImportError on those, instead of the fix the preflight prints.
-        from aimu.aio.tools.builtin import make_async_subagent_tool
-
-        # Function-scope for a second reason: core/build.py reaches toolsets/, so a module-scope import
-        # of core.agents here would close that cycle.
-        from kokua.core.agents import compaction_for_window
-        from kokua.core.metrics import record_event
+        # Function-scope because core/build.py reaches toolsets/, so a module-scope import of core.agents
+        # here would close that cycle.
+        from kokua.core.agents import make_worker_spawn_tool
         from kokua.core.subagents import spawn_call
         from kokua.core.transcripts import COMPOSE_SUBAGENT_TOOL_NAME
 
-        # The global default, not a per-agent cap: a composed worker is built per call and discarded
-        # with the call, so it is not an agent the config describes and [assistant].max_iterations is
-        # the only tier it has. Same reasoning as the model it is handed just above, and as the
-        # compaction beside it: [assistant.generation].context_length is the only window this worker
-        # has ever been given, since there is no [agents.<name>.generation] table for one composed
-        # per call.
-        spawn = make_async_subagent_tool(
-            model,
-            agent_types={label: spec},
-            max_depth=1,
-            # The label cannot equal a declared agent's name (validate_agents refuses ':' in one), so a
-            # composed worker always gets the default tier.
-            tool_approval=state.gate_for(_SELECT_LABEL.format(name=label)),
-            observer=state.observer,
-            # Missing until now, the same way `inbox` was: `_spawn_tool`/`make_delegation_tool` (the
-            # declared-worker factories) pass this too, and without it a composed worker's model calls
-            # never reach `current_metrics`, so the turn's own cost accounting silently excludes
-            # whatever it spent.
-            events=record_event,
-            max_iterations=state.config.max_iterations,
-            compaction=compaction_for_window(state.config.generation),
-        )
+        # `build_worker` falls back to the global cap and window: a composed worker is built per call and
+        # no [agents.*] table describes it.
+        spawn = make_worker_spawn_tool(state.config, state, model, {label: spec})
         # The worker's card stands in for this call's own tool block, so it carries what the call
         # was given, the capability names above all, which nothing else on the card would show.
         arguments = {"name": name, "tools": tools, "instructions": instructions, "task": task}

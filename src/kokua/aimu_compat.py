@@ -1,6 +1,6 @@
 """Startup preflight: confirm the installed AIMU is new enough to run Kokua.
 
-The ``aimu>=0.46.0`` requirement in ``pyproject.toml`` covers a normal install and nothing else. uv
+The ``aimu>=0.47.0`` requirement in ``pyproject.toml`` covers a normal install and nothing else. uv
 installs a ``[tool.uv.sources]`` path source *without* checking it against the version specifier -- a
 declared ``aimu>=0.99.0`` will happily install and lock a 0.13.1 sibling -- so in a development checkout
 the pin is not a constraint on the AIMU actually running. This module is what enforces the floor there.
@@ -354,9 +354,17 @@ import inspect
 from importlib.metadata import PackageNotFoundError, version
 from typing import Optional
 
-MINIMUM_AIMU = (0, 46, 0)
+MINIMUM_AIMU = (0, 47, 0)
 
-# The floor is 0.46.0, for `aimu.tools.approval.current_tool_call_id`, the id of the tool call an approval
+# The floor is 0.47.0, for `make_async_subagent_tool(build_agent=...)`, which `core/agents.py` builds every
+# delegated and composed worker through: AIMU makes the client from the spec's model and generation parameters
+# and hands it to Kokua's `build_worker`, which assembles the agent (its gate, inbox, tool groups, cap, and
+# compaction), so none of those ride a spec key any more. The probe stays on `SemanticMemoryStore.close`, on
+# the 0.28.0 reasoning: an older AIMU raises `TypeError` for the unknown argument while a conversation's agent is
+# wired, which is loud. What the floor alone covers is builder mode's closed spec (a key Kokua stopped sending is
+# refused rather than applied), pinned by behavior in `tests/test_aimu_compat.py`.
+#
+# Previously, from 0.46.0: the floor was 0.46.0, for `aimu.tools.approval.current_tool_call_id`, the id of the tool call an approval
 # policy is being asked about, which AIMU's loops set around each policy call. Kokua records every approval
 # decision under that id (`core/approval_log.py`) and replays it on the call's card, and the join is the call
 # id or nothing: matching a decision to a call by name and arguments cannot tell two identical calls apart.

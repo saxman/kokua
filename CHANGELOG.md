@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **Workers are built by Kokua, through AIMU's `build_agent`.** A delegated or composed worker used to be
+  described to AIMU as a spec carrying its gate, inbox, tool groups, round cap, and window; AIMU now makes
+  the client from the spec's model and generation parameters and Kokua's `build_worker` assembles the
+  agent, so each fallback (the global cap, the global window) lives in one function you can read instead of
+  in a factory tier. No behavior changes: workers keep the `subagent-<type>` names their cards and
+  transcripts key on. New: `build_worker`, `aimu_spec`, `make_worker_spawn_tool` in `kokua.core.agents`.
+- **Requires [AIMU](https://github.com/saxman/aimu) 0.47.0 or newer.** Today the floor is **0.47.0**, whose
+  `make_async_subagent_tool(build_agent=...)` the above builds through. An older AIMU fails loudly (a
+  `TypeError` for the unknown argument while a conversation's agent is wired), so the preflight's probe
+  stays on `SemanticMemoryStore.close`; `tests/test_aimu_compat.py` pins that builder mode refuses the spec
+  keys Kokua stopped sending.
+
 ## 0.4.0 (2026-12-10)
 
 Approvals that wait for you: switch conversations while a turn runs and its gated tool calls wait for your
@@ -44,7 +58,7 @@ settings save is refused while anything waits, and AIMU 0.46.0 as the floor.
   says which conversation is waiting and changes nothing. The check is a snapshot, so a call still under
   review can still make a save wait; letting a save apply without draining turns is
   [#61](https://github.com/saxman/kokua/issues/61). New: `DecisionWaiting`.
-- **Requires [AIMU](https://github.com/saxman/aimu) 0.46.0 or newer.** Today the floor is **0.46.0**, whose
+- **The AIMU floor moved to 0.46.0,** whose
   tool loops set `aimu.tools.approval.current_tool_call_id` while they ask the approval policy, which is
   how each decision above is filed under its call. An older AIMU fails loudly (Kokua imports the variable
   at module scope), so the preflight's probe stays on `SemanticMemoryStore.close`;

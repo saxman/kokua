@@ -334,8 +334,8 @@ declared agent spawned, because a redirection the user meant for the work is use
 the supervisor. A shared queue would let whichever reader drained first consume a message the others never
 saw, so the bus is append-only and each run opens its own cursor over it. Two sources decide which
 cursor: `ENTRY_SOURCE` opens the bus's *entry* cursor and goes to every run of the entry
-agent, while `WORKER_SOURCE` opens an independent one and rides the spec of every worker Kokua spawns,
-whether `build_agent_specs` wrote that spec for a declared agent or `compose_subagent` built it per
+agent, while `WORKER_SOURCE` opens an independent one and goes to every worker Kokua spawns,
+whether `build_agent_specs` wrote that worker for a declared agent or `compose_subagent` built it per
 call. The distinction
 is load-bearing rather than tidy, because `close()` measures what is left over from the entry cursor's
 position. Hand the entry agent a worker-shaped source and that position never moves, so every message
@@ -407,15 +407,15 @@ Five run shapes can receive a message mid-turn, and the differences between them
 shapes rather than from different rules. A plain reactive turn is the simple case. Every entry-agent
 run inside a `/plan` turn shares the one entry cursor, since a cursor belongs to a turn and not to a
 run, so a message one of those runs delivered is not re-submitted by the one after it. A spawned worker
-reads through its spec, which `build_agent_specs` writes unconditionally: a stated exception to "a
+reads through the source `build_worker` hands its agent, which `build_agent_specs` writes unconditionally: a stated exception to "a
 capability is declared, never defaulted", because the value is not a per-worker setting but the one
 process-wide source that resolves whichever turn is running when a reader is opened, and a worker with
 no turn around it gets a drain that returns nothing. A worker `toolsets/capabilities.py`'s
 `compose_subagent` builds per call reaches the same place by a different route, and is the one run
 shape whose source was added for two reasons rather than one: that tool builds its own spawn tool
 instead of going through `build_agent_specs`, and for a while passed no `inbox` (nor `events`, the same
-omission one subsystem over), so a composed worker could not receive a message mid-turn. It writes both
-now, and delivery is only half of why `inbox` is unconditional there: a run that opens no reader mints
+omission one subsystem over), so a composed worker could not receive a message mid-turn. Both reach it
+now through `build_worker`, and delivery is only half of why `inbox` is unconditional there: a run that opens no reader mints
 no address, which leaves `current_address` holding whatever its caller set, so `send_message` would
 have attributed a composed worker's message to the agent that composed it. `capabilities` and
 `messaging` are both in the shipped default `[agents.assistant.tools].available`, so that was reachable on a
@@ -558,7 +558,7 @@ sibling's by accident, and there is no mode to branch on.
   what widens is one task's reach, never a persistent agent's.
 - **Delegation nesting is Kokua's, not AIMU's.** AIMU's `max_depth` gives every level the same worker
   menu, which cannot express a graph where each agent has its own targets, so `build_agent_specs`
-  recurses over `delegates_to` and calls AIMU with `max_depth=1` at every level. `validate_agents`
+  recurses over `delegates_to` and builds each worker through `build_agent`, so AIMU never recurses itself. `validate_agents`
   proving the graph acyclic is what makes that recursion terminate, which is why a cycle is a startup
   error and not a style complaint.
 - **A runtime MCP change is applied by rebuilding the delegate.** A worker's tools are snapshotted when
@@ -663,7 +663,7 @@ and step 6 its *approval* axis:
    AIMU's `available_tools` and `load_tools`. A deferred MCP server that is not connected refuses to
    build, and a failing build alerts the user through `LiveState.alert_soon` before AIMU turns the
    exception into the model's `Could not load` result; the group stays loadable. A delegated worker gets
-   the same groups through its spawn spec's `"tool_groups"` key.
+   the same groups through the agent `build_worker` builds for it.
 5. **Build.** `registry.build_tools(toolsets, ctx)` calls each `Toolset.build(ctx)` and concatenates,
    deduplicating by `__name__` and keeping the first, so availability order (trust order, for `"all"`)
    decides a collision among toolsets built together. A deferred toolset loaded later is settled by AIMU
@@ -721,8 +721,8 @@ and step 6 its *approval* axis:
    loaders at all is a separate question, `agents.loadable_toolsets`, which follows wiring in leaving
    the entry agent's skills out of its deferred set.)
    `HumanGate.approve(agent, name, arguments)` then looks the calling agent's policy up at call time. The
-   gate is bound to each agent's name through `LiveState.gate_for`: the entry agent gets its own, a delegated worker gets its own through the spawn
-   spec's `"tool_approval"` key (AIMU 0.37.0), and a composed worker is bound to `composed:<label>` and
+   gate is bound to each agent's name through `LiveState.gate_for`: the entry agent gets its own, a delegated worker gets its own through the agent
+   `build_worker` builds for it, and a composed worker is bound to `composed:<label>` and
    always judged by the default tier. `:` and `[` are therefore reserved in agent names.
 
 The prompt is assembled from the same split, in `agents.assemble_system_message`. For the entry
@@ -1560,7 +1560,15 @@ now: the method has a default implementation on the ABC (read everything, keep t
 messages), correct anywhere and slow where a full read is expensive, so a name lookup cannot tell
 `TinyDBSessionStore`'s override from a plain inheritance of the default.
 
-The floor is now **`aimu>=0.46.0`**, for `aimu.tools.approval.current_tool_call_id`, the id of the tool
+The floor is now **`aimu>=0.47.0`**, for `make_async_subagent_tool(build_agent=...)`, which `core/agents.py`
+builds every delegated and composed worker through. AIMU makes the client from the spec's `model` and
+`generate_kwargs` and hands it to `build_worker`, which assembles the agent, so a worker's gate, inbox,
+tool groups, cap, and window are no longer spec keys (builder mode refuses them). An older AIMU raises
+`TypeError` for the unknown argument while a conversation's agent is wired, which is loud, so the probe stays
+where 0.42.0 put it; what only the floor covers is builder mode's refusal of the retired keys, pinned by
+behavior in `tests/test_aimu_compat.py`.
+
+Before it, the floor was `aimu>=0.46.0`, for `aimu.tools.approval.current_tool_call_id`, the id of the tool
 call an approval policy is being asked about, which AIMU's loops set around each policy call. Kokua records
 every approval decision under that id and replays it beside its call, and the join is the call id or
 nothing. `core/interaction.py` imports the variable at module scope, so an older AIMU fails loudly on
@@ -1714,8 +1722,8 @@ and `toolsets/fs_write.py` partition one group with, after AIMU put `write_file`
 declaring `fs`, on an upgrade, with no config change and nothing reported. `edit_document` and a
 read-before-replace guard on `save_document` close the other silent one, since `read_document` now
 returns a window and replacing a whole document from a windowed read deleted everything past the window
-(a 3,000-line document came back 51 lines long). And `compaction` is a spec key `core/agents.py` writes
-per worker from a declared `context_length`, so a long delegation compacts what its requests send rather
+(a 3,000-line document came back 51 lines long). And `compaction` is a window `core/agents.py` builds into
+each worker from a declared `context_length`, so a long delegation compacts what its requests send rather
 than dying in its window (since AIMU 0.40.0 that is `chain(mask(budget), trim(budget))`: old results
 masked in place with notes naming each message and the `get_message` tool the worker then carries, whole
 messages dropped only as a backstop, and the worker's own history left whole).

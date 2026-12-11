@@ -51,7 +51,7 @@ Line length is 120 (configured in `pyproject.toml`). Run lint + tests before com
 
 ## AIMU dependency (important)
 
-Kokua is built on the [AIMU](https://github.com/saxman/aimu) library and requires `aimu>=0.46.0`. That
+Kokua is built on the [AIMU](https://github.com/saxman/aimu) library and requires `aimu>=0.47.0`. That
 floor is the requirement that ships in the wheel. Separately, `[tool.uv.sources]` points AIMU at
 `{ path = "../aimu", editable = true }`, so `uv sync` here installs the sibling checkout live: the two
 projects are developed together and architectural changes move code across the boundary.
@@ -60,7 +60,7 @@ Consequences for working in this repo:
 
 - **The version floor does not constrain your sibling checkout.** uv installs a path source without
   checking it against the specifier (a declared `aimu>=0.99.0` installs a 0.13.1 sibling and locks it
-  without complaint), so `>=0.46.0` governs an installed Kokua and nothing about your working copy.
+  without complaint), so `>=0.47.0` governs an installed Kokua and nothing about your working copy.
   Do not read the pin as a guarantee about the AIMU you are running.
 - **So a sibling on an older branch is the failure mode to expect, and the startup preflight is what
   catches it.** `kokua.aimu_compat` checks the version floor plus one capability probe, and prints the
@@ -483,8 +483,8 @@ Consequences for working in this repo:
   still passes a fixed mapping, so it never grows. It is the 0.28.0 case: an older AIMU `dict()`s the
   callable and raises `TypeError` the moment a whole grant's tools are built, which is loud, so the probe
   slot stayed on a silent capability. `tests/test_aimu_compat.py` pins the per-call read.
-  **AIMU 0.46.0 is the current floor, for `aimu.tools.approval.current_tool_call_id`, and the probe still
-  stays on `SemanticMemoryStore.close`.** AIMU's tool loops set that `ContextVar` to the id of the call the
+  **AIMU 0.46.0 was the floor until 0.47.0, for `aimu.tools.approval.current_tool_call_id`, and the probe
+  stayed on `SemanticMemoryStore.close`.** AIMU's tool loops set that `ContextVar` to the id of the call the
   approval policy is being asked about, around the policy call and in the call's own task, so concurrent
   dispatch cannot cross ids. Kokua records every approval decision under it (`core/approval_log.py`) and
   replays each beside its call, and the join is the call id or nothing: matching by name and arguments
@@ -494,6 +494,16 @@ Consequences for working in this repo:
   never set it would record no decision, with nothing in the UI and only a log warning per decision;
   `tests/test_aimu_compat.py` pins that by behavior through `_AsyncToolLoop`'s real non-streaming dispatch,
   for a plain and a coroutine policy (Kokua's gate is the second).
+  **AIMU 0.47.0 is the current floor, for `make_async_subagent_tool(build_agent=...)`, and the probe still
+  stays on `SemanticMemoryStore.close`.** `core/agents.py` builds every delegated and composed worker
+  through it: AIMU makes the client from the spec's `model` and `generate_kwargs` and hands it to Kokua's
+  `build_worker`, which assembles the agent, so a worker's gate, inbox, tool groups, round cap, and
+  compaction no longer ride spec keys (builder mode closes the spec to a menu label, a model, and generation
+  parameters, and a spec naming `inbox`, `compaction`, `tool_approval`, or `tool_groups` raises). Kokua's
+  worker dicts keep their keys; `aimu_spec` is the projection AIMU sees. It is the 0.28.0 case: an older AIMU
+  raises `TypeError` for the unknown `build_agent` argument while a conversation's agent is wired, which is
+  loud, so the probe slot stayed on a silent capability. What only the floor covers is builder mode's
+  refusal of the retired keys, which `tests/test_aimu_compat.py` pins by behavior.
 - **Without `../aimu`** (CI, a fresh clone, or just running Kokua), `uv sync --no-sources` resolves AIMU
   from PyPI. Nothing in `pyproject.toml` needs editing for that any more.
 - **Both console scripts route through `kokua.cli`** so they share that preflight. `kokua-web` is
@@ -606,7 +616,7 @@ change. Full rationale, with the code that backs each claim, is in
    resolves it on whichever build comes first, refusing every build of that toolset while the entry
    matches nothing, so a misnamed gate fails closed. `core/approval.py`'s
    `resolve_approval_policies` turns those entries into one policy per agent, and the gate is bound
-   to each agent's own name (a delegated worker's through the spawn spec's `"tool_approval"` key, a
+   to each agent's own name (a delegated worker's through `build_worker`, which hands it to the agent it builds, a
    composed worker as `composed:<label>` on the default tier), so `HumanGate.approve` matches the calling
    agent's own tool names, which is why a prefix cannot discriminate at call time and is not meant to. A
    pair is declared or inherited whole, never merged per key. Prefer the bare toolset where the

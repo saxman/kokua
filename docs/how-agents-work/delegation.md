@@ -136,24 +136,24 @@ argument in it is a decision worth reading:
 
 ```python
     return make_async_subagent_tool(
-        config.default_model,
-        agent_types=build_agent_specs(config, state, delegator),
-        tool_approval=state.gate_for(DEFAULT_POLICY),
-        observer=observer,
+        model,
+        agent_types={name: aimu_spec(worker) for name, worker in workers.items()},
+        build_agent=lambda agent_type, client: build_worker(agent_type, workers[agent_type], client, config),
+        observer=state.observer,
         events=record_event,
     )
 ```
 
-`config.default_model`, not the caller's own client, so a worker declaring no model runs on the
-configured default rather than inheriting whatever the delegator was pinned to. `tool_approval` here is only
-the factory-level gate, bound to the default tier; Kokua spawns by agent type, and each spec
-`build_agent_specs` writes carries its own `"tool_approval"`, the same human gate bound to that worker's
+`model` is `config.default_model`, not the caller's own client, so a worker declaring no model runs on the
+configured default rather than inheriting whatever the delegator was pinned to. AIMU sees only a menu
+label, a model, and generation parameters per worker (`aimu_spec`); it makes the client from those and
+hands it to `build_worker`, which builds the agent and gives it the human gate bound to that worker's
 name, so a worker's `execute_python` is judged by the worker's own approval policy and routed to you, not
 silently allowed. `events=record_event` is what makes the
 worker's model calls count into the delegating turn's cost record, which is newer than it sounds and is
 one of the capabilities Kokua's AIMU floor exists to guarantee.
 
-`build_agent_specs` builds one spec per target, and the first line of each is load-bearing:
+`build_agent_specs` builds one worker dict per target, and the first line of each is load-bearing:
 
 ```python
         specs[name] = {
@@ -164,10 +164,11 @@ one of the capabilities Kokua's AIMU floor exists to guarantee.
 ```
 
 The `"tool_approval"` line binds that worker's gate to its own name, so its calls are judged by its own
-approval policy rather than its delegator's. AIMU reads a spec's first line as that role's menu label, which is the line the transcript above shows
+approval policy rather than its delegator's; `build_worker` passes it to the agent it builds. AIMU reads
+the `system_message`'s first line as that role's menu label, which is the line the transcript above shows
 the model choosing between. Change a `description` in `config.toml` and you change how delegation is
 routed. Nesting is Kokua's own rather than AIMU's: a target that itself delegates gets its own spawn
-tool injected into its spec, and AIMU is called with `max_depth=1` at each level, which is why
+tool injected into its worker dict, and AIMU never recurses itself, which is why
 `validate_agents` proving the graph acyclic is a startup error and not a style complaint.
 
 **`capabilities` composes a worker instead of naming one.** An agent declaring that toolset holds

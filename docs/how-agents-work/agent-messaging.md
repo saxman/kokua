@@ -236,7 +236,7 @@ registers `send_message(to, text)` and `list_agents()` through the `kokua.toolse
 agent holds them because its `[agents.<name>.tools].available` names `messaging`. The shipped config names it on
 the entry agent and on all three shipped workers, and the two cases are declared for different reasons,
 which is worth separating because it is easy to say "both directions need it" and be wrong. **Being a
-recipient needs no toolset at all**: a worker receives because the loop drains the reader its spec
+recipient needs no toolset at all**: a worker receives because the loop drains the reader its agent
 opened, with nothing declared. So what the three workers' declaration buys is the ability to *send*,
 which is both permitted worker directions (to a sibling, and to the parent). What the **entry agent's**
 declaration buys is different: `list_agents`, and the broadcast-before-spawn route above, which is the

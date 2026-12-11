@@ -1545,7 +1545,6 @@ async def test_a_worker_composed_with_a_deferred_toolset_is_gated_by_the_pending
     """The only declared holder of ``mcp`` defers it, so it is unbuilt at startup and its approval entry is
     pending. Composing a worker with ``mcp`` builds it through ``build_tools``, which resolves the entry
     before any tool reaches the worker, so the worker's own policy gates ``add_mcp_server``."""
-    import kokua.core.agents  # noqa: F401  (bind the real spawn factory before the patch below)
     from kokua.config.schema import AgentConfig
     from kokua.registry.context import ToolsetContext
     from kokua.toolsets.capabilities import make_capability_tools
@@ -1557,7 +1556,7 @@ async def test_a_worker_composed_with_a_deferred_toolset_is_gated_by_the_pending
 
             return spawn_subagent
 
-    monkeypatch.setattr("aimu.aio.tools.builtin.make_async_subagent_tool", _Spawn())
+    monkeypatch.setattr("kokua.core.agents.make_async_subagent_tool", _Spawn())
     config = _config(
         tmp_path,
         agents={"assistant": AgentConfig(available=["time", "mcp", "capabilities"], resident=["time", "capabilities"])},
@@ -1594,8 +1593,8 @@ async def test_a_real_mcp_tool_shadowed_by_fs_is_reported_at_startup(tmp_path, m
     monkeypatch.setattr(aio.MCPClient, "connect", fake_connect)
     captured: list = []
 
-    def fake_make(model, *, agent_types, tool_approval, **kwargs):
-        captured.append(agent_types)
+    def fake_make(config, state, model, workers):
+        captured.append(workers)
 
         async def spawn_subagent(agent_type: str, task: str) -> str:
             """menu"""
@@ -1606,7 +1605,7 @@ async def test_a_real_mcp_tool_shadowed_by_fs_is_reported_at_startup(tmp_path, m
         spawn_subagent.__tool_spec__ = {"function": {"name": "spawn_subagent"}}
         return spawn_subagent
 
-    monkeypatch.setattr(agents_mod, "make_async_subagent_tool", fake_make)
+    monkeypatch.setattr(agents_mod, "make_worker_spawn_tool", fake_make)
     agents = {
         "assistant": AgentConfig(available=["time"], delegates_to=["explorer"]),
         "explorer": AgentConfig(description="Explores.", available=ALL_TOOLSETS, resident=["fs", "files"]),
@@ -1631,7 +1630,7 @@ async def test_a_real_mcp_tool_shadowed_by_fs_is_reported_at_startup(tmp_path, m
 
 
 def _serve_mcp_tools(monkeypatch, *names: str) -> list:
-    """Every MCP server connects offering ``names``; returns the ``agent_types`` each spawn tool is built with."""
+    """Every MCP server connects offering ``names``; returns the worker dicts each spawn tool is built over."""
     import kokua.core.agents as agents_mod
     from aimu import aio
     from tests.fakes import _FakeMCP, _fake_mcp_tool
@@ -1642,8 +1641,8 @@ def _serve_mcp_tools(monkeypatch, *names: str) -> list:
     monkeypatch.setattr(aio.MCPClient, "connect", fake_connect)
     captured: list = []
 
-    def fake_make(model, *, agent_types, tool_approval, **kwargs):
-        captured.append(agent_types)
+    def fake_make(config, state, model, workers):
+        captured.append(workers)
 
         async def spawn_subagent(agent_type: str, task: str) -> str:
             """menu"""
@@ -1654,7 +1653,7 @@ def _serve_mcp_tools(monkeypatch, *names: str) -> list:
         spawn_subagent.__tool_spec__ = {"function": {"name": "spawn_subagent"}}
         return spawn_subagent
 
-    monkeypatch.setattr(agents_mod, "make_async_subagent_tool", fake_make)
+    monkeypatch.setattr(agents_mod, "make_worker_spawn_tool", fake_make)
     return captured
 
 
@@ -1934,7 +1933,6 @@ async def test_a_deferred_read_only_part_loads_with_the_write_gate_pending(tmp_p
 
 
 async def test_a_worker_composed_with_a_read_only_part_leaves_the_write_gate_resolvable(tmp_path, monkeypatch):
-    import kokua.core.agents  # noqa: F401  (bind the real spawn factory before the patch below)
     from kokua.registry.context import ToolsetContext
     from kokua.toolsets.capabilities import make_capability_tools
     from tests.fakes import install_binder
@@ -1946,7 +1944,7 @@ async def test_a_worker_composed_with_a_read_only_part_leaves_the_write_gate_res
 
             return spawn_subagent
 
-    monkeypatch.setattr("aimu.aio.tools.builtin.make_async_subagent_tool", _Spawn())
+    monkeypatch.setattr("kokua.core.agents.make_async_subagent_tool", _Spawn())
     install_binder(monkeypatch)
     agents = {"assistant": AgentConfig(available=["time", "binder", "capabilities"], resident=["time", "capabilities"])}
     config = _config(tmp_path, agents=agents, default_confirm=["binder.write_binder"], default_review=[])

@@ -46,7 +46,7 @@ async def _mcp_tools(assistant) -> list:
 
 @pytest.fixture
 def delegates(monkeypatch):
-    """Record the ``agent_types`` every ``spawn_subagent`` delegate is built with, newest last.
+    """Record the worker dicts every ``spawn_subagent`` delegate is built with, newest last.
 
     A runtime MCP add or remove is applied by REBUILDING each live agent's delegate, since an agent that
     does not declare the server never holds its callables. Capturing what each rebuild was handed is how
@@ -56,14 +56,13 @@ def delegates(monkeypatch):
     import kokua.core.agents as agents_mod
 
     built: list[set[str]] = []
-    real = agents_mod.make_async_subagent_tool
+    real = agents_mod.make_worker_spawn_tool
 
-    def capturing(model, **kwargs):
-        types = kwargs.get("agent_types") or {}
-        built.append({fn.__name__ for spec in types.values() for fn in spec["tools"]})
-        return real(model, **kwargs)
+    def capturing(config, state, model, workers):
+        built.append({fn.__name__ for worker in workers.values() for fn in worker["tools"]})
+        return real(config, state, model, workers)
 
-    monkeypatch.setattr(agents_mod, "make_async_subagent_tool", capturing)
+    monkeypatch.setattr(agents_mod, "make_worker_spawn_tool", capturing)
     return built
 
 

@@ -415,7 +415,7 @@ next spawn; MCP servers arrive at the next reload or restart:
 The mechanism is one refresh. After each skill write, `LiveState.refresh_skills` rescans the skills
 folder into the registry, keeping every other entry as startup registered it, then rebuilds every live
 agent's `spawn_subagent`, the same path `add_mcp_server` already uses. A worker is built fresh per spawn
-from its spec, and `compose_subagent` reads the registry on every call, so neither needs any running
+by `build_worker`, and `compose_subagent` reads the registry on every call, so neither needs any running
 agent's prompt touched. A conversation whose agent has not been built reads the new registry when it is.
 (A revised description reaches the entry agent's own catalogue only in a fresh conversation, since its
 prompt is not rewritten mid-run; a revised body applies the next time any agent activates the skill.)
@@ -547,8 +547,8 @@ call. Kokua resolves one policy per agent after every agent is wired (a tool nam
 toolset has been built, which is also why an entry for a deferred toolset waits for its
 [build](#what-a-load-checks-approval-before-any-tool-is-callable)), and binds the human gate to the
 agent's name. The entry agent's gate is its own.
-A delegated worker's gate rides in its spawn spec's `"tool_approval"` key (AIMU 0.37.0), bound to that
-worker's name, so a `coder` that declares `confirm = ["fs_write"]` is held to that and a `researcher`
+A delegated worker's gate reaches it through `build_worker`, which hands the agent it builds the gate
+bound to that worker's name, so a `coder` that declares `confirm = ["fs_write"]` is held to that and a `researcher`
 inheriting the default is held to the default.
 
 A composed worker (`compose_subagent`, which builds one for a single task) is not an agent the config

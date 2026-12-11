@@ -293,20 +293,72 @@ def test_a_spec_omits_generate_kwargs_when_nothing_is_declared_anywhere(tmp_path
     assert "generate_kwargs" not in build_agent_specs(config, state, "assistant")["researcher"]
 
 
-def test_every_spec_key_kokua_writes_is_one_aimu_accepts():
-    """AIMU validates a spec when the spawn tool is built, so a typo here would fail at agent build."""
-    from aimu.tools.builtin import SUBAGENT_SPEC_KEYS
+def test_aimu_sees_only_the_keys_it_applies(tmp_path):
+    """AIMU's builder mode refuses every spec key but these three at factory-call time, so Kokua's richer
+    worker dict must be projected down; the real factory accepting the projection is the proof."""
+    from aimu.aio.tools.builtin import make_async_subagent_tool
 
-    assert {
-        "system_message",
-        "tools",
-        "model",
-        "thinking",
-        "generate_kwargs",
-        "max_iterations",
-        "compaction",
-        "inbox",
-    } <= SUBAGENT_SPEC_KEYS
+    from kokua.core.agents import aimu_spec
+    from tests.conftest import TEST_DEFAULT_MODEL
+
+    agents = {
+        "assistant": AgentConfig(delegates_to=["researcher"]),
+        "researcher": AgentConfig(available=["web"], model="ollama:qwen3:8b", max_iterations=25),
+    }
+    config, state = _state(tmp_path, agents)
+    config.generation = {"temperature": 0.2}
+    workers = build_agent_specs(config, state, "assistant")
+    for worker in workers.values():
+        assert set(aimu_spec(worker)) <= {"system_message", "model", "generate_kwargs"}
+    make_async_subagent_tool(
+        TEST_DEFAULT_MODEL,
+        agent_types={n: aimu_spec(w) for n, w in workers.items()},
+        build_agent=lambda agent_type, client: None,
+    )
+
+
+def _worker_agent(config, state, name, delegator="assistant", client=None):
+    from kokua.core.agents import build_worker
+    from tests.helpers import MockAsyncModelClient
+
+    workers = build_agent_specs(config, state, delegator)
+    return build_worker(name, workers[name], client or MockAsyncModelClient([]), config), workers[name]
+
+
+def test_a_spawned_worker_is_built_with_its_own_gate_inbox_groups_and_cap(tmp_path):
+    from aimu import aio
+
+    agents = {
+        "assistant": AgentConfig(delegates_to=["researcher"]),
+        "researcher": AgentConfig(available=["web"], max_iterations=25),
+    }
+    config, state = _state(tmp_path, agents)
+    agent, worker = _worker_agent(config, state, "researcher")
+    assert isinstance(agent, aio.Agent) and agent.name == "subagent-researcher"
+    assert agent.tool_approval is worker["tool_approval"]
+    assert agent.inbox is WORKER_SOURCE
+    assert [g.name for g in agent.tool_groups] == [g.name for g in worker["tool_groups"]]
+    assert agent.max_iterations == 25
+    assert agent.concurrent_tool_calls is True
+
+
+def test_an_undeclared_cap_and_window_fall_back_to_the_assistant_defaults(tmp_path):
+    agents = {"assistant": AgentConfig(delegates_to=["plain"]), "plain": AgentConfig(available=["web"])}
+    config, state = _state(tmp_path, agents)
+    config.max_iterations = 17
+    config.generation = {"context_length": 8000}
+    agent, worker = _worker_agent(config, state, "plain")
+    assert "max_iterations" not in worker
+    assert agent.max_iterations == 17
+    assert agent.compaction is not None
+
+
+def test_two_spawns_of_one_type_get_distinct_agents(tmp_path):
+    agents = {"assistant": AgentConfig(delegates_to=["researcher"]), "researcher": AgentConfig(available=["web"])}
+    config, state = _state(tmp_path, agents)
+    first, _ = _worker_agent(config, state, "researcher")
+    second, _ = _worker_agent(config, state, "researcher")
+    assert first is not second and first.tools is not second.tools
 
 
 def test_a_spec_carries_a_trimmer_sized_to_the_window_its_agent_resolves(tmp_path):
@@ -495,7 +547,10 @@ def test_a_nested_delegate_is_built_with_the_resolved_default(tmp_path, monkeypa
     monkeypatch.setattr(agents_mod, "make_async_subagent_tool", fake_make)
     agents_mod.build_agent_specs(config, state, "assistant")
     assert [model for model, _ in captured] == [TEST_DEFAULT_MODEL]
-    assert [kwargs["max_iterations"] for _, kwargs in captured] == [config.max_iterations]
+    from tests.helpers import MockAsyncModelClient
+
+    helper = captured[0][1]["build_agent"]("helper", MockAsyncModelClient([]))
+    assert helper.max_iterations == config.max_iterations
     assert config.max_iterations_for("lead") == 25  # so the assertion above could have failed
 
 
@@ -594,10 +649,10 @@ def test_a_spec_omits_the_cap_when_its_agent_declares_none(tmp_path):
     assert "max_iterations" not in build_agent_specs(config, state, "assistant")["researcher"]
 
 
-def test_the_spawn_tool_is_built_with_the_global_cap_not_the_delegators(tmp_path, monkeypatch):
-    """The inheritance bug this guards against: since a spec without the key falls back to the tool's
-    value, passing max_iterations_for(delegator) would make an undeclared worker inherit its delegator's
-    pin, which is the one thing max_iterations_for promises not to do."""
+def test_a_worker_without_a_cap_gets_the_global_one_not_the_delegators(tmp_path, monkeypatch):
+    """The inheritance bug this guards against: falling back to max_iterations_for(delegator) would make
+    an undeclared worker inherit its delegator's pin, which is the one thing max_iterations_for promises
+    not to do."""
     agents = {
         "assistant": AgentConfig(delegates_to=["researcher"], max_iterations=40),
         "researcher": AgentConfig(available=["web"]),
@@ -605,7 +660,10 @@ def test_the_spawn_tool_is_built_with_the_global_cap_not_the_delegators(tmp_path
     config, state = _state(tmp_path, agents)
     config.max_iterations = 10
     agent = _FakeAgent("assistant", "ollama:qwen3:8b")
-    assert _captured_spawn_kwargs(monkeypatch, config, state, agent)["max_iterations"] == 10
+    from tests.helpers import MockAsyncModelClient
+
+    build_agent = _captured_spawn_kwargs(monkeypatch, config, state, agent)["build_agent"]
+    assert build_agent("researcher", MockAsyncModelClient([])).max_iterations == 10
 
 
 def test_the_documented_introspector_can_both_export_a_conversation_and_read_the_export(tmp_path):

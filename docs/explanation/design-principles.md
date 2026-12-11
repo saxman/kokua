@@ -321,7 +321,7 @@ write against the user's own patterns, and `LOCK_AXIOM` beside it is the single 
 [`core/interaction.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/interaction.py)'s `HumanGate.approve` is a name match
 against the tool names startup resolved *the calling agent's own* policy down to, so a worker's call is
 judged by the worker's policy (the gate is bound to each agent's name, and carried to a delegated worker
-by its spawn spec's `"tool_approval"` key), and a proactive turn auto-denies rather than running a gated
+by `build_worker`), and a proactive turn auto-denies rather than running a gated
 tool unattended. A `confirm` or `review` entry names a toolset (`compute`, or `compute.execute_python`), so the
 resolution is what turns a capability the user declared into the names the gate matches; the prefix
 buys a gate that can name a whole capability and an error that can point at the right one, not a

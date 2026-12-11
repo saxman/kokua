@@ -515,8 +515,8 @@ async def test_worker_receives_boot_connected_mcp_server(tmp_path, monkeypatch):
 
     captured = {}
 
-    def fake_make(model, *, agent_types, tool_approval, **kwargs):
-        captured["agent_types"] = agent_types
+    def fake_make(config, state, model, workers):
+        captured["workers"] = workers
 
         async def spawn_subagent(agent_type: str, task: str) -> str:
             """menu"""
@@ -528,12 +528,12 @@ async def test_worker_receives_boot_connected_mcp_server(tmp_path, monkeypatch):
         spawn_subagent.__tool_spec__ = {"function": {"name": "spawn_subagent"}}
         return spawn_subagent
 
-    monkeypatch.setattr(agents_mod, "make_async_subagent_tool", fake_make)
+    monkeypatch.setattr(agents_mod, "make_worker_spawn_tool", fake_make)
 
     cfg = _config(tmp_path, **_trading_via("stocks", url="https://broker/mcp"))
     assistant = await Assistant.create(cfg, FakeChannel(), client=MockAsyncModelClient([]))
     await assistant.start()
-    trader_tools = {fn.__name__ for fn in captured["agent_types"]["trader"]["tools"]}
+    trader_tools = {fn.__name__ for fn in captured["workers"]["trader"]["tools"]}
     assert "get_quote" in trader_tools  # the worker got the boot-connected server's tool
     assert "get_quote" not in {fn.__name__ for fn in assistant._agent.tools}  # not on the entry agent
 
@@ -555,11 +555,11 @@ def _trading_via(name: str, *, url: str) -> dict:
 
 
 def _capturing_subagent_factory(captured: list):
-    """A make_async_subagent_tool stand-in that records each build's agent_types and returns a
+    """A make_worker_spawn_tool stand-in that records each build's worker dicts and returns a
     spawn_subagent stub (so rebuild_delegation_tool can find and replace it by name)."""
 
-    def fake_make(model, *, agent_types, tool_approval, **kwargs):
-        captured.append(agent_types)
+    def fake_make(config, state, model, workers):
+        captured.append(workers)
 
         async def spawn_subagent(agent_type: str, task: str) -> str:
             """menu"""
@@ -581,7 +581,7 @@ async def test_runtime_added_mcp_server_reaches_the_worker_that_declares_it(tmp_
     import kokua.core.agents as agents_mod
 
     captured: list = []
-    monkeypatch.setattr(agents_mod, "make_async_subagent_tool", _capturing_subagent_factory(captured))
+    monkeypatch.setattr(agents_mod, "make_worker_spawn_tool", _capturing_subagent_factory(captured))
     _offline_until_connected(monkeypatch)
 
     cfg = _config(tmp_path, **_trading_via("stocks", url="https://broker/mcp"))
@@ -603,7 +603,7 @@ async def test_runtime_added_mcp_server_reaches_all_live_conversations(tmp_path,
     import kokua.core.agents as agents_mod
 
     captured: list = []
-    monkeypatch.setattr(agents_mod, "make_async_subagent_tool", _capturing_subagent_factory(captured))
+    monkeypatch.setattr(agents_mod, "make_worker_spawn_tool", _capturing_subagent_factory(captured))
     _offline_until_connected(monkeypatch)
 
     cfg = _config(tmp_path, **_trading_via("stocks", url="https://broker/mcp"))
@@ -627,7 +627,7 @@ async def test_runtime_removed_mcp_server_drops_from_the_worker(tmp_path, monkey
     import kokua.core.agents as agents_mod
 
     captured: list = []
-    monkeypatch.setattr(agents_mod, "make_async_subagent_tool", _capturing_subagent_factory(captured))
+    monkeypatch.setattr(agents_mod, "make_worker_spawn_tool", _capturing_subagent_factory(captured))
     _offline_until_connected(monkeypatch)
 
     cfg = _config(tmp_path, **_trading_via("stocks", url="https://broker/mcp"))
@@ -642,13 +642,14 @@ async def test_runtime_removed_mcp_server_drops_from_the_worker(tmp_path, monkey
     assert "get_quote" not in {fn.__name__ for fn in captured[-1]["trader"]["tools"]}  # worker dropped it
 
 
-async def test_subagent_tool_routes_approval_to_parent(tmp_path, monkeypatch):
+async def test_a_spawned_worker_is_judged_by_its_own_policy(tmp_path, monkeypatch):
+    """The gate reaches a worker through the agent `build_worker` makes, bound to that worker's own name."""
     import kokua.core.agents as agents_mod
 
     captured = {}
 
-    def fake_make_async_subagent_tool(model, *, agent_types, tool_approval, **kwargs):
-        captured["tool_approval"] = tool_approval
+    def fake_make_async_subagent_tool(model, *, build_agent, **kwargs):
+        captured["build_agent"] = build_agent
 
         async def spawn_subagent(agent_type: str, task: str) -> str:
             """researcher: research. coder: code."""
@@ -667,9 +668,8 @@ async def test_subagent_tool_routes_approval_to_parent(tmp_path, monkeypatch):
         _config(tmp_path, agents=delegating_agents()), FakeChannel(), client=MockAsyncModelClient([])
     )
     await assistant.start()
-    gate = captured["tool_approval"]
-    # The factory-level gate is the default tier's; each worker spec carries its own, bound to its name.
-    assert gate.func == assistant._human.approve and gate.args == ("[assistant.tools]",)
+    worker = captured["build_agent"]("coder", MockAsyncModelClient([]))
+    assert worker.tool_approval.func == assistant._human.approve and worker.tool_approval.args == ("coder",)
 
 
 async def test_concurrent_tools_flag_reaches_agent(tmp_path):
@@ -911,7 +911,7 @@ async def test_a_restored_conversation_with_skills_holds_one_system_message(tmp_
 def _observer_capturing_factory(captured: list):
     """A make_async_subagent_tool stand-in that records the `observer` each build received."""
 
-    def fake_make(model, *, agent_types, tool_approval, observer=None, **kwargs):
+    def fake_make(model, *, observer=None, **kwargs):
         captured.append(observer)
 
         async def spawn_subagent(agent_type: str, task: str) -> str:
@@ -1962,7 +1962,7 @@ async def test_a_skill_written_mid_session_reaches_an_all_worker_next_spawn(tmp_
     import kokua.core.agents as agents_mod
 
     captured: list = []
-    monkeypatch.setattr(agents_mod, "make_async_subagent_tool", _capturing_subagent_factory(captured))
+    monkeypatch.setattr(agents_mod, "make_worker_spawn_tool", _capturing_subagent_factory(captured))
     config = _authoring_all_worker_config(tmp_path)
     assistant = await Assistant.create(config, FakeChannel(), client=MockAsyncModelClient([]))
     await assistant.start()
@@ -1989,7 +1989,7 @@ async def test_a_server_added_at_runtime_does_not_reach_an_all_worker(tmp_path, 
 
     monkeypatch.setattr("kokua.mcp.servers.connect_mcp", fake_connect)
     captured: list = []
-    monkeypatch.setattr(agents_mod, "make_async_subagent_tool", _capturing_subagent_factory(captured))
+    monkeypatch.setattr(agents_mod, "make_worker_spawn_tool", _capturing_subagent_factory(captured))
     config = _authoring_all_worker_config(tmp_path)
     assistant = await Assistant.create(config, FakeChannel(), client=MockAsyncModelClient([]))
     await assistant.start()

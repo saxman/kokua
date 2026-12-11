@@ -467,19 +467,6 @@ def test_the_floor_covers_the_script_write_that_leaves_skill_md_alone():
         assert (skills_dir / "curated" / "SKILL.md").read_text() == original
 
 
-def test_the_floor_covers_the_spec_key_the_probe_no_longer_grips_for_compaction():
-    """0.31.0's probe surface is 0.32.0's floor now that ``make_skill_update_tool`` holds the one slot.
-
-    ``core/agents.py`` writes ``"compaction"`` per spawned worker off a declared ``context_length``, so a
-    long delegation trims its own messages instead of dying in its window. An AIMU without the entry
-    raises on the closed key set rather than degrading, which is why it never needed the slot for its own
-    sake; this pins it now that nothing else does.
-    """
-    from aimu.tools.builtin import SUBAGENT_SPEC_KEYS
-
-    assert "compaction" in SUBAGENT_SPEC_KEYS
-
-
 def test_the_floor_covers_the_fs_group_the_probe_cannot_inspect():
     """What Kokua's two fs toolsets depend on is a group's *contents*, which no probe shape here asks.
 
@@ -708,10 +695,10 @@ def test_the_floor_covers_the_skill_agent_parameter_the_probe_no_longer_grips():
     assert "steering" not in inspect.signature(SkillAgent.run).parameters
 
 
-def test_the_floor_is_0_46_0():
+def test_the_floor_is_0_47_0():
     from kokua.aimu_compat import MINIMUM_AIMU
 
-    assert MINIMUM_AIMU == (0, 46, 0)
+    assert MINIMUM_AIMU == (0, 47, 0)
 
 
 @pytest.mark.parametrize("awaited", [False, True], ids=["plain", "coroutine"])
@@ -888,13 +875,27 @@ def test_the_floor_covers_the_note_on_a_worker_cut_off_at_its_cap():
     assert result.endswith("partial findings")
 
 
-def test_the_floor_covers_the_per_worker_gate_the_probe_does_not_grip():
-    """``"tool_approval"`` is a member of a closed key set, so an AIMU predating it raises ``ValueError``
-    naming the key when the spawn factory is called: loud, which is why the one probe slot stays on
-    ``RunEvent.run_id``, a capability whose absence is silent. Pinned here as a fact about the release."""
-    from aimu.tools.builtin import SUBAGENT_SPEC_KEYS
+def test_the_floor_covers_the_builder_the_workers_are_made_through():
+    """0.47.0's capability: ``make_async_subagent_tool(build_agent=...)``, which ``core/agents.py`` builds
+    every delegated and composed worker through. An older AIMU raises ``TypeError`` for the unknown
+    argument while a conversation's agent is wired: loud, so the probe slot stays on a silent capability.
+    What no signature shows is that builder mode closes the spec to a label, a model, and generation
+    parameters, so a key Kokua stopped sending (``inbox``, ``compaction``, ``tool_approval``,
+    ``tool_groups``) is refused rather than applied by an AIMU that still accepted it."""
+    import inspect
 
-    assert "tool_approval" in SUBAGENT_SPEC_KEYS
+    from aimu.aio.tools.builtin import make_async_subagent_tool
+
+    assert "build_agent" in inspect.signature(make_async_subagent_tool).parameters
+    for key in ("inbox", "compaction", "tool_approval", "tool_groups"):
+        with pytest.raises(ValueError):
+            make_async_subagent_tool(
+                "ollama:test",
+                agent_types={"w": {"system_message": "x", key: None}},
+                build_agent=lambda agent_type, client: None,
+            )
+    with pytest.raises(ValueError):
+        make_async_subagent_tool("ollama:test", agent_types={"w": {"system_message": "x", "inbox": None}})
 
 
 def test_the_floor_covers_the_tool_group_residency_rides():
