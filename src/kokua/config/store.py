@@ -890,18 +890,24 @@ async def apply_setting(
     return AppliedSetting(section, key, coerced, hot=False)
 
 
-def declares_assistant_tools(path: Path) -> bool:
-    """Whether the file at ``path`` has an ``[assistant.tools]`` table, whatever it holds.
+def declares_key(path: Path, section: str, key: str) -> bool:
+    """Whether the file at ``path`` writes ``[section].key``, whatever its value.
 
-    Read from the file because the effective config cannot answer it: a ``--confirm-tools`` flag fills the
-    same field a table does, so a flag over a table-less file looks like a hand-written table. A missing or
-    unparseable file has no table.
+    Read from the file because the effective config cannot answer it: every key has a built-in default,
+    so a field holding one says nothing about whether anyone wrote it, and a flag can fill the same field
+    a table does. That distinction is what a notice advising an entry needs, since adding one entry to a
+    list nobody wrote replaces the built-in list whole. A missing or unparseable file declares nothing.
     """
     try:
         text = read_text(path)
         if text is None:
             return False
-        assistant = tomllib.loads(text).get("assistant", {})
+        entries = tomllib.loads(text).get(section, {})
     except OSError, tomllib.TOMLDecodeError:
         return False
-    return isinstance(assistant, dict) and "tools" in assistant
+    return isinstance(entries, dict) and key in entries
+
+
+def declares_assistant_tools(path: Path) -> bool:
+    """Whether the file at ``path`` has an ``[assistant.tools]`` table, whatever it holds."""
+    return declares_key(path, "assistant", "tools")

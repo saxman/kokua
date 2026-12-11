@@ -18,6 +18,7 @@ Two rules run through the whole file and explain most of what follows:
 ## Contents
 
 - [Where the file lives](#where-the-file-lives)
+- [Checking a file](#checking-a-file)
 - [Precedence](#precedence)
 - [What happens when a key is wrong](#what-happens-when-a-key-is-wrong)
 - [Who may change which key](#who-may-change-which-key)
@@ -58,6 +59,44 @@ kokua config init --path PATH # write somewhere else
 default, so you set only what you want to change, but the `[agents.*]` tables exist nowhere else and an
 assistant with no agent cannot work. There is no useful "no config" state to fall back to, so startup
 fails with a message pointing at `kokua config init`.
+
+## Checking a file
+
+```bash
+kokua config check             # the file at the location above
+kokua config check --path PATH # some other file
+```
+
+Reads the file and reports on it, in three groups.
+
+1. **Validity.** The file parses, and the agent graph, the reviewers, the document collections, and the
+   shape of every approval entry check out. These are the same validators startup runs, called rather
+   than copied, so a refusal here is the sentence startup would have given.
+2. **Safety gaps.** What this file leaves open that a fresh install asks about: an agent that can write
+   a `writable` collection with neither document writer in its policy, one that can rewrite the profile
+   or add a collection unasked, and a toolset section no agent declares, so nothing reads its settings.
+   These are the startup notices, read without starting.
+3. **Drift from the shipped defaults.** Entries later releases added to
+   [`[security].locked_config_keys`](#locked_config_keys) and
+   [`[security].never_auto_approve`](#never_auto_approve) that your file never got, because Kokua never
+   rewrites your config, and the `lifecycle` gate an entry agent declaring `available = "all"` needs
+   (that agent was handed `reload` and `restart` by an upgrade, with nothing in its config to show it).
+   Safety-relevant lists only: this is not a diff of your file against the shipped example.
+
+It exits **0** when there is nothing to report, **1** when the file is valid and something is worth
+saying, and **2** when the file is missing or would not start. Each report names the line to add.
+
+**It builds nothing and writes nothing.** No model client, no toolset, no session store, and no
+connection to an MCP server, so it answers with your model server down; and it never edits
+`config.toml`. There is no `--fix` and no migrate command: every line it reports is a decision about
+how much the assistant may do unasked, which is yours and not a rewrite's. A future release that drifts
+a config in a way a rewrite could fix is the point at which to reconsider that.
+
+What it cannot see, because it starts nothing, it says in its own output: whether an approval entry
+matches a tool of a toolset that loads on demand (those entries resolve at the build, see
+[An entry that would gate nothing fails startup](#an-entry-that-would-gate-nothing-fails-startup)), any tool name
+from an MCP server (its tools arrive when it connects), and whether [`[assistant].model`](#assistant)
+names a model this machine can serve. Startup checks all three.
 
 ## Precedence
 
@@ -640,6 +679,9 @@ then, so there is nothing for it to fail to hold back). Startup-only, and locked
 `security.*`, so only a hand-edit changes it. Emptying it is a hand-edit you may make, and what it buys
 is a reviewer that can approve a capability grant.
 
+A file written before one of these entries existed never got it, since Kokua does not rewrite your
+config; [`kokua config check`](#checking-a-file) is what tells you which ones yours is missing.
+
 This list is not a second approval gate: `confirm` and `review` decide what stops and asks, and this
 decides what a reviewer may never answer for.
 
@@ -655,8 +697,10 @@ write routinely. Default:
 "scheduling.task.*", "compute.command_env_passthrough", "documents.embedding_model"]`. Startup-only, and
 always locked against `update_config` regardless of its own value. See
 [Who may change which key](#who-may-change-which-key) for the pattern forms and what each shipped
-pattern is holding back. A pattern that could never match anything is a hard startup error rather than a
-line that silently locks nothing, and two checks decide that.
+pattern is holding back. Later releases have added patterns to this default, which an existing file
+never got; [`kokua config check`](#checking-a-file) names the ones yours is missing, counting a broader
+pattern you already wrote as covering a narrower one. A pattern that could never match anything is a
+hard startup error rather than a line that silently locks nothing, and two checks decide that.
 
 The first is the pattern's shape: a bare `display` with no dot, whitespace at either end of the pattern,
 an empty segment (`agents.`), a `*` sharing a segment with other characters (`agent*.tools`), or a `*`
@@ -1670,6 +1714,7 @@ Introspection, which exits without running the assistant:
 kokua --list-frontends    # installed front ends
 kokua --list-toolsets     # every name an available list may use, grouped by provider
 kokua agents              # each declared agent's availability, residency, and approval lists, from the config alone
+kokua config check        # whether this file is valid, and where it is behind the shipped defaults
 ```
 
 ## See also

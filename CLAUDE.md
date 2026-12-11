@@ -39,6 +39,7 @@ uv run mkdocs serve                       # preview the docs site (http://127.0.
 uv run mkdocs build --strict              # what CI builds; broken link or off-nav page fails
 uv run kokua --frontend web              # run the web UI (or `kokua-web`); `kokua` alone is the CLI
 uv run kokua config init                 # scaffold $KOKUA_HOME/config.toml from the documented example
+uv run kokua config check                # read-only: is that file valid, and behind the shipped defaults?
 uv run kokua skills list                 # skills bundled in ./skills (outside the package, not in the wheel)
 uv run kokua skills install [name...]    # copy them into $KOKUA_HOME/data/skills
 uv run kokua agents                      # each agent's availability, and what asks first, as the config declares it
