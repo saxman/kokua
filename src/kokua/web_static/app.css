@@ -589,9 +589,12 @@ header { display: flex; align-items: center; justify-content: space-between; gap
    dashed border marks this card as the reviewer's note rather than the prompt itself. */
 .approval.auto-escalated { border-style: dashed; }
 /* One bordered box holding the text area and its controls, so the composer reads as a single field
-   rather than a row of five peers. */
+   rather than a row of five peers. The border is a muted accent rather than --border, which matches the
+   transcript's own dividers, so the box stands apart from the conversation it floats over; focus takes
+   the full accent. */
 form { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface); border: 1px solid color-mix(in srgb, var(--accent) 65%, var(--border));
+  border-radius: 12px;
   box-shadow: 0 2px 12px rgb(0 0 0 / 0.08); }
 /* Floats over the bottom of the log, inset 2rem inside the transcript column on each side (the column
    starts at #log's 16px padding plus a row's 14px margin), so a reader scrolled up sees text running

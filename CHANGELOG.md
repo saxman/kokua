@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The web composer's border is tinted with the accent color**, so the input box no longer blends into
+  the conversation it floats over. Focus still takes the full accent.
 - **`kokua config check` reads your config.toml and tells you what is wrong with it.** Three groups:
   whether the file is valid (the agent graph, the reviewers, the document collections, the shape of
   every approval entry, and whether each names a toolset its holders declare, as startup requires);
