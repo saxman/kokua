@@ -60,7 +60,9 @@ def _compose_spec(
     extra_tools: list | None,
     model: str | None,
 ) -> dict:
-    """The AIMU ``agent_types`` spec for one composed sub-agent.
+    """Kokua's worker dict for one composed sub-agent, which ``build_worker`` turns into an agent.
+
+    Not what AIMU is handed: ``aimu_spec`` projects the label, model, and generation parameters out of it.
 
     Raises ``ToolsetError`` when a name does not resolve, or resolves to a toolset that builds no tools,
     which the calling tool turns into text rather than letting it propagate: a raising tool breaks the
@@ -142,10 +144,10 @@ def _compose_spec(
     spec["tool_approval"] = state.gate_for(_SELECT_LABEL.format(name=name))
     if model:
         spec["model"] = model
-    # Resolved rather than declared, for the reason `build_agent_specs` resolves them: AIMU reads a
-    # missing key as "no tier", so an undeclared agent would skip the [assistant] defaults instead of
-    # inheriting them. Both accessors fall back to those defaults for a name absent from [agents.*],
-    # which a composed sub-agent's always is.
+    # Resolved rather than declared, for the reason `build_agent_specs` resolves them: a missing
+    # key means "no tier" to `build_worker` and to AIMU's client build, so an undeclared agent would skip the
+    # [assistant] defaults instead of inheriting them. Both accessors fall back to those defaults for a name
+    # absent from [agents.*], which a composed sub-agent's always is.
     thinking = config.thinking_for(name)
     if thinking is not None:
         spec["thinking"] = thinking

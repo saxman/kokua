@@ -2,7 +2,7 @@
 
 A turn holds one bus for its whole life. AIMU's loop opens a reader over it at the start of every
 run inside that turn that was handed a source (the entry agent's own runs, and every worker the turn
-spawns, whether ``core/agents.py`` wrote its spec or ``toolsets/capabilities.py`` composed it) and
+spawns, whether ``core/agents.py`` wrote its worker dict or ``toolsets/capabilities.py`` composed it) and
 drains that reader once per round, so what the user types reaches the model at its next model call
 rather than queuing behind the turn on the gate.
 

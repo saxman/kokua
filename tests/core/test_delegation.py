@@ -353,12 +353,30 @@ def test_an_undeclared_cap_and_window_fall_back_to_the_assistant_defaults(tmp_pa
     assert agent.compaction is not None
 
 
+def test_a_worker_without_a_window_of_its_own_gets_the_global_trimmer(tmp_path):
+    """`generation_for` folds the global window into every worker dict, so the fallback inside
+    `build_worker` is only reached by a dict that omits the key; calling it on one is what exercises it."""
+    from kokua.core.agents import build_worker
+    from tests.helpers import MockAsyncModelClient
+
+    agents = {"assistant": AgentConfig(delegates_to=["plain"]), "plain": AgentConfig(available=["web"])}
+    config, state = _state(tmp_path, agents)
+    config.generation = {"context_length": 8000}
+    worker = dict(build_agent_specs(config, state, "assistant")["plain"])
+    worker.pop("compaction", None)
+    assert build_worker("plain", worker, MockAsyncModelClient([]), config).compaction is not None
+
+
 def test_two_spawns_of_one_type_get_distinct_agents(tmp_path):
     agents = {"assistant": AgentConfig(delegates_to=["researcher"]), "researcher": AgentConfig(available=["web"])}
     config, state = _state(tmp_path, agents)
-    first, _ = _worker_agent(config, state, "researcher")
-    second, _ = _worker_agent(config, state, "researcher")
-    assert first is not second and first.tools is not second.tools
+    from kokua.core.agents import build_worker
+    from tests.helpers import MockAsyncModelClient
+
+    worker = build_agent_specs(config, state, "assistant")["researcher"]
+    first = build_worker("researcher", worker, MockAsyncModelClient([]), config)
+    second = build_worker("researcher", worker, MockAsyncModelClient([]), config)
+    assert first is not second and first._groups is not second._groups
 
 
 def test_a_spec_carries_a_trimmer_sized_to_the_window_its_agent_resolves(tmp_path):
@@ -392,7 +410,7 @@ def test_a_spec_carries_a_trimmer_sized_to_the_window_its_agent_resolves(tmp_pat
 
 def test_a_spec_omits_compaction_when_no_window_is_declared_anywhere(tmp_path):
     """Omitted rather than written as None, which AIMU reads by *membership*: a written None means "no
-    compaction for this specialist whatever the spawn tool was built with", a decision nobody made."""
+    compaction for this specialist whatever the global window says", a decision nobody made."""
     agents = {
         "assistant": AgentConfig(delegates_to=["researcher"]),
         "researcher": AgentConfig(available=["web"]),
@@ -518,9 +536,8 @@ def test_a_nested_delegate_is_built_with_the_resolved_default(tmp_path, monkeypa
     do something, and only then.
 
     ``max_iterations`` is the same trap one field over, which is why ``lead`` pins its own cap here.
-    AIMU reads a spec without the key as "the cap this tool was built with", so building ``lead``'s
-    spawn tool with ``max_iterations_for("lead")`` would hand every worker below it a cap it never
-    declared. Nothing else in the suite watches this construction site.
+    ``build_worker`` reads a worker without the key as ``config.max_iterations``, so falling back to
+    ``max_iterations_for("lead")`` would hand every worker below it a cap it never declared. Nothing else in the suite watches this construction site.
     """
     from kokua.core import agents as agents_mod
 
@@ -638,8 +655,8 @@ def test_a_spec_carries_the_cap_its_agent_declares(tmp_path):
 
 
 def test_a_spec_omits_the_cap_when_its_agent_declares_none(tmp_path):
-    """Unlike thinking and generate_kwargs, this key needs no resolved value written in: AIMU reads a
-    missing max_iterations as "the cap the spawn tool was built with", which is the [assistant] default."""
+    """Unlike thinking and generate_kwargs, this key needs no resolved value written in: ``build_worker``
+    reads a missing max_iterations as ``config.max_iterations``, which is the [assistant] default."""
     agents = {
         "assistant": AgentConfig(delegates_to=["researcher"]),
         "researcher": AgentConfig(available=["web"]),

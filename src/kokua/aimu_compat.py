@@ -364,7 +364,8 @@ MINIMUM_AIMU = (0, 47, 0)
 # wired, which is loud. What the floor alone covers is builder mode's closed spec (a key Kokua stopped sending is
 # refused rather than applied), pinned by behavior in `tests/test_aimu_compat.py`.
 #
-# Previously, from 0.46.0: the floor was 0.46.0, for `aimu.tools.approval.current_tool_call_id`, the id of the tool call an approval
+# Previously, from 0.46.0: the floor was 0.46.0, for `aimu.tools.approval.current_tool_call_id`, the id of the tool
+# call an approval
 # policy is being asked about, which AIMU's loops set around each policy call. Kokua records every approval
 # decision under that id (`core/approval_log.py`) and replays it on the call's card, and the join is the call
 # id or nothing: matching a decision to a call by name and arguments cannot tell two identical calls apart.

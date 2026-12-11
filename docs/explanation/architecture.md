@@ -407,7 +407,8 @@ Five run shapes can receive a message mid-turn, and the differences between them
 shapes rather than from different rules. A plain reactive turn is the simple case. Every entry-agent
 run inside a `/plan` turn shares the one entry cursor, since a cursor belongs to a turn and not to a
 run, so a message one of those runs delivered is not re-submitted by the one after it. A spawned worker
-reads through the source `build_worker` hands its agent, which `build_agent_specs` writes unconditionally: a stated exception to "a
+reads through the source `build_worker` hands its agent, which `build_agent_specs` writes unconditionally: a stated
+exception to "a
 capability is declared, never defaulted", because the value is not a per-worker setting but the one
 process-wide source that resolves whichever turn is running when a reader is opened, and a worker with
 no turn around it gets a drain that returns nothing. A worker `toolsets/capabilities.py`'s
@@ -415,7 +416,8 @@ no turn around it gets a drain that returns nothing. A worker `toolsets/capabili
 shape whose source was added for two reasons rather than one: that tool builds its own spawn tool
 instead of going through `build_agent_specs`, and for a while passed no `inbox` (nor `events`, the same
 omission one subsystem over), so a composed worker could not receive a message mid-turn. Both reach it
-now through `build_worker`, and delivery is only half of why `inbox` is unconditional there: a run that opens no reader mints
+now through `build_worker`, and delivery is only half of why `inbox` is unconditional there: a run that opens no
+reader mints
 no address, which leaves `current_address` holding whatever its caller set, so `send_message` would
 have attributed a composed worker's message to the agent that composed it. `capabilities` and
 `messaging` are both in the shipped default `[agents.assistant.tools].available`, so that was reachable on a
@@ -558,7 +560,8 @@ sibling's by accident, and there is no mode to branch on.
   what widens is one task's reach, never a persistent agent's.
 - **Delegation nesting is Kokua's, not AIMU's.** AIMU's `max_depth` gives every level the same worker
   menu, which cannot express a graph where each agent has its own targets, so `build_agent_specs`
-  recurses over `delegates_to` and builds each worker through `build_agent`, so AIMU never recurses itself. `validate_agents`
+  recurses over `delegates_to` and builds each worker through `build_agent`, so AIMU never recurses itself.
+  `validate_agents`
   proving the graph acyclic is what makes that recursion terminate, which is why a cycle is a startup
   error and not a style complaint.
 - **A runtime MCP change is applied by rebuilding the delegate.** A worker's tools are snapshotted when
@@ -721,7 +724,8 @@ and step 6 its *approval* axis:
    loaders at all is a separate question, `agents.loadable_toolsets`, which follows wiring in leaving
    the entry agent's skills out of its deferred set.)
    `HumanGate.approve(agent, name, arguments)` then looks the calling agent's policy up at call time. The
-   gate is bound to each agent's name through `LiveState.gate_for`: the entry agent gets its own, a delegated worker gets its own through the agent
+   gate is bound to each agent's name through `LiveState.gate_for`: the entry agent gets its own, a delegated worker
+   gets its own through the agent
    `build_worker` builds for it, and a composed worker is bound to `composed:<label>` and
    always judged by the default tier. `:` and `[` are therefore reserved in agent names.
 
@@ -1392,8 +1396,8 @@ level. What differs:
    `SubagentReporter.spawned`, and `_thinking_line`.
 2. **`build_agent_specs` writes the *resolved* value into every spec, not just a declared one.** This is
    the reverse of `model`: AIMU reads a missing spec `model` as the spawn tool's own model, which is the
-   default, but a missing spec `thinking` as `None`, because a spawn tool has no thinking tier. Left to
-   AIMU, an undeclared worker would skip the default rather than inherit it.
+   default, but `build_worker` reads a missing `thinking` as `None` (`worker.get("thinking")`), because no
+   tier sits behind it. Left to that, an undeclared worker would skip the default rather than inherit it.
 3. **It reaches the reviewers.** `critics.reviewer_agent` takes a `thinking`, and the four planning
    wrappers thread `config.thinking` to it. A reviewer is not an `[agents.*]` agent, so the `[assistant]`
    tier is the only one it has -- exactly as it is for the model it already ran on.

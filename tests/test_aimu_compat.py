@@ -545,21 +545,6 @@ def test_the_floor_covers_the_streaming_content_type_the_probe_no_longer_grips()
         assert "StreamingContentType.CONTINUING" in Path(module.__file__).read_text()
 
 
-def test_the_floor_covers_the_spec_key_the_probe_no_longer_grips():
-    """0.28.0 brought two capabilities Kokua depends on, and only one fits the single probe slot.
-
-    ``core/agents.py`` writes ``"max_iterations"`` into an ``agent_types`` spec for an agent declaring its
-    own cap, and AIMU validates that closed key set when the spawn tool is built, so an AIMU without the
-    entry raises ``ValueError`` at agent construction with or without a probe. That loudness is why the
-    probe grips the phase instead, which degrades in silence. This pins the half left to the floor, so a
-    sibling that satisfies the version check but lacks the key fails here rather than at the first
-    delegation.
-    """
-    from aimu.tools.builtin import SUBAGENT_SPEC_KEYS
-
-    assert "max_iterations" in SUBAGENT_SPEC_KEYS
-
-
 def test_the_default_cap_matches_aimus_own():
     """``AssistantConfig.max_iterations`` restates AIMU's ``Agent`` default so four construction sites can
     pass it unconditionally. Two halves of one decision, and nothing else in the suite would notice them
