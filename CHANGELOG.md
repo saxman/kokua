@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **The web UI's hover controls float over their row instead of holding space beside it.** A
+  conversation's export, duplicate, rename, and delete, a scheduled task's actions, and a task run's
+  delete appear over the right end of the row on hover, so a title has the whole sidebar row at rest
+  rather than losing a third of it to invisible buttons. In the transcript, a block's timestamp, turn
+  number, round button, and branch/retry/delete controls appear as a toolbar straddling the block's top
+  edge, so text runs the full width. Two kinds of state still keep their own room, since a control that
+  is always showing would otherwise cover text for good: a running task's actions (its Stop) and a
+  round that ended badly (its tinted button).
 - **The web composer's border is tinted with the accent color**, so the input box no longer blends into
   the conversation it floats over. Focus still takes the full accent.
 - **`kokua config check` reads your config.toml and tells you what is wrong with it.** Three groups:

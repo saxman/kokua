@@ -127,13 +127,28 @@ body.booting #conv-list, body.booting #task-list { opacity: 0.55; pointer-events
    outranks it. */
 #conv-list .conv-delete:hover, .task-actions .task-delete:hover,
 .task-conv-delete:hover, .bubble-truncate:hover { color: var(--danger); }
-/* The one real difference between the two clusters: a chat row reveals its controls one button at a
-   time, where a task row reveals them as a cluster (see `.task-actions`), which is what lets a
-   running task hold its Stop visible without hover. */
-#conv-list .conv-rename, #conv-list .conv-duplicate, #conv-list .conv-export, #conv-list .conv-delete {
-  flex: none; opacity: 0; }
-#conv-list li:hover .conv-rename, #conv-list li:hover .conv-duplicate,
-#conv-list li:hover .conv-export, #conv-list li:hover .conv-delete { opacity: 1; }
+/* A sidebar row's controls float over the right end of the row instead of holding a track beside its
+   text: hidden, a track is still blank width the title cannot use, and four controls cost a 240px row
+   more than a third of it. Revealed, the cluster covers the title's end, and the fade on its leading
+   edge (its own padding, painted in the row's hover fill) lets the title run out under it rather than
+   being cut at a hard line. The fill is the hover colour because the cluster only shows on a hovered
+   (or active, which shares the fill) row.
+
+   Hidden with `opacity` alone, so a hidden cluster still takes the click on the title's end. That is
+   harmless with a pointer, because hovering the row is what reveals it, and keeping it clickable is
+   what lets the e2e suite click a control without hovering first. A keyboard user tabbing into the
+   row reveals it through :focus-within. While a row's title is being edited the cluster goes, since
+   it would sit on the input. */
+#conv-list li, .task-row, .task-conv { position: relative; }
+.conv-actions, .task-actions, .task-conv-delete { position: absolute; top: 50%; right: 4px;
+  translate: 0 -50%; opacity: 0; }
+.conv-actions, .task-actions { display: flex; padding-left: 16px;
+  background: linear-gradient(to right, transparent, var(--surface) 16px); }
+/* A task run's delete is a lone button rather than a cluster, so it takes the fill without the fade:
+   on the button itself the fade would be replaced by the hover chip the moment it is pointed at. */
+.task-conv-delete { background: var(--surface); }
+#conv-list li:hover .conv-actions, .conv-actions:focus-within { opacity: 1; }
+#conv-list li:has(.conv-edit) .conv-actions { display: none; }
 /* The title while the model is writing one. Dim and italic so a row mid-rename is not mistaken for a
    conversation actually named "naming". */
 #conv-list .conv-title.naming { color: var(--fg-faint); font-style: italic; }
@@ -211,21 +226,24 @@ body.booting #conv-list, body.booting #task-list { opacity: 0.55; pointer-events
 .task-name { font-size: 0.88em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .task-when { font-size: 0.72em; color: var(--fg-faint); white-space: nowrap; overflow: hidden;
   text-overflow: ellipsis; }
-.task-actions { flex: none; display: flex; gap: 0; opacity: 0; }
-/* A running task keeps its actions visible: Stop is only offered while a firing is in flight, and a
-   control you have to hover to discover is no use for interrupting something already under way. */
-.task-row:hover .task-actions, .task-actions:focus-within, .task-row.running .task-actions { opacity: 1; }
+/* The actions float over the row's end like a chat row's (see `.conv-actions`). */
+.task-row:hover .task-actions, .task-actions:focus-within { opacity: 1; }
+/* Except on a running task, which keeps its actions visible and back in the row as a track of their
+   own: Stop is only offered while a firing is in flight, a control you have to hover to discover is no
+   use for interrupting something already under way, and a cluster always showing over the name would
+   hide its end for the whole run. */
+.task-row.running .task-actions { position: static; translate: none; flex: none; opacity: 1; padding-left: 0;
+  background: none; }
 /* The buttons themselves, resting and hovered, are declared with the chat rows' controls up in the
    conversation-list section: one kind of row control, one rule. */
 /* A task's own conversations, indented under it. Same click-to-switch behavior as a chat row. */
 .task-conv { display: flex; align-items: center; gap: 5px; padding: 3px 8px 3px 18px; border-radius: 6px;
   cursor: pointer; border-left: 2px solid transparent; font-size: 0.82em; color: var(--fg-dim); }
 .task-conv-marker { flex: none; color: var(--fg-faint); }
-/* Grows so the delete button is pushed to the row's right edge, as it is on a chat row. */
 .task-conv-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .task-conv:hover { background: var(--surface); color: var(--fg); }
-.task-conv-delete { flex: none; opacity: 0; }
-.task-conv:hover .task-conv-delete { opacity: 1; }
+/* Floats over the row's end like a chat row's controls (see `.conv-actions`). */
+.task-conv:hover .task-conv-delete, .task-conv-delete:focus-visible { opacity: 1; }
 .task-conv.active { background: var(--surface); border-left-color: var(--accent); color: var(--fg);
   font-weight: 600; cursor: default; }
 /* A thin strip naming the conversation being viewed, rather than a dark bar naming the application. */
@@ -306,10 +324,9 @@ header { display: flex; align-items: center; justify-content: space-between; gap
    Full-strength text is stated, not inherited, so a block reads the same nested inside a sub-agent
    card (whose own text is dimmed) as it does at the top level.
 
-   Each is a flex row of the same three parts a foldable header has (see .foldable .fold-header): an
-   optional marker, the content, and the meta cluster carrying the datetime caption and the turn's
-   controls. Baseline alignment puts that cluster on the block's first line; being a flex track rather
-   than a float or a corner is what keeps wrapped content from ever running under it.
+   Each is a flex row of an optional marker and the content, with the meta cluster carrying the
+   datetime caption and the turn's controls floated over the block's top edge as its toolbar (see the
+   toolbar rule with the datetime captions below).
 
    A foldable is excluded from the flex row, as it is from the hover fill above, and for a sharper
    reason: a sub-agent card's answer block is a foldable carrying `.assistant` (see addFoldable), and a
@@ -440,17 +457,14 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .round-selected { outline: 1px solid var(--border); outline-offset: 2px; border-radius: 4px; }
 .round-orphan { margin: 1px 0 1px 14px; }
 /* On a foldable card (thinking, tool, sub-agent) the button cannot live in the header, which is itself
-   the button that folds the card, so it is pinned over the header line's right end. The card's caption
-   moves into the slot after the buttons (see addRound), so the right edge reads info (the header's
-   label, metric included), buttons, then the timestamp, which keeps the right edge the header's caption
-   had and so stays in the page's one caption column. The header gives up room for the buttons and a
-   caption's worth of text, a fixed reserve rather than a measurement because a collapsed parent has
-   no layout to measure. */
-.foldable:has(> .round-slot) { position: relative; }
-.foldable > .round-slot { position: absolute; top: 0; right: 0; display: flex; align-items: baseline; gap: 2px;
-  line-height: 1.5; }
+   the button that folds the card, so it sits in a slot of its own, floated as the card's toolbar (see the
+   toolbar rule with the datetime captions below). The card's caption moves into the slot after the
+   buttons (see addRound), so the toolbar reads buttons, then the timestamp, which keeps the right edge
+   the header's caption had and so stays in the page's one caption column. Only a slot holding a warn
+   button reserves room in the header, a fixed reserve rather than a measurement because a collapsed
+   parent has no layout to measure. */
+.foldable > .round-slot { display: flex; align-items: baseline; gap: 2px; line-height: 1.5; }
 .foldable > .round-slot > .fold-ts { margin-left: 6px; }
-.foldable:has(> .round-slot) > .fold-header { padding-right: calc(var(--round-buttons, 1) * 2.4em + 8em); }
 .foldable > .bubble-meta { margin: 0 0 0 14px; }
 .round-section { margin: 4px 0 6px; }
 .round-section-title { color: var(--fg); font-weight: 600; }
@@ -652,10 +666,10 @@ button.secondary { background: none; border-color: var(--border); color: var(--f
   transition: opacity 0.12s; }
 .bubble.image:hover .image-download, .bubble.image .image-download:focus-visible { opacity: 1; }
 /* Append-time datetime caption, revealed on hover rather than printed under every block. Every kind of
-   block carries it on its first line at the row's right edge: a foldable's rides the always-visible
-   header (so it shows whether the block is collapsed or expanded) or, once the card has a round button,
-   the end of the slot pinned over the header's right end, and a regular bubble's rides the meta cluster
-   below.
+   block carries it at its top right, in the toolbar that straddles the block's top edge (see below): a
+   foldable's rides the always-visible header (so it shows whether the block is collapsed or expanded)
+   or, once the card has a round button, the end of the round slot, and a regular bubble's rides the
+   meta cluster.
 
    This must stay `opacity`, never `display: none` or `visibility: hidden`: the e2e suite asserts the
    caption is visible, and Playwright's visibility check ignores opacity but not those two. Tidying
@@ -668,15 +682,52 @@ button.secondary { background: none; border-color: var(--border); color: var(--f
    branch and delete controls. One row rather than one element each, so the pair cannot drift apart and
    both arrive in the place the caption already taught the reader to look.
 
-   It is the block's last flex track, which is what puts it on the first line at the right edge, in the
-   column a foldable's `.fold-ts` occupies. A track and not a float or an absolutely positioned corner:
-   content wraps *before* a flex track, so however long the answer's first line runs it can never end
-   up underneath the caption. `flex: none` so the cluster keeps its intrinsic width and the body is the
-   only part that gives.
-
-   `.notice` keeps the old placement (see the `flex-wrap` fallback below), since a centered system line
-   has no right edge to align to. */
+   On a prose row it floats as a toolbar straddling the block's top edge at the right, in the column a
+   foldable's `.fold-ts` occupies (see the toolbar rule below). `.notice` keeps it as flow content below
+   the text (see the `flex-wrap` fallback below), since a centered system line has no right edge to
+   align to; a foldable keeps it below its card, where it cannot collide with the header's own caption;
+   and an image keeps it as a flex track beside the picture, whose corner already holds the download
+   control and whose clipped box would cut a straddling toolbar in half. `flex: none` is for that track. */
 .bubble-meta { flex: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+/* A block's toolbar: the meta cluster on a prose row, a foldable's header caption, and the slot holding
+   a foldable's round button. It used to be a flex track beside the content, which kept wrapped text
+   from ever running under it and charged for that by holding blank width on every block while hidden.
+   Now it floats, straddling the block's top edge at the right, and the content takes the whole row.
+
+   Straddling rather than tucked inside the corner, so it covers the end of the block above rather than
+   the first words of the block it belongs to. The chip (fill and border) is what keeps it legible over
+   that neighbour, and it is drawn only while revealed.
+
+   Hidden, it takes no pointer events. A hidden toolbar's upper half lies over the block above, and
+   still catching the pointer there would select nothing, eat a click on a link, and reveal this block's
+   toolbar while you point at the last line of the previous one. The e2e suite therefore hovers a block
+   before clicking one of its controls, which is what a user has to do too. A keyboard user reveals it
+   by focusing a control inside, and the round whose details the panel is showing keeps its toolbar up.
+
+   The exception is a round that ended badly, whose tinted button must be seen unhovered (see
+   `.round-button.warn`): a toolbar always showing would cover its neighbour's text for good, so that
+   block puts its cluster back in the row as a track, the way a running task keeps its actions. */
+:is(.user, .assistant, .proactive):not(.foldable, .image), .foldable { position: relative; }
+:is(.user, .assistant, .proactive):not(.foldable, .image) > .bubble-meta,
+.foldable > .fold-header > .fold-ts, .foldable > .round-slot {
+  position: absolute; top: 0; right: 0; translate: 0 -50%; z-index: 1; margin: 0; padding: 1px 5px;
+  border: 1px solid transparent; border-radius: 6px; pointer-events: none; }
+:is(.user, .assistant, .proactive):not(.foldable, .image):hover > .bubble-meta,
+:is(.user, .assistant, .proactive):not(.foldable, .image) > .bubble-meta:has(:focus-visible, [aria-expanded="true"]),
+.foldable > .fold-header:hover > .fold-ts,
+.foldable:hover > .round-slot, .foldable > .round-slot:has(:focus-visible, [aria-expanded="true"]) {
+  background: var(--surface); border-color: var(--border); pointer-events: auto; }
+:is(.user, .assistant, .proactive):not(.foldable, .image) > .bubble-meta:has(> .round-button.warn) {
+  position: static; translate: none; padding: 0; border: none; background: none; pointer-events: auto; }
+.foldable > .round-slot:has(> .round-button.warn) { translate: none; padding: 0; border: none; background: none;
+  pointer-events: auto; }
+.foldable:has(> .round-slot > .round-button.warn) > .fold-header {
+  padding-right: calc(var(--round-buttons, 1) * 2.4em + 8em); }
+/* A tool card's character count is revealed by the same hover that raises its toolbar, at the header's
+   right end, which is where the toolbar lands: without room made for it, the count would only ever
+   show underneath. So a hovered tool card's header takes the reserve a warn button's does, and the
+   payload gives up the width. A sub-agent card's metric is state, visible at rest, so it needs none. */
+.bubble.tool:hover > .fold-header { padding-right: calc(var(--round-buttons, 1) * 2.4em + 8em); }
 /* Last in the cluster whatever order it was appended in, so the caption is flush with the row's right
    edge and every caption on the page forms one column, the way a foldable's `.fold-ts` does. It is
    stamped before the turn's controls exist (the caption when the block is drawn, the controls once the

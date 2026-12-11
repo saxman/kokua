@@ -429,7 +429,7 @@ function renderConversations() {
     if (nested.has(item.id)) continue;  // shown under its task instead
     shown += 1;
     const li = document.createElement("li");
-    // Title over age in their own column, so the delete button stays at the row's right edge.
+    // Title over age in their own column, which takes the whole row: the controls float over its end.
     const text = document.createElement("span");
     text.className = "conv-text";
     const title = document.createElement("span");
@@ -451,6 +451,10 @@ function renderConversations() {
     } else {
       li.addEventListener("click", () => selectConversation(item.id));
     }
+    // One cluster rather than four loose buttons, so it can float over the title's end on hover (see
+    // `.conv-actions`) instead of holding width the title could use.
+    const actions = document.createElement("span");
+    actions.className = "conv-actions";
     const exportBtn = document.createElement("button");
     exportBtn.type = "button";
     exportBtn.className = "conv-export";
@@ -460,7 +464,7 @@ function renderConversations() {
       e.stopPropagation();  // don't also trigger switch
       if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "export", id: item.id }));
     });
-    li.appendChild(exportBtn);
+    actions.appendChild(exportBtn);
     // Copies the whole conversation. Unlike a turn's branch control it does not switch the view, so
     // the label rather than a jump is what tells you it worked; the new row appearing is the rest.
     const duplicate = document.createElement("button");
@@ -473,7 +477,7 @@ function renderConversations() {
       e.stopPropagation();  // don't also trigger switch
       if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "duplicate", id: item.id }));
     });
-    li.appendChild(duplicate);
+    actions.appendChild(duplicate);
     const rename = document.createElement("button");
     rename.type = "button";
     rename.className = "conv-rename";
@@ -484,7 +488,7 @@ function renderConversations() {
       e.stopPropagation();  // don't also trigger switch
       startRename(title, item);
     });
-    li.appendChild(rename);
+    actions.appendChild(rename);
     const del = document.createElement("button");
     del.type = "button";
     del.className = "conv-delete";
@@ -495,7 +499,8 @@ function renderConversations() {
       if (!confirm(`Delete "${item.title}"?`)) return;
       if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "delete", id: item.id }));
     });
-    li.appendChild(del);
+    actions.appendChild(del);
+    li.appendChild(actions);
     convList.appendChild(li);
   }
   // Blank rather than "0" at zero, as the tasks count is: a section with nothing in it says so by
@@ -1147,10 +1152,9 @@ function tsParts(value) {
   };
 }
 // The cluster a finished bubble grows: its datetime caption and, once the turn it ends is known, its
-// branch and delete controls. It is the bubble's last flex track, so it rides the block's first line
-// at the right edge, in the column a foldable's `.fold-ts` occupies; because a flex track is laid out
-// beside the content rather than over it, however long the answer runs it wraps before the caption
-// instead of underneath it. Returns the existing row on a second call, so the caption and the controls
+// branch and delete controls. CSS floats it as the block's toolbar, straddling its top edge at the
+// right, in the column a foldable's `.fold-ts` occupies (see `.bubble-meta` in app.css for the kinds of
+// block that keep it in the row instead). Returns the existing row on a second call, so the caption and the controls
 // (added at different times: the caption when the bubble is stamped, the controls once the turn ends)
 // land in the same row rather than each growing their own.
 //
@@ -1177,9 +1181,8 @@ function bubbleMetaRow(el) {
 }
 // A bubble is a flex row of the same parts a foldable header has, and this is the middle one: the
 // wrapper holding everything the block actually says. Content goes here rather than straight into the
-// bubble so the datetime caption and the turn's controls can be a flex track beside it (see
-// `bubbleMetaRow`), which is what puts them on the block's first line at its right edge without ever
-// landing over wrapped text.
+// bubble so the datetime caption and the turn's controls can be a sibling of it (see `bubbleMetaRow`),
+// placed by CSS rather than interleaved with what the block says.
 //
 // This is also what makes a content write safe. renderStreaming and finalizeStreaming replace the
 // whole of what they render into, and what they render into is now this wrapper: the caption is a
@@ -1202,8 +1205,8 @@ function bubbleBody(el) {
   }
   return body;
 }
-// Caption a regular bubble with its datetime, in the meta cluster on the block's first line (below
-// the content on a notice, which is not a flex row). No-op when value is absent.
+// Caption a regular bubble with its datetime, in its meta cluster (below the content on a notice,
+// which is not a flex row). No-op when value is absent.
 function stampBubble(el, value) {
   const t = tsParts(value);
   if (!t) return;
@@ -2040,8 +2043,8 @@ function placeRoundButton(record, output, container) {
   const button = record.button;
   if (output && output.classList.contains("foldable")) {
     // A foldable's header is itself the <button> that folds it, and a button cannot hold another, so
-    // the round button sits in a slot pinned over the header's right end instead (see .round-slot);
-    // the header reserves room for however many buttons the slot holds.
+    // the round button sits in a slot floated as the card's toolbar instead (see .round-slot); the
+    // count is the room a header reserves when that toolbar has to stay showing (a warn button).
     let slot = output.querySelector(":scope > .round-slot");
     if (!slot) {
       slot = document.createElement("div");
