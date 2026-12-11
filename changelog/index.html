@@ -2299,17 +2299,54 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 <h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>Workers are built by Kokua, through AIMU's <code>build_agent</code>.</strong> A delegated or composed worker used to be
+<li><strong><code>kokua config check</code> reads your config.toml and tells you what is wrong with it.</strong> Three groups:
+  whether the file is valid (the agent graph, the reviewers, the document collections, the shape of
+  every approval entry, and whether each names a toolset its holders declare, as startup requires);
+  what it leaves ungated that a fresh install asks about (a writable collection with no document writer gated, an ungated profile write or
+  collection add, a toolset section no agent declares), which are the startup notices read without
+  starting; and where it has fallen behind the shipped defaults, since Kokua never rewrites your config.
+  That last group is the one you could not get any other way: entries later releases added to
+  <code>[security].locked_config_keys</code> and <code>[security].never_auto_approve</code>, and the <code>lifecycle</code> gate an entry
+  agent declaring <code>available = "all"</code> needs. It never suggests a line that would fail startup: no floor
+  entry for a toolset no agent declares, and none a <code>review</code> list already reaches. It exits 0 clean or
+  with drift alone (a list you shortened on purpose stays drift, and you may loosen as well as tighten),
+  1 with a safety gap, 2 when the file is missing or would not start, and takes <code>--path</code> like
+  <code>config init</code>. It builds no model client, no toolset, and no session store, so it answers with your
+  model server down. It is read-only: there is no <code>--fix</code> and no migration command, because every line
+  it reports is a decision about how much the assistant may do unasked. New: <code>kokua.core.config_check</code>,
+  and <code>confirm_advice</code> / <code>toml_list_block</code> in <code>kokua.core.approval</code>, which the startup notices and the
+  check now share.</li>
+<li><strong>A startup refusal for an approval entry no longer prints a doubled full stop</strong> ("drop the gate.. An
+  entry matching no tool..."), where a fault ending in its own sentence met the join's.</li>
+<li>
+<p><strong>The scaffolded config no longer writes a <code>[github_backup]</code> header nothing reads.</strong> The shipped
+  <code>[agents.assistant]</code> does not declare that toolset, so every fresh install logged the
+  configured-but-undeclared warning for it at startup, and the new check reported it. The header is
+  commented out beside its keys, which are documented as before; uncomment both once an agent declares
+  <code>github_backup</code>.</p>
+</li>
+<li>
+<p><strong>Workers are built by Kokua, through AIMU's <code>build_agent</code>.</strong> A delegated or composed worker used to be
   described to AIMU as a spec carrying its gate, inbox, tool groups, round cap, and window; AIMU now makes
   the client from the spec's model and generation parameters and Kokua's <code>build_worker</code> assembles the
   agent, so each fallback (the global cap, the global window) lives in one function you can read instead of
   in a factory tier. No behavior changes: workers keep the <code>subagent-&lt;type&gt;</code> names their cards and
-  transcripts key on. New: <code>build_worker</code>, <code>aimu_spec</code>, <code>make_worker_spawn_tool</code> in <code>kokua.core.agents</code>.</li>
+  transcripts key on. New: <code>build_worker</code>, <code>aimu_spec</code>, <code>make_worker_spawn_tool</code> in <code>kokua.core.agents</code>.</p>
+</li>
 <li><strong>Requires <a href="https://github.com/saxman/aimu">AIMU</a> 0.47.0 or newer.</strong> Today the floor is <strong>0.47.0</strong>, whose
   <code>make_async_subagent_tool(build_agent=...)</code> the above builds through. An older AIMU fails loudly (a
   <code>TypeError</code> for the unknown argument while a conversation's agent is wired), so the preflight's probe
   stays on <code>SemanticMemoryStore.close</code>; <code>tests/test_aimu_compat.py</code> pins that builder mode refuses the spec
   keys Kokua stopped sending.</li>
+<li><strong>The web composer floats over the transcript, narrower than it.</strong> It used to be a full-width bar below
+  the log with a hard edge, so when you had scrolled up nothing showed that more was below. Now it sits
+  over the bottom of the log, inset 2rem inside the transcript column on each side, and the text scrolling
+  under it shows on both sides and beneath. The log pads its end by the composer's height, so the newest
+  line still clears it as a draft grows or attachments are added.</li>
+<li><strong><code>scripts/migrate_subagent_payloads.py</code> is removed.</strong> It was the one-off migration, added in 0.1.0, that
+  moved oversized sub-agent tool responses stored inline in <code>sessions.json</code> out to payload files. It was
+  never in the wheel. A store written before the payload cap that still needs it can run it from a
+  checkout of the <code>v0.4.0</code> tag.</li>
 </ul>
 <h2 id="040-2026-12-10">0.4.0 (2026-12-10)<a class="headerlink" href="#040-2026-12-10" title="Permanent link">&para;</a></h2>
 <p>Approvals that wait for you: switch conversations while a turn runs and its gated tool calls wait for your

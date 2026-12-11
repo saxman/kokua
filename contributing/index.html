@@ -1786,14 +1786,8 @@ link under Conventions below, which <code>tests/test_docs.py</code> enforces alo
 path still exists. <code>README.md</code> is held to the same rule throughout, since PyPI renders it as the
 project page, where a relative link has nothing to resolve against.</p>
 <h2 id="outside-the-package">Outside the package<a class="headerlink" href="#outside-the-package" title="Permanent link">&para;</a></h2>
-<p>Two top-level directories are not in the wheel. <code>skills/</code> holds the Agent Skills Kokua ships as content
-rather than Python; <code>kokua skills install</code> copies them into a user's skills folder from a checkout.
-<code>scripts/</code> holds one-off maintenance scripts, run by hand from a checkout, never as an installed
-command. <code>scripts/migrate_subagent_payloads.py</code> moves oversized sub-agent tool responses that an older
-Kokua stored inline in <code>sessions.json</code> out to payload files. Run it with <code>--dry-run</code> first, and <strong>stop
-Kokua before a real run and pass <code>--confirm-kokua-stopped</code></strong>: the script cannot detect a running
-instance, and both writing the same files at once can lose data in a way its backup would not show.
-Its module docstring and <code>--help</code> give the details.</p>
+<p>One top-level directory is not in the wheel. <code>skills/</code> holds the Agent Skills Kokua ships as content
+rather than Python; <code>kokua skills install</code> copies them into a user's skills folder from a checkout.</p>
 <h2 id="design-principles">Design principles<a class="headerlink" href="#design-principles" title="Permanent link">&para;</a></h2>
 <p>Read <a href="https://saxman.info/kokua/explanation/design-principles/">docs/explanation/design-principles.md</a> first. It opens
 with why Kokua exists, then the six principles that serve it: 1 and 2 keep Kokua readable, 3 and 4 keep
