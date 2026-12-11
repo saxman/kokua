@@ -1768,22 +1768,22 @@ config declares none; this is the example it carries commented out:</p>
 <a href="https://github.com/saxman/kokua/blob/main/src/kokua/core/agents.py"><code>core/agents.py</code></a>, and every
 argument in it is a decision worth reading:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>    <span class="k">return</span> <span class="n">make_async_subagent_tool</span><span class="p">(</span>
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>        <span class="n">config</span><span class="o">.</span><span class="n">default_model</span><span class="p">,</span>
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>        <span class="n">agent_types</span><span class="o">=</span><span class="n">build_agent_specs</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="n">state</span><span class="p">,</span> <span class="n">delegator</span><span class="p">),</span>
-</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>        <span class="n">tool_approval</span><span class="o">=</span><span class="n">state</span><span class="o">.</span><span class="n">gate_for</span><span class="p">(</span><span class="n">DEFAULT_POLICY</span><span class="p">),</span>
-</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>        <span class="n">observer</span><span class="o">=</span><span class="n">observer</span><span class="p">,</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>        <span class="n">model</span><span class="p">,</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>        <span class="n">agent_types</span><span class="o">=</span><span class="p">{</span><span class="n">name</span><span class="p">:</span> <span class="n">aimu_spec</span><span class="p">(</span><span class="n">worker</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">worker</span> <span class="ow">in</span> <span class="n">workers</span><span class="o">.</span><span class="n">items</span><span class="p">()},</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>        <span class="n">build_agent</span><span class="o">=</span><span class="k">lambda</span> <span class="n">agent_type</span><span class="p">,</span> <span class="n">client</span><span class="p">:</span> <span class="n">build_worker</span><span class="p">(</span><span class="n">agent_type</span><span class="p">,</span> <span class="n">workers</span><span class="p">[</span><span class="n">agent_type</span><span class="p">],</span> <span class="n">client</span><span class="p">,</span> <span class="n">config</span><span class="p">),</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>        <span class="n">observer</span><span class="o">=</span><span class="n">state</span><span class="o">.</span><span class="n">observer</span><span class="p">,</span>
 </span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>        <span class="n">events</span><span class="o">=</span><span class="n">record_event</span><span class="p">,</span>
 </span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>    <span class="p">)</span>
 </span></code></pre></div>
-<p><code>config.default_model</code>, not the caller's own client, so a worker declaring no model runs on the
-configured default rather than inheriting whatever the delegator was pinned to. <code>tool_approval</code> here is only
-the factory-level gate, bound to the default tier; Kokua spawns by agent type, and each spec
-<code>build_agent_specs</code> writes carries its own <code>"tool_approval"</code>, the same human gate bound to that worker's
+<p><code>model</code> is <code>config.default_model</code>, not the caller's own client, so a worker declaring no model runs on the
+configured default rather than inheriting whatever the delegator was pinned to. AIMU sees only a menu
+label, a model, and generation parameters per worker (<code>aimu_spec</code>); it makes the client from those and
+hands it to <code>build_worker</code>, which builds the agent and gives it the human gate bound to that worker's
 name, so a worker's <code>execute_python</code> is judged by the worker's own approval policy and routed to you, not
 silently allowed. <code>events=record_event</code> is what makes the
 worker's model calls count into the delegating turn's cost record, which is newer than it sounds and is
 one of the capabilities Kokua's AIMU floor exists to guarantee.</p>
-<p><code>build_agent_specs</code> builds one spec per target, and the first line of each is load-bearing:</p>
+<p><code>build_agent_specs</code> builds one worker dict per target, and the first line of each is load-bearing:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>        <span class="n">specs</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>            <span class="s2">"system_message"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">agent</span><span class="o">.</span><span class="n">description</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="n">name</span><span class="si">}</span><span class="se">\n\n</span><span class="si">{</span><span class="n">message</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
 </span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>            <span class="s2">"tools"</span><span class="p">:</span> <span class="n">tools</span><span class="p">,</span>
@@ -1791,10 +1791,11 @@ one of the capabilities Kokua's AIMU floor exists to guarantee.</p>
 </span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>        <span class="p">}</span>
 </span></code></pre></div>
 <p>The <code>"tool_approval"</code> line binds that worker's gate to its own name, so its calls are judged by its own
-approval policy rather than its delegator's. AIMU reads a spec's first line as that role's menu label, which is the line the transcript above shows
+approval policy rather than its delegator's; <code>build_worker</code> passes it to the agent it builds. AIMU reads
+the <code>system_message</code>'s first line as that role's menu label, which is the line the transcript above shows
 the model choosing between. Change a <code>description</code> in <code>config.toml</code> and you change how delegation is
 routed. Nesting is Kokua's own rather than AIMU's: a target that itself delegates gets its own spawn
-tool injected into its spec, and AIMU is called with <code>max_depth=1</code> at each level, which is why
+tool injected into its worker dict, and AIMU never recurses itself, which is why
 <code>validate_agents</code> proving the graph acyclic is a startup error and not a style complaint.</p>
 <p><strong><code>capabilities</code> composes a worker instead of naming one.</strong> An agent declaring that toolset holds
 <code>list_capabilities</code> and <code>compose_subagent(name, task, tools, instructions)</code>

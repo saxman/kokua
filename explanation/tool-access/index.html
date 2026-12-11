@@ -2497,7 +2497,7 @@ next spawn; MCP servers arrive at the next reload or restart:</p>
 <p>The mechanism is one refresh. After each skill write, <code>LiveState.refresh_skills</code> rescans the skills
 folder into the registry, keeping every other entry as startup registered it, then rebuilds every live
 agent's <code>spawn_subagent</code>, the same path <code>add_mcp_server</code> already uses. A worker is built fresh per spawn
-from its spec, and <code>compose_subagent</code> reads the registry on every call, so neither needs any running
+by <code>build_worker</code>, and <code>compose_subagent</code> reads the registry on every call, so neither needs any running
 agent's prompt touched. A conversation whose agent has not been built reads the new registry when it is.
 (A revised description reaches the entry agent's own catalogue only in a fresh conversation, since its
 prompt is not rewritten mid-run; a revised body applies the next time any agent activates the skill.)</p>
@@ -2609,8 +2609,8 @@ call. Kokua resolves one policy per agent after every agent is wired (a tool nam
 toolset has been built, which is also why an entry for a deferred toolset waits for its
 <a href="#what-a-load-checks-approval-before-any-tool-is-callable">build</a>), and binds the human gate to the
 agent's name. The entry agent's gate is its own.
-A delegated worker's gate rides in its spawn spec's <code>"tool_approval"</code> key (AIMU 0.37.0), bound to that
-worker's name, so a <code>coder</code> that declares <code>confirm = ["fs_write"]</code> is held to that and a <code>researcher</code>
+A delegated worker's gate reaches it through <code>build_worker</code>, which hands the agent it builds the gate
+bound to that worker's name, so a <code>coder</code> that declares <code>confirm = ["fs_write"]</code> is held to that and a <code>researcher</code>
 inheriting the default is held to the default.</p>
 <p>A composed worker (<code>compose_subagent</code>, which builds one for a single task) is not an agent the config
 describes, so it is gated as <code>composed:&lt;label&gt;</code> and always gets the default tier. That is the safe

@@ -1882,7 +1882,7 @@ registers <code>send_message(to, text)</code> and <code>list_agents()</code> thr
 agent holds them because its <code>[agents.&lt;name&gt;.tools].available</code> names <code>messaging</code>. The shipped config names it on
 the entry agent and on all three shipped workers, and the two cases are declared for different reasons,
 which is worth separating because it is easy to say "both directions need it" and be wrong. <strong>Being a
-recipient needs no toolset at all</strong>: a worker receives because the loop drains the reader its spec
+recipient needs no toolset at all</strong>: a worker receives because the loop drains the reader its agent
 opened, with nothing declared. So what the three workers' declaration buys is the ability to <em>send</em>,
 which is both permitted worker directions (to a sibling, and to the parent). What the <strong>entry agent's</strong>
 declaration buys is different: <code>list_agents</code>, and the broadcast-before-spawn route above, which is the
