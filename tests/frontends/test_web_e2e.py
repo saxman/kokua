@@ -300,6 +300,23 @@ def _open(page, url: str) -> None:
     page.wait_for_selector("body:not(.booting)")
 
 
+_BLOCK = "xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' bubble ')][1]"
+
+
+def _reveal(control):
+    """Hover the transcript block a toolbar control belongs to, and return the control.
+
+    A block's toolbar takes no pointer events until its block is hovered (see the toolbar rule in
+    app.css), so a control in it cannot be clicked or hovered straight from wherever the pointer was:
+    Playwright reports the block's text as intercepting the event. Hovering the block first is what a
+    user does too. A control outside the transcript (a sidebar row's) has no block and is returned as is.
+    """
+    block = control.locator(_BLOCK)
+    if block.count():
+        block.first.hover()
+    return control
+
+
 def test_send_message_renders_reply(page, live_server):
     """Core frame->DOM path: a sent message renders a user bubble and the streamed reply."""
     _open(page, live_server(delay=0.0))
@@ -555,13 +572,13 @@ def test_transcript_is_one_flat_column_with_hover_timestamps(page, live_server):
 
 def test_prose_and_machine_rows_share_a_column_and_a_caption_edge(page, live_server):
     """One treatment for every kind of block: a prose bubble and a tool card share both edges, and the
-    caption a prose bubble carries sits in the same right-hand column, on the block's first line, as
-    the caption riding a card's header.
+    caption a prose bubble carries sits in the same right-hand column, in the toolbar straddling the
+    block's top edge, as the caption riding a card's header.
 
-    Read off `bounding_box` rather than off the declarations, because the two are laid out by different
-    mechanisms (a flex track inside a bubble, a flex track inside a fold header) and matching CSS would
-    not prove matching geometry. The message is long enough to wrap, which is what makes the vertical
-    assertion bite: on a one-line block "first line" and "below the content" are the same place.
+    Read off `bounding_box` rather than off the declarations, because the two are placed from different
+    parents (a bubble's meta cluster, a caption inside a fold header) and matching CSS would not prove
+    matching geometry. The message is long enough to wrap, which is what makes the vertical assertion
+    bite: on a one-line block "top edge" and "below the content" are nearly the same place.
 
     Captions sit at zero opacity until hovered, which `bounding_box` reads through: opacity does not
     affect layout, so no hover is needed here."""
@@ -582,12 +599,18 @@ def test_prose_and_machine_rows_share_a_column_and_a_caption_edge(page, live_ser
 
     # The caption column: every caption ends where a fold header's does, including the one on the turn
     # that also carries the branch and delete controls, which sit to its left rather than beyond it.
+    # Measured at the text, not the element: a header caption is its own toolbar chip, padding and all,
+    # where a bubble's caption sits inside its cluster's chip, so their boxes differ and their words do not.
+    def text_right(locator):
+        return locator.evaluate(
+            "(el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().right; }"
+        )
+
     user = page.locator(".bubble.user")
-    header = tool.locator(".fold-ts").bounding_box()
-    edge = header["x"] + header["width"]
+    edge = text_right(tool.locator(".fold-ts"))
     sent = user.locator(".bubble-ts").bounding_box()
-    for name, box in (("answer", answer_caption.bounding_box()), ("user turn", sent)):
-        assert abs((box["x"] + box["width"]) - edge) < 2, f"{name} caption is out of the column"
+    for name, caption in (("answer", answer_caption), ("user turn", user.locator(".bubble-ts"))):
+        assert abs(text_right(caption) - edge) < 2, f"{name} caption is out of the column"
     # Rightmost in the cluster, which is a visual order (`order: 1`) and not the DOM's: the caption is
     # appended when the block is drawn and the controls only once the turn ends.
     controls = user.locator(".bubble-branch, .bubble-truncate")
@@ -596,12 +619,13 @@ def test_prose_and_machine_rows_share_a_column_and_a_caption_edge(page, live_ser
         c = controls.nth(i).bounding_box()
         assert c["x"] + c["width"] < sent["x"], "a turn control sits beyond the caption"
 
-    # On the wrapped user turn's first line, not under its last, and clear of the text it sits beside.
+    # Straddling the wrapped user turn's top edge, not under its last line, and holding no width beside
+    # the text: the body runs the full row, since the toolbar floats over it rather than beside it.
     box = user.bounding_box()
     assert box["height"] > sent["height"] * 3, "message did not wrap; the check below proves nothing"
-    assert sent["y"] - box["y"] < sent["height"], "caption is not on the first line"
+    assert sent["y"] < box["y"] < sent["y"] + sent["height"], "caption does not straddle the top edge"
     body = user.locator(".bubble-body").bounding_box()
-    assert body["x"] + body["width"] <= sent["x"] + 1, "content runs under the caption"
+    assert body["x"] + body["width"] > sent["x"] + sent["width"] - 2, "content still yields width to the caption"
 
 
 def test_a_turn_control_hovers_like_a_sidebar_row_control(page, live_server):
@@ -619,7 +643,7 @@ def test_a_turn_control_hovers_like_a_sidebar_row_control(page, live_server):
     props = ["backgroundColor", "color", "borderRadius", "paddingTop", "paddingLeft"]
 
     def hovered(locator):
-        locator.hover()
+        _reveal(locator).hover()
         return locator.evaluate(
             "(el, props) => { const s = getComputedStyle(el); return props.map((p) => s[p]); }", props
         )
@@ -2584,7 +2608,7 @@ def test_branching_a_turn_forks_the_conversation(page, live_server):
     assert first_index is not None and second_index is not None
     assert first_index != second_index
 
-    branches.nth(0).click()  # branch from the first turn, not the last
+    _reveal(branches.nth(0)).click()  # branch from the first turn, not the last
 
     # The fork is the one now shown, not merely an item the sidebar grew.
     fork_item = page.locator("#conv-list li.active", has_text="Branch of first")
@@ -2658,7 +2682,7 @@ def test_deleting_from_a_turn_removes_it_and_everything_after_it(page, live_serv
     assert first_index is not None and second_index is not None
     assert first_index != second_index
 
-    controls.nth(0).click()
+    _reveal(controls.nth(0)).click()
 
     expect(page.locator(".bubble.user")).to_have_count(0, timeout=10_000)
     expect(page.locator(".bubble", has_text=REPLY)).to_have_count(0)
@@ -2738,7 +2762,7 @@ def test_retrying_a_turn_redraws_it_and_drops_the_turns_after_it(page, live_serv
     page.click("#send")
     expect(page.locator(".bubble.user .bubble-meta .bubble-retry")).to_have_count(2, timeout=10_000)
 
-    page.locator(".bubble.user .bubble-meta .bubble-retry").nth(0).click()
+    _reveal(page.locator(".bubble.user .bubble-meta .bubble-retry").nth(0)).click()
 
     expect(page.locator(".bubble.user")).to_have_count(1, timeout=10_000)
     expect(page.locator(".bubble.user")).to_contain_text("first")
@@ -2756,7 +2780,7 @@ def test_declining_the_confirmation_deletes_nothing(page, live_server):
 
     control = page.locator(".bubble.user .bubble-meta .bubble-truncate").first
     expect(control).to_have_count(1, timeout=10_000)
-    control.click()
+    _reveal(control).click()
 
     expect(page.locator(".bubble.user", has_text="first")).to_be_visible()
     expect(page.locator(".bubble", has_text=REPLY)).to_be_visible()
@@ -2820,7 +2844,7 @@ def test_a_message_sent_mid_reply_is_marked_as_joining_that_turn_and_takes_no_co
     # own save, which is the half that would strand if this map were keyed wrongly.
     assert page.evaluate("() => pendingBubbles.size") == 1
 
-    page.locator(".bubble.user .bubble-meta .bubble-truncate").click()  # delete from the first turn
+    _reveal(page.locator(".bubble.user .bubble-meta .bubble-truncate")).click()  # delete from the first turn
 
     expect(page.locator(".bubble.user", has_text="first")).to_have_count(0, timeout=10_000)
     expect(page.locator(".bubble", has_text=REPLY)).to_have_count(0)
@@ -3112,7 +3136,7 @@ _TOOL_TURN = [
 
 def _open_round(page, index=0):
     """Click the index-th round button in the log and return the panel it opens."""
-    page.locator("#log button.round-button").nth(index).click()
+    _reveal(page.locator("#log button.round-button").nth(index)).click()
     panel = page.locator("#round-panel")
     expect(panel).to_be_visible()
     return panel
@@ -3134,7 +3158,7 @@ def test_a_round_button_opens_the_panel_and_expands_lazily(page, live_server):
     button = page.locator("#log button.round-button")
     expect(button).to_have_count(1)
     expect(button).to_have_text("{ }")
-    button.hover()
+    _reveal(button).hover()
     expect(button).to_have_attribute("title", "turn 1, round 1")
     expect(button).to_have_attribute("data-round", "1")
     expect(button).to_have_attribute("aria-controls", "round-panel")
@@ -3162,11 +3186,12 @@ def test_a_round_button_opens_the_panel_and_expands_lazily(page, live_server):
 
 
 def _assert_button_on_header_line(card):
-    """A foldable card's round button sits on its header line, not wrapped below the card."""
+    """A foldable card's round button rides the toolbar straddling its header's top edge, not wrapped
+    below the card."""
     button = card.locator("> .round-slot > .round-button").first.bounding_box()
     header = card.locator("> .fold-header").bounding_box()
     assert button is not None and header is not None
-    assert header["y"] - 2 <= button["y"] < header["y"] + header["height"], (button, header)
+    assert button["y"] <= header["y"] <= button["y"] + button["height"], (button, header)
     assert button["x"] + button["width"] <= header["x"] + header["width"] + 2, (button, header)
 
 
@@ -3175,7 +3200,7 @@ def test_a_foldable_cards_round_button_sits_on_its_header_line(page, live_server
     tool = page.locator("#log > .bubble.tool").first
     _assert_button_on_header_line(tool)
     collapsed = "collapsed" in (tool.get_attribute("class") or "")
-    tool.locator("> .round-slot > .round-button").click()
+    _reveal(tool.locator("> .round-slot > .round-button")).click()
     expect(page.locator("#round-panel")).to_be_visible()
     assert ("collapsed" in (tool.get_attribute("class") or "")) == collapsed  # opening the panel does not fold
 
@@ -3599,11 +3624,19 @@ def test_the_right_edge_reads_info_buttons_timestamp_in_one_column(page, live_se
     assert abs(_right(tool_ts) - _right(answer_ts)) <= 2
     assert _right(tool.locator(".round-button")) <= tool_ts.bounding_box()["x"] + 0.5
     assert _right(answer.locator(".round-button")) <= answer_ts.bounding_box()["x"] + 0.5
+    # The character count shows only on hover, which also raises the toolbar, so it is read hovered: the
+    # header makes room then, or the count would always sit under the toolbar that came up with it.
+    tool.hover()
     assert (
         _right(tool.locator("> .fold-header .fold-metric")) <= tool.locator(".round-button").bounding_box()["x"] + 0.5
     )
+    # Last in the cluster: flush with the inside of the toolbar's chip, past its padding and border.
     meta = answer.locator(".bubble-meta")
-    assert abs(_right(meta) - _right(answer_ts)) <= 2
+    inner_right = meta.evaluate(
+        "(el) => { const s = getComputedStyle(el); return el.getBoundingClientRect().right"
+        " - parseFloat(s.paddingRight) - parseFloat(s.borderRightWidth); }"
+    )
+    assert abs(inner_right - _right(answer_ts)) <= 2
 
 
 def test_the_panel_opens_selects_swaps_and_closes(page, live_server):
@@ -3625,7 +3658,7 @@ def test_the_panel_opens_selects_swaps_and_closes(page, live_server):
     expect(tool_card).not_to_have_class(re.compile(r"\bround-selected\b"))
     expect(page.locator("#log .round-selected")).to_have_count(1)
 
-    page.locator("#log button.round-button").nth(1).click()  # the same button again closes it
+    _reveal(page.locator("#log button.round-button").nth(1)).click()  # the same button again closes it
     expect(panel).to_be_hidden()
     expect(answer).not_to_have_class(re.compile(r"\bround-selected\b"))
     expect(page.locator("body")).not_to_have_class(re.compile("round-panel-open"))
