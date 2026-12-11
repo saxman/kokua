@@ -65,14 +65,8 @@ project page, where a relative link has nothing to resolve against.
 
 ## Outside the package
 
-Two top-level directories are not in the wheel. `skills/` holds the Agent Skills Kokua ships as content
+One top-level directory is not in the wheel. `skills/` holds the Agent Skills Kokua ships as content
 rather than Python; `kokua skills install` copies them into a user's skills folder from a checkout.
-`scripts/` holds one-off maintenance scripts, run by hand from a checkout, never as an installed
-command. `scripts/migrate_subagent_payloads.py` moves oversized sub-agent tool responses that an older
-Kokua stored inline in `sessions.json` out to payload files. Run it with `--dry-run` first, and **stop
-Kokua before a real run and pass `--confirm-kokua-stopped`**: the script cannot detect a running
-instance, and both writing the same files at once can lose data in a way its backup would not show.
-Its module docstring and `--help` give the details.
 
 ## Design principles
 

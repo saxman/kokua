@@ -38,6 +38,10 @@
   over the bottom of the log, inset 2rem inside the transcript column on each side, and the text scrolling
   under it shows on both sides and beneath. The log pads its end by the composer's height, so the newest
   line still clears it as a draft grows or attachments are added.
+- **`scripts/migrate_subagent_payloads.py` is removed.** It was the one-off migration, added in 0.1.0, that
+  moved oversized sub-agent tool responses stored inline in `sessions.json` out to payload files. It was
+  never in the wheel. A store written before the payload cap that still needs it can run it from a
+  checkout of the `v0.4.0` tag.
 
 ## 0.4.0 (2026-12-10)
 
