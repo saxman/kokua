@@ -18,7 +18,7 @@ import logging
 import os
 import sys
 from pathlib import Path
-from typing import Callable, Optional
+from typing import TYPE_CHECKING, Callable, Optional
 
 # Module scope, not deferred into `_export`: the busy-store test patches this exact name
 # (`kokua.cli.TinyDBSessionStore`), which only works on a module-level attribute. `export` does reach
@@ -42,6 +42,9 @@ from kokua.config.store import disambiguate_name, name_from_url
 # kokua.toolsets, and registry.py itself imports no AIMU surface the preflight checks.
 from kokua.registry.registry import ToolsetError, ToolsetRegistry, canonical_names
 from .logging_setup import configure_logging
+
+if TYPE_CHECKING:
+    from kokua.core.config_check import ConfigCheck
 
 logger = logging.getLogger(__name__)
 
@@ -133,6 +136,17 @@ def build_arg_parser(prog: str = "kokua") -> argparse.ArgumentParser:
         help="Write here instead of the default ($KOKUA_CONFIG or $KOKUA_HOME/config.toml).",
     )
     init_parser.add_argument("--force", action="store_true", help="Overwrite an existing config file.")
+
+    check_parser = config_sub.add_parser(
+        "check",
+        help="Report what is wrong with the config file, and where it is behind the shipped defaults.",
+    )
+    check_parser.add_argument(
+        "--path",
+        default=None,
+        metavar="PATH",
+        help="Check this file instead of the default ($KOKUA_CONFIG or $KOKUA_HOME/config.toml).",
+    )
 
     subparsers.add_parser(
         "agents",
@@ -282,6 +296,167 @@ def _init_config(args: argparse.Namespace) -> int:
     path.write_text(settings.example_text(), encoding="utf-8")
     print(f"wrote starter config: {path}")
     return 0
+
+
+def _check_config(args: argparse.Namespace) -> int:
+    """Report on the config file: 0 clean, 1 with advisories, 2 when it would not start.
+
+    Reads and writes nothing else. There is no ``--fix`` and no migrate command: every drift this
+    reports is a line a user has to decide about, and a rewrite of a hand-edited file is a worse
+    failure than a report nobody acts on.
+    """
+    from kokua.core.config_check import check_config
+
+    # `--path` names the file to check exactly as `config init --path` names the file to write, so it
+    # stands in for `--config` here. A copy rather than a mutation, since `resolve_config` is handed the
+    # same namespace by every other command.
+    named = argparse.Namespace(**{**vars(args), "config": args.path or args.config})
+    try:
+        config = resolve_config(named)
+    except (ConfigError, ToolsetError) as e:
+        print(e, file=sys.stderr)
+        return 2
+
+    report = check_config(config)
+    if report.invalid is not None:
+        print(f"{report.path} would not start:", file=sys.stderr)
+        print(report.invalid, file=sys.stderr)
+        return 2
+    if report.malformed:
+        count = len(report.malformed)
+        noun = "entry is" if count == 1 else "entries are"
+        print(f"{report.path} would not start: {count} approval {noun} malformed.", file=sys.stderr)
+        for entry in report.malformed:
+            print(f"  {entry.setting}: {entry.fault}", file=sys.stderr)
+        return 2
+
+    print("\n".join(format_check(report)))
+    return 1 if report.advisories else 0
+
+
+#: What the check cannot see, said in the output rather than left for a reader to infer: it starts
+#: nothing, so every answer that needs a built toolset, a connected server, or a model is startup's.
+_STARTUP_ONLY = (
+    "What this cannot see, because it starts nothing: whether an approval entry matches a tool of a "
+    "toolset that loads on demand, any tool name from an MCP server (its tools arrive when it "
+    "connects), and whether [assistant].model names a model this machine can serve. Startup checks "
+    "all three."
+)
+
+
+def format_check(report: "ConfigCheck") -> list[str]:
+    """The lines ``kokua config check`` prints for a config that would start.
+
+    Each group's sentences are written here rather than taken from the startup notices they share a
+    record with: a notice interrupts a conversation and says one thing, and this is a report a person
+    asked for, read all at once.
+    """
+    # Deferred for the reason `_print_toolsets` defers its import: both modules reach the AIMU surface
+    # `preflight` checks, and this one must stay importable before that check runs.
+    from kokua.core.approval import (
+        COLLECTION_ADD_ENTRY,
+        DOCUMENT_WRITE_ENTRIES,
+        PROFILE_WRITE_ENTRY,
+        confirm_advice,
+        toml_list_block,
+    )
+    from kokua.core.config_check import LIFECYCLE_TOOLSET
+
+    lines = [f"Checked {report.path}", ""]
+    lines += [
+        "Validity: the file parses, and every agent, reviewer, document collection, and approval entry "
+        "shape checks out.",
+        _STARTUP_ONLY,
+        "",
+    ]
+
+    gaps: list[str] = []
+    for ungated in report.document_writes:
+        agents = ", ".join(repr(agent) for agent in ungated.agents)
+        collections = ", ".join(repr(collection) for collection in ungated.collections)
+        entries = "\n".join(f'    "{entry}",' for entry in DOCUMENT_WRITE_ENTRIES)
+        gaps.append(
+            f"Document writes are not gated for {agents}, which can write the writable collection(s) "
+            f"{collections} without asking: {ungated.source} names neither document writer. To be asked "
+            f"first, add these lines to {ungated.source}.confirm:\n{entries}"
+        )
+    for ungated in report.profile_writes:
+        agents = ", ".join(repr(agent) for agent in ungated.agents)
+        gaps.append(
+            f"Profile writes are not gated for {agents}, and the profile is written into every later "
+            f"system message, so one page the model reads can leave instructions that outlive the "
+            f"conversation. "
+            + confirm_advice(ungated.source, PROFILE_WRITE_ENTRY, on_code_default=ungated.on_code_default)
+        )
+    for ungated in report.collection_adds:
+        agents = ", ".join(repr(agent) for agent in ungated.agents)
+        gaps.append(
+            f"Adding document collections is not gated for {agents}, so each can add a read-only folder "
+            f"to config.toml without asking. "
+            + confirm_advice(ungated.source, COLLECTION_ADD_ENTRY, on_code_default=ungated.on_code_default)
+        )
+    for section in report.undeclared_sections:
+        gaps.append(
+            f"config.toml has a [{section}] section, but no agent declares the {section!r} toolset, so "
+            f"its settings are read by nobody and any command it offers does not exist. Add {section!r} "
+            f"to an [agents.<name>.tools].available list."
+        )
+
+    drift: list[str] = []
+    for missing in report.drift:
+        names = ", ".join(f'"{entry}"' for entry in missing.missing)
+        if missing.setting == "confirm":
+            drift.append(
+                'The entry agent declares available = "all", so it holds the lifecycle toolset (reload '
+                f"and restart), and {missing.source} gates neither. "
+                + confirm_advice(missing.source, LIFECYCLE_TOOLSET, on_code_default=missing.on_code_default)
+            )
+            continue
+        if missing.on_code_default:
+            advice = (
+                f"{missing.source} declares no {missing.setting} list, so this install runs on the "
+                f"built-in one, and a list naming only {names} would replace it whole. Write the full "
+                f"list to config.toml:\n{toml_list_block(missing.source, missing.setting, missing.full)}"
+            )
+        else:
+            advice = f"Add {names} to {missing.source}.{missing.setting}."
+        drift.append(
+            f"{missing.source}.{missing.setting} does not cover {names}, which a config "
+            f"scaffolded today would have. {_DRIFT_COST[missing.setting]} {advice}"
+        )
+
+    if not gaps and not drift:
+        lines.append("Nothing to report: no safety gaps, and no drift from the shipped defaults.")
+        return lines
+
+    if gaps:
+        lines.append(f"Safety gaps ({len(gaps)})")
+        for gap in gaps:
+            lines += _bullet(gap)
+        lines.append("")
+    if drift:
+        lines.append(f"Drift from the shipped defaults ({len(drift)})")
+        for entry in drift:
+            lines += _bullet(entry)
+        lines.append("")
+    lines.append("Nothing was written: this check never edits config.toml, and there is no migration command.")
+    return lines
+
+
+#: Why each drifting list matters, between what is missing and what to do about it.
+_DRIFT_COST = {
+    "locked_config_keys": "update_config may change those keys as it stands.",
+    "never_auto_approve": (
+        "Each of those calls changes what may act later, so no reviewer should be able to approve one "
+        "in your place (this list is read only with [security.auto_approval] on)."
+    ),
+}
+
+
+def _bullet(text: str) -> list[str]:
+    """One finding as printed lines: a dash, and every later line indented under it."""
+    first, *rest = text.splitlines()
+    return [f"  - {first}", *(f"    {line}" for line in rest)]
 
 
 def _bundled_skills_dir() -> Optional[Path]:
@@ -706,6 +881,12 @@ def main() -> None:
     if args.command == "config":
         if args.config_command == "init":
             raise SystemExit(_init_config(args))
+        if args.config_command == "check":
+            # After the preflight, unlike `init` and `skills`, which copy files and need no AIMU: the
+            # check reuses kokua.core's own validators, so it imports the surface the preflight exists
+            # to check and a stale sibling would surface as an ImportError instead of the printed fix.
+            preflight()
+            raise SystemExit(_check_config(args))
         parser.parse_args(["config", "--help"])  # no/unknown subcommand: show config usage and exit.
         return
 

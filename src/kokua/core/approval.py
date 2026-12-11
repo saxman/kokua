@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from kokua.config import ConfigError
-from kokua.config.schema import DEFAULT_POLICY_SOURCE
+from kokua.config.schema import DEFAULT_CONFIRM, DEFAULT_POLICY_SOURCE
 from kokua.config.store import declares_assistant_tools
 from kokua.core.agents import (
     available_for,
@@ -299,11 +299,20 @@ def _resolve_pair(
     )
 
 
+def covering_entries(*tools: str) -> frozenset[str]:
+    """Every entry a policy could hold ``tools`` back with: each tool, and its toolset either spelling.
+
+    One answer to "is this call gated", shared by the notices below and by ``kokua config check``, so a
+    policy naming a whole capability is never read as leaving one of its tools open.
+    """
+    return frozenset({entry for tool in tools for entry in (tool, tool.split(".")[0], f"{tool.split('.')[0]}.*")})
+
+
 #: The entries a policy holds a document write back with: the toolset whole, or either writer. One is
 #: enough, since a user gating only ``edit_document`` made a choice, and the user's policy wins.
 _DOCUMENT_TOOLSET = "documents"
 DOCUMENT_WRITE_ENTRIES = ("documents.save_document", "documents.edit_document")
-_DOCUMENT_GATING_ENTRIES = frozenset({_DOCUMENT_TOOLSET, f"{_DOCUMENT_TOOLSET}.*", *DOCUMENT_WRITE_ENTRIES})
+_DOCUMENT_GATING_ENTRIES = covering_entries(*DOCUMENT_WRITE_ENTRIES)
 
 
 @dataclass(frozen=True)
@@ -354,7 +363,7 @@ def ungated_document_writes(config: AssistantConfig, registry: ToolsetRegistry) 
 
 
 PROFILE_WRITE_ENTRY = "profile.update_profile"
-_PROFILE_GATING_ENTRIES = frozenset({"profile", "profile.*", PROFILE_WRITE_ENTRY})
+_PROFILE_GATING_ENTRIES = covering_entries(PROFILE_WRITE_ENTRY)
 
 
 @dataclass(frozen=True)
@@ -383,13 +392,13 @@ def ungated_profile_writes(config: AssistantConfig, registry: ToolsetRegistry) -
     """
     by_source = _ungated_by_source(config, registry, "profile", _PROFILE_GATING_ENTRIES)
     return [
-        UngatedProfileWrites(source, tuple(agents), _on_code_default(config, source))
+        UngatedProfileWrites(source, tuple(agents), on_code_default(config, source))
         for source, agents in by_source.items()
     ]
 
 
 COLLECTION_ADD_ENTRY = "documents.add_document_collection"
-_COLLECTION_ADD_GATING_ENTRIES = frozenset({"documents", "documents.*", COLLECTION_ADD_ENTRY})
+_COLLECTION_ADD_GATING_ENTRIES = covering_entries(COLLECTION_ADD_ENTRY)
 
 
 @dataclass(frozen=True)
@@ -415,17 +424,39 @@ def ungated_collection_adds(config: AssistantConfig, registry: ToolsetRegistry) 
     """
     by_source = _ungated_by_source(config, registry, "documents", _COLLECTION_ADD_GATING_ENTRIES)
     return [
-        UngatedCollectionAdds(source, tuple(agents), _on_code_default(config, source))
+        UngatedCollectionAdds(source, tuple(agents), on_code_default(config, source))
         for source, agents in by_source.items()
     ]
 
 
-def _on_code_default(config: AssistantConfig, source: str) -> bool:
+def on_code_default(config: AssistantConfig, source: str) -> bool:
     """Whether ``source`` is the default tier running on the code's own entries, which is what a config
     file with no ``[assistant.tools]`` table gets. Read from the file, not the effective config, because
     ``--confirm-tools`` overwrites the effective list while the file still has no table: the advice for a
     file is what gets written into it, and writing a table there replaces the code default whole."""
     return source == DEFAULT_POLICY_SOURCE and not declares_assistant_tools(config.config_path)
+
+
+def toml_list_block(source: str, setting: str, entries: Iterable[str]) -> str:
+    """``source``'s ``setting`` as a TOML list a reader can paste, one quoted entry per line."""
+    lines = "\n".join(f'    "{entry}",' for entry in entries)
+    return f"{source}\n{setting} = [\n{lines}\n]"
+
+
+def confirm_advice(source: str, entry: str, *, on_code_default: bool) -> str:
+    """How to gate ``entry``, for whoever found it ungated: a startup notice or ``kokua config check``.
+
+    On the code default the short advice is a trap: a ``confirm`` list holding only ``entry`` replaces the
+    default whole, so following it would stop asking before ``update_config``, ``fs_write``, and the rest.
+    That case gets the full list to write instead.
+    """
+    if not on_code_default:
+        return f'To be asked first, add "{entry}" to {source}.confirm.'
+    return (
+        f"{source} is the built-in default here, and a confirm list naming only that entry would replace the "
+        f"default whole, so every other call it asks about would stop asking. To be asked first, write the "
+        f"full list to config.toml:\n{toml_list_block(source, 'confirm', (*DEFAULT_CONFIRM, entry))}"
+    )
 
 
 def _ungated_by_source(

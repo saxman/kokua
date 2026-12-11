@@ -44,7 +44,7 @@ from kokua.core.build import (
     model_record,
 )
 from kokua.config import AssistantConfig
-from kokua.config.schema import BUILTIN_COLLECTION, DEFAULT_CONFIRM
+from kokua.config.schema import BUILTIN_COLLECTION
 from kokua.core import conversation_commands, lifecycle_commands, welcome
 from kokua.core.auto_approval import resolve_auto_approval
 from kokua.core.conversations import UNTITLED, ConversationBook, TurnInFlight
@@ -138,23 +138,6 @@ class _OpeningSlot:
 
 
 _opening_slot: ContextVar[Optional[_OpeningSlot]] = ContextVar("kokua_opening_slot", default=None)
-
-
-def _confirm_advice(source: str, entry: str, *, on_code_default: bool) -> str:
-    """How to gate ``entry``, for a startup notice that found it ungated.
-
-    On the code default the short advice is a trap: a ``confirm`` list holding only ``entry`` replaces the
-    default whole, so following it would stop asking before ``update_config``, ``fs_write``, and the rest.
-    That case gets the full list to write instead.
-    """
-    if not on_code_default:
-        return f'To be asked first, add "{entry}" to {source}.confirm.'
-    lines = "\n".join(f'    "{name}",' for name in (*DEFAULT_CONFIRM, entry))
-    return (
-        f"{source} is the built-in default here, and a confirm list naming only that entry would replace the "
-        f"default whole, so every other call it asks about would stop asking. To be asked first, write the "
-        f"full list to config.toml:\n{source}\nconfirm = [\n{lines}\n]"
-    )
 
 
 @dataclass(frozen=True)
@@ -569,6 +552,7 @@ class Assistant:
             COLLECTION_ADD_ENTRY,
             DOCUMENT_WRITE_ENTRIES,
             PROFILE_WRITE_ENTRY,
+            confirm_advice,
             resolve_approval_policies,
             ungated_collection_adds,
             ungated_document_writes,
@@ -650,7 +634,7 @@ class Assistant:
 
         for ungated in ungated_profile_writes(config, state.registry):
             agents = ", ".join(repr(agent) for agent in ungated.agents)
-            advice = _confirm_advice(ungated.source, PROFILE_WRITE_ENTRY, on_code_default=ungated.on_code_default)
+            advice = confirm_advice(ungated.source, PROFILE_WRITE_ENTRY, on_code_default=ungated.on_code_default)
             try:
                 await self._ui.alert(
                     f"Profile writes are not gated for {agents}: each can change the profile, which is written "
@@ -666,7 +650,7 @@ class Assistant:
                 await self._ui.alert(
                     f"Adding document collections is not gated for {agents}: each can add a read-only folder "
                     f"to config.toml without asking, since {ungated.source} does not name it. "
-                    + _confirm_advice(ungated.source, COLLECTION_ADD_ENTRY, on_code_default=ungated.on_code_default)
+                    + confirm_advice(ungated.source, COLLECTION_ADD_ENTRY, on_code_default=ungated.on_code_default)
                 )
             except Exception:
                 logger.warning("Could not raise the ungated-collection-adds notice for %s.", ungated, exc_info=True)

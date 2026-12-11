@@ -20,6 +20,7 @@
 kokua                      # chat in the terminal
 kokua --frontend web       # or in the browser at http://127.0.0.1:8000
 kokua agents               # what each agent can call, and what asks you first
+kokua config check         # is your config.toml valid, and behind the shipped defaults?
 kokua --list-toolsets      # every capability this install offers
 ```
 
@@ -173,6 +174,8 @@ resident = ["memory", "config", "conversations", "planning", "time", "web"]   # 
 One agent does the work and composes a sub-agent when a task calls for one. To declare a specialist of your own, see [Add a sub-agent](https://saxman.info/kokua/how-to/add-a-sub-agent/).
 
 The app writes this file too (`update_config`, `add_mcp_server`), keeping your comments. `[security] locked_config_keys` lists what the assistant may not change, and `[agents.*]` is on it by default. The [configuration reference](https://saxman.info/kokua/reference/configuration/) covers every key.
+
+`kokua config check` reads a file and reports on it without starting anything: whether it is valid, what it leaves ungated that a fresh install would ask about, and which safety entries later releases added that your file never got, since Kokua never rewrites your config. It exits 0 when there is nothing to say, 1 with advisories, and 2 when the file would not start. It is read-only, and there is no automatic migration.
 
 All state lives under `~/.kokua`:
 

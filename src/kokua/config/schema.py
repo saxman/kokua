@@ -31,6 +31,16 @@ DEFAULT_CONFIRM: tuple[str, ...] = (
     "documents.edit_document",
     "documents.add_document_collection",
 )
+#: The tools no reviewer may approve when ``config.toml`` declares no ``[security].never_auto_approve``
+#: list. Named beside ``DEFAULT_CONFIRM``, and for the same reason: a notice advising one of these
+#: entries has to be able to tell a list the user wrote from the built-in one, which a list naming only
+#: the missing entry would replace whole.
+DEFAULT_NEVER_AUTO_APPROVE: tuple[str, ...] = (
+    "config.update_config",
+    "skills.add_skill_script",
+    "mcp.add_mcp_server",
+    "documents.add_document_collection",
+)
 DEFAULT_SYSTEM_MESSAGE = "You are a personal assistant running on the user's own machine. Be concise and helpful."
 
 #: The write policy Kokua ships with, and the default of ``[security].locked_config_keys``. A pattern is
@@ -353,14 +363,7 @@ class AssistantConfig:
     # tool, a waved `add_mcp_server` adds a tool source, and a waved `add_document_collection` grants a
     # folder. Naming one in a review list is a startup error. Editable, like every control in this section,
     # and only by hand: the shipped `security.*` lock pattern keeps update_config out of here.
-    never_auto_approve: list[str] = field(
-        default_factory=lambda: [
-            "config.update_config",
-            "skills.add_skill_script",
-            "mcp.add_mcp_server",
-            "documents.add_document_collection",
-        ]
-    )
+    never_auto_approve: list[str] = field(default_factory=lambda: list(DEFAULT_NEVER_AUTO_APPROVE))
     # Whether a declared reviewer may approve a gated tool call in place of the user; which tools it may
     # be asked about is the `review` list of [assistant.tools] and [agents.<name>.tools]. Off by default, and
     # startup-only: the whole table is locked by `security.*`, so only a hand-edit changes it, and a hand-edit

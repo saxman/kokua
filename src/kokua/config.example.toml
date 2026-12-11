@@ -229,7 +229,9 @@ level = "INFO"                 # DEBUG, INFO, WARNING, or ERROR, for <data_dir>/
 [capabilities]
 # max_depth = 3                # how far compose_subagent may nest; 0 turns it off; applies live
 
-[github_backup]
+# Header commented with its keys: no agent above declares the "github_backup" toolset, and a section
+# nothing reads is what `kokua config check` reports. Declare the toolset, then uncomment both.
+# [github_backup]
 # repo = "you/kokua-backup"    # must be private; the token comes from $GITHUB_BACKUP_TOKEN
 # branch = "main"
 

@@ -359,6 +359,104 @@ def test_the_retired_plugins_flag_is_rejected():
         build_arg_parser().parse_args(["--no-plugins"])
 
 
+# --- config check -----------------------------------------------------------------------------
+
+
+def _check(monkeypatch, tmp_path, transform=lambda text: text, argv=("config", "check")) -> int:
+    """Write the shipped example with ``transform`` applied to $KOKUA_HOME and run the check on it."""
+    from kokua.config import file as settings
+
+    monkeypatch.setenv("KOKUA_HOME", str(tmp_path))
+    (tmp_path / "config.toml").write_text(transform(settings.example_text()), encoding="utf-8")
+    with pytest.raises(SystemExit) as caught:
+        _run_main(monkeypatch, list(argv))
+    return caught.value.code
+
+
+def test_config_check_reports_nothing_for_a_fresh_init_file(monkeypatch, tmp_path, capsys):
+    """The file `kokua config init` writes is the baseline, so it has to come back clean: a report that
+    found fault with the shipped scaffold would teach a first-time reader to ignore it."""
+    code = _check(monkeypatch, tmp_path)
+
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "Nothing to report" in out
+    assert str(tmp_path / "config.toml") in out
+    assert "Startup checks all three." in out  # says what it cannot see, having started nothing
+
+
+def test_config_check_reports_drift_and_exits_1(monkeypatch, tmp_path, capsys):
+    def behind(text: str) -> str:
+        return text.replace('    "documents.embedding_model",\n', "", 1)
+
+    code = _check(monkeypatch, tmp_path, behind)
+
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "Drift from the shipped defaults (1)" in out
+    assert '[security].locked_config_keys does not cover "documents.embedding_model"' in out
+    assert "there is no migration command" in out
+
+
+def test_config_check_names_the_lines_to_add_for_an_ungated_profile(monkeypatch, tmp_path, capsys):
+    """The advice comes from `core.approval.confirm_advice`, the same wording the startup notice uses,
+    so a user who saw one and runs the other is told the same edit."""
+    code = _check(monkeypatch, tmp_path, lambda text: text.replace('    "profile.update_profile",\n', "", 1))
+
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "Safety gaps (1)" in out
+    assert 'add "profile.update_profile" to [assistant.tools].confirm.' in out
+
+
+def test_config_check_exits_2_naming_what_would_fail_startup(monkeypatch, tmp_path, capsys):
+    code = _check(monkeypatch, tmp_path, lambda text: text.replace('"benchmark",', '"nope",', 1))
+
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "would not start" in captured.err and "nope" in captured.err
+    assert captured.out == ""
+
+
+def test_config_check_exits_2_for_a_missing_file(monkeypatch, tmp_path, capsys):
+    monkeypatch.setenv("KOKUA_HOME", str(tmp_path))
+    with pytest.raises(SystemExit) as caught:
+        _run_main(monkeypatch, ["config", "check"])
+
+    assert caught.value.code == 2
+    assert "config file not found" in capsys.readouterr().err
+
+
+def test_config_check_reads_the_file_named_by_path(monkeypatch, tmp_path, capsys):
+    """`--path` picks the file to check exactly as `config init --path` picks the file to write."""
+    from kokua.config import file as settings
+
+    elsewhere = tmp_path / "elsewhere.toml"
+    elsewhere.write_text(settings.example_text(), encoding="utf-8")
+    monkeypatch.setenv("KOKUA_HOME", str(tmp_path / "unwritten"))
+
+    with pytest.raises(SystemExit) as caught:
+        _run_main(monkeypatch, ["config", "check", "--path", str(elsewhere)])
+
+    assert caught.value.code == 0
+    assert str(elsewhere) in capsys.readouterr().out
+
+
+def test_config_check_builds_nothing(monkeypatch, tmp_path):
+    """Read-only and offline: no toolset is built, no model client is constructed, and the session
+    store is never opened, so the check answers with the model server down."""
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("kokua config check must build nothing")
+
+    monkeypatch.setattr("kokua.registry.registry.build_tools", refuse)
+    monkeypatch.setattr("kokua.core.build.build_tools", refuse)
+    monkeypatch.setattr("kokua.core.build.build_model_client", refuse)
+    monkeypatch.setattr("kokua.cli.TinyDBSessionStore", refuse)
+
+    assert _check(monkeypatch, tmp_path) == 0
+
+
 # --- export -----------------------------------------------------------------------------------
 
 
