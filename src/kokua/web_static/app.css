@@ -50,7 +50,7 @@ body {
    list cannot push the conversation list out of view (and vice versa). */
 #sidebar { width: var(--sidebar-width); flex: none; background: var(--bg); border-right: 1px solid var(--border);
   display: flex; flex-direction: column; padding: 8px; gap: 10px; overflow: hidden; }
-#main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+#main { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; }
 /* Draggable divider between the sidebar and main pane; also arrow-key/Enter operable (see JS). */
 #sidebar-resize { flex: none; width: 5px; cursor: col-resize; background: transparent; align-self: stretch; }
 #sidebar-resize:hover, body.resizing #sidebar-resize { background: var(--accent); }
@@ -590,8 +590,17 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .approval.auto-escalated { border-style: dashed; }
 /* One bordered box holding the text area and its controls, so the composer reads as a single field
    rather than a row of five peers. */
-form { display: flex; flex-direction: column; gap: 8px; margin: 8px 16px 16px; padding: 10px 12px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+form { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  box-shadow: 0 2px 12px rgb(0 0 0 / 0.08); }
+/* Floats over the bottom of the log, inset 2rem inside the transcript column on each side (the column
+   starts at #log's 16px padding plus a row's 14px margin), so a reader scrolled up sees text running
+   under the box and knows there is more below. Only the box itself takes the pointer, so the strips of
+   transcript showing around it stay selectable. app.js pads #log by this element's height. */
+#composer { position: absolute; bottom: 0; left: calc(30px + 2rem); right: calc(16px + 2rem);
+  max-width: calc(var(--row-measure) - 4rem); padding-bottom: 16px; pointer-events: none; }
+#composer > * { pointer-events: auto; }
+@media (max-width: 600px) { #composer { left: 12px; right: 12px; } }
 form:focus-within { border-color: var(--accent); }
 #msg { width: 100%; border: none; background: none; color: var(--fg); font: inherit; font-size: 0.98em;
   line-height: 1.5; resize: none; overflow-y: hidden; padding: 0; }
@@ -699,7 +708,7 @@ button.secondary { background: none; border-color: var(--border); color: var(--f
 .bubble:hover .bubble-branch, .bubble-branch:focus-visible,
 .bubble:hover .bubble-retry, .bubble-retry:focus-visible,
 .bubble:hover .bubble-truncate, .bubble-truncate:focus-visible { opacity: 1; }
-.attach-previews { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 8px; }
+.attach-previews { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 0 8px; }
 .attach-previews .chip { position: relative; }
 .attach-previews .document-chip { display: flex; align-items: center; height: 56px; padding: 0 14px;
   border-radius: 8px; border: 1px solid var(--border); background: var(--surface); }
