@@ -864,3 +864,18 @@ def test_collections_held_all_grants_every_collection(tmp_path):
 
 def test_collections_held_nothing_without_documents(tmp_path):
     assert _held_by_assistant(tmp_path, ["time"]) == {}
+
+
+def test_a_gate_entry_fault_ending_in_a_full_stop_is_not_doubled_in_the_refusal():
+    """Several faults end in a sentence of their own, and the join supplies the stop between them."""
+    from kokua.config import ConfigError
+    from kokua.core.agents import resolve_gate_entries
+
+    with pytest.raises(ConfigError) as refused:
+        resolve_gate_entries(
+            ["a.b.c"], {}, {}, setting="[assistant.tools].confirm", effect="gate nothing", remedy="Fix it."
+        )
+
+    message = str(refused.value)
+    assert "provides. Fix it." in message
+    assert ".." not in message

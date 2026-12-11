@@ -175,7 +175,7 @@ One agent does the work and composes a sub-agent when a task calls for one. To d
 
 The app writes this file too (`update_config`, `add_mcp_server`), keeping your comments. `[security] locked_config_keys` lists what the assistant may not change, and `[agents.*]` is on it by default. The [configuration reference](https://saxman.info/kokua/reference/configuration/) covers every key.
 
-`kokua config check` reads a file and reports on it without starting anything: whether it is valid, what it leaves ungated that a fresh install would ask about, and which safety entries later releases added that your file never got, since Kokua never rewrites your config. It exits 0 when there is nothing to say, 1 with advisories, and 2 when the file would not start. It is read-only, and there is no automatic migration.
+`kokua config check` reads a file and reports on it without starting anything: whether it is valid, what it leaves ungated that a fresh install would ask about, and which safety entries later releases added that your file never got, since Kokua never rewrites your config. It exits 0 when there is nothing to say or only drift, 1 with a safety gap, and 2 when the file would not start. It is read-only, and there is no automatic migration.
 
 All state lives under `~/.kokua`:
 

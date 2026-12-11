@@ -299,11 +299,11 @@ def _resolve_pair(
     )
 
 
-def covering_entries(*tools: str) -> frozenset[str]:
+def _covering_entries(*tools: str) -> frozenset[str]:
     """Every entry a policy could hold ``tools`` back with: each tool, and its toolset either spelling.
 
-    One answer to "is this call gated", shared by the notices below and by ``kokua config check``, so a
-    policy naming a whole capability is never read as leaving one of its tools open.
+    One answer to "is this call gated" for the notices below, so a policy naming a whole capability is
+    never read as leaving one of its tools open.
     """
     return frozenset({entry for tool in tools for entry in (tool, tool.split(".")[0], f"{tool.split('.')[0]}.*")})
 
@@ -312,7 +312,7 @@ def covering_entries(*tools: str) -> frozenset[str]:
 #: enough, since a user gating only ``edit_document`` made a choice, and the user's policy wins.
 _DOCUMENT_TOOLSET = "documents"
 DOCUMENT_WRITE_ENTRIES = ("documents.save_document", "documents.edit_document")
-_DOCUMENT_GATING_ENTRIES = covering_entries(*DOCUMENT_WRITE_ENTRIES)
+_DOCUMENT_GATING_ENTRIES = _covering_entries(*DOCUMENT_WRITE_ENTRIES)
 
 
 @dataclass(frozen=True)
@@ -363,7 +363,7 @@ def ungated_document_writes(config: AssistantConfig, registry: ToolsetRegistry) 
 
 
 PROFILE_WRITE_ENTRY = "profile.update_profile"
-_PROFILE_GATING_ENTRIES = covering_entries(PROFILE_WRITE_ENTRY)
+_PROFILE_GATING_ENTRIES = _covering_entries(PROFILE_WRITE_ENTRY)
 
 
 @dataclass(frozen=True)
@@ -398,7 +398,7 @@ def ungated_profile_writes(config: AssistantConfig, registry: ToolsetRegistry) -
 
 
 COLLECTION_ADD_ENTRY = "documents.add_document_collection"
-_COLLECTION_ADD_GATING_ENTRIES = covering_entries(COLLECTION_ADD_ENTRY)
+_COLLECTION_ADD_GATING_ENTRIES = _covering_entries(COLLECTION_ADD_ENTRY)
 
 
 @dataclass(frozen=True)
