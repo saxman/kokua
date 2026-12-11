@@ -5,6 +5,7 @@ from aimu.tools import tool as aimu_tool
 from aimu.tools.builtin import SUBAGENT_SPEC_KEYS
 
 from kokua.config.schema import AgentConfig, AssistantConfig
+from kokua.core.agents import aimu_spec
 from kokua.toolsets.capabilities import (
     DEFAULT_SUBAGENT_NAME,
     TOOLSET,
@@ -65,7 +66,8 @@ class _RecordingSpawn:
     """Stands in for AIMU's spawn-tool factory, which builds a real model client per call.
 
     The dispatch path cannot run against MockAsyncModelClient because `make_async_subagent_tool`
-    constructs its own client per spawn, so what is worth asserting here is the call it would make.
+    constructs its own client per spawn, so what is worth asserting here is the call it would make, and
+    the agent its `build_agent` would return for a given type.
     """
 
     def __init__(self):
@@ -79,27 +81,17 @@ class _RecordingSpawn:
 
         return spawn_subagent
 
+    def agent(self, agent_type: str, call: int = 0):
+        """The agent a spawn of ``agent_type`` would run, built from the ``call``-th factory call."""
+        from tests.helpers import MockAsyncModelClient
+
+        return self.calls[call]["build_agent"](agent_type, MockAsyncModelClient([]))
+
 
 def _recording(monkeypatch) -> _RecordingSpawn:
-    """Patches the factory where it is defined, since compose_subagent imports it at call time.
-
-    That import is deliberately function-level, to keep the AIMU surface the startup preflight probes
-    off the module's import path, so there is no module attribute here to replace.
-
-    ``core.agents`` is imported first, and that one line is load-bearing rather than tidy.
-    ``compose_subagent`` imports it (for ``compaction_for_window``) at call time too, so without this
-    the *first* import of that module in a session can happen while this patch is live, and its
-    module-level ``from aimu.aio.tools.builtin import make_async_subagent_tool`` binds permanently to
-    this double. ``monkeypatch`` reverts the name it was given and cannot reach that second binding,
-    so every later ``wire_agent`` in the session builds its spawn tool from a recorder: the symptom is
-    ``tests/core/test_build.py`` failing on ``spawn.__doc__`` being ``None``, but only when it is
-    collected after this module, which the default suite never does (``tests/core/`` sorts first).
-    Importing it here means the binding is made against the real factory, whoever imports it next.
-    """
-    import kokua.core.agents  # noqa: F401  (see above: bind the real factory before patching)
-
+    """Patches the factory where Kokua's one spawn-tool builder binds it, `kokua.core.agents`."""
     spawn = _RecordingSpawn()
-    monkeypatch.setattr("aimu.aio.tools.builtin.make_async_subagent_tool", spawn)
+    monkeypatch.setattr("kokua.core.agents.make_async_subagent_tool", spawn)
     return spawn
 
 
@@ -119,7 +111,6 @@ def test_core_names_this_tool_the_way_the_toolset_does(tmp_path):
 async def test_compose_subagent_declares_its_call_to_the_card_for_the_length_of_the_spawn(tmp_path, monkeypatch):
     """The worker's card stands in for this call's tool block, so it needs the call's own arguments,
     the capability names above all, and AIMU tells the observer only the role and the task."""
-    import kokua.core.agents  # noqa: F401  (see `_recording` for why this import comes first)
     from kokua.core.subagents import spawn_call
 
     seen = []
@@ -131,7 +122,7 @@ async def test_compose_subagent_declares_its_call_to_the_card_for_the_length_of_
 
         return spawn_subagent
 
-    monkeypatch.setattr("aimu.aio.tools.builtin.make_async_subagent_tool", factory)
+    monkeypatch.setattr("kokua.core.agents.make_async_subagent_tool", factory)
     compose = _tools_by_name(_state(tmp_path))["compose_subagent"]
     await compose("quote-checker", "Check AAPL.", ["web"], "Check quotes.")
 
@@ -152,7 +143,6 @@ async def test_compose_subagent_declares_its_call_to_the_card_for_the_length_of_
 async def test_compose_subagent_hands_the_calling_run_to_the_worker_as_its_parent(tmp_path, monkeypatch):
     """A composed worker's run is parented to the run that called compose_subagent, the way AIMU's own
     spawn tool parents a named sub-agent; without it the worker's rounds never reach its card."""
-    import kokua.core.agents  # noqa: F401  (see `_recording` for why this import comes first)
     from aimu.tools.context import ToolContext
 
     received = []
@@ -164,7 +154,7 @@ async def test_compose_subagent_hands_the_calling_run_to_the_worker_as_its_paren
 
         return spawn_subagent
 
-    monkeypatch.setattr("aimu.aio.tools.builtin.make_async_subagent_tool", factory)
+    monkeypatch.setattr("kokua.core.agents.make_async_subagent_tool", factory)
     compose = _tools_by_name(_state(tmp_path))["compose_subagent"]
     await compose("quote-checker", "Check AAPL.", ["web"], "Check quotes.", ctx=ToolContext(run_id="lead-1"))
 
@@ -238,11 +228,18 @@ def test_the_toolset_declares_a_hot_max_depth_setting():
     assert settings["max_depth"].hot
 
 
-def test_compose_spec_carries_only_keys_aimu_accepts(tmp_path):
-    """SUBAGENT_SPEC_KEYS is the published set AIMU validates a spec against, and the same symbol the
-    aimu_compat preflight probe grips. Asserting against it means a spec-shape drift fails here."""
+def test_aimu_sees_only_the_keys_it_applies_of_a_composed_spec(tmp_path):
+    """AIMU's builder mode refuses any key beyond the label, model, and generation parameters, so the
+    projection Kokua hands it must stay inside that set even as the composed spec grows."""
     spec = _spec(_state(tmp_path))
-    assert set(spec) <= SUBAGENT_SPEC_KEYS
+    assert set(aimu_spec(spec)) <= {"system_message", "model", "generate_kwargs"}
+    assert set(aimu_spec(spec)) <= SUBAGENT_SPEC_KEYS
+
+
+def test_a_composed_worker_carries_its_composed_gate(tmp_path):
+    state = _state(tmp_path)
+    state.gate_for = lambda agent: ("gate", agent)
+    assert _spec(state, name="x")["tool_approval"] == ("gate", "composed:x")
 
 
 def test_compose_spec_gives_the_composed_worker_its_own_inbox(tmp_path):
@@ -428,7 +425,7 @@ async def test_compose_subagent_forwards_the_approval_gate_and_the_observer(tmp_
     state.observer = object()
     compose, spawn = _compose(state, monkeypatch)
     await compose("w", "Do it.", ["web"], "Instructions.")
-    assert spawn.calls[0]["tool_approval"] == ("gate", "composed:w")
+    assert spawn.agent("w").tool_approval == ("gate", "composed:w")
     assert spawn.calls[0]["observer"] is state.observer
 
 
@@ -445,10 +442,7 @@ async def test_a_composed_worker_named_like_an_agent_gets_the_default_tier(tmp_p
     state.gate_for = lambda agent: agent
     compose, spawn = _compose(state, monkeypatch)
     await compose("coder", "Do it.", ["web"], "Instructions.")
-    call = spawn.calls[0]
-    # AIMU lets a spec's own "tool_approval" override the factory's, so the effective gate is the spec's
-    # when it carries one.
-    bound = call["agent_types"]["coder"].get("tool_approval", call["tool_approval"])
+    bound = spawn.agent("coder").tool_approval
     assert bound == "composed:coder"
     assert policies.for_agent(bound).source == DEFAULT_POLICY
 
@@ -463,32 +457,35 @@ async def test_compose_subagent_passes_events_for_turn_metrics(tmp_path, monkeyp
     compose, spawn = _compose(_state(tmp_path), monkeypatch)
     await compose("w", "Do it.", ["web"], "Instructions.")
     assert spawn.calls[0]["events"] is record_event
+    assert spawn.agent("w").events is record_event
 
 
-async def test_compose_subagent_calls_aimu_with_max_depth_one_at_every_level(tmp_path, monkeypatch):
+async def test_compose_subagent_builds_the_worker_itself_and_leaves_recursion_to_kokua(tmp_path, monkeypatch):
     """Kokua owns the recursion, exactly as `build_agent_specs` does: AIMU's own max_depth would give
-    every level the same menu, which cannot express a worker composed fresh per call."""
+    every level the same menu, which cannot express a worker composed fresh per call. The builder is the
+    only door a worker is made through, and it names the agent the way run ids and cards key on."""
     compose, spawn = _compose(_state(tmp_path), monkeypatch)
     await compose("w", "Do it.", ["web"], "Instructions.")
-    assert spawn.calls[0]["max_depth"] == 1
+    assert "max_depth" not in spawn.calls[0]
+    assert spawn.agent("w").name == "subagent-w"
 
 
 async def test_compose_subagent_passes_the_configured_tool_loop_cap(tmp_path, monkeypatch):
     """A composed worker is built per call and discarded with it, so `[assistant].max_iterations` is the
-    only tier it has, and this is the one construction site nothing else watches. Dropping the argument
+    only tier it has, and this is the one construction site nothing else watches. Dropping the fallback
     would leave every composed worker on AIMU's own default instead of the configured one, silently.
     """
     state = _state(tmp_path, max_iterations=30)
     compose, spawn = _compose(state, monkeypatch)
     await compose("w", "Do it.", ["web"], "Instructions.")
-    assert spawn.calls[0]["max_iterations"] == 30
+    assert spawn.agent("w").max_iterations == 30
 
 
 async def test_a_composed_worker_can_compose_again_while_depth_remains(tmp_path, monkeypatch):
     state = _state(tmp_path, toolset_settings={"capabilities": {"max_depth": 2}})
     compose, spawn = _compose(state, monkeypatch)
     await compose("w", "Do it.", ["web"], "Instructions.")
-    worker_tools = spawn.calls[0]["agent_types"]["w"]["tools"]
+    worker_tools = spawn.agent("w").tools
     assert "compose_subagent" in {fn.__name__ for fn in worker_tools}
 
 
@@ -498,7 +495,7 @@ async def test_a_worker_that_can_compose_again_can_also_look_names_up(tmp_path, 
     state = _state(tmp_path, toolset_settings={"capabilities": {"max_depth": 2}})
     compose, spawn = _compose(state, monkeypatch)
     await compose("w", "Do it.", ["web"], "Instructions.")
-    worker_tools = spawn.calls[0]["agent_types"]["w"]["tools"]
+    worker_tools = spawn.agent("w").tools
     assert "list_capabilities" in {fn.__name__ for fn in worker_tools}
 
 
@@ -509,7 +506,7 @@ async def test_the_last_worker_in_the_chain_gets_no_composition_tool(tmp_path, m
     state = _state(tmp_path, toolset_settings={"capabilities": {"max_depth": 1}})
     compose, spawn = _compose(state, monkeypatch)
     await compose("w", "Do it.", ["web"], "Instructions.")
-    worker_tools = spawn.calls[0]["agent_types"]["w"]["tools"]
+    worker_tools = spawn.agent("w").tools
     assert "compose_subagent" not in {fn.__name__ for fn in worker_tools}
 
 
@@ -520,17 +517,17 @@ async def test_the_decrement_reaches_a_second_level_of_composition(tmp_path, mon
     state = _state(tmp_path, toolset_settings={"capabilities": {"max_depth": 3}})
     compose, spawn = _compose(state, monkeypatch)
     await compose("w", "Do it.", ["web"], "Instructions.")
-    first_tools = {fn.__name__: fn for fn in spawn.calls[0]["agent_types"]["w"]["tools"]}
+    first_tools = {fn.__name__: fn for fn in spawn.agent("w").tools}
     await first_tools["compose_subagent"]("w2", "Do it.", ["web"], "Instructions.")
-    second_tools = spawn.calls[1]["agent_types"]["w2"]["tools"]
+    second_tools = spawn.agent("w2", call=1).tools
     assert "compose_subagent" in {fn.__name__ for fn in second_tools}
 
     state = _state(tmp_path, toolset_settings={"capabilities": {"max_depth": 2}})
     compose, spawn = _compose(state, monkeypatch)
     await compose("w", "Do it.", ["web"], "Instructions.")
-    first_tools = {fn.__name__: fn for fn in spawn.calls[0]["agent_types"]["w"]["tools"]}
+    first_tools = {fn.__name__: fn for fn in spawn.agent("w").tools}
     await first_tools["compose_subagent"]("w2", "Do it.", ["web"], "Instructions.")
-    second_tools = spawn.calls[1]["agent_types"]["w2"]["tools"]
+    second_tools = spawn.agent("w2", call=1).tools
     assert "compose_subagent" not in {fn.__name__ for fn in second_tools}
 
 
@@ -541,7 +538,7 @@ async def test_the_depth_cap_is_read_at_call_time_so_a_hot_change_reaches_a_buil
     compose, spawn = _compose(state, monkeypatch)
     state.config.toolset_settings["capabilities"]["max_depth"] = 1
     await compose("w", "Do it.", ["web"], "Instructions.")
-    worker_tools = spawn.calls[0]["agent_types"]["w"]["tools"]
+    worker_tools = spawn.agent("w").tools
     assert "compose_subagent" not in {fn.__name__ for fn in worker_tools}
 
 

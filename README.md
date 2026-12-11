@@ -37,7 +37,7 @@ Six principles keep it that way: a transport-agnostic core, growth by plugin rat
 uv tool install --python 3.14 'kokua[web]'      # or: pip install 'kokua[web]'
 ```
 
-Kokua needs Python 3.14 and [AIMU](https://github.com/saxman/aimu) 0.46.0 or newer, which installs with it. The `web` extra adds the browser front end; without it the CLI works alone.
+Kokua needs Python 3.14 and [AIMU](https://github.com/saxman/aimu) 0.47.0 or newer, which installs with it. The `web` extra adds the browser front end; without it the CLI works alone.
 
 Python 3.15 is not supported yet: Kokua installs AIMU's `memory` extra, whose ChromaDB dependency needs `onnxruntime`, and onnxruntime publishes no Python 3.15 wheels so far. `--python 3.14` makes `uv` use 3.14 (downloading it if needed) even when 3.15 is your default; with pip, run it from a Python 3.14 environment.
 

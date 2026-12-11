@@ -16,7 +16,7 @@ its own proactive work, and remembers facts and documents across conversations.
 A toy cannot teach what real work costs, so Kokua does real work. And the machinery is meant to be
 followed rather than taken on faith, so every mechanism above is there to be read, run, and extended.
 
-Install from PyPI (Python 3.14; [AIMU](https://saxman.info/aimu/) 0.46.0 or newer comes with it). Python 3.15
+Install from PyPI (Python 3.14; [AIMU](https://saxman.info/aimu/) 0.47.0 or newer comes with it). Python 3.15
 is not supported yet: AIMU's `memory` extra, which Kokua installs, needs `onnxruntime`, and onnxruntime
 publishes no 3.15 wheels so far. `--python 3.14` makes `uv` use 3.14 even when 3.15 is your default:
 

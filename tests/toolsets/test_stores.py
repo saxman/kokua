@@ -508,9 +508,11 @@ def test_compose_subagent_with_a_collection_is_scoped_and_read_only(tmp_path):
     """A composed worker draws from the whole registry, so a part name is how the entry agent hands it one
     vault to read rather than every collection with write access."""
     from kokua.toolsets.capabilities import _compose_spec
+    from tests.helpers import allow_all_gates
 
     config = _collections_config(tmp_path, agents={"assistant": AgentConfig(available=["capabilities"])})
     state = _state(config)
+    state.gate_for = allow_all_gates
     spec = _compose_spec("reader", ["work"], "Summarize the roadmap.", state, extra_tools=None, model="ollama:test")
     tools = {fn.__name__: fn for fn in spec["tools"]}
 

@@ -15,7 +15,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Collection, Mapping, Optional, Sequence
 
-from aimu.aio.tools.builtin import SubagentObserver, make_async_subagent_tool
+from aimu import aio
+from aimu.aio.tools.builtin import make_async_subagent_tool
 from aimu.context.compaction import chain, mask, trim
 from aimu.tools.builtin import HISTORY_TOOL_NAME
 from aimu.tools.groups import CORE_TOOL_NAMES
@@ -986,7 +987,10 @@ def compaction_for_window(generation: Mapping) -> Optional[Callable[[list[dict]]
 
 
 def build_agent_specs(config: AssistantConfig, state: LiveState, delegator: str) -> dict[str, dict]:
-    """AIMU ``agent_types`` for one delegator: a spec per agent it names in ``delegates_to``.
+    """Kokua's worker dicts for one delegator: one per agent it names in ``delegates_to``.
+
+    These are Kokua's own records, of which AIMU sees only the projection ``aimu_spec`` takes (the menu
+    label, the model, and the generation parameters); ``build_worker`` turns the rest into an agent.
 
     Recursion is Kokua's rather than AIMU's. AIMU's own ``max_depth`` gives every depth the same menu,
     which cannot express a graph where each agent has its own targets, so a target that delegates gets
@@ -1033,54 +1037,32 @@ def build_agent_specs(config: AssistantConfig, state: LiveState, delegator: str)
             # its delegator's.
             "tool_approval": state.gate_for(name),
         }
-        # Only a declared model is carried. AIMU reads a missing key as "the model the spawn tool was
-        # built with", which is the [assistant].model default -- so an undeclared worker runs on that
-        # default rather than inheriting whatever its delegator was pinned to.
+        # Only a declared model is carried: an undeclared worker runs on the [assistant].model default
+        # the spawn tool is built with, never on its delegator's pin.
         if agent.model:
             specs[name]["model"] = agent.model
-        # Thinking is the reverse: the *resolved* value is written in, not just a declared one, because
-        # the spawn tool has no thinking tier for a missing key to fall back to. AIMU reads a spec
-        # without one as None, so an undeclared worker would skip the [assistant].thinking default
-        # rather than inherit it. Tested against `is not None` so `thinking = false` reaches the spec.
+        # Thinking and generation are written resolved, not just declared, so an undeclared worker
+        # inherits the [assistant] defaults. Tested `is not None` so `thinking = false` survives.
         thinking = config.thinking_for(name)
         if thinking is not None:
             specs[name]["thinking"] = thinking
-        # Resolved, not just declared, for the reason thinking is: AIMU reads a spec without the key as
-        # "no generation parameters", so an undeclared worker would skip the [assistant.generation]
-        # default rather than inherit it. Omitted entirely when nothing resolves, because an empty dict
-        # is still a written tier and this one sits above the model card's own profile.
+        # Omitted when nothing resolves: an empty dict is still a written tier above the model card's own.
         generation = config.generation_for(name)
         if generation:
             specs[name]["generate_kwargs"] = generation
-        # Declared only, like the model and unlike thinking or generation: AIMU reads a missing
-        # max_iterations as "the cap the spawn tool was built with", which _spawn_tool sets to the
-        # [assistant] default. So an undeclared worker inherits that default without Kokua writing it
-        # in, and inherits it rather than its delegator's pin. Tested `is not None` rather than truthy,
-        # so the parse-time floor stays the only thing with an opinion about the value.
+        # Declared only, tested `is not None` so the parse-time floor stays the only opinion on the value;
+        # `build_worker` falls back to the [assistant] default, never to the delegator's cap.
         if agent.max_iterations is not None:
             specs[name]["max_iterations"] = agent.max_iterations
-        # Resolved, like thinking and generation and for the same reason: `generation_for` has already
-        # folded [assistant.generation] into this worker's own table, so the trimmer built here is the
-        # worker's own declared window when it declares one and the global window otherwise, and neither
-        # is ever its delegator's. Omitted when nothing resolves rather than written as None, which
-        # AIMU reads by *membership*: a written None means "no compaction for this specialist whatever
-        # the spawn tool was built with", a decision nobody made here. With the key absent the factory
-        # tier below applies, and that tier is built from the same global window, so the two agree.
+        # Omitted when no window resolves; `build_worker` then falls back to the global window's trimmer.
         compaction = compaction_for_window(config.generation_for(name))
         if compaction is not None:
             specs[name]["compaction"] = compaction
-        # Written unconditionally, unlike every other key above, and so a deliberate exception to "a
-        # capability is declared, never defaulted": the value is not a setting resolved per worker but
-        # the one process-wide source that reads whichever turn is running when AIMU opens a reader
-        # over it. A worker with no turn around it gets a drain that returns nothing, so there is no
-        # tier for a missing key to fall back to and nothing a declaration could say differently.
-        # `WORKER_SOURCE`, never `ENTRY_SOURCE`: a worker opens an independent cursor, so a
-        # message only a worker consumed still comes back from `close` and runs as a follow-up turn
-        # rather than counting as the conversation having seen it. Receiving and sending are coupled
-        # through this one key: AIMU accepts a spec's own `"inbox": None` to turn a specialist's
-        # reading off, and nothing here does that today, but it would also silently take away that
-        # worker's ability to call `send_message` (`toolsets/messaging.py` refuses a run with no
-        # `current_address`, which only an opened reader ever sets).
+        # Written unconditionally, a deliberate exception to "a capability is declared, never defaulted":
+        # the source reads whichever turn is running, so a missing key has no tier to fall back to. A
+        # worker opens its own cursor (`WORKER_SOURCE`, never `ENTRY_SOURCE`), so a message only a worker
+        # consumed still comes back as a follow-up turn. Receiving and sending are coupled through it:
+        # `send_message` refuses a run whose reader was never opened.
         specs[name]["inbox"] = WORKER_SOURCE
     return specs
 
@@ -1117,72 +1099,77 @@ def _check_model(table: str, model: Optional[str]) -> None:
         raise ConfigError(f"[{table}].model is {model!r}, which cannot be resolved: {e}") from e
 
 
+def aimu_spec(worker: dict) -> dict:
+    """The part of a worker dict AIMU reads: its menu label, model, and generation parameters.
+
+    AIMU's builder mode refuses every other key, since the agent is built by ``build_worker`` and a key
+    AIMU applied itself could only disagree with it.
+    """
+    return {key: worker[key] for key in ("system_message", "model", "generate_kwargs") if key in worker}
+
+
+def build_worker(agent_type: str, worker: dict, client, config: AssistantConfig) -> aio.Agent:
+    """A fresh agent for one spawn of ``worker``, on the ``client`` AIMU built from its spec.
+
+    Built per spawn because AIMU requires concurrent spawns to share no state. The fallbacks are the
+    global tiers, deliberately not the delegator's: an undeclared cap or window is
+    ``[assistant].max_iterations`` and ``[assistant.generation].context_length``, so a worker never
+    inherits its delegator's pin. ``subagent-<type>`` is the name Kokua's run ids, cards, and transcripts
+    key on.
+    """
+    return aio.Agent(
+        client,
+        system_message=worker["system_message"],
+        name=f"subagent-{agent_type}",
+        tools=list(worker["tools"]),
+        tool_groups=list(worker.get("tool_groups", [])),
+        tool_approval=worker["tool_approval"],
+        inbox=worker["inbox"],
+        thinking=worker.get("thinking"),
+        max_iterations=worker.get("max_iterations", config.max_iterations),
+        compaction=worker["compaction"] if "compaction" in worker else compaction_for_window(config.generation),
+        events=record_event,
+        concurrent_tool_calls=True,
+    )
+
+
+def make_worker_spawn_tool(config: AssistantConfig, state: LiveState, model: str, workers: dict[str, dict]) -> Callable:
+    """A ``spawn_subagent`` tool over ``workers``, the one place Kokua calls AIMU's spawn factory.
+
+    ``events=record_event`` rides the factory because a spawned worker builds its own client, so without
+    a sink its model turns would be invisible to the turn's cost accounting; ``record_event`` reads the
+    running turn off a contextvar when an event fires.
+    """
+    return make_async_subagent_tool(
+        model,
+        agent_types={name: aimu_spec(worker) for name, worker in workers.items()},
+        build_agent=lambda agent_type, client: build_worker(agent_type, workers[agent_type], client, config),
+        observer=state.observer,
+        events=record_event,
+    )
+
+
 def _spawn_tool(config: AssistantConfig, state: LiveState, delegator: str) -> Callable:
     """The ``spawn_subagent`` delegate for one agent, over that agent's own targets.
 
-    ``events=record_event``, not a ``LiveState`` field: a spawned worker builds its own client, so
-    without an explicit sink its model turns are invisible to whatever cost accounting the delegator
-    keeps. ``record_event`` is a module-level constant that reads the running turn off a contextvar
-    when an event fires, so a tool built once here reports into whichever turn is running at call time.
-
-    ``max_iterations=config.max_iterations`` is the *global* default, deliberately not
-    ``config.max_iterations_for(delegator)``. AIMU reads a spec without the key as "the cap this tool
-    was built with", so passing the delegator's own resolved cap would make an undeclared worker inherit
-    its delegator's pin, which is the one thing ``max_iterations_for`` promises not to do. Same trap as
-    the model, one field over, and the same answer: ask the config for the default, not the caller for
-    its own.
+    Built with ``config.default_model``, the global default, so a worker declaring no model runs on it
+    rather than on its delegator's pin.
     """
-    observer: Optional[SubagentObserver] = state.observer
-    # Deferred: core.approval imports this module for the gate vocabulary.
-    from kokua.core.approval import DEFAULT_POLICY
-
-    # A fallback no Kokua spawn reaches: every spec carries its own gate and Kokua spawns with max_depth=1.
-    return make_async_subagent_tool(
-        config.default_model,
-        agent_types=build_agent_specs(config, state, delegator),
-        tool_approval=state.gate_for(DEFAULT_POLICY),
-        observer=observer,
-        events=record_event,
-        max_iterations=config.max_iterations,
-        compaction=compaction_for_window(config.generation),
-    )
+    return make_worker_spawn_tool(config, state, config.default_model, build_agent_specs(config, state, delegator))
 
 
 def make_delegation_tool(agent, config: AssistantConfig, state: LiveState) -> Optional[Callable]:
     """The delegate for a live agent, or None when it declares no targets.
 
-    The tool is built with ``config.default_model``, not the delegator's own model: a worker declaring
-    no model of its own runs on that default rather than inheriting a delegator's pin, and a worker
-    that declares one carries it in its spec.
-
-    Asking the config rather than the live agent is load-bearing, not a tidy-up. This read used to be
-    ``config.model or agent.model_client.model``, which reached for the delegator's already-built
-    client whenever ``[assistant].model`` was unset. A client answers that question with a resolved
-    ``Model`` enum, so a default carrying an ``@base_url`` arrived here stripped of it, and every
-    sub-agent was rebuilt against the provider default while the delegator kept talking to the
-    override. See ``AssistantConfig.default_model``.
-
-    ``max_iterations`` is read from the config for the same reason and with the same consequence: the
-    global default, not the delegator's resolved cap, so a worker declaring no cap of its own gets
-    ``[assistant].max_iterations`` rather than inheriting its delegator's.
+    The model is ``config.default_model``, not the delegator's own client's: a client answers "which
+    model" with a resolved enum, so a default carrying an ``@base_url`` would arrive stripped of it and
+    every sub-agent would be rebuilt against the provider default while the delegator kept the override.
+    See ``AssistantConfig.default_model``.
     """
     name = getattr(agent, "name", config.entry_agent)
     if not config.agents[name].delegates_to:
         return None
-    observer: Optional[SubagentObserver] = state.observer
-    # Deferred: core.approval imports this module for the gate vocabulary.
-    from kokua.core.approval import DEFAULT_POLICY
-
-    # A fallback no Kokua spawn reaches: every spec carries its own gate and Kokua spawns with max_depth=1.
-    return make_async_subagent_tool(
-        config.default_model,
-        agent_types=build_agent_specs(config, state, name),
-        tool_approval=state.gate_for(DEFAULT_POLICY),
-        observer=observer,
-        events=record_event,
-        max_iterations=config.max_iterations,
-        compaction=compaction_for_window(config.generation),
-    )
+    return _spawn_tool(config, state, name)
 
 
 #: The one tool every skill's toolset carries a reference to. It is attributed to the reserved namespace
