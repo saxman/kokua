@@ -13,6 +13,11 @@
   `TypeError` for the unknown argument while a conversation's agent is wired), so the preflight's probe
   stays on `SemanticMemoryStore.close`; `tests/test_aimu_compat.py` pins that builder mode refuses the spec
   keys Kokua stopped sending.
+- **The web composer floats over the transcript, narrower than it.** It used to be a full-width bar below
+  the log with a hard edge, so when you had scrolled up nothing showed that more was below. Now it sits
+  over the bottom of the log, inset 2rem inside the transcript column on each side, and the text scrolling
+  under it shows on both sides and beneath. The log pads its end by the composer's height, so the newest
+  line still clears it as a draft grows or attachments are added.
 
 ## 0.4.0 (2026-12-10)
 

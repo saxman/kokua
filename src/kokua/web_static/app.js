@@ -9,6 +9,7 @@ const thinkingLevel = document.getElementById("thinking-level");
 const attachBtn = document.getElementById("attach-btn");
 const imageInput = document.getElementById("image-input");
 const attachPreviews = document.getElementById("attach-previews");
+const composer = document.getElementById("composer");
 const convList = document.getElementById("conv-list");
 const bootingNotice = document.getElementById("booting-notice");
 // What the notice says before the connection's first `starting` frame names a step.
@@ -1125,6 +1126,14 @@ function atBottom() {
 }
 function autoscroll() { if (stickToBottom) log.scrollTop = log.scrollHeight; }
 log.addEventListener("scroll", () => { stickToBottom = atBottom(); });
+// The composer floats over the log's bottom edge, so the log ends in blank space as tall as the
+// composer, or the newest line would sit under the box with no way to scroll it clear. The box grows
+// with a long draft or an attachment row, so the padding follows it, and a reader already at the bottom
+// stays there rather than having the composer climb over the line they were reading.
+new ResizeObserver(() => {
+  log.style.paddingBottom = composer.offsetHeight + 8 + "px";
+  autoscroll();
+}).observe(composer);
 
 // A datetime value (an ISO string from history, or a Date for a live bubble) split into a short
 // label and a full-precision tooltip, or null when unparseable/absent so callers render no caption.

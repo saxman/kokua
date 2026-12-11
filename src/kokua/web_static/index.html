@@ -107,35 +107,40 @@
         </span>
       </header>
       <div id="log"></div>
-      <div id="attach-previews" class="attach-previews hidden"></div>
-      <!-- #send and #stop keep separate ids and separate handlers, with only one in the DOM at a time
-           (setProcessing toggles .hidden). `disabled` stays the connection state that ws.onopen and
-           ws.onclose manage; `.hidden` is the turn state. Two concerns, two attributes, so neither
-           button has to work out which thing it currently is. -->
-      <form id="form">
-        <input id="image-input" type="file" accept="image/*,.pdf,.txt,.md,application/pdf,text/plain,text/markdown" multiple hidden />
-        <textarea id="msg" rows="1" autocomplete="off"
-                  placeholder="Message your assistant..." autofocus></textarea>
-        <div id="composer-actions">
-          <button id="attach-btn" type="button" title="Attach image or document">📎</button>
-          <button id="plan-toggle" type="button" title="Plan this request before acting"
-                  aria-pressed="false">Plan</button>
-          <!-- Reasoning effort for the messages that follow. Sticky like the Plan toggle: it holds until
-               changed, and resets to the configured default on reload, since nothing about it persists.
-               "default" sends no request at all, which is what leaves config.toml in force. -->
-          <select id="thinking-level" aria-label="Reasoning effort" autocomplete="off"
-                  title="Reasoning effort for the messages you send">
-            <option value="default">Think: default</option>
-            <option value="off">Think: off</option>
-            <option value="low">Think: low</option>
-            <option value="medium">Think: medium</option>
-            <option value="high">Think: high</option>
-          </select>
-          <span class="spacer"></span>
-          <button id="send" type="submit">Send</button>
-          <button id="stop" type="button" class="hidden">Stop</button>
-        </div>
-      </form>
+      <!-- Floats over the bottom of #log rather than sitting below it, and narrower than the transcript
+           column, so text scrolled under it shows on either side and beneath: a reader scrolled up can
+           see there is more below. app.js pads #log by this box's height so the last line can clear it. -->
+      <div id="composer">
+        <div id="attach-previews" class="attach-previews hidden"></div>
+        <!-- #send and #stop keep separate ids and separate handlers, with only one in the DOM at a time
+             (setProcessing toggles .hidden). `disabled` stays the connection state that ws.onopen and
+             ws.onclose manage; `.hidden` is the turn state. Two concerns, two attributes, so neither
+             button has to work out which thing it currently is. -->
+        <form id="form">
+          <input id="image-input" type="file" accept="image/*,.pdf,.txt,.md,application/pdf,text/plain,text/markdown" multiple hidden />
+          <textarea id="msg" rows="1" autocomplete="off"
+                    placeholder="Message your assistant..." autofocus></textarea>
+          <div id="composer-actions">
+            <button id="attach-btn" type="button" title="Attach image or document">📎</button>
+            <button id="plan-toggle" type="button" title="Plan this request before acting"
+                    aria-pressed="false">Plan</button>
+            <!-- Reasoning effort for the messages that follow. Sticky like the Plan toggle: it holds until
+                 changed, and resets to the configured default on reload, since nothing about it persists.
+                 "default" sends no request at all, which is what leaves config.toml in force. -->
+            <select id="thinking-level" aria-label="Reasoning effort" autocomplete="off"
+                    title="Reasoning effort for the messages you send">
+              <option value="default">Think: default</option>
+              <option value="off">Think: off</option>
+              <option value="low">Think: low</option>
+              <option value="medium">Think: medium</option>
+              <option value="high">Think: high</option>
+            </select>
+            <span class="spacer"></span>
+            <button id="send" type="submit">Send</button>
+            <button id="stop" type="button" class="hidden">Stop</button>
+          </div>
+        </form>
+      </div>
     </main>
     <!-- A model round's request and response, opened from the { } button on that round's output. Beside
          the conversation rather than over it (over it only on a narrow window); closed on every load. -->
