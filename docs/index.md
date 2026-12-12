@@ -39,7 +39,7 @@ privileges. See [security](https://github.com/saxman/kokua#security).
 ### Read it
 
 The core is small enough to hold in your head, and each module opens by saying why it is shaped the way
-it is rather than restating what it does. A reading order:
+it is rather than restating what it does. A reading order, each file held to a line budget by the test suite:
 
 | Start here | What it teaches |
 | --- | --- |
