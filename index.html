@@ -1689,7 +1689,7 @@ privileges. See <a href="https://github.com/saxman/kokua#security">security</a>.
 <h2 id="three-ways-in">Three ways in<a class="headerlink" href="#three-ways-in" title="Permanent link">&para;</a></h2>
 <h3 id="read-it">Read it<a class="headerlink" href="#read-it" title="Permanent link">&para;</a></h3>
 <p>The core is small enough to hold in your head, and each module opens by saying why it is shaped the way
-it is rather than restating what it does. A reading order:</p>
+it is rather than restating what it does. A reading order, each file held to a line budget by the test suite:</p>
 <table>
 <thead>
 <tr>
@@ -1704,7 +1704,7 @@ it is rather than restating what it does. A reading order:</p>
 </tr>
 <tr>
 <td><a href="https://github.com/saxman/kokua/blob/main/src/kokua/core/turns.py">core/turns.py</a></td>
-<td>What one turn is, reactive and proactive. It opens with seven concurrency invariants, each naming the bug it prevents.</td>
+<td>What one turn is, reactive and proactive. It opens with its concurrency invariants, each naming the bug it prevents.</td>
 </tr>
 <tr>
 <td><a href="https://github.com/saxman/kokua/blob/main/src/kokua/registry/registry.py">registry/registry.py</a>, then <a href="https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/image.py">toolsets/image.py</a></td>

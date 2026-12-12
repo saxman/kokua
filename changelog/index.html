@@ -2299,6 +2299,35 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 <h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>The reading order on the docs home page is held to a line budget.</strong> <code>tests/test_docs.py</code> caps each
+  file it lists (<code>core/assistant.py</code>, <code>core/turns.py</code>, <code>channels/ui.py</code>, <code>workflows/planning/runner.py</code>,
+  <code>registry/registry.py</code>, <code>toolsets/image.py</code>) at about 5% over its size today, counting every line,
+  docstrings included, and fails if the table and the caps name different files. "Small enough to hold
+  in your head" is now a claim the suite checks.</li>
+<li><strong><code>Assistant</code> hands three side concerns to classes of their own</strong>, so <code>core/assistant.py</code> reads as the
+  composition root and the serve loop (1,880 lines to about 1,490). <code>LifecycleRunner</code>
+  (<code>core/lifecycle_runner.py</code>) holds a pending reload or restart, drains the turns, and delivers the note
+  the next assistant shows; <code>TitleWriter</code> (<code>core/titles.py</code>) writes generated titles, rewrites, and a
+  rename the <code>rename_conversation</code> tool queues; <code>FrameSender</code> (<code>core/frames.py</code>) sends alerts and sidebar
+  redraws from other threads, beside the collection list's records. <code>Assistant</code>'s public methods
+  (<code>request_lifecycle</code>, <code>withdraw_lifecycle</code>, <code>ending</code>, <code>regenerate_title</code>, <code>rename_conversation</code>,
+  <code>list_collections</code>) are unchanged; <code>Assistant.schedule_rename</code> is gone, since only <code>LiveState</code> called it
+  and it now reaches <code>TitleWriter.schedule_rename</code>. No behavior changed.</li>
+<li><strong>The core modules' docstrings state each rule and its reason, not the history behind it.</strong>
+  <code>core/assistant.py</code>, <code>core/turns.py</code>, <code>core/conversations.py</code>, <code>core/messaging.py</code>, and <code>aimu_compat.py</code>
+  lose about 1,600 lines of prose that recorded how a design arrived, with every caveat a maintainer needs
+  kept. <code>aimu_compat</code>'s release-by-release account of its probe is now five rules for choosing one, and
+  CLAUDE.md's AIMU section points to them. No code changed. Two stale claims are corrected on the way: a
+  scheduled task's conversations are tagged with its name, which <code>retag_task</code> re-points on a rename, and
+  <code>docs/index.md</code> no longer states an invariant count that had fallen behind.</li>
+<li><strong>The web UI's hover controls float over their row instead of holding space beside it.</strong> A
+  conversation's export, duplicate, rename, and delete, a scheduled task's actions, and a task run's
+  delete appear over the right end of the row on hover, so a title has the whole sidebar row at rest
+  rather than losing a third of it to invisible buttons. In the transcript, a block's timestamp, turn
+  number, round button, and branch/retry/delete controls appear as a toolbar straddling the block's top
+  edge, so text runs the full width. Two kinds of state still keep their own room, since a control that
+  is always showing would otherwise cover text for good: a running task's actions (its Stop) and a
+  round that ended badly (its tinted button).</li>
 <li><strong>The web composer's border is tinted with the accent color</strong>, so the input box no longer blends into
   the conversation it floats over. Focus still takes the full accent.</li>
 <li><strong><code>kokua config check</code> reads your config.toml and tells you what is wrong with it.</strong> Three groups:

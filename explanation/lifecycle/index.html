@@ -2164,7 +2164,7 @@ reading. The lifecycle tool asks from inside a turn, and that turn holds a reade
 a tool taking the hold itself would wait on its own turn forever. The gate prefers writers, so every other
 conversation would then freeze behind it as well. That is the deadlock invariant 1 in
 <a href="https://github.com/saxman/kokua/blob/main/src/kokua/core/turns.py"><code>core/turns.py</code></a> describes. So
-<code>request_lifecycle</code> only records the request and starts <code>Assistant._carry_out</code>, a task of its own, outside
+<code>request_lifecycle</code> only records the request and starts <code>LifecycleRunner._carry_out</code> (<code>core/lifecycle_runner.py</code>), a task of its own, outside
 every turn, and returns at once. Invariant 11 is the rule for everything that follows.</p>
 <h3 id="what-is-turned-away-meanwhile">What is turned away meanwhile<a class="headerlink" href="#what-is-turned-away-meanwhile" title="Permanent link">&para;</a></h3>
 <p>A turn started during the wait would extend a wait that has no timeout, and a message queued during it
@@ -2173,7 +2173,7 @@ refused with a reply rather than queued:</p>
 <ul>
 <li>a typed message, a workflow command such as <code>/plan</code>, and a retry;</li>
 <li>every web control that would wait on the turn gate: deleting, truncating, or renaming a conversation,
-  regenerating a title, changing a setting, and running a task now (<code>Assistant._refuse_while_pending</code>);</li>
+  regenerating a title, changing a setting, and running a task now (<code>LifecycleRunner.refuse_while_pending</code>);</li>
 <li>the model's <code>run_scheduled_task</code>, which is told the run would be cancelled before it began;</li>
 <li>a scheduled firing, refused in <code>Assistant._proactive</code> before it resolves a conversation.</li>
 </ul>
