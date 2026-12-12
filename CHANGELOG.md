@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **The core modules' docstrings state each rule and its reason, not the history behind it.**
+  `core/assistant.py`, `core/turns.py`, `core/conversations.py`, `core/messaging.py`, and `aimu_compat.py`
+  lose about 1,600 lines of prose that recorded how a design arrived, with every caveat a maintainer needs
+  kept. `aimu_compat`'s release-by-release account of its probe is now five rules for choosing one, and
+  CLAUDE.md's AIMU section points to them. No code changed. Two stale claims are corrected on the way: a
+  scheduled task's conversations are tagged with its name, which `retag_task` re-points on a rename, and
+  `docs/index.md` no longer states an invariant count that had fallen behind.
 - **The web composer's border is tinted with the accent color**, so the input box no longer blends into
   the conversation it floats over. Focus still takes the full accent.
 - **`kokua config check` reads your config.toml and tells you what is wrong with it.** Three groups:

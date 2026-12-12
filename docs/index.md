@@ -44,7 +44,7 @@ it is rather than restating what it does. A reading order:
 | Start here | What it teaches |
 | --- | --- |
 | [core/assistant.py](https://github.com/saxman/kokua/blob/main/src/kokua/core/assistant.py) | The composition root and the serve loop: which AIMU primitives an assistant is made of, and how they are wired. |
-| [core/turns.py](https://github.com/saxman/kokua/blob/main/src/kokua/core/turns.py) | What one turn is, reactive and proactive. It opens with seven concurrency invariants, each naming the bug it prevents. |
+| [core/turns.py](https://github.com/saxman/kokua/blob/main/src/kokua/core/turns.py) | What one turn is, reactive and proactive. It opens with its concurrency invariants, each naming the bug it prevents. |
 | [registry/registry.py](https://github.com/saxman/kokua/blob/main/src/kokua/registry/registry.py), then [toolsets/image.py](https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/image.py) | How a capability becomes a tool an agent holds: one flat namespace, then the smallest complete toolset in the repository. |
 | [channels/ui.py](https://github.com/saxman/kokua/blob/main/src/kokua/channels/ui.py) | How a core that knows no transport still renders richly. |
 | [workflows/planning/runner.py](https://github.com/saxman/kokua/blob/main/src/kokua/workflows/planning/runner.py) | An agentic loop with more structure than chat: draft a plan, review it, execute it, review the result. |
