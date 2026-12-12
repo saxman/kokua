@@ -40,6 +40,9 @@ stale, and an unlisted page is invisible: `mkdocs.yml`'s nav would still surface
 nothing else notices, while the section's own table of contents quietly stops being a table of
 contents. The reverse, an index entry naming a page that was renamed away, is caught by
 `mkdocs build --strict` as well, but only where mkdocs is installed, and this check costs nothing.
+
+A last check is not about links: `test_the_reading_path_stays_within_its_line_budget` caps each file in
+`docs/index.md`'s reading order, which is what keeps that page's "small enough to hold in your head" true.
 """
 
 import re
@@ -281,3 +284,45 @@ def test_the_quoted_deferred_line_is_what_the_shipped_entry_agent_is_sent():
     sent = " ".join(("Also available, load before use:" + message.split("Also available, load before use:")[1]).split())
     page = " ".join((DOCS_DIR / "explanation" / "tool-access.md").read_text(encoding="utf-8").split())
     assert sent in page, f"tool-access.md no longer quotes what the shipped entry agent is sent:\n{sent}"
+
+
+# The "Read it" table in docs/index.md, by its path under src/kokua/, mapped to its line cap: about 5% over each
+# file's size when the cap was set. A file listed there without a cap fails, as does a cap for a file no longer
+# listed, so the table and this map cannot drift.
+READING_PATH_BUDGET = {
+    "core/assistant.py": 1550,
+    "core/turns.py": 1525,
+    "channels/ui.py": 650,
+    "workflows/planning/runner.py": 450,
+    "registry/registry.py": 440,
+    "toolsets/image.py": 260,
+}
+
+
+def _reading_path() -> set[str]:
+    text = (DOCS_DIR / "index.md").read_text()
+    section = text.split("### Read it", 1)[1].split("\n### ", 1)[0]
+    return {path.removeprefix("src/kokua/") for path in REPO_LINK.findall(section) if path.startswith("src/kokua/")}
+
+
+def test_the_reading_path_stays_within_its_line_budget():
+    """docs/index.md says the core is small enough to hold in your head; this holds its reading order to that.
+
+    Counts every line, prose included, since docstrings that grew into a design log are what made these files long
+    once already. Over budget, cut first: history belongs in git and CHANGELOG.md, and a concern a newcomer can skip
+    belongs in a module of its own. Raising a cap is a decision about the claim, not a way to make the test pass.
+    """
+    listed = _reading_path()
+    assert listed, "found no source links under docs/index.md's 'Read it' heading, so nothing is being checked"
+    assert listed == set(READING_PATH_BUDGET), (
+        f"docs/index.md's reading order and READING_PATH_BUDGET disagree: listed without a cap "
+        f"{sorted(listed - set(READING_PATH_BUDGET))}, capped but not listed {sorted(set(READING_PATH_BUDGET) - listed)}"
+    )
+    over = {
+        path: lines
+        for path, cap in READING_PATH_BUDGET.items()
+        if (lines := len((REPO_ROOT / "src" / "kokua" / path).read_text().splitlines())) > cap
+    }
+    assert not over, ", ".join(
+        f"{path} is {lines} lines, cap {READING_PATH_BUDGET[path]}" for path, lines in over.items()
+    )

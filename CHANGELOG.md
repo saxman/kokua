@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The reading order on the docs home page is held to a line budget.** `tests/test_docs.py` caps each
+  file it lists (`core/assistant.py`, `core/turns.py`, `channels/ui.py`, `workflows/planning/runner.py`,
+  `registry/registry.py`, `toolsets/image.py`) at about 5% over its size today, counting every line,
+  docstrings included, and fails if the table and the caps name different files. "Small enough to hold
+  in your head" is now a claim the suite checks.
 - **`Assistant` hands three side concerns to classes of their own**, so `core/assistant.py` reads as the
   composition root and the serve loop (1,880 lines to about 1,490). `LifecycleRunner`
   (`core/lifecycle_runner.py`) holds a pending reload or restart, drains the turns, and delivers the note

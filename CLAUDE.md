@@ -24,7 +24,10 @@ Three consequences for work in this repository:
 - **Between two working designs, take the one a newcomer follows faster.** An abstraction that saves
   lines and costs a reader a jump is a bad trade here even when it is the tidier code.
 - **Growth has to teach something.** A change that enlarges what a newcomer must hold in their head
-  without demonstrating something new about agentic systems is a plugin, not a core change.
+  without demonstrating something new about agentic systems is a plugin, not a core change. The files in
+  `docs/index.md`'s reading order have line caps in `tests/test_docs.py` (`READING_PATH_BUDGET`), prose
+  included. Over a cap, cut history from docstrings or move a skippable concern out; raising a cap is a
+  decision to put to the user, not a fix.
 
 ## Commands
 
