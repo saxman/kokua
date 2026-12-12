@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **The core modules' docstrings state each rule and its reason, not the history behind it.**
+  `core/assistant.py`, `core/turns.py`, `core/conversations.py`, `core/messaging.py`, and `aimu_compat.py`
+  lose about 1,600 lines of prose that recorded how a design arrived, with every caveat a maintainer needs
+  kept. `aimu_compat`'s release-by-release account of its probe is now five rules for choosing one, and
+  CLAUDE.md's AIMU section points to them. No code changed. Two stale claims are corrected on the way: a
+  scheduled task's conversations are tagged with its name, which `retag_task` re-points on a rename, and
+  `docs/index.md` no longer states an invariant count that had fallen behind.
 - **The web UI's hover controls float over their row instead of holding space beside it.** A
   conversation's export, duplicate, rename, and delete, a scheduled task's actions, and a task run's
   delete appear over the right end of the row on hover, so a title has the whole sidebar row at rest
