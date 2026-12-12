@@ -166,7 +166,7 @@ async def settle_titles(assistant) -> None:
     has to wait for it. Production waits for nothing here: shutdown cancels these rather than blocking
     on an endpoint.
     """
-    pending = list(assistant._title_tasks)
+    pending = list(assistant._titles._tasks)
     if pending:
         await asyncio.gather(*pending)
 

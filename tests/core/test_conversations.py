@@ -1095,7 +1095,7 @@ async def test_a_scheduled_rename_lands_after_the_turn_that_asked_for_it(tmp_pat
     )
     await asyncio.wait_for(client.started.wait(), timeout=5)
     try:
-        assistant.schedule_rename(conversation_id, "Kauai snorkelling")
+        assistant._titles.schedule_rename(conversation_id, "Kauai snorkelling")
         await asyncio.sleep(0)  # let the queued write reach the gate and block there
         assert "title" not in assistant._store.get(conversation_id).metadata
     finally:
@@ -1112,7 +1112,7 @@ async def test_a_scheduled_rename_beats_the_title_the_turn_derives(tmp_path):
     assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient(["Sure."]))
     conversation_id = assistant._active_id
 
-    assistant.schedule_rename(conversation_id, "Kauai snorkelling")
+    assistant._titles.schedule_rename(conversation_id, "Kauai snorkelling")
     await _one_turn(assistant)
 
     assert assistant._store.get(conversation_id).metadata["title"] == "Kauai snorkelling"
@@ -1127,7 +1127,7 @@ async def test_an_error_in_a_scheduled_rename_does_not_escape_its_task(tmp_path,
 
     monkeypatch.setattr(assistant._book, "retitle", boom)
 
-    assistant.schedule_rename(assistant._active_id, "Kauai snorkelling")
+    assistant._titles.schedule_rename(assistant._active_id, "Kauai snorkelling")
     await settle_titles(assistant)
 
     assert assistant._store.get(assistant._active_id).metadata["title"] == "plan my trip to Kauai"

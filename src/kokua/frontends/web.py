@@ -671,7 +671,7 @@ def build_app(
         except Exception as error:
             # `prepare` reports a config fault as an error rather than raising, so this is a bug or the note
             # failing to write. The running config is served on, and the next connection says why, as
-            # `Assistant._carry_out` does for the same failure in its own check.
+            # `LifecycleRunner._carry_out` does for the same failure in its own check.
             logger.exception("Carrying out a %s raised, so the running config is still served", request.action)
             failure = lifecycle_commands.failure_text((str(error) or type(error).__name__,))
             served.note = Note(request.conversation_id, failure)

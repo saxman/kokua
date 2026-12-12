@@ -201,7 +201,7 @@ async def test_pending_lifecycle_discards_the_opening(tmp_path):
 
     def ask_then_request_reload():
         assistant.schedule_opening(calling, "About you", "about-you")
-        assistant._pending = SimpleNamespace(action="reload")
+        assistant._lifecycle._pending = SimpleNamespace(action="reload")
 
     client.ask = ask_then_request_reload
     assistant._submit_turn(ChannelMessage(text="set me up", channel="fake"), calling)
@@ -525,7 +525,7 @@ async def test_shutdown_cancels_an_opening_still_to_run(tmp_path):
 async def test_an_opening_owed_while_a_lifecycle_action_is_pending_waits_for_a_later_select(tmp_path):
     assistant = await _build(tmp_path, _AskingClient([]))
     owed = assistant._book.new_session(title="About you", extra={"opening_skill": "about-you"}).key
-    assistant._pending = SimpleNamespace(action="reload")
+    assistant._lifecycle._pending = SimpleNamespace(action="reload")
 
     await assistant.select_conversation(owed)
     await _settle(assistant)
@@ -534,7 +534,7 @@ async def test_an_opening_owed_while_a_lifecycle_action_is_pending_waits_for_a_l
     assert session.metadata["opening_skill"] == "about-you"
     assert session.messages == []
 
-    assistant._pending = None
+    assistant._lifecycle._pending = None
     await assistant.select_conversation(owed)
     await _settle(assistant)
 

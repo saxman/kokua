@@ -1422,7 +1422,7 @@ async def test_a_closed_loop_does_not_mask_the_real_build_error(tmp_path, monkey
     await assistant.start()
     closed = asyncio.new_event_loop()
     closed.close()
-    assistant._loop = closed
+    assistant._frames.bind(closed)
 
     assert (await assistant._agent.load_tool_group("broken")) == "Could not load 'broken': store locked"
     assistant._state.close()
@@ -1431,12 +1431,12 @@ async def test_a_closed_loop_does_not_mask_the_real_build_error(tmp_path, monkey
 async def test_pending_alerts_are_cancelled_at_shutdown(tmp_path):
     assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient([]))
     await assistant.start()
-    assistant._alert_soon("will not be delivered")
+    assistant._frames.alert_soon("will not be delivered")
     await asyncio.sleep(0)  # the scheduled call runs and creates the task
-    pending = list(assistant._frame_tasks)
-    await assistant._cancel_frames()
+    pending = list(assistant._frames._tasks)
+    await assistant._frames.cancel()
     assert all(task.done() for task in pending)
-    assert not assistant._frame_tasks
+    assert not assistant._frames._tasks
     assistant._state.close()
 
 

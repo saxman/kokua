@@ -202,7 +202,7 @@ capability's own declaration; the entries before this one were the display flags
 controlled turned out to be a front end's decision rather than a setting at all (see [principle
 1](#1-a-small-transport-agnostic-core)). `[assistant].generate_titles` qualifies because no capability
 owns it: whether a conversation's title is written by the model is read in one place in the core
-(`Assistant._spawn_title`), and there is no toolset it could be declared on. Two questions gate an
+(`TitleWriter.spawn`), and there is no toolset it could be declared on. Two questions gate an
 entry here, and a candidate has to answer both: does the *core* read it, and does a change to it apply
 without a restart? `[assistant].model` answers the first and fails the second, which is why it is
 startup-only despite reading like the most obvious setting in the file. `[assistant].capture_requests`

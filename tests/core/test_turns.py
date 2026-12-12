@@ -2384,7 +2384,7 @@ async def test_shutdown_cancels_a_pending_title_rather_than_waiting_on_the_endpo
 
     await asyncio.wait_for(assistant.run(), timeout=5.0)
 
-    pending = [task for task in asyncio.all_tasks() if "_write_title" in repr(task.get_coro())]
+    pending = [task for task in asyncio.all_tasks() if "TitleWriter._write" in repr(task.get_coro())]
     assert not pending, f"{len(pending)} title task(s) outlived the store: {pending}"
 
 

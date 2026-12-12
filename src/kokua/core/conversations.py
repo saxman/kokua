@@ -660,7 +660,7 @@ class ConversationBook:
           so a rename typed against a stale sidebar row does not throw away a generated title that landed in
           between. Read through ``or ""`` so an untitled conversation matches the ``""`` the page sends. ``None``
           waives this guard alone, for a caller with nothing to compare against: a rename queued behind a turn
-          (``Assistant.schedule_rename``) would compare against a title that turn's ``persist`` is about to set,
+          (``TitleWriter.schedule_rename``) would compare against a title that turn's ``persist`` is about to set,
           and refuse every rename on a conversation's first turn.
         - The gate: this conversation's own turn slot, because the store saves whole sessions and a
           read-modify-write racing the next ``persist`` would revert that turn's messages. Bound by invariant 1 in

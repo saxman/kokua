@@ -377,7 +377,7 @@ async def test_cancel_withdraws(tmp_path):
 
     channel.inbox.put_nowait("/restart cancel")
     assert "reload" in await channel.outbox.get()
-    assert host.withdrawals == 1 and host.held is None and assistant._pending is None
+    assert host.withdrawals == 1 and host.held is None and assistant._lifecycle.pending is None
 
     channel.inbox.put_nowait("/reload cancel")
     assert "No reload is pending" in await channel.outbox.get()

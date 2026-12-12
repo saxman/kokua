@@ -139,7 +139,7 @@ change. Full rationale, with the code that backs each claim, is in
    entries, `[assistant].generate_titles` and `[assistant].capture_requests`, and an addition has to answer both of
    the questions it did: does the *core* read it (everything a capability reads is that capability's declaration,
    which is where the `[planning]` flags live), and does a change apply without a restart? `generate_titles` passes
-   because `Assistant._spawn_title` is its only reader and reads it per conversation, and `capture_requests` passes
+   because `TitleWriter.spawn` is its only reader and reads it per conversation, and `capture_requests` passes
    because `TurnRunner` is its only reader and reads it as each turn opens, so a change applies from the next turn;
    `[assistant].model` passes the first and fails the second, which is why it is startup-only. The entries before it
    were `[display]`'s `show_thinking` / `show_tools`, retired along with `RuntimeSetting.mirror_on_channel` and
@@ -232,9 +232,11 @@ src/kokua/
                 approval (one resolved policy per agent), auto_approval (the optional model reviewer over the approval
                 gate, and `decide`), artifacts (files a tool publishes for the user, per turn),
                 settings_runtime, diagnostics, build, agents (build_registry, validate_agents, prompt
-                assembly, delegation), agent_registry, turn_gate, turn_registry, messages, titles,
-                errors, transcripts, metrics (what a turn cost, accumulated from AIMU's run events),
-                lifecycle (/reload and /restart: the check, the change report, the front-end seam),
+                assembly, delegation), agent_registry, turn_gate, turn_registry, messages,
+                titles (the model calls and `TitleWriter`, which runs them in the background), frames
+                (alerts and sidebar redraws from any thread), errors, transcripts, metrics (what a turn
+                cost, accumulated from AIMU's run events), lifecycle (/reload and /restart: the check, the
+                change report, the front-end seam), lifecycle_runner (the pending request and the drain),
                 lifecycle_commands (what those two commands accept and print),
                 messaging (the per-turn message bus a message typed mid-turn reaches, its two sources,
                 and the addresses an agent can send to)
@@ -266,7 +268,8 @@ Points worth knowing before changing the core:
 
 - **`Assistant` delegates.** It is the composition root and the serve loop; conversations go to
   `ConversationBook`, turns to `TurnRunner`, human decisions to `HumanGate`, settings to
-  `SettingsApplier`, the channel to `ChannelUI`.
+  `SettingsApplier`, the channel to `ChannelUI`, a reload or restart to `LifecycleRunner`, titles to
+  `TitleWriter`, and frames sent from other threads to `FrameSender`.
 - **A reactive turn runs as a background `aio.RunHandle`,** so the channel keeps reading during it.
   That is what lets `/stop` cancel an in-flight reply and a web approval reply reach the waiting tool
   call.

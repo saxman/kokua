@@ -2190,13 +2190,13 @@ def test_ws_controls_refused_while_a_lifecycle_request_is_pending_say_so(tmp_pat
 
     from starlette.testclient import TestClient
 
-    from kokua.core.assistant import Assistant
     from kokua.core.lifecycle import Action, LifecyclePending
+    from kokua.core.lifecycle_runner import LifecycleRunner
 
     def refuse(self):
         raise LifecyclePending(Action.RELOAD)
 
-    monkeypatch.setattr(Assistant, "_refuse_while_pending", refuse)
+    monkeypatch.setattr(LifecycleRunner, "refuse_while_pending", refuse)
     app = build_app(_config(tmp_path), client_factory=lambda cid: MockAsyncModelClient([]))
     with TestClient(app).websocket_connect("/ws") as ws:
         convs = _drain_until_limit(ws, "conversations")

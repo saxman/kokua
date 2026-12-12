@@ -331,7 +331,7 @@ let renamingId = null;
 let renderDeferred = false;
 
 // Conversations whose title the model is currently writing. Cleared wholesale by the next
-// `conversations` frame, which is the answer: `Assistant._rewrite_title` pushes the list however the
+// `conversations` frame, which is the answer: `TitleWriter._rewrite` pushes the list however the
 // call ends, a decline included, so no request can leave a row saying "naming" forever.
 const awaitingTitle = new Set();
 
