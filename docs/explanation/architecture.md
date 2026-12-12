@@ -56,6 +56,8 @@ src/kokua/
                           the front-end seam (LifecycleHost, RequestHolder), and carry_out, which both
                           front ends call once the assistant has drained (explanation/lifecycle.md)
     lifecycle_commands.py  what /reload and /restart accept, and every sentence a reload or restart reports
+    lifecycle_runner.py  LifecycleRunner: the pending reload or restart, the drain, the note the next
+                          assistant delivers
     build.py             free functions that assemble a model client and wire one declared agent
     agents.py            assembles the registry from every provider; resolves, validates, and
                          prompts one declared agent, and builds its delegation tool
@@ -64,7 +66,9 @@ src/kokua/
     turn_gate.py         writer-preferring readers-writer gate
     turn_registry.py     in-flight turn bookkeeping
     messages.py          transcript helpers: text extraction, the placeholder title, image compaction
-    titles.py            the generated conversation title: one context-free model call
+    titles.py            conversation titles: the context-free model calls, and TitleWriter, which runs
+                          them and a rename in background tasks outside every turn
+    frames.py            FrameSender: alerts and sidebar redraws from any thread; the collection list's records
     errors.py            describe_error: root-cause extraction for user-facing messages
     metrics.py           TurnMetrics + record_event: what a turn cost, accumulated from AIMU's
                           ModelTurnFinished events into calls/tokens/seconds
@@ -498,7 +502,7 @@ each piece sits.
 
 The assistant can schedule a request but cannot carry one out, because only the front end knows what
 "rebuild" means for it. `Assistant.request_lifecycle` checks the file (`core/lifecycle.py`'s `prepare`,
-which opens nothing), hands the request to the front end's `LifecycleHost`, and starts `_carry_out`, a
+which opens nothing), hands the request to the front end's `LifecycleHost`, and starts `LifecycleRunner._carry_out`, a
 task outside every turn that waits on `TurnGate.exclusive()` for every turn in flight, the asking one
 included, then checks the file again and cancels the serve loop. `run` returns through its ordinary
 teardown, and the front end, which still holds the request, calls `lifecycle.carry_out` to get either the
@@ -985,7 +989,7 @@ conversation twice replaces one file instead of accumulating.
 A conversation gets its title twice. `ConversationBook.persist` derives the placeholder the moment the
 first user message lands (`messages.derive_title`: that message, truncated to 40 characters) and returns
 that it did, which is what makes `TurnRunner._persist` push the conversation list. It then asks
-`Assistant._spawn_title` for the real one, and that runs as a background task: `core/titles.py` puts the
+`TitleWriter.spawn` for the real one, and that runs as a background task: `core/titles.py` puts the
 opening message to a fresh, context-free, tool-less client on the same model the conversation runs on,
 and `ConversationBook.retitle` swaps the placeholder for what comes back, followed by a second sidebar
 push. A conversation a scheduled task minted is pre-titled with the task's name, so it derives nothing
@@ -1007,7 +1011,7 @@ invariant 7 gives about the store closing under a task nobody is watching.
 
 `[assistant] generate_titles` (default `true`) turns the second half off, leaving the placeholder as the
 title. It is one of two entries in `CORE_RUNTIME_SETTINGS` (the other is `[assistant].capture_requests`), and it is
-there rather than in a toolset because no capability owns it: `Assistant._spawn_title` is the only reader. It is hot
+there rather than in a toolset because no capability owns it: `TitleWriter.spawn` is the only reader. It is hot
 rather than startup-only because that read happens per conversation, so a change genuinely applies without a restart,
 which is the test the model itself fails. There is no setting for *which* model writes the title, because the
 conversation already answers that.
@@ -1055,7 +1059,7 @@ line.
 turn invariant 1 shows up as a visible design constraint rather than a rule to obey. A tool runs inside
 its turn, that turn holds its conversation's turn slot for its whole length, and `retitle` takes the same
 slot, so awaiting the write from inside the tool would wait on a lock the waiting task itself holds. The
-tool therefore hands the write to `Assistant.schedule_rename`, which queues it as a background task the
+tool therefore hands the write to `TitleWriter.schedule_rename`, which queues it as a background task the
 way a title is queued; the gate's per-conversation lock is a plain `asyncio.Lock` with no owning task, so
 the queued write simply waits the turn out. Two consequences are stated rather than hidden. The tool's
 own reply says the rename lands when the turn finishes, since a `read_conversation` later in the same

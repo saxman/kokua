@@ -224,7 +224,7 @@ Every rule here was learned from a bug. Read them before changing anything in th
     to reach zero. The lifecycle tool asks from inside a turn whose reader is in that count, so a tool
     taking the hold itself would wait on its own turn forever and, the gate being writer-preferring,
     freeze every other conversation too (invariant 1's deadlock; see ``SettingsApplier.apply_one``). So
-    ``Assistant.request_lifecycle`` only records the request and starts ``Assistant._carry_out`` as a task
+    ``Assistant.request_lifecycle`` only records the request and starts ``LifecycleRunner._carry_out`` as a task
     of its own, which takes the hold once the asking turn has saved its reply (``_persist`` runs inside
     the turn's hold) and every other turn, sub-agents and firings included, has finished.
     On success the hold is kept until ``Assistant.run``'s teardown cancels the task: releasing it as the
@@ -239,7 +239,7 @@ Every rule here was learned from a bug. Read them before changing anything in th
     the drain ends once the user opens it and answers, or stops the turn.
     Every other front-end operation that takes the gate (deleting, truncating, or renaming a
     conversation, regenerating a title, applying settings, running a task now) refuses through
-    ``Assistant._refuse_while_pending``: writer preference would queue it behind the drain on the web
+    ``LifecycleRunner.refuse_while_pending``: writer preference would queue it behind the drain on the web
     front end's socket-reading task, where an approval reply behind it could never be read, so the drain
     would never finish. A tool-queued rename (``schedule_rename``) and a task's pruning of old runs take
     unguarded paths, since neither runs on a front end's task; each queues behind the drain and is

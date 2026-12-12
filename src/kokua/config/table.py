@@ -105,7 +105,7 @@ class RuntimeSetting:
 # The bar for an entry here is that the *core* reads it and no capability owns it: anything a capability
 # reads is that capability's own declaration, which is where the [planning] flags live (see
 # ``toolsets.planning.PLANNING_SETTINGS``). ``generate_titles`` clears it because a conversation's title
-# is not a capability anyone grants: `Assistant._spawn_title` reads it, and nothing else can.
+# is not a capability anyone grants: `TitleWriter.spawn` reads it, and nothing else can.
 # Hot rather than startup-only because the read happens per conversation, so a change genuinely applies
 # without a restart -- the test every candidate has to pass (see ``core.settings_runtime`` on the model,
 # which fails it). ``capture_requests`` passes both bars the same way: the core reads it, in

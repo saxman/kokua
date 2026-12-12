@@ -538,7 +538,7 @@ async def test_synchronous_gate_taking_operations_refuse_while_pending(tmp_path)
 
     with pytest.raises(LifecyclePending):
         assistant.regenerate_title(assistant.active_id)
-    assert not assistant._title_tasks
+    assert not assistant._titles._tasks
     with pytest.raises(LifecyclePending):
         assistant.task_action("run", "anything")
     # Actions that touch no turn stay available: this one fails on the unknown name, not on the request.
@@ -714,7 +714,7 @@ async def test_carry_out_rechecks_and_keeps_running_on_failure(tmp_path):
     answer = await assistant.request_lifecycle(Action.RELOAD, source="command", conversation_id=conversation_id)
     assert isinstance(answer, Scheduled)
     client.release.set()
-    await assistant._carry_out_task
+    await assistant._lifecycle._carry_out_task
 
     assert len(resolve.calls) == 2
     assert host.withdrawals == 1 and host.held is None
@@ -794,7 +794,7 @@ async def test_start_still_sends_a_note_whose_conversation_is_gone(tmp_path, cap
     note = lifecycle.Note(conversation_id="gone", text="Reloaded.")
     lifecycle.write_note(assistant._config.lifecycle_note_path, note)
 
-    with caplog.at_level("INFO", logger="kokua.core.assistant"):
+    with caplog.at_level("INFO", logger="kokua.core.lifecycle_runner"):
         await assistant.start()
 
     assert channel.sent == ["Reloaded."]
@@ -832,7 +832,7 @@ async def test_a_store_error_recording_the_note_does_not_fail_start(tmp_path, mo
         raise OSError("disk full")
 
     monkeypatch.setattr(assistant._book, "record_lifecycle", broken)
-    with caplog.at_level("WARNING", logger="kokua.core.assistant"):
+    with caplog.at_level("WARNING", logger="kokua.core.lifecycle_runner"):
         await assistant.start()
 
     assert channel.sent == ["Restarted."]
@@ -923,11 +923,11 @@ async def test_a_front_end_that_cannot_withdraw_still_clears_pending(tmp_path, c
     await start_blocked_turn(channel, client)
     await assistant.request_lifecycle(Action.RELOAD, source="command", conversation_id=assistant.active_id)
 
-    with caplog.at_level("WARNING", logger="kokua.core.assistant"):
+    with caplog.at_level("WARNING", logger="kokua.core.lifecycle_runner"):
         client.release.set()
-        await assistant._carry_out_task
+        await assistant._lifecycle._carry_out_task
 
-    assert assistant._pending is None
+    assert assistant._lifecycle.pending is None
     assert any("could not withdraw" in record.getMessage() for record in caplog.records)
     channel.inbox.put_nowait(None)
     await asyncio.wait_for(run, timeout=5)

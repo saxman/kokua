@@ -19,17 +19,26 @@ related reason: this is not the conversation talking to itself. It holds one sys
 user message, so nothing the assistant said can steer the title, and no tool can run. That holds for
 both calls: the second one is *shown* the conversation as text rather than resumed inside it, so the
 transcript is data the model reads and not instructions it inherits.
+
+``TitleWriter`` is where those calls run for the assistant: in background tasks nobody awaits, so a title
+costs a turn nothing and a failure shows nowhere, and outside every turn's gate hold, so the write can take
+the conversation's slot (invariant 1 in ``core/turns.py``).
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
-from typing import Optional
+from typing import TYPE_CHECKING, Awaitable, Callable, Coroutine, Optional
 
 from aimu import aio
 
-from kokua.core.messages import TITLE_MAX
+from kokua.core.messages import TITLE_MAX, first_user_text, normalized_title
 from kokua.core.transcripts import flatten_transcript, truncate_lines
+
+if TYPE_CHECKING:
+    from kokua.config import AssistantConfig
+    from kokua.core.conversations import ConversationBook
 
 logger = logging.getLogger(__name__)
 
@@ -162,3 +171,134 @@ async def summarize_conversation_title(model: str, transcript: str) -> Optional[
         logger.warning("Could not generate a conversation title; keeping the current one", exc_info=True)
         return None
     return _sanitize(answer or "")
+
+
+class TitleWriter:
+    """Writes conversation titles, generated or asked for, and keeps the sidebar showing them.
+
+    Every write runs in a task held in ``_tasks``, so it is not collected mid-flight and ``cancel`` can end it
+    at shutdown rather than await it: an unresponsive model endpoint must not hold up shutdown, and a write
+    that outlives the session store writes to a closed file (invariant 7 in ``core/turns.py``).
+    """
+
+    def __init__(
+        self,
+        config: AssistantConfig,
+        book: ConversationBook,
+        *,
+        push_conversations: Callable[[], Awaitable[None]],
+    ):
+        self._config = config
+        self._book = book
+        self._push_conversations = push_conversations
+        self._tasks: set[asyncio.Task] = set()
+
+    def spawn(self, conversation_id: str) -> None:
+        """Start writing a generated title for a conversation that just derived a placeholder one.
+
+        ``[assistant] generate_titles`` is read per call, which is what makes it apply without a restart.
+        """
+        if not self._config.generate_titles:
+            return
+        self._track(self._write(conversation_id))
+
+    def regenerate(self, conversation_id: str) -> None:
+        """Start rewriting a conversation's title from the whole of what it now holds.
+
+        Ignores ``generate_titles``, which governs titles nobody asked for. Returns at once, since awaiting a
+        model would queue every web control behind it, ``/stop`` included; the title reaches the page by a
+        sidebar repaint when it lands.
+        """
+        self._track(self._rewrite(conversation_id))
+
+    async def rename(self, conversation_id: str, title: str, *, replacing: Optional[str]) -> bool:
+        """Give a conversation a title someone asked for. Returns whether it wrote.
+
+        *replacing* is the title the caller was showing, so a rename typed against a stale sidebar row does
+        not overwrite a generated title that landed in between; None skips that comparison
+        (``ConversationBook.retitle`` documents it and its other guards). An empty title writes nothing,
+        since a cleared input reads as a cancelled rename.
+        """
+        title = normalized_title(title)
+        if not title:
+            return False
+        written = await self._book.retitle(conversation_id, title, replacing=replacing)
+        if written:
+            await self._push_conversations()
+        return written
+
+    def schedule_rename(self, conversation_id: str, title: str) -> None:
+        """Queue a rename to be written after the calling turn releases its gate hold.
+
+        What the ``rename_conversation`` tool calls. Awaiting :meth:`rename` from inside the turn would
+        deadlock: ``ConversationBook.retitle`` takes the turn slot the calling turn holds (invariant 1). So the
+        write lands after the turn, and a ``read_conversation`` later in the same turn still shows the old title.
+
+        Written with ``replacing=None``, because the only title readable now predates the turn's own
+        ``persist`` (on a first turn, the placeholder it is about to derive). A rename asked for during a
+        turn therefore wins over the title that turn produced.
+        """
+        self._track(self._deferred_rename(conversation_id, title))
+
+    async def cancel(self) -> None:
+        """Cancel every write still running, and let each settle."""
+        for task in list(self._tasks):
+            task.cancel()
+        if self._tasks:
+            await asyncio.gather(*list(self._tasks), return_exceptions=True)
+
+    def _track(self, coroutine: Coroutine) -> None:
+        task = asyncio.create_task(coroutine)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def _write(self, conversation_id: str) -> None:
+        """Ask the model for a title from the opening message and, if it answers, show it.
+
+        Nothing awaits this, so nothing escapes it (the rule invariant 6 states for unattended turns).
+        ``summarize_title`` handles its own failures; this catches everything around it, such as a
+        ``model_for`` that resolves to nothing on a machine with no model configured.
+        """
+        try:
+            session = self._book.get(conversation_id)
+            placeholder = session.metadata.get("title") or ""
+            opening = first_user_text(session.messages)
+            if not placeholder or not opening:
+                return
+            title = await summarize_title(self._config.model_for(self._config.entry_agent), opening)
+            if title and title != placeholder:
+                if await self._book.retitle(conversation_id, title, replacing=placeholder):
+                    await self._push_conversations()
+        except Exception:
+            logger.warning(
+                "Could not title a conversation; keeping the one derived from its first message", exc_info=True
+            )
+
+    async def _rewrite(self, conversation_id: str) -> None:
+        """Ask the model to retitle a conversation from its whole transcript, and show the answer.
+
+        Catches everything, as :meth:`_write` does. A deleted conversation needs no branch: it reads as an
+        empty session, which ``summarize_conversation_title`` declines without a model call.
+
+        The sidebar is pushed however this ends (the nested ``finally``), because the page holds the button
+        that asked for this disabled until a conversation list arrives.
+        """
+        try:
+            try:
+                session = self._book.get(conversation_id)
+                current = session.metadata.get("title") or ""
+                transcript = condense_transcript(session.messages)
+                title = await summarize_conversation_title(self._config.model_for(self._config.entry_agent), transcript)
+                if title and title != current:
+                    await self._book.retitle(conversation_id, title, replacing=current)
+            finally:
+                await self._push_conversations()
+        except Exception:
+            logger.warning("Could not rewrite a conversation's title; keeping the current one", exc_info=True)
+
+    async def _deferred_rename(self, conversation_id: str, title: str) -> None:
+        """Write a queued rename. Catches everything, for the reason :meth:`_write` documents."""
+        try:
+            await self.rename(conversation_id, title, replacing=None)
+        except Exception:
+            logger.warning("Could not rename a conversation; keeping its current title", exc_info=True)

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **`Assistant` hands three side concerns to classes of their own**, so `core/assistant.py` reads as the
+  composition root and the serve loop (1,880 lines to about 1,490). `LifecycleRunner`
+  (`core/lifecycle_runner.py`) holds a pending reload or restart, drains the turns, and delivers the note
+  the next assistant shows; `TitleWriter` (`core/titles.py`) writes generated titles, rewrites, and a
+  rename the `rename_conversation` tool queues; `FrameSender` (`core/frames.py`) sends alerts and sidebar
+  redraws from other threads, beside the collection list's records. `Assistant`'s public methods
+  (`request_lifecycle`, `withdraw_lifecycle`, `ending`, `regenerate_title`, `rename_conversation`,
+  `list_collections`) are unchanged; `Assistant.schedule_rename` is gone, since only `LiveState` called it
+  and it now reaches `TitleWriter.schedule_rename`. No behavior changed.
 - **The core modules' docstrings state each rule and its reason, not the history behind it.**
   `core/assistant.py`, `core/turns.py`, `core/conversations.py`, `core/messaging.py`, and `aimu_compat.py`
   lose about 1,600 lines of prose that recorded how a design arrived, with every caveat a maintainer needs

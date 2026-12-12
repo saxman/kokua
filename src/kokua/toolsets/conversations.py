@@ -26,7 +26,7 @@ two markers that keep a stored snapshot honest.
 ``core.assistant``; the export's directory comes off ``ctx.config`` instead, since it is a path the
 config derives rather than live state. ``schedule_rename`` is not a convenience: a rename cannot be
 written inline from a tool, because the write takes the turn slot the calling turn is already holding,
-and ``Assistant.schedule_rename`` is what turns that deadlock into a write queued behind the turn.
+and ``TitleWriter.schedule_rename`` is what turns that deadlock into a write queued behind the turn.
 """
 
 from __future__ import annotations
@@ -86,7 +86,7 @@ OPENING_REPLACED_NOTE = "This replaces the conversation you asked to open earlie
 BLANK_TITLE = "Give a title to rename the conversation to. An empty title would leave it unnamed."
 
 # Said on every rename, because the model would otherwise have no way to know. The write is queued
-# behind the turn making it (see ``Assistant.schedule_rename``), so a ``read_conversation`` or
+# behind the turn making it (see ``TitleWriter.schedule_rename``), so a ``read_conversation`` or
 # ``list_conversations`` later in this same turn still reports the old name, and a model that took
 # silence for success would "correct" itself in a second call.
 RENAME_DEFERRED_NOTE = "It takes effect when this turn finishes, so it will still read as the old title until then."
