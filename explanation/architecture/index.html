@@ -1717,6 +1717,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#which-aimu-kokua-needs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which AIMU Kokua needs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#testing" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2457,6 +2468,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#which-aimu-kokua-needs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which AIMU Kokua needs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#testing" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2770,8 +2792,7 @@ directly rather than a <code>LiveState</code> field or a threaded parameter, for
 wiring does: <code>record_event</code> is a module-level constant with no turn state of its own, so a tool or agent
 built once, at composition time, reports into whichever turn is actually running when an event fires,
 with nothing to plumb back to the caller. <code>core.agents._spawn_tool</code> and <code>make_delegation_tool</code> pass it as
-<code>make_async_subagent_tool(events=record_event)</code> (needs <code>aimu&gt;=0.25.0</code>, below the current floor; see
-<a href="#the-model-every-agent-runs-on">The model every agent runs on</a> for what the probe checks today), and
+<code>make_async_subagent_tool(events=record_event)</code>, and
 <code>workflows.critics.reviewer_agent</code> passes it as both <code>aio.Agent(events=record_event)</code> and
 <code>client.events = record_event</code>, unconditionally rather than through a parameter a caller could forget
 to pass; <code>review</code> and <code>stream_review</code> need no change, since both build their agent through
@@ -2787,13 +2808,10 @@ delegated or reviewed turn's <code>TurnMetrics.record()</code> carries a non-emp
 undelegated turn's does not (<code>test_omits_by_agent_when_only_the_entry_agent_ran</code> pins the undelegated
 case).</p>
 <h3 id="a-message-sent-while-a-turn-is-running">A message sent while a turn is running<a class="headerlink" href="#a-message-sent-while-a-turn-is-running" title="Permanent link">&para;</a></h3>
-<p>A turn is long: three model calls is seconds at best and minutes on a local model. Until AIMU 0.33.0
-gave <code>run()</code> a <code>steering</code> parameter (one of the floor's past capabilities, below), a message typed
-inside that window queued behind the turn on the gate, so a correction arrived after the work it was
-meant to redirect had already been paid for. A message typed now reaches the turn that is already
-running, at its next model call. AIMU 0.34.0 renamed that parameter to <code>inbox</code> and taught it which
-agent is opening each reader, which is what the floor's own current paragraph, below, is about; the
-parameter Kokua passes changed name, not what it does.</p>
+<p>A turn is long: three model calls is seconds at best and minutes on a local model. A message typed inside
+that window reaches the turn that is already running, at its next model call, through <code>run()</code>'s <code>inbox</code>
+parameter. Queued behind the turn on the gate instead, a correction would arrive after the work it was meant
+to redirect had already been paid for.</p>
 <p><code>core/messaging.py</code> holds one <code>MessageBus</code> per turn, opened by <code>TurnRunner</code> before the turn's first
 <code>await</code> and published on the turn tracker's entry for that conversation, which is what lets the serve
 loop route by conversation id alone. <code>Assistant._offer_message</code> is the whole of the routing decision,
@@ -3900,12 +3918,6 @@ model has a single profile and is unaffected. Any key <code>[assistant.generatio
 <code>[agents.&lt;name&gt;.generation]</code> sets still applies over that profile -- it is a tier above whichever profile
 <code>select_profile</code> picked, not a replacement for the mechanism -- so it is only a parameter nobody set that
 the profile switch decides outright.</p>
-<p>The per-agent half needs <code>aimu&gt;=0.17.0</code>, which added the <code>"thinking"</code> key to the <code>agent_types</code> spec.
-An AIMU that predates it ignores an unknown spec key in silence, so a per-worker effort would simply not
-apply with nothing raised -- and a dict key is invisible to both a name lookup and a signature check. The
-same release closes a spec's keys to a published set (<code>SUBAGENT_SPEC_KEYS</code>), which is what the startup
-probe moved to at the time: a symbol, and the set the depended-on key belongs to. The probe has moved on
-twice since (see below); the floor is what still covers this release. See <code>kokua.aimu_compat</code>.</p>
 <h3 id="generation-parameters">Generation parameters<a class="headerlink" href="#generation-parameters" title="Permanent link">&para;</a></h3>
 <p><code>[assistant.generation]</code> sets <code>temperature</code>, <code>top_p</code>, <code>top_k</code>, <code>min_p</code>, <code>presence_penalty</code>,
 <code>repetition_penalty</code>, <code>max_tokens</code>, and <code>context_length</code> for every agent; an agent's own
@@ -3934,280 +3946,14 @@ stays absent from the request, so a model card's own tuned sampling profile surv
    result-reviewer, exactly as it already threads <code>config.thinking</code>. <code>[assistant.generation]</code> is the only
    tier a reviewer can have.</li>
 </ol>
-<p>The per-agent half needs <code>aimu&gt;=0.18.0</code>, which added the <code>generate_kwargs</code> key to the <code>agent_types</code> spec.
-That key was the probe's surface for a release: 0.17.0 published <code>SUBAGENT_SPEC_KEYS</code> itself, so the set's
-existence no longer proved this capability, and the probe checked <code>generate_kwargs</code>'s membership in it
-instead -- a membership check, the third shape it has taken after a name lookup and a signature check.
-AIMU 0.20.0 then carried two capabilities Kokua depends on. The first is a sub-agent honouring a
-<code>provider:model@base_url</code> string (see <a href="../../reference/configuration/#model"><code>model</code></a>), a behavioural fix
-inside a private function with no symbol, parameter, or set member to grip; while it was the newest
-surface the probe gripped <code>endpoint_kwargs</code>, the mapping the fix routes through, and said in its own
-docstring what that left uncovered. The second arrived later in the same release with a handle of its
-own: <code>SkillAgent(script_env=...)</code>, the parameter that carries the <code>[email]</code> settings and the downloads
-folder into a skill script the <em>entry</em> agent runs (see
-<a href="#what-a-skill-script-sees">What a skill script sees</a> above). That was a signature check, the shape this
-probe has taken twice.</p>
-<p>AIMU 0.21.0 raised the floor for the <code>resolve_default_text_model</code> export that
-<a href="#the-model-every-agent-runs-on"><code>default_model</code></a> calls, and while that was the newest surface the probe
-gripped that name. It is the cleanest case this preflight has had: the capability <em>is</em> the exported
-symbol, so a plain name lookup asks exactly the question that matters, where the shapes before it each
-had to settle for the nearest available handle.</p>
-<p>AIMU 0.23.0 renamed the channel flags <code>show_thinking</code> / <code>show_tools</code> to <code>stream_thinking</code> /
-<code>stream_tools</code> and flipped both defaults to <code>True</code>. Kokua deleted its own display settings in the same
-change and constructs both channels bare, so that default is what puts reasoning and tool calls in
-front of a user at all. The probe moved to a signature check on <code>aio.WebChannel.__init__</code> for
-<code>stream_thinking</code>: the parameter is not itself the capability (the default value is), but the rename and
-the flip shipped together, so the new name dates a checkout past both. Against an older AIMU the bare
-construction still works and streams neither phase, and since Kokua no longer reads <code>self.show_thinking</code>
-anywhere there is not even an <code>AttributeError</code> to notice, which is the failure mode this preflight
-exists for.</p>
-<p>The floor was <code>aimu&gt;=0.27.0</code> until 0.28.0, and it was the first floor whose <em>reason</em> and whose <em>probe</em>
-were different capabilities from different releases. That split is worth following, because it is the
-shape of every future case where a bug fix rather than a feature moves the floor.</p>
-<p>The floor moved for <strong>0.26.0</strong>: AIMU's tool loop no longer strands an un-dispatched tool call before its
-forced wrap-up. Exhausting <code>max_iterations</code> on a turn that had requested tools used to leave those calls
-unanswered and then append the wrap-up's <em>user</em> prompt directly on top of them, which Anthropic rejects
-with <code>messages.N: `tool_use` ids were found without `tool_result` blocks immediately after</code>. Kokua felt
-it as sub-agents failing rather than answering, and search-heavy ones most of all, since a run that
-spends every round calling tools is the one still holding a pending call when the cap lands. There is no
-handle on that fix a probe could honestly grip: <code>_settle_pending_tools</code> is a private method on a private
-class, exactly the kind of internal a later refactor would rename, and a probe pointed at it would turn
-this preflight into a wall in front of a <em>newer, working</em> AIMU. That is the trap the 0.20.0 paragraph
-above describes, so the floor carries this one alone.</p>
-<p>The probe therefore gripped <strong>0.27.0</strong>'s <code>ModelRefusalError</code> instead, a plain name lookup on <code>aimu.aio</code>
-and only the second time this probe had had that shape (0.21.0's <code>resolve_default_text_model</code> was the
-first). The capability <em>is</em> the exported name. Anthropic returns a refusal as HTTP 200 with
-<code>stop_reason: "refusal"</code> and no content, so an AIMU that does not raise for it returns an empty string,
-which an agent loop cannot tell from a degenerate turn: the continuation nudge fires and the run spends
-its iterations being refused again. <code>core/turns.py</code> branches on the class at three sites so a declined
-request reads as declined rather than as a generic failure, and an AIMU without the name fails at import
-instead of degrading quietly. 0.27.0's other half is the floor's job for the same reason as 0.26.0's:
-every provider now reports how a turn ended, so <code>TruncatedTurnError</code> fires outside Ollama for the first
-time and <code>client.last_stop_reason</code> carries the provider's own word for it, but that is an attribute on a
-live client rather than a module symbol and Kokua reads it nowhere directly.</p>
-<p><code>make_async_subagent_tool</code>'s <code>events</code> parameter was the surface while 0.25.0 was the floor, and it is the
-floor's responsibility now, as every capability older than the current probe becomes. What that probe
-could not see, and what the floor now covers: whether a spawned worker's own spawn tool forwards <code>events</code>
-on to a grandchild it delegates to in turn, so a recursive delegation could go uncounted one level down.
-The probe covers one surface at a time; the version floor covers every earlier release's. (That
-capability first shipped tagged 0.24.0, but the number collided with a different, unrelated 0.24.0 that
-AIMU's own <code>main</code> released first; the branch carrying <code>events</code> rebased past it and renumbered to 0.25.0,
-so a real, released 0.24.0 correctly failed that probe rather than exposing a gap in it.)</p>
-<p>The floor was <code>aimu&gt;=0.28.0</code> until 0.29.0, and unlike 0.27.0 it was a floor whose <em>reason</em> and whose
-<em>probe</em> were the same capability again. It moved for AIMU's <code>CONTINUING</code> chunk, the phase a streamed driver yields for a
-round the loop injected itself (a continuation nudge, or the forced wrap-up at the round cap) rather than
-one the model asked for. No other seam could carry it: Kokua constructs nothing differently against an
-older AIMU, so <code>channels/web.py</code> and <code>core/subagents.py</code> simply never see the phase, and nothing raises,
-which is the silent-degradation shape this preflight exists to catch.</p>
-<p>The probe is a membership check on <code>StreamingContentType.CONTINUING</code>, the third shape it has taken and
-the second time membership has answered (0.18.0's <code>SUBAGENT_SPEC_KEYS</code> was the first). <code>StreamingContentType</code>
-itself predates this floor by a long way, so its mere presence proves nothing; only whether it carries
-this member dates a checkout, the same argument <code>SUBAGENT_SPEC_KEYS</code> made one container kind over. It
-reads <code>__members__</code> rather than testing membership directly, because <code>in</code> on an enum compares <em>values</em>,
-and the capability here is a member's <em>name</em>, not its value.</p>
-<p>What the probe leaves to the floor: whether both streamed drivers emit the chunk, and whether both
-injection kinds (a continuation nudge and a forced wrap-up) do. A checkout carrying the member but wired
-to only one driver, or emitting it for only one injection kind, still passes, the same shape of gap
-0.25.0's <code>events</code> parameter left one level down, where only the first hop being wired was everything that
-probe could ask.</p>
-<p>0.28.0 brought a second capability Kokua depends on, and it is worth reading for what a probe <em>cannot</em>
-claim. The <code>"max_iterations"</code> entry AIMU added to <code>SUBAGENT_SPEC_KEYS</code> is the spec key <code>core/agents.py</code>
-writes for an agent declaring its own tool-loop cap; without it a per-agent cap has nowhere to go, since
-AIMU's own cap was one value shared by a whole spawn tool. That set is <em>closed</em> and validated at
-factory-call time, which for Kokua is <code>wire_agent</code> building a conversation's agent, so an AIMU predating
-0.28.0 raises <code>ValueError</code> naming the key at startup already: no silence to convert into noise, and no
-mid-session failure to pull forward. A probe there would buy the wording rather than the timing, which is
-why the one slot goes to the phase above, which has no such escape hatch, and this key is left to the
-floor. The global tier needed none of it: the factory argument behind <code>[assistant].max_iterations</code> has
-existed since 0.12.0.</p>
-<p><strong>0.29.0</strong> moved the floor for <code>SessionStore.list_summaries</code>, a store's own answer to "every stored
-conversation's title, timestamp, and message count, without its messages". Asking that through
-<code>ConversationBook.sessions()</code> cost one whole-file JSON parse per stored conversation, 4,790 ms on a
-56.8 MB developer store to draw a list of titles; <code>summaries()</code> now calls the store method, and the
-sidebar, task ownership, and the startup pointer all read through it. The probe gripped it as a plain
-name lookup, structurally a half-step deeper than its predecessors since the symbol is a method on
-<code>SessionStore</code> rather than a name at module scope. What that could not see, and what the floor covers
-now: the method has a default implementation on the ABC (read everything, keep the metadata, drop the
-messages), correct anywhere and slow where a full read is expensive, so a name lookup cannot tell
-<code>TinyDBSessionStore</code>'s override from a plain inheritance of the default.</p>
-<p>The floor is now <strong><code>aimu&gt;=0.47.0</code></strong>, for <code>make_async_subagent_tool(build_agent=...)</code>, which <code>core/agents.py</code>
-builds every delegated and composed worker through. AIMU makes the client from the spec's <code>model</code> and
-<code>generate_kwargs</code> and hands it to <code>build_worker</code>, which assembles the agent, so a worker's gate, inbox,
-tool groups, cap, and window are no longer spec keys (builder mode refuses them). An older AIMU raises
-<code>TypeError</code> for the unknown argument while a conversation's agent is wired, which is loud, so the probe stays
-where 0.42.0 put it; what only the floor covers is builder mode's refusal of the retired keys, pinned by
-behavior in <code>tests/test_aimu_compat.py</code>.</p>
-<p>Before it, the floor was <code>aimu&gt;=0.46.0</code>, for <code>aimu.tools.approval.current_tool_call_id</code>, the id of the tool
-call an approval policy is being asked about, which AIMU's loops set around each policy call. Kokua records
-every approval decision under that id and replays it beside its call, and the join is the call id or
-nothing. <code>core/interaction.py</code> imports the variable at module scope, so an older AIMU fails loudly on
-import and the probe stays where 0.42.0 put it; what only the floor covers is AIMU actually setting it,
-which <code>tests/test_aimu_compat.py</code> pins by behavior through the loop's real dispatch.</p>
-<p>Before it, the floor was <code>aimu&gt;=0.45.0</code>, for collections that grow while agents run: <code>make_collection_tools</code>
-reads its collections from a callable once per tool call, so a collection <code>add_document_collection</code> adds
-reaches a whole <code>documents</code> grant's tools already built. An older AIMU raises <code>TypeError</code> building those
-tools, which is loud, so the probe stays where 0.42.0 put it.</p>
-<p>Before it, the floor was <code>aimu&gt;=0.44.0</code>, for model catalogs rather than for anything Kokua's code calls: 0.43.0
-added Qwen 4 35B-A3B and maps the portable <code>thinking</code> levels into each model's own effort vocabulary, and
-0.44.0 retired shut-down cloud models and removed superseded local ones, including the <code>ollama:qwen3:32b</code>
-that Kokua's examples used to name. Both fail loudly on an older checkout (an unknown model is a
-<code>ValueError</code> when its client is built), so the probe stays where 0.42.0 put it.</p>
-<p>Before it, the floor was <code>aimu&gt;=0.42.1</code>, for a fix with no public name: an embedding client that cannot load
-is reported as the model's problem rather than as an unopenable vector index whose note suggested deleting
-it (Kokua's client builds on first use, so its failure arrives exactly there). The probe stayed where 0.42.0
-put it, and <code>tests/test_aimu_compat.py</code> pins the fix by behavior.</p>
-<p>Before it, the floor was <code>aimu&gt;=0.42.0</code>, for the probe's own capability, a name lookup on
-<code>aimu.memory.SemanticMemoryStore.close</code> resolved on the class. <code>LiveState.close()</code> calls it, so the memory
-store gives back its share of a Chroma system (about seventeen native threads, stopped only when the last
-client on a path closes) rather than holding it for the life of the process; the web front end builds a
-<code>LiveState</code> per connection and per reload. Neither the class nor its <code>MemoryStore</code> base had a <code>close</code> before
-0.42.0, so the name dates a checkout. Without the probe an older store would raise <code>AttributeError</code> during
-teardown, cutting short releasing everything after it. What the name cannot see is pinned in
-<code>tests/test_aimu_compat.py</code>: that close releases the client, that a second call does nothing, and that a
-closed store refuses use rather than reopening.</p>
-<p>Before it, the floor was <code>aimu&gt;=0.41.0</code>, and the probe was a name lookup on
-<code>aimu.tools.builtin.make_collection_tools</code>, the factory the <code>documents</code> toolset binds to every collection
-an agent holds. What that name could not see is still pinned in <code>tests/test_aimu_compat.py</code>: that
-<code>DocumentStore</code> reads a PDF's text rather than listing the file unreadable, that its index ranks passages
-and reports its <code>problems</code>, and that the factory takes the <code>descriptions</code> each collection declares.</p>
-<p>Before it, the floor was <code>aimu&gt;=0.40.0</code>, and the probe was a name lookup on <code>aimu.context.compaction.chain</code>, from
-the module that bundles AIMU's compaction strategies, which a spawned worker compacts with. That release
-carries three capabilities Kokua depends on, and the probe ran ahead of it through each in turn while only
-AIMU's main branch had them: <code>StreamingContentType.TOOL_REQUESTED</code> (the phase the web page draws a running
-tool call from), then <code>aimu.tools.ToolResult</code> (so <code>generate_image</code> hands the model its image), then the
-compaction module. Each landed after the one before, so each probe subsumed the last, and throughout the
-floor read 0.39.0 so a sibling on main could start, with <code>_PROBE_UNRELEASED</code> keeping the refusal from
-recommending a PyPI install that could not yet work. With 0.40.0 published, <code>_PROBE_UNRELEASED</code> went back to None.</p>
-<p>Before it, the floor was <code>aimu&gt;=0.39.0</code>, and the probe was a name lookup on <code>aimu.tools.builtin.make_page_tools</code>,
-the factory the <code>web</code> toolset builds <code>fetch_page</code>, <code>read_page</code>, and <code>find_in_page</code> from. The probe moved
-there before 0.39.0 was published, while the floor still read 0.38.0 so a sibling on AIMU main could start;
-<code>aimu_compat._PROBE_UNRELEASED</code> kept the refusal from recommending the PyPI install that had just failed.
-The same release makes <code>trim_messages</code> keep the first message after the system prompt (<code>keep_first</code>,
-default 1), which is a spawned worker's task, so a worker compacted by <code>compaction_for_window</code> no longer
-loses its assignment first. That change is silent when missing and has a signature handle, but the probe
-stays on <code>make_page_tools</code>: every AIMU commit between the two features reports 0.38.0, so the floor
-already refuses them, and <code>tests/test_aimu_compat.py</code> pins the behavior. 0.39.0 is also the release in
-which an Ollama client stopped downloading a missing model when built, so a missing model now reaches a
-turn as <code>ModelNotInstalledError</code>, which <code>core/turns.py</code> reports beside an unreachable server.</p>
-<p>Before it, the floor was <code>aimu&gt;=0.38.0</code>, for two capabilities. <code>calculate</code> evaluates an allowlisted syntax
-tree instead of <code>eval</code> with an empty builtins dict, which any expression could climb out of to reach
-<code>os</code>, and the shipped approval policy leaves <code>compute.calculate</code> ungated on the premise that it runs no
-code of the model's. And a spawn leads a worker's result with a note when its round cap ended it, which
-is how the delegating agent learns the answer is partial. Neither has a symbol, parameter, or set member
-to probe, so the probe stayed on <code>RunEvent.run_id</code> and the floor covered both, pinned by behavior in
-<code>tests/test_aimu_compat.py</code>.</p>
-<p>Before it, the floor was <code>aimu&gt;=0.37.0</code>: a spawned worker's spec carries a <code>"tool_approval"</code> key, which is
-what lets each agent's tool calls be judged by its own approval policy. The probe did not move: that key
-set is closed, so an older AIMU raises <code>ValueError</code> naming the key when the factory is called, and the one
-probe slot stays on a capability whose absence is silent. Residency rides the same release's
-<code>aimu.tools.ToolGroup</code> (and the <code>available_tools</code> / <code>load_tools</code> an agent gets from it), and it needs no
-probe for the same kind of reason: <code>core/build.py</code> imports <code>ToolGroup</code> at module scope, so a checkout
-without it fails with an <code>ImportError</code> the moment a front end or <code>kokua agents</code> imports the core, after
-the preflight and before any conversation exists. Loud, which is the 0.28.0 reasoning again. Before it, the floor was <code>aimu&gt;=0.36.0</code>: every
-run event carries <code>run_id</code> and <code>parent_run_id</code>, which Kokua's request records (<code>core/requests.py</code>) are
-keyed by, and the probe is a signature check on the dataclass <code>aimu.events.RunEvent</code> for its <code>run_id</code>
-field (a dataclass field is a constructor parameter). Before that, the floor was <code>aimu&gt;=0.34.0</code>, the first one a rename alone moved: AIMU renamed its
-mid-turn-message seam from <code>Steering</code> to <code>Inbox</code>, with no legacy path, and taught it which agent is
-opening each reader. <code>Inbox.reader(agent=...)</code> is called once per run, at its start, and <code>agent</code> is
-that run's own name, offered so a host can route a message to the one run it was meant for rather than
-to every run's drain; AIMU attaches no meaning to the string beyond passing it back. The probe is a
-plain name lookup, the sixth time (<code>resolve_default_text_model</code>, <code>ModelRefusalError</code>,
-<code>SessionStore.list_summaries</code>, <code>builtin.get_web_content</code>, <code>aimu.skills.make_skill_update_tool</code>), and the
-first time a rename rather than an addition has given it an exact question: a checkout predating 0.34.0
-has <code>Steering</code> where this one has <code>Inbox</code>, so the two names cannot both resolve the way an old and a new
-export usually can side by side.</p>
-<p>This moved only the names Kokua uses to talk to AIMU: every <code>agent.run(steering=...)</code> call carrying the
-entry agent's own source became <code>agent.run(inbox=...)</code>, the <code>"steering"</code> spec key became <code>"inbox"</code>, and
-<code>StreamingContentType.STEERING</code> became <code>StreamingContentType.INBOX</code>. Kokua's three reader factories in
-<code>core/messaging.py</code> widened to accept the <code>agent</code> label AIMU now passes positionally, because
-<code>_BaseToolLoop.__init__</code> rehearses that exact call and raises <code>TypeError</code> when it cannot be made; that
-constructor sits on the path of every driver and every spawned worker, so the rename could not wait for
-Kokua's own vocabulary for the seam to follow in a later change.</p>
-<p>What this probe cannot see, and what the floor covers alone, is larger than usual here: whether the
-loop actually passes the <code>agent</code> argument on both surfaces and both drivers, whether the <code>INBOX</code>
-streaming phase is emitted where <code>STEERING</code> used to be, whether the spawn path honors the <code>"inbox"</code>
-spec key, and whether 0.33.0's host-boundary guards survived the rename rather than being lost in it.
-None of those is a name, so no name lookup reaches them.</p>
-<p>The floor was <strong><code>aimu&gt;=0.33.0</code></strong> until then, for <code>aio.SkillAgent.run</code>'s <code>steering</code> parameter: a run
-already in progress could be handed a user message without waiting for it to finish, which is what let
-a message typed mid-turn reach the turn running now instead of queuing behind it. Kokua's entry agent
-is an <code>aio.SkillAgent</code>, so this was the exact method a mid-turn message reached.</p>
-<p>The probe gripped the subclass, not <code>aio.Agent.run</code>, which landed the same parameter in the <em>first</em> of
-the release's steering commits: gripping that handle would have dated a checkout to one drain site on
-one driver and nothing past it. <code>aio.SkillAgent.run</code> could not delegate to <code>super().run()</code> (it
-prepares, sets skills up, then calls the post-prepare helpers that do the actual work), so it repeated
-<code>Agent.run</code>'s whole parameter list by hand, and a parameter added to the base method reached the
-subclass only when someone remembered to copy it across. <code>steering</code> was not remembered until a
-whole-branch review caught it, after <code>compaction</code> and <code>script_env</code> had each needed the same hand-copy
-before it, so the base class's signature was not evidence about the subclass's. The shape was a
-signature check, the fifth time (<code>SkillManager(include=...)</code>, <code>SkillAgent(script_env=...)</code>,
-<code>WebChannel(stream_thinking=...)</code>, <code>make_async_subagent_tool(events=...)</code>).</p>
-<p>What it left to the floor turned out larger than usual: whether the spawn path honored a <code>"steering"</code>
-spec key, whether both drivers drained all three branches a steered turn could take, whether the three
-stream consumers rendered the phase, whether the budget reset on a drained mailbox was bounded, and
-whether a misbehaving host source was caught rather than trusted. None of those was a signature, so no
-signature check reached them; the branch review that caught the missed <code>SkillAgent</code> copy raised the
-last three as findings in their own right, and the 0.34.0 rename above is exactly the kind of change
-that gap was written to warn about.</p>
-<p>The floor was <strong><code>aimu&gt;=0.32.0</code></strong> until then, and two capabilities in that release were Kokua's, both
-about skill authoring. <code>make_skill_update_tool</code> is the factory
-<a href="https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/skills.py"><code>toolsets/skills.py</code></a> calls to
-hand an agent <code>update_skill</code>, so a skill whose instructions turned out wrong can be fixed in place.
-Before it a skill's prose was write-once: <code>author_skill</code> refuses to clobber and <code>add_skill_script</code>
-writes scripts alone, so the assistant could revise a skill's code forever and never a word of its text,
-and the only route to a better version was a second skill under a different name. The other capability
-is the one a user feels: <code>add_skill_script</code> no longer attaches a script by rewriting the whole
-<code>SKILL.md</code>. That rewrite passed back the description and body it had just read, so it could not change
-the prose and existed only to drop the frontmatter keys it did not re-emit, which meant a skill from
-<code>kokua skills install</code> shed its <code>license</code> and <code>compatibility</code> lines the first time an agent attached a
-script to it, and again on every later fix, with nothing raised anywhere.</p>
-<p>The probe gripped <code>make_skill_update_tool</code>, a plain name lookup, and that time the newest handle was the
-right one: the script-write fix landed earlier in the same branch and has a handle of its own in
-<code>write_skill_script</code>, so gripping the later name dated a checkout to both. What it left to the floor
-was the <em>behavior</em> behind that fix, since no name lookup asks what a function does and Kokua calls
-neither function itself; <code>tests/test_aimu_compat.py</code> authors a skill with optional frontmatter in a temp
-directory and reads it back instead.</p>
-<p><strong>0.31.0</strong> was the floor until 0.32.0, and three capabilities in it are Kokua's. <code>builtin.select</code>
-and <code>builtin.unscoped</code> are what <a href="https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/fs.py"><code>toolsets/fs.py</code></a>
-and <code>toolsets/fs_write.py</code> partition one group with, after AIMU put <code>write_file</code> and <code>edit_file</code> <em>into</em>
-<code>builtin.fs</code>: handing that group out unchanged would have granted a write to every agent already
-declaring <code>fs</code>, on an upgrade, with no config change and nothing reported. <code>edit_document</code> and a
-read-before-replace guard on <code>save_document</code> close the other silent one, since <code>read_document</code> now
-returns a window and replacing a whole document from a windowed read deleted everything past the window
-(a 3,000-line document came back 51 lines long). And <code>compaction</code> is a window <code>core/agents.py</code> builds into
-each worker from a declared <code>context_length</code>, so a long delegation compacts what its requests send rather
-than dying in its window (since AIMU 0.40.0 that is <code>chain(mask(budget), trim(budget))</code>: old results
-masked in place with notes naming each message and the <code>get_message</code> tool the worker then carries, whole
-messages dropped only as a backstop, and the worker's own history left whole).</p>
-<p>The probe gripped the third of those, <code>SUBAGENT_SPEC_KEYS</code>'s <code>"compaction"</code>, and that choice was the one
-time this preflight has passed over a <em>newer</em> handle on purpose. <code>select</code> landed earlier in the release
-and is a plain name lookup for a function Kokua calls directly, but the <code>save_document</code> guard landed two
-commits after it with no handle at all, while the windowing that makes an unguarded save destructive
-landed before it: a checkout in between would have passed a <code>select</code> probe and still truncated a
-document. <code>compaction</code> is in the release's last functional commit, so gripping it dates a checkout to
-all three. What it leaves to the floor is the <em>contents</em> of <code>builtin.unscoped</code>, since asking whether the
-group holds both writers needs a membership check over a list of callables, the shape declined twice
-before and asserted in <code>tests/test_aimu_compat.py</code> instead.</p>
-<p>The floor was <strong><code>aimu&gt;=0.30.0</code></strong> until then, and that one was the first moved by a <em>rename</em>. <code>get_webpage</code> became
-<code>get_web_content</code>, and the point is not the name: the old tool never asked what it had fetched. It
-handed <code>response.text</code> to an HTML stripper, and <code>requests</code> decodes <code>.text</code> with <code>errors="replace"</code>, so a
-PDF behind a URL arrived as megabytes of replacement characters that a tag stripper passes through
-almost whole. Four such results, 6.28 MB of them, are in this developer's own stored transcripts, each
-having entered a model's context whole. The new tool classifies the response by <code>Content-Type</code> with the
-<code>%PDF-</code> magic bytes as tiebreaker, returns Markdown (a PDF under one <code>## Page N</code> heading per page), and
-caps what it returns, downloads, and extracts. Kokua needs the floor because it hands that group out
-unchanged: <code>toolsets/web.py</code> is <code>list(builtin.web)</code>, and <code>workflows/critics.py</code> mounts the same group
-for the reviewer, so on an older AIMU both quietly poison a context.</p>
-<p>That probe was a name lookup on <code>builtin.get_web_content</code>, the fourth time that shape has answered. What
-Kokua actually hands an agent is the <em>group</em>, so the stricter question is whether <code>web</code> contains it, and
-that check was declined for the reason <code>run_command</code>'s was at 0.24.0, this time without even that
-release's brief window: the rename moved the function and the group's entry for it in a single upstream
-commit, so no checkout exists where the name resolves and the group still holds the old tool. A
-membership check over a list of callables, matching on <code>__name__</code>, would be a new probe shape bought to
-close a window that does not exist; <code>tests/test_aimu_compat.py</code> asserts the group membership instead, as
-a fact about the release rather than as the preflight's shape. What the probe leaves to the floor is the
-behavior behind the name: a checkout could export <code>get_web_content</code> and classify nothing, and only
-fetching a PDF would prove otherwise.</p>
+<p>A declared <code>context_length</code> also gives every spawned worker a compaction (<code>compaction_for_window</code>), applied to
+each request it sends: AIMU's <code>mask</code> replaces the oldest content in place with a note naming each message, tool
+results first, and <code>trim</code> drops whole messages only if the notes alone do not fit, always keeping the first message
+after the system prompt, which is the worker's task. The budget is three quarters of the window, since the window also
+holds the system message, the tool block, and the reply. A worker with a compaction carries AIMU's <code>get_message</code>, so it
+can read a masked message back from its own history, which AIMU leaves whole. Only a spawned worker gets one: the
+entry agent's history is the conversation on screen, and no setting yet says how a user wants it compacted. With no
+declared window there is no compaction, because no client reports the window it talks to and Kokua does not guess.</p>
 <p>Two application facts worth knowing beyond the parameters themselves. <code>max_tokens</code> and <code>context_length</code>
 are different knobs that share one window: <code>max_tokens</code> caps <em>generated</em> tokens, <code>context_length</code> sizes
 the whole window the prompt and the output share, so <code>context_length = 32768</code> with <code>max_tokens = 4096</code>
@@ -5097,6 +4843,20 @@ when the spawn hits its terminal status, so a replayed card (which also ends wit
 lands on the same DOM. This is the one render the page still defers to a terminal status: the
 assistant's own reply renders as it streams (see <a href="#streaming-the-answer">Streaming the answer</a>), and a
 card would need the same treatment per answer block to match.</p>
+<h2 id="which-aimu-kokua-needs">Which AIMU Kokua needs<a class="headerlink" href="#which-aimu-kokua-needs" title="Permanent link">&para;</a></h2>
+<p>The floor is now <strong><code>aimu&gt;=0.47.0</code></strong>, for <code>make_async_subagent_tool(build_agent=...)</code>, which <code>core/agents.py</code>
+builds every delegated and composed worker through: AIMU makes the client from the spec's <code>model</code> and
+<code>generate_kwargs</code> and hands it to <code>build_worker</code>, which assembles the agent, so a worker's gate, inbox, tool groups,
+round cap, and compaction are not spec keys (builder mode refuses them).</p>
+<p><code>pyproject.toml</code>'s requirement governs an installed Kokua and nothing else. A development checkout installs the
+sibling <code>../aimu</code> as an editable path source, which uv does not check against the specifier, so <code>kokua.aimu_compat</code>
+checks at startup and prints the fix. It makes two checks: the version floor, for capabilities that are not
+importable symbols (a changed default, a bug fix), and one capability probe, for a checkout whose version string
+reads new enough while its code does not. The probe is <code>SemanticMemoryStore.close</code>, which <code>LiveState.close()</code> calls
+so the memory store gives back its share of a Chroma system; on an older AIMU, teardown would raise partway through
+releasing everything after it. The rules for choosing a probe are in <code>aimu_compat</code>'s docstring, what a probe cannot
+see is pinned by behavior in <code>tests/test_aimu_compat.py</code>, and each release's reason for moving the floor is in
+<code>CHANGELOG.md</code>.</p>
 <h2 id="testing">Testing<a class="headerlink" href="#testing" title="Permanent link">&para;</a></h2>
 <p>Tests are mock-only. <code>tests/helpers.py</code> provides <code>MockAsyncModelClient</code>; <code>tests/channels.py</code> and
 <code>tests/fakes.py</code> hold the shared channel and MCP/client doubles; <code>tests/conftest.py</code> redirects

@@ -2299,6 +2299,11 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 <h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>The architecture page no longer narrates every AIMU floor.</strong> About 300 lines of release-by-release
+  history, set in the middle of "Generation parameters", become a short "Which AIMU Kokua needs" section:
+  today's floor and why, what the startup preflight checks, and where the rules and each release's reason
+  live. How a spawned worker compacts its requests, which only that history explained, now has its own
+  paragraph under "Generation parameters".</li>
 <li><strong>The reading order on the docs home page is held to a line budget.</strong> <code>tests/test_docs.py</code> caps each
   file it lists (<code>core/assistant.py</code>, <code>core/turns.py</code>, <code>channels/ui.py</code>, <code>workflows/planning/runner.py</code>,
   <code>registry/registry.py</code>, <code>toolsets/image.py</code>) at about 5% over its size today, counting every line,
