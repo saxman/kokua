@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The architecture page no longer narrates every AIMU floor.** About 300 lines of release-by-release
+  history, set in the middle of "Generation parameters", become a short "Which AIMU Kokua needs" section:
+  today's floor and why, what the startup preflight checks, and where the rules and each release's reason
+  live. How a spawned worker compacts its requests, which only that history explained, now has its own
+  paragraph under "Generation parameters".
 - **The reading order on the docs home page is held to a line budget.** `tests/test_docs.py` caps each
   file it lists (`core/assistant.py`, `core/turns.py`, `channels/ui.py`, `workflows/planning/runner.py`,
   `registry/registry.py`, `toolsets/image.py`) at about 5% over its size today, counting every line,
