@@ -1152,9 +1152,9 @@ function tsParts(value) {
   };
 }
 // The cluster a finished bubble grows: its datetime caption and, once the turn it ends is known, its
-// branch and delete controls. CSS floats it as the block's toolbar, straddling its top edge at the
+// branch and delete controls. On a prose block CSS pins it into a header line above the content, at the
 // right, in the column a foldable's `.fold-ts` occupies (see `.bubble-meta` in app.css for the kinds of
-// block that keep it in the row instead). Returns the existing row on a second call, so the caption and the controls
+// block that place it elsewhere). Returns the existing row on a second call, so the caption and the controls
 // (added at different times: the caption when the bubble is stamped, the controls once the turn ends)
 // land in the same row rather than each growing their own.
 //
