@@ -564,15 +564,15 @@ def test_transcript_is_one_flat_column_with_hover_timestamps(page, live_server):
     # The user's turn is marked by a glyph, not by a fill.
     expect(user.locator(".row-marker")).to_have_text(">")
 
+    # A prose block's caption is always shown, unhovered, in the header line above its content.
+    page.mouse.move(0, 0)
     caption = user.locator(".bubble-ts")
-    assert caption.evaluate("el => getComputedStyle(el).opacity") == "0"
-    user.hover()
-    expect(caption).not_to_have_css("opacity", "0")
+    expect(caption).to_have_css("opacity", "1")
 
 
 def test_prose_and_machine_rows_share_a_column_and_a_caption_edge(page, live_server):
     """One treatment for every kind of block: a prose bubble and a tool card share both edges, and the
-    caption a prose bubble carries sits in the same right-hand column, in the toolbar straddling the
+    caption a prose bubble carries sits in the same right-hand column, in the header line above the
     block's top edge, as the caption riding a card's header.
 
     Read off `bounding_box` rather than off the declarations, because the two are placed from different
@@ -599,8 +599,8 @@ def test_prose_and_machine_rows_share_a_column_and_a_caption_edge(page, live_ser
 
     # The caption column: every caption ends where a fold header's does, including the one on the turn
     # that also carries the branch and delete controls, which sit to its left rather than beyond it.
-    # Measured at the text, not the element: a header caption is its own toolbar chip, padding and all,
-    # where a bubble's caption sits inside its cluster's chip, so their boxes differ and their words do not.
+    # Measured at the text, not the element: a fold header's caption is its own toolbar chip, padding and
+    # all, where a bubble's caption sits inside its header line, so their boxes differ and their words do not.
     def text_right(locator):
         return locator.evaluate(
             "(el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().right; }"
@@ -619,12 +619,12 @@ def test_prose_and_machine_rows_share_a_column_and_a_caption_edge(page, live_ser
         c = controls.nth(i).bounding_box()
         assert c["x"] + c["width"] < sent["x"], "a turn control sits beyond the caption"
 
-    # Straddling the wrapped user turn's top edge, not under its last line, and holding no width beside
-    # the text: the body runs the full row, since the toolbar floats over it rather than beside it.
+    # In the wrapped user turn's header line, above its first line of text rather than beside or under
+    # it, and holding no width beside the text: the body runs the full row.
     box = user.bounding_box()
     assert box["height"] > sent["height"] * 3, "message did not wrap; the check below proves nothing"
-    assert sent["y"] < box["y"] < sent["y"] + sent["height"], "caption does not straddle the top edge"
     body = user.locator(".bubble-body").bounding_box()
+    assert box["y"] - 1 <= sent["y"] and sent["y"] + sent["height"] <= body["y"] + 1, "caption is not above the text"
     assert body["x"] + body["width"] > sent["x"] + sent["width"] - 2, "content still yields width to the caption"
 
 

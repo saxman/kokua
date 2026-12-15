@@ -31,11 +31,16 @@
 - **The web UI's hover controls float over their row instead of holding space beside it.** A
   conversation's export, duplicate, rename, and delete, a scheduled task's actions, and a task run's
   delete appear over the right end of the row on hover, so a title has the whole sidebar row at rest
-  rather than losing a third of it to invisible buttons. In the transcript, a block's timestamp, turn
-  number, round button, and branch/retry/delete controls appear as a toolbar straddling the block's top
-  edge, so text runs the full width. Two kinds of state still keep their own room, since a control that
+  rather than losing a third of it to invisible buttons. In the transcript, a thinking, tool, or
+  sub-agent card's timestamp and round button appear as a toolbar straddling the card's top edge, so its
+  header line keeps its full width. Two kinds of state still keep their own room, since a control that
   is always showing would otherwise cover text for good: a running task's actions (its Stop) and a
   round that ended badly (its tinted button).
+- **A message's timestamp is always shown, in a header line above it.** Each user message, answer, and
+  proactive message is dated at the top right, the way a chat app dates each message, rather than only
+  while hovered. Hovering it brings up the turn number, the round-details button, and the branch, retry,
+  and delete controls to the timestamp's left. The line is reserved from the moment a block is drawn, so
+  a streamed answer, dated when it completes, does not jump down a line as it finishes.
 - **The web composer's border is tinted with the accent color**, so the input box no longer blends into
   the conversation it floats over. Focus still takes the full accent.
 - **`kokua config check` reads your config.toml and tells you what is wrong with it.** Three groups:

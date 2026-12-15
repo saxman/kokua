@@ -1044,9 +1044,8 @@ worth keeping. A sidebar row is 240px by default, and its controls used to hold 
 beside the title, invisible until hovered but still taking width: three controls left the title 130px,
 four left it 93px, and five left it **56px**, which is about six characters before the ellipsis. At
 five, the row's own centre point was the duplicate button, so clicking a row to switch conversations
-copied it instead. The controls now float over the title's end only while the row is hovered (the same
-treatment a transcript block's caption and turn controls get, as a toolbar over the block's top edge),
-so the title has the whole row at rest. The arithmetic still applies on hover, though, since the
+copied it instead. The controls now float over the title's end only while the row is hovered, so the
+title has the whole row at rest. The arithmetic still applies on hover, though, since the
 cluster covers what it no longer takes: grouping the two ways of naming under one control is what keeps
 the hovered row readable, and a sixth control here would still want a menu rather than a place in the
 line.
