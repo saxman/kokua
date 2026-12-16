@@ -14,6 +14,7 @@ was filled wrongly. So ``_build_schedule`` and ``_flatten_schedule`` belong to t
 from __future__ import annotations
 
 import re
+from enum import Enum
 from typing import TYPE_CHECKING, Callable, Literal, Optional
 
 from aimu.tools import tool
@@ -126,21 +127,55 @@ def _handle(record: dict) -> str:
     return record["name"]
 
 
-def render_frame(context: FiringContext, offers_history: bool) -> str:
+class HistoryReach(Enum):
+    """Whether a firing can call ``get_task_runs``, and if so whether it must load the toolset first."""
+
+    ABSENT = "absent"
+    RESIDENT = "resident"
+    DEFERRED = "deferred"
+
+
+_HISTORY_GATES = ("scheduling", "scheduling.*", "scheduling.get_task_runs")
+
+
+def history_reach(reach: Optional[UnattendedReach]) -> HistoryReach:
+    """Where ``get_task_runs`` sits for the entry agent, which every firing runs as.
+
+    A gate entry covering the tool makes it absent rather than held, since an unattended run denies every
+    gated call: naming it in the frame would send the run to a tool that refuses it.
+    """
+    if reach is None:
+        return HistoryReach.ABSENT
+    entry = reach.agents[0]
+    if any(gate in _HISTORY_GATES for gate in entry.denied):
+        return HistoryReach.ABSENT
+    if "scheduling" in entry.resident:
+        return HistoryReach.RESIDENT
+    if "scheduling" in entry.deferred:
+        return HistoryReach.DEFERRED
+    return HistoryReach.ABSENT
+
+
+def render_frame(context: FiringContext, history: HistoryReach) -> str:
     """The bracketed note that opens a firing's prompt, set apart so it does not read as the user's words.
 
     It exists because a scheduled run has nobody to answer a question, which a model cannot otherwise
-    know. The history sentence is only added when the firing agent can reach ``get_task_runs``, so the
-    frame never names a tool the run cannot call.
+    know, and a run that ends on a question or an offer produces nothing. The history sentence follows
+    ``history``, so the frame never names a tool the run cannot call, and names the load a deferred one
+    needs first.
     """
     kind = "a manual run" if context.manual else "a scheduled run"
     when = context.started_at.isoformat(timespec="minutes")
     text = (
         f'[Scheduled task "{context.name}": {kind} started {when}. No one is watching this run, so a '
-        "question you ask will not be answered before it ends."
+        "question you ask will not be answered before it ends. Finish the task, and do not end on a "
+        "question or an offer."
     )
-    if offers_history:
-        text += " To see when this task ran before and how each run ended, call get_task_runs."
+    lookup = " To see when this task ran before and how each run ended, call get_task_runs"
+    if history is HistoryReach.RESIDENT:
+        text += lookup + "."
+    elif history is HistoryReach.DEFERRED:
+        text += lookup + ', after loading the "scheduling" group with load_tools.'
     return text + "]\n\n"
 
 
@@ -466,10 +501,12 @@ def make_scheduling_tools(tasks: TaskService, reach: Optional[Callable[[], Unatt
         """List a scheduled task's previous runs, newest first, with when each started and finished and how it ended.
 
         With no name it means the task running this very turn. The current run is not listed, since it has
-        no record until it ends. A task that reports "since last time" should take the *start* of the most
-        recent run that ended the way it needs (usually completed) as the start of its window: start, not
-        finish, so anything that arrived during that run is covered. A run's output is in its conversation,
-        which ``read_conversation`` reads, though retention may have pruned it.
+        no record until it ends. An outcome is completed, failed, stopped (stopped before it finished), or
+        skipped (it never ran, because a reload or restart was pending). A task that reports "since last
+        time" should take the *start* of the most recent run that ended the way it needs (usually completed)
+        as the start of its window: start, not finish, so anything that arrived during that run is covered.
+        A run's output is in its conversation, which ``read_conversation`` reads, though retention may have
+        pruned it.
         """
         handle = name or current_task.get()
         if not handle:
@@ -480,12 +517,12 @@ def make_scheduling_tools(tasks: TaskService, reach: Optional[Callable[[], Unatt
             return _unknown(handle)
         if not runs:
             return f"Scheduled task {handle} has no recorded runs."
-        newest_first = sorted(runs, key=lambda run: run.started_at, reverse=True)
         lines = []
-        for run in newest_first[: max(1, min(limit, RUNS_KEPT))]:
+        for run in runs[: max(1, min(limit, RUNS_KEPT))]:
             started = run.started_at.isoformat(timespec="minutes")
             finished = run.finished_at.isoformat(timespec="minutes")
-            line = f"- started {started}, finished {finished}: {run.outcome.value} ({'manual' if run.manual else 'scheduled'})"
+            kind = "manual" if run.manual else "scheduled"
+            line = f"- started {started}, finished {finished}: {run.outcome.value} ({kind})"
             if run.conversation_id:
                 line += f", conversation {run.conversation_id}"
             lines.append(line)

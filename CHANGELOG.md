@@ -4,13 +4,19 @@
 
 - **A scheduled run knows it is one, and can look up the runs before it.** Each firing's prompt now opens
   with a bracketed note naming the task, saying whether the run is scheduled or manual, when it started,
-  and that no one is watching, so a question it asks will not be answered. The note is part of the stored
-  message, so the transcript shows exactly what the model was sent. A new read-only `get_task_runs` tool
+  and that no one is watching, so a question it asks will not be answered and it should not end on one.
+  The note is part of the stored message, so the transcript shows exactly what the model was sent, and it
+  names `get_task_runs` only when the run can call it (held, and not gated), saying to load the group first
+  when it is deferred. A new read-only `get_task_runs` tool
   (in `scheduling`) lists a task's previous runs: start and finish time, how each ended (completed,
   failed, stopped, or skipped for a pending reload), whether it was manual, and its conversation id, so a
   run that wants "everything since last time" reads its window instead of guessing. History lives in
   `data/task_runs.json`, the last 20 runs per task, written when a run ends. It follows a task through a
   rename and goes when the task is cancelled. No new setting.
+- **A job armed from inside a turn no longer inherits that turn's context.** A task scheduled, edited,
+  enabled, or run from inside a turn (a chat turn or a firing) carried that turn's context into its job,
+  and each re-arm copied it forward, so a task's follow-up turn could inherit a firing's auto-deny. Every
+  job is now armed from an empty context.
 - **A model request that stops arriving now fails instead of holding its turn forever.** New
   `[assistant].request_timeout_seconds` (default `600`) is a stall timeout on every model client Kokua
   builds or has AIMU build: each agent's, each spawned worker's, the title writer's, the approval reviewer's,

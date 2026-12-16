@@ -218,4 +218,6 @@ async def test_a_live_firing_is_framed_and_recorded(tmp_path):
     assert [run.outcome for run in runs] == [RunOutcome.COMPLETED]
     sent = [m for m in client.messages if m.get("role") == "user"]
     assert sent[-1]["content"].startswith('[Scheduled task "brief"')
+    # The shipped entry agent defers scheduling, so the frame names the tool and the load it needs first.
+    assert 'call get_task_runs, after loading the "scheduling" group with load_tools.]' in sent[-1]["content"]
     assistant._state.close()

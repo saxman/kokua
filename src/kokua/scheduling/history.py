@@ -71,10 +71,19 @@ def _to_json(run: TaskRun) -> dict:
     }
 
 
+def _aware(text: str) -> datetime:
+    """Parse a stored time, refusing one without an offset: runs are sorted against each other, and a naive
+    time cannot be compared with an aware one, so a hand-edited entry would otherwise raise mid-sort."""
+    moment = datetime.fromisoformat(text)
+    if moment.tzinfo is None:
+        raise ValueError(f"time without a UTC offset: {text!r}")
+    return moment
+
+
 def _from_json(entry: dict) -> TaskRun:
     return TaskRun(
-        started_at=datetime.fromisoformat(entry["started_at"]),
-        finished_at=datetime.fromisoformat(entry["finished_at"]),
+        started_at=_aware(entry["started_at"]),
+        finished_at=_aware(entry["finished_at"]),
         outcome=RunOutcome(entry["outcome"]),
         manual=bool(entry["manual"]),
         conversation_id=entry["conversation_id"],
@@ -119,6 +128,7 @@ def _locked(mutator):
 
 
 def load_runs(path: Path, name: str) -> list[TaskRun]:
+    """A task's recorded runs, newest start first: at most ``RUNS_KEPT``, and none if its entry is malformed."""
     entries = _read(path).get(name, [])
     try:
         runs = [_from_json(entry) for entry in entries]
@@ -130,6 +140,7 @@ def load_runs(path: Path, name: str) -> list[TaskRun]:
 
 @_locked
 def append_run(path: Path, name: str, run: TaskRun) -> None:
+    """Record a run, keeping the task's newest ``RUNS_KEPT`` by start time. A malformed entry is replaced."""
     data = _read(path)
     runs = load_runs(path, name) if name in data else []
     runs.append(run)

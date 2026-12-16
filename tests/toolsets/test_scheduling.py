@@ -6,9 +6,11 @@ surface, which is the half that exists for the model.
 
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from kokua.config import store
 from kokua.scheduling import FiringContext, RunOutcome, TaskRun, TaskService, append_run, current_task
-from kokua.toolsets.scheduling import make_scheduling_tools, render_frame
+from kokua.toolsets.scheduling import HistoryReach, history_reach, make_scheduling_tools, render_frame
 from tests.scheduling.test_tasks import _MINIMAL, FakeScheduler, _noop_fire
 
 
@@ -500,17 +502,53 @@ def _run(hour: int, outcome=RunOutcome.COMPLETED, manual=False, conversation_id=
 
 
 def test_render_frame_names_the_task_kind_and_start():
-    frame = render_frame(_context(name='brief "café"'), offers_history=False)
+    frame = render_frame(_context(name='brief "café"'), HistoryReach.ABSENT)
 
     assert frame.startswith('[Scheduled task "brief "café"": a scheduled run started 2026-12-16T07:00-08:00.')
     assert frame.endswith("]\n\n")
     assert "No one is watching this run" in frame
+    assert "a manual run" in render_frame(_context(manual=True), HistoryReach.ABSENT)
 
 
-def test_render_frame_mentions_the_tool_only_when_offered():
-    assert "get_task_runs" in render_frame(_context(), True)
-    assert "get_task_runs" not in render_frame(_context(), False)
-    assert "a manual run" in render_frame(_context(manual=True), False)
+def test_render_frame_says_to_finish_without_ending_on_a_question():
+    """A run that ends on a question or an offer produces nothing, since nobody is there to answer."""
+    assert "do not end on a question or an offer" in render_frame(_context(), HistoryReach.ABSENT)
+
+
+def test_render_frame_names_the_tool_only_where_the_run_can_call_it():
+    absent = render_frame(_context(), HistoryReach.ABSENT)
+    resident = render_frame(_context(), HistoryReach.RESIDENT)
+    deferred = render_frame(_context(), HistoryReach.DEFERRED)
+
+    assert "get_task_runs" not in absent
+    assert "call get_task_runs." in resident and "load_tools" not in resident
+    assert "get_task_runs" in deferred and 'loading the "scheduling" group with load_tools' in deferred
+
+
+def _entry_reach(resident=(), deferred=(), denied=()):
+    from kokua.core.approval import AgentReach, UnattendedReach
+
+    entry = AgentReach("assistant", tuple(resident), tuple(deferred), tuple(denied), ())
+    return UnattendedReach(agents=(entry,), composable=None, composed_denied=None)
+
+
+def test_history_reach_follows_where_the_entry_agent_holds_scheduling():
+    assert history_reach(None) is HistoryReach.ABSENT
+    assert history_reach(_entry_reach(resident=["scheduling"])) is HistoryReach.RESIDENT
+    assert history_reach(_entry_reach(deferred=["scheduling"])) is HistoryReach.DEFERRED
+    assert history_reach(_entry_reach(resident=["time"], deferred=["web"])) is HistoryReach.ABSENT
+
+
+@pytest.mark.parametrize("entry", ["scheduling", "scheduling.*", "scheduling.get_task_runs"])
+def test_history_reach_is_absent_when_the_tool_is_gated(entry):
+    """An unattended run denies every gated call, so a gated get_task_runs is a tool the run cannot call."""
+    assert history_reach(_entry_reach(resident=["scheduling"], denied=[entry])) is HistoryReach.ABSENT
+    assert history_reach(_entry_reach(deferred=["scheduling"], denied=[entry])) is HistoryReach.ABSENT
+
+
+def test_history_reach_ignores_a_gate_on_another_scheduling_tool():
+    denied = ["scheduling.cancel_scheduled_task", "fs_write"]
+    assert history_reach(_entry_reach(resident=["scheduling"], denied=denied)) is HistoryReach.RESIDENT
 
 
 async def test_get_task_runs_lists_newest_first_with_outcomes(tmp_path):

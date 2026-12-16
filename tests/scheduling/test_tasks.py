@@ -4,6 +4,8 @@ These exercise ``TaskService`` directly, so they assert on records and raised er
 model reads are covered in ``tests/toolsets/test_scheduling.py``.
 """
 
+import asyncio
+import contextvars
 import logging
 from datetime import datetime, timedelta
 
@@ -999,3 +1001,102 @@ def test_runs_rejects_an_unknown_task(tmp_path):
 
     with pytest.raises(TaskNotFound):
         tasks.runs("nope")
+
+
+async def test_a_frame_that_raises_fires_the_bare_prompt(tmp_path, caplog):
+    """A frame is a convenience: a bug in it must not cost the task its run."""
+    seen = []
+
+    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0, preview=None):
+        seen.append(prompt)
+        return _done()
+
+    def broken(context):
+        raise RuntimeError("frame bug")
+
+    scheduler, _path, tasks, _history_path = _history(tmp_path, fire=_fire, frame=broken)
+    tasks.create("ping", EVERY_MINUTE, name="r")
+
+    with caplog.at_level(logging.WARNING):
+        await scheduler.jobs["r"][1]()
+
+    assert seen == ["ping"]
+    assert len(tasks.runs("r")) == 1
+    assert any(record.exc_info for record in caplog.records)
+
+
+async def test_nothing_is_recorded_when_the_firing_never_starts(tmp_path):
+    """Both early returns (an unreadable config, a task cancelled between arming and firing) are firings
+    that did not happen, so neither leaves a run behind."""
+    scheduler, path, tasks, history_path = _history(tmp_path)
+    tasks.create("ping", EVERY_MINUTE, name="unreadable")
+    tasks.create("ping", EVERY_MINUTE, name="cancelled")
+    _delay, unreadable = scheduler.jobs["unreadable"]
+    _delay, cancelled = scheduler.jobs["cancelled"]
+
+    store.remove_task(path, "cancelled")
+    await cancelled()
+    text = path.read_text(encoding="utf-8")
+    path.write_text("[scheduling.task.unreadable\nbroken", encoding="utf-8")
+    await unreadable()
+    path.write_text(text, encoding="utf-8")
+
+    assert load_runs(history_path, "unreadable") == []
+    assert load_runs(history_path, "cancelled") == []
+    assert not history_path.exists()
+
+
+def test_create_clears_history_orphaned_under_the_new_name(tmp_path):
+    """The orphan sweep runs only at boot, so a task hand-deleted mid-session leaves its runs behind, and a
+    new task reusing the name must not inherit them."""
+    _scheduler, _path, tasks, history_path = _history(tmp_path)
+    append_run(history_path, "r", _a_run())
+
+    tasks.create("ping", EVERY_MINUTE, name="r")
+
+    assert tasks.runs("r") == []
+
+
+class _ContextCapturingScheduler(FakeScheduler):
+    """Captures the arming caller's context with each job, as AIMU's Scheduler does by creating the job's
+    task from inside that caller."""
+
+    def __init__(self):
+        super().__init__()
+        self.contexts: dict[str, contextvars.Context] = {}
+
+    def at(self, delay, job, *, name):
+        self.contexts[name] = contextvars.copy_context()
+        return super().at(delay, job, name=name)
+
+
+async def test_a_job_armed_inside_a_turn_does_not_inherit_its_context(tmp_path):
+    """Armed from inside a firing or a chat turn, a job (and every re-arm after it) would otherwise carry
+    that turn's task name and unattended flag into later, unrelated runs."""
+    from kokua.channels.web import proactive_turn
+    from kokua.scheduling import current_task
+
+    seen = []
+
+    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0, preview=None):
+        seen.append((task_name, current_task.get(), proactive_turn.get()))
+        return _done()
+
+    path = tmp_path / "config.toml"
+    path.write_text(_MINIMAL, encoding="utf-8")
+    scheduler = _ContextCapturingScheduler()
+    tasks = TaskService(scheduler, path, _fire)
+
+    task_token, proactive_token = current_task.set("firing"), proactive_turn.set(True)
+    try:
+        tasks.create("ping", EVERY_MINUTE, name="armed")
+        tasks.create("ping", EVERY_MINUTE, name="manual")
+        tasks.run_now("manual")
+    finally:
+        current_task.reset(task_token)
+        proactive_turn.reset(proactive_token)
+    for name in ("armed", "run-now:manual"):
+        _delay, job = scheduler.jobs[name]
+        await asyncio.create_task(job(), context=scheduler.contexts[name])
+
+    assert seen == [("armed", None, False), ("manual", None, False)]

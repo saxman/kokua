@@ -2225,13 +2225,18 @@ something the page asked for.
 model could not know it was unattended, which task it was, or when it last ran. A run that ended on a
 clarifying question or an offer ("want me to also check X?") produced nothing, because nobody was there to
 answer. `TaskService._fire` now prefixes the prompt with a bracketed frame: the task's name, scheduled or
-manual, the start time, and that no one is watching. The frame is text, rendered by
+manual, the start time, that no one is watching, and to finish without ending on a question or an offer.
+The frame is text, rendered by
 `toolsets/scheduling.py`'s `render_frame` and handed to `TaskService` as a callable, because a subsystem
 returns records and never a sentence the model reads. It sits in the *stored* user message rather than
 being added at request time, so the transcript, the catch-up record, and an export show exactly what the
-model saw; the cost is that a retried turn resends the frame with its original start time. Its last
-sentence, pointing at `get_task_runs`, appears only when the entry agent (the one a firing runs as) holds
-the `scheduling` toolset, so the frame never names a tool the run cannot call. It says "no one is
+model saw; the cost is that a retried turn resends the frame with its original start time. A frame
+that fails to render is logged and the task fires unframed, since a frame helps a run and never gates it.
+Its last sentence, pointing at `get_task_runs`, follows `history_reach`, read from the entry agent's
+unattended reach (the agent a firing runs as) at each firing: left out when that agent does not hold the
+`scheduling` toolset, or when a gate entry (`scheduling`, `scheduling.*`, `scheduling.get_task_runs`)
+covers the tool, since an unattended run denies a gated call; told to load the group with `load_tools`
+first when the toolset is deferred. So the frame never names a tool the run cannot call. It says "no one is
 watching", not "no one can reply", because a message typed mid-run reaches the firing through the message
 bus. Where a run's prompt is shown rather than sent (the turn's preview) the unframed prompt is used.
 
@@ -2242,6 +2247,11 @@ in the shipped entry agent, so a firing that calls it pays a `load_tools` round 
 reads `scheduling.current_task`, a contextvar `_run_unattended` sets beside `proactive_turn` and resets in
 the same `finally`: it covers the firing's own turn, its tool calls, and the workers it spawns, and not a
 message typed mid-run that `_run_unattended` resubmits as an ordinary turn afterwards.
+
+That reach through context copying is also why `TaskService` arms every job from an empty context.
+AIMU's `Scheduler` creates a job's task in the context of whoever arms it, so a job armed from inside a
+turn (a chat turn or a firing calling a scheduling tool) would carry that turn's `current_task`,
+`proactive_turn`, and review context into a later, unrelated run, and each re-arm would copy them forward.
 
 **Run history is its own file.** `scheduling/history.py` keeps `data/task_runs.json`, the last 20 runs per
 task, newest first. It is not derived from conversations, which the retention below prunes, a user can

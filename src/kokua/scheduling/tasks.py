@@ -14,6 +14,7 @@ displayed prose written to steer a model.
 
 from __future__ import annotations
 
+import contextvars
 import functools
 import logging
 from dataclasses import dataclass
@@ -158,7 +159,7 @@ class TaskService:
 
     ``frame`` returns the text placed before a task's prompt for one firing, given a
     :class:`FiringContext`. The default frames nothing, so a service built without one fires the bare
-    prompt.
+    prompt, and a frame that raises is logged and the firing goes ahead unframed.
 
     ``on_change`` is called after every write to a task's table, whoever asked for it: a tool, a front
     end's own control, or a one-shot retiring after its firing. It is what lets a task list a front end
@@ -218,7 +219,7 @@ class TaskService:
         return (STATUS_PAST, None) if delay is None else (STATUS_PENDING, delay)
 
     def runs(self, name: str) -> list[TaskRun]:
-        """A task's recorded runs, oldest first. Raises :class:`TaskNotFound`."""
+        """A task's recorded runs, newest start first. Raises :class:`TaskNotFound`."""
         self._require(name)
         return [] if self.history_path is None else load_runs(self.history_path, name)
 
@@ -273,12 +274,20 @@ class TaskService:
         delay = next_fire(record["schedule"], datetime.now())
         if delay is None:  # past-due one-shot
             return None
-        self.scheduler.at(
-            delay,
-            functools.partial(self._fire, record["name"], record["schedule"], rearm=True),
-            name=record["name"],
+        self._schedule(
+            delay, functools.partial(self._fire, record["name"], record["schedule"], rearm=True), record["name"]
         )
         return delay
+
+    def _schedule(self, delay: float, job: Callable[[], Awaitable[None]], name: str) -> None:
+        """Hand a job to the scheduler from an empty context.
+
+        AIMU's ``Scheduler`` creates a job's task in whatever context arms it. A job armed from inside a
+        turn (a chat turn or a firing calling a scheduling tool) would otherwise carry that turn's
+        contextvars, such as ``current_task``, the unattended flag, and the review context, into an
+        unrelated later run, and every re-arm would copy them forward again.
+        """
+        contextvars.Context().run(self.scheduler.at, delay, job, name=name)
 
     async def _fire(self, name: str, armed_schedule: dict, *, rearm: bool) -> None:
         """Run a task's prompt through the proactive path, as a scheduled firing would.
@@ -301,10 +310,10 @@ class TaskService:
         if record is None:  # cancelled between arming and firing
             return
         started_at = datetime.now().astimezone()
-        context = FiringContext(name, started_at, manual=not rearm)
+        frame = self._frame(FiringContext(name, started_at, manual=not rearm))
         try:
             result = await self.fire(
-                self.frame(context) + record["prompt"],
+                frame + record["prompt"],
                 task_name=name,
                 task_id=name,
                 max_conversations=self._retention(record),
@@ -314,6 +323,16 @@ class TaskService:
         finally:
             if rearm:
                 self._rearm(name, armed_schedule)
+
+    def _frame(self, context: FiringContext) -> str:
+        """The frame for one firing, or none if rendering it fails: a frame helps a run, never gates it."""
+        try:
+            return self.frame(context)
+        except Exception:
+            logger.warning(
+                "Could not frame this firing of scheduled task %r; firing it unframed.", context.name, exc_info=True
+            )
+            return ""
 
     def _record_run(self, name: str, started_at: datetime, result: FiringResult, *, manual: bool) -> None:
         """Append a finished run, unless the task was cancelled or renamed while it ran.
@@ -442,6 +461,9 @@ class TaskService:
             "enabled": True,
         }
         store.write_task(self.config_path, stripped_name, record)
+        # A task deleted by hand mid-session leaves its runs behind until the next boot's sweep, and a new
+        # task under that name must not report them as its own.
+        self._update_history(remove_runs, stripped_name)
         self._arm(record)
         self.on_change()
         return record, delay
@@ -572,9 +594,5 @@ class TaskService:
         record = self._require(name)
         if self.run_refused():
             raise RunRefused(name)
-        self.scheduler.at(
-            0,
-            functools.partial(self._fire, name, record["schedule"], rearm=False),
-            name=f"run-now:{name}",
-        )
+        self._schedule(0, functools.partial(self._fire, name, record["schedule"], rearm=False), f"run-now:{name}")
         return record

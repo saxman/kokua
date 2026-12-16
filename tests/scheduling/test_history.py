@@ -114,3 +114,24 @@ def test_concurrent_appends_for_different_tasks_all_survive(tmp_path):
     with ThreadPoolExecutor(max_workers=len(names)) as pool:
         list(pool.map(record, names))
     assert all(len(load_runs(path, name)) == 1 for name in names)
+
+
+def test_a_naive_timestamp_is_a_malformed_entry_and_the_next_append_replaces_it(tmp_path, caplog):
+    """A hand-edited entry without an offset cannot be ordered against an aware one, so sorting would raise
+    outside every handler. It is read as malformed instead, which history already survives."""
+    path = tmp_path / "runs.json"
+    naive = {
+        "started_at": "2026-12-16T07:00:00",
+        "finished_at": "2026-12-16T07:05:00",
+        "outcome": "completed",
+        "manual": False,
+        "conversation_id": None,
+    }
+    aware = {**naive, "started_at": "2026-12-16T06:00:00+00:00", "finished_at": "2026-12-16T06:05:00+00:00"}
+    path.write_text(json.dumps({"t": [naive, aware]}))
+    with caplog.at_level(logging.WARNING):
+        assert load_runs(path, "t") == []
+    assert caplog.records
+    run = make_run()
+    append_run(path, "t", run)
+    assert load_runs(path, "t") == [run]

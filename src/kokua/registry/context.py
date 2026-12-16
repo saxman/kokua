@@ -535,17 +535,6 @@ class LiveState:
             # Consumed so a failing close raises here, after the pool has waited for every other one.
             list(pool.map(lambda store: store.close(), stores))
 
-    def _offers_task_history(self) -> bool:
-        """Whether the entry agent, which a firing runs as, can reach ``get_task_runs``.
-
-        Read per call, since ``unattended_reach`` is assigned after construction and a config reload can
-        change what the agent holds.
-        """
-        if self.unattended_reach is None:
-            return False
-        entry = self.unattended_reach().agents[0]
-        return "scheduling" in entry.resident + entry.deferred
-
     @cached_property
     def tasks(self) -> Any:
         """The scheduled-task lifecycle, shared by the ``scheduling`` toolset and the web task panel.
@@ -556,14 +545,18 @@ class LiveState:
         scheduling toolset, since a persisted task must still fire.
         """
         from kokua.scheduling import TaskService
-        from kokua.toolsets.scheduling import DEFAULT_MAX_TASK_CONVERSATIONS, render_frame
+        from kokua.toolsets.scheduling import DEFAULT_MAX_TASK_CONVERSATIONS, history_reach, render_frame
 
         return TaskService(
             self.scheduler,
             self.config.config_path,
             self.proactive,
             history_path=self.config.task_runs_path,
-            frame=lambda context: render_frame(context, offers_history=self._offers_task_history()),
+            # Reach is read per firing: `unattended_reach` is assigned after construction, and a reload can
+            # change what the entry agent holds or gates.
+            frame=lambda context: render_frame(
+                context, history_reach(self.unattended_reach() if self.unattended_reach else None)
+            ),
             # A lambda rather than the value: read at fire time, so a change to the setting reaches the
             # next firing. The fallback covers a config built without ``resolve_config``, which is the
             # only thing that seeds a section for every declared toolset.
