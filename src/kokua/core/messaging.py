@@ -43,6 +43,10 @@ USER = "user"
 #: looking at an address, so a message meant for an agent of that name would reach every run.
 EVERYONE = "everyone"
 
+#: The sender of a background worker's outcome (``core/background.py``). Reserved like ``USER``: ``close`` re-runs
+#: this sender's undelivered messages as turns, so an agent declared under the name would have its notes re-run too.
+BACKGROUND = "background"
+
 
 @dataclass(frozen=True)
 class Message:
@@ -62,6 +66,7 @@ class Message:
     sender: str
     to: str
     token: Optional[str] = None
+    background: Optional[dict] = None
 
 
 def _for_model(message: Message, *, earlier: bool = False) -> str:
@@ -84,8 +89,11 @@ def _for_model(message: Message, *, earlier: bool = False) -> str:
     (see :meth:`MessageBus.reader`), so it is replayed earlier messages whose sender may have finished; unmarked,
     a replayed request reads as live and gets answered to a run that has ended. The mark stays inside the
     brackets because ``web_static/app.js`` recognizes an agent's words by the ``[message from`` prefix.
+
+    A background result also passes through bare: ``core/background.py`` writes its own framing, and that
+    leading marker is the authentic one.
     """
-    if message.sender == USER:
+    if message.sender in (USER, BACKGROUND):
         return message.text
     if earlier:
         return f"[message from {message.sender}, sent before you started] {message.text}"
@@ -183,7 +191,9 @@ class MessageBus:
         self._roster.append(address)
         return address
 
-    def send(self, text: str, *, sender: str, to: str, token: Optional[str] = None) -> bool:
+    def send(
+        self, text: str, *, sender: str, to: str, token: Optional[str] = None, background: Optional[dict] = None
+    ) -> bool:
         """Hand a message to the running turn. ``False`` means the turn is gone: run it as a turn.
 
         ``to`` is a selector and ``token`` an opaque front-end id (see :class:`Message`). Keyword-only, like
@@ -191,7 +201,7 @@ class MessageBus:
         """
         if not self._open:
             return False
-        self._messages.append(Message(text, sender, to, token))
+        self._messages.append(Message(text, sender, to, token, background))
         if sender == USER:
             # Only the user's words amend the reviewer's view of the request; see `_amend_review_context`.
             self._amend_review_context(text)
@@ -349,13 +359,13 @@ class MessageBus:
     def close(self) -> tuple[list[Message], list[Message]]:
         """Shut the bus and return what nobody read, as ``(resubmit, report)``.
 
-        ``resubmit`` is what the user sent and the conversation never saw, which the caller re-runs as a
-        follow-up turn (invariant 9 in ``core/turns.py``). ``report`` is what an agent sent and no reader
+        ``resubmit`` is what the user sent, or a background worker reported, and the conversation never saw,
+        which the caller re-runs as a follow-up turn (invariant 9 in ``core/turns.py``). ``report`` is what an agent sent and no reader
         drained, reported rather than re-run so a worker's note never becomes a user turn (invariant 10). Both
         hold whole messages, so a follow-up turn carries the front end's token and a report names the address
         nothing answered to.
 
-        A user's message is resubmitted if it is past the entry cursor (a worker seeing it is not the
+        A user's or background message is resubmitted if it is past the entry cursor (a worker seeing it is not the
         conversation seeing it) or if no reader matched it at all, which only the drain record can say. Each
         message is appended at most once.
 
@@ -373,7 +383,7 @@ class MessageBus:
         report: list[Message] = []
         for index, message in enumerate(self._messages):
             delivered = index in self._drained
-            if message.sender == USER:
+            if message.sender in (USER, BACKGROUND):
                 if index >= start or not delivered:
                     resubmit.append(message)
             elif not delivered:
