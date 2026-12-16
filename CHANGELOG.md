@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **A scheduled run knows it is one, and can look up the runs before it.** Each firing's prompt now opens
+  with a bracketed note naming the task, saying whether the run is scheduled or manual, when it started,
+  and that no one is watching, so a question it asks will not be answered. The note is part of the stored
+  message, so the transcript shows exactly what the model was sent. A new read-only `get_task_runs` tool
+  (in `scheduling`) lists a task's previous runs: start and finish time, how each ended (completed,
+  failed, stopped, or skipped for a pending reload), whether it was manual, and its conversation id, so a
+  run that wants "everything since last time" reads its window instead of guessing. History lives in
+  `data/task_runs.json`, the last 20 runs per task, written when a run ends. It follows a task through a
+  rename and goes when the task is cancelled. No new setting.
 - **A model request that stops arriving now fails instead of holding its turn forever.** New
   `[assistant].request_timeout_seconds` (default `600`) is a stall timeout on every model client Kokua
   builds or has AIMU build: each agent's, each spawned worker's, the title writer's, the approval reviewer's,

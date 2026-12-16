@@ -88,7 +88,7 @@ src/kokua/
                  critics.py's thin wrappers over the shared reviewer)
   mcp/           servers.py (connect, attach, reconnect, runtime add/remove), auth.py (ChatOAuth)
   scheduling/    recurrence.py (pure schedule math), tasks.py (TaskService, over the `[scheduling.task.*]`
-                 tables in config.toml)
+                 tables in config.toml), history.py (each task's recent runs, in data/task_runs.json)
   channels/      ui.py (ChannelUI), protocol.py (RichChannel), cli.py, web.py
   frontends/     cli.py, web.py -- registered as plugins, exactly like a third party's
   registry/      the machinery a toolset is built against, and no toolsets
@@ -1516,7 +1516,7 @@ built out of bounded parts.
 ## State
 
 Everything lives under `~/.kokua` (override with `KOKUA_HOME`). `config.toml` sits at the root;
-`data/` holds only content: `sessions.json`, `skills/`, `memory/`, `documents/`, `downloads/`,
+`data/` holds only content: `sessions.json`, `task_runs.json`, `skills/`, `memory/`, `documents/`, `downloads/`,
 `images/`, `payloads/`, and `index/`, one search index per document collection. The index is the one
 leaf that is a cache rather than content: derived from a collection's folder, rebuilt if deleted, and
 kept here rather than in the folder so nothing Kokua derives ever lands in your vault (see
@@ -2220,6 +2220,50 @@ a task when any conversation nested under it is running. Nothing about
 running state reaches the `tasks` frame, so the core still never sends one -- which matters because the
 task's table does not change when a run starts or stops, and a `tasks` frame is only ever a reply to
 something the page asked for.
+
+**What a firing is told, and what it can look up.** A task's prompt was once all a firing sent, so the
+model could not know it was unattended, which task it was, or when it last ran. A run that ended on a
+clarifying question or an offer ("want me to also check X?") produced nothing, because nobody was there to
+answer. `TaskService._fire` now prefixes the prompt with a bracketed frame: the task's name, scheduled or
+manual, the start time, and that no one is watching. The frame is text, rendered by
+`toolsets/scheduling.py`'s `render_frame` and handed to `TaskService` as a callable, because a subsystem
+returns records and never a sentence the model reads. It sits in the *stored* user message rather than
+being added at request time, so the transcript, the catch-up record, and an export show exactly what the
+model saw; the cost is that a retried turn resends the frame with its original start time. Its last
+sentence, pointing at `get_task_runs`, appears only when the entry agent (the one a firing runs as) holds
+the `scheduling` toolset, so the frame never names a tool the run cannot call. It says "no one is
+watching", not "no one can reply", because a message typed mid-run reaches the firing through the message
+bus. Where a run's prompt is shown rather than sent (the turn's preview) the unframed prompt is used.
+
+`get_task_runs` is how a differential run finds its window: the start time of the last run that ended the
+way it needs. It is read-only and named in no shipped `confirm` or `review` list, which
+`tests/core/test_approval.py` pins, because a gated call in a firing is denied. `scheduling` is deferred
+in the shipped entry agent, so a firing that calls it pays a `load_tools` round first. With no name it
+reads `scheduling.current_task`, a contextvar `_run_unattended` sets beside `proactive_turn` and resets in
+the same `finally`: it covers the firing's own turn, its tool calls, and the workers it spawns, and not a
+message typed mid-run that `_run_unattended` resubmits as an ordinary turn afterwards.
+
+**Run history is its own file.** `scheduling/history.py` keeps `data/task_runs.json`, the last 20 runs per
+task, newest first. It is not derived from conversations, which the retention below prunes, a user can
+delete, and the CLI fallback never stamps. It is not in `config.toml` either: a task's table is a
+declaration the user may have typed and commented, and it should not be rewritten on every firing.
+`TurnRunner.proactive` used to swallow its outcome and return nothing; it now returns a `FiringResult`
+(completed, failed, or stopped; the conversation it minted, or `None` on the CLI fallback; when the
+firing's own turn ended), and `Assistant._proactive` returns `skipped` for a firing a pending reload or
+restart refused. `finished_at` is stamped before `_run_unattended` resubmits a mid-run message, since that
+follow-up turn is the user's and not the run's. A firing cancelled at teardown re-raises and records
+nothing. A run is recorded once, when it ends, so a process that dies mid-run leaves no entry and the
+next run's window re-covers that ground rather than missing it.
+
+History follows the task's lifecycle. A rename moves it, beside `retag_task`; `cancel` deletes it;
+retiring a spent one-shot keeps it, since the table stays; `arm_all` sweeps history for names no longer in
+`config.toml`, so a hand-deleted task leaves none behind, and a hand-edited rename loses its history.
+Before appending, `_fire` looks the task up again: a task cancelled, or renamed by the run calling
+`update_scheduled_task` on itself, is not recorded, so a cancel stays a clean forget and nothing is
+stranded under an old name. After such a rename a nameless `get_task_runs()` in that run reports an unknown
+task, and the model can pass the new name. Writes hold one lock across the read, modify, and replace, and
+an unreadable file is logged and treated as empty: history is a convenience and must not stop a task
+firing.
 
 **Retention.** Every firing mints its own conversation, and a task's `max_conversations` decides how
 many survive: `1` replaces the previous run, `0` keeps them all, and a record with no cap of its own

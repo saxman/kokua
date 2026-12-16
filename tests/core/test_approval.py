@@ -1234,6 +1234,31 @@ async def test_an_unattended_turn_runs_a_tool_the_workers_own_pair_does_not_gate
     assistant._state.close()
 
 
+async def test_get_task_runs_is_allowed_in_an_unattended_turn_under_the_shipped_gates(tmp_path):
+    """A firing denies every gated call, so the history tool is only useful to it while no shipped
+    `confirm` or `review` entry names `scheduling`. This pins that against a future gate change."""
+    import shutil
+    from importlib.resources import files
+
+    from kokua.channels.web import proactive_turn
+    from kokua.config.file import load
+    from tests.helpers import core_table
+
+    path = tmp_path / "config.toml"
+    shutil.copyfile(str(files("kokua").joinpath("config.example.toml")), path)
+    loaded = load(str(path), table=core_table())
+    config = _config(tmp_path, default_confirm=loaded["default_confirm"], default_review=loaded["default_review"])
+    assistant = await Assistant.create(config, FakeChannel(), client=MockAsyncModelClient([]))
+    await assistant.start()
+    await assistant._agent.load_tool_group("scheduling")
+    token = proactive_turn.set(True)
+    try:
+        assert await assistant._gate_for("assistant")("get_task_runs", {}) is True
+    finally:
+        proactive_turn.reset(token)
+    assistant._state.close()
+
+
 # Residency: an approval entry naming a toolset nobody has built yet waits, and resolves the moment a
 # build produces its tools. These tests hand-build the state, because nothing defers at wiring yet.
 
