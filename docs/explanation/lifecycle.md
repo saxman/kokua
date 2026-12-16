@@ -159,22 +159,24 @@ reason about. The report names it.
 
 The request runs once every turn has finished: the turn that asked, which saves its reply first, every
 other conversation's turn, the sub-agents inside them, a scheduled firing already running, and every
-[background sub-agent](../how-agents-work/delegation.md#work-that-outlives-its-turn) still working. A background sub-agent holds no
-turn, so the gate's hold cannot see it: the drain also waits for `BackgroundWorkers.wait_idle`, no new one
-starts while the request is pending, and the reply names its conversation beside those with a turn
-running, even when the model asked from that same conversation. There is no timeout. A turn waiting on an approval waits as long as the approval does, including one in a
-conversation you are not viewing (its alert card takes you there to answer it), and `/stop` is how you
-cut the wait short.
+[background sub-agent](../how-agents-work/delegation.md#work-that-outlives-its-turn) still working. A
+background sub-agent holds no turn, so the gate's hold cannot see it: the drain also waits for
+`BackgroundWorkers.wait_idle`, no new one starts while the request is pending, and the reply names its
+conversation beside those with a turn running, even when the model asked from that same conversation.
+There is no timeout. A turn waiting on an approval waits as long as the approval does, including one in a
+conversation you are not viewing (its alert card takes you there to answer it), and `/stop` is how you cut
+the wait short.
 
 ### Why the wait runs outside the turn
 
-The wait is `TurnGate.exclusive()`, the same hold a settings change takes, which is granted when no turn is
-reading. The lifecycle tool asks from inside a turn, and that turn holds a reader for its whole length, so
-a tool taking the hold itself would wait on its own turn forever. The gate prefers writers, so every other
-conversation would then freeze behind it as well. That is the deadlock invariant 1 in
+The wait is `TurnGate.exclusive()`, the same hold a settings change takes, which is granted when no turn
+is reading. The lifecycle tool asks from inside a turn, and that turn holds a reader for its whole length,
+so a tool taking the hold itself would wait on its own turn forever. The gate prefers writers, so every
+other conversation would then freeze behind it as well. That is the deadlock invariant 1 in
 [`core/turns.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/turns.py) describes. So
-`request_lifecycle` only records the request and starts `LifecycleRunner._carry_out` (`core/lifecycle_runner.py`), a task of its own, outside
-every turn, and returns at once. Invariant 11 is the rule for everything that follows.
+`request_lifecycle` only records the request and starts `LifecycleRunner._carry_out`
+(`core/lifecycle_runner.py`), a task of its own, outside every turn, and returns at once. Invariant 11 is
+the rule for everything that follows.
 
 ### What is turned away meanwhile
 
@@ -190,9 +192,9 @@ refused with a reply rather than queued:
 
 What still passes is what the wait may depend on. **Approval replies go through**, since a turn being
 waited on may be waiting on one. **`/stop` reaches every turn being waited on**, not only the one on
-screen, and every background sub-agent, and each saves its partial state as a stopped turn always does, which is what lets the wait end.
-`/reload cancel` or `/restart cancel` withdraws the request. A second request while one is pending is
-refused, naming the one already pending.
+screen, and every background sub-agent, and each saves its partial state as a stopped turn always does,
+which is what lets the wait end. `/reload cancel` or `/restart cancel` withdraws the request. A second
+request while one is pending is refused, naming the one already pending.
 
 ### What happens to a scheduled task
 

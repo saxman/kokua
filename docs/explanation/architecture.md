@@ -598,26 +598,29 @@ reason itself.
 
 `compose_subagent(..., background=True)` starts the worker and returns a handle (`bg-1`), and the spawning
 turn ends without it. Work that outlives its turn is the one place the per-turn state the rest of the core
-relies on would be wrong, so [`core/background.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/background.py)
-builds the worker's context from a copy of the turn's before the task exists, and its docstring is the
-reading: the worker's cards and approval decisions go to a fresh list and log handed back to the spawning
-turn, its reviewer context carries a new budget and *the spawning turn's* request (a person asked for this
-work), and the sinks a finished turn would keep growing (metrics, requests, the bus, artifacts) are `None`. It takes no
-conversation lock and no turn-gate reader, so chat never waits on it; only the lifecycle drain does, after
-`pending` has started refusing new starts. Invariants 13 and 14 in `core/turns.py` are the written rules.
+relies on would be wrong, so
+[`core/background.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/background.py) builds the
+worker's context from a copy of the turn's before the task exists, and its docstring is the reading: the
+worker's cards and approval decisions go to a fresh list and log handed back to the spawning turn, its
+reviewer context carries a new budget and *the spawning turn's* request (a person asked for this work),
+and the sinks a finished turn would keep growing (metrics, requests, the bus, artifacts) are `None`. It
+takes no conversation lock and no turn-gate reader, so chat never waits on it; only the lifecycle drain
+does, after `pending` has started refusing new starts. Invariants 13 and 14 in `core/turns.py` are the
+written rules.
 
 Delivery is `BackgroundWorkers`' `deliver` (`Assistant._deliver_background`), which picks one of two
-destinations. If a plain turn is running on that conversation, the outcome goes into its message bus and the
-model sees it at its next round. A workflow turn's bus refuses it, since the planner's rolled-back draft would
-take it out of the model's context, and the result is owed rather than started as a turn, since that turn would
-take the running one's place as what `/stop` reaches. Otherwise `Assistant._deliver_background` starts a completion turn whose
-input is the outcome. That turn is recorded as a background result rather than as the user's words, and is
-never used as the request auto-approval judges. A result no turn read when it closed is **owed**: saved in the
-conversation, and delivered as a turn of its own after the next turn that ends well, or at the next start or
-select. A result arriving while a reload or restart is pending, cancelled by a shutdown or a web disconnect,
-or whose delivery fails, is owed the same way. A reload or restart request waits for running workers (`/stop`
-during the wait cancels them); a worker is lost only when a shutdown or a web disconnect cancels it, which
-leaves an owed "stopped" outcome. Deleting a conversation cancels its workers and drops their outcomes.
+destinations. If a plain turn is running on that conversation, the outcome goes into its message bus and
+the model sees it at its next round. A workflow turn's bus refuses it, since the planner's rolled-back
+draft would take it out of the model's context, and the result is owed rather than started as a turn,
+since that turn would take the running one's place as what `/stop` reaches. Otherwise
+`Assistant._deliver_background` starts a completion turn whose input is the outcome. That turn is recorded
+as a background result rather than as the user's words, and is never used as the request auto-approval
+judges. A result no turn read when it closed is **owed**: saved in the conversation, and delivered as a
+turn of its own after the next turn that ends well, or at the next start or select. A result arriving
+while a reload or restart is pending, cancelled by a shutdown or a web disconnect, or whose delivery
+fails, is owed the same way. A reload or restart request waits for running workers (`/stop` during the
+wait cancels them); a worker is lost only when a shutdown or a web disconnect cancels it, which leaves an
+owed "stopped" outcome. Deleting a conversation cancels its workers and drops their outcomes.
 
 The front ends draw it from the records. The card reads "Running in the background" with a Stop control and
 survives later messages and switching away and back (`with_running_cards` re-adds it to the saved
