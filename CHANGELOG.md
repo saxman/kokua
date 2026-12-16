@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Configuration reference: the `max_tokens` fallback is 16000 on cloud backends, not 1024.** The note under
+  `[assistant.generation]` predated AIMU raising its defaults (16000 cloud, 4096 local). It now also says that
+  thinking spends the same cap, and that a turn cut off before answering (`TruncatedTurnError`) on a cloud model
+  is fixed with `max_tokens`, since `context_length` is dropped there.
+
 - **A composed sub-agent can run in the background** (#67). `compose_subagent(..., background=True)` returns
   a handle (`bg-1`) at once and the turn carries on; `list_background_tasks` and `stop_background_task`
   manage what is running. The result joins a running turn at its next round (a `/plan` turn excepted, whose
