@@ -63,6 +63,8 @@ src/kokua/
                          prompts one declared agent, and builds its delegation tool
     subagents.py         SubagentReporter: sub-agent activity as display frames + recorded events
     agent_registry.py    per-conversation agent cache with LRU eviction and pinning
+    background.py        BackgroundWorkers: sub-agents that outlive their turn, the outcome each hands back,
+                         and what is owed when no turn read it
     turn_gate.py         writer-preferring readers-writer gate
     turn_registry.py     in-flight turn bookkeeping
     messages.py          transcript helpers: text extraction, the placeholder title, image compaction
@@ -592,6 +594,37 @@ nothing to hook. `lifecycle` is the entry agent's alone because a worker has no 
 is a policy: a worker's write would never reach the entry agent's system message, so the toolset names that
 reason itself.
 
+### Background sub-agents
+
+`compose_subagent(..., background=True)` starts the worker and returns a handle (`bg-1`), and the spawning
+turn ends without it. Work that outlives its turn is the one place the per-turn state the rest of the core
+relies on would be wrong, so [`core/background.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/background.py)
+builds the worker's context from a copy of the turn's before the task exists, and its docstring is the
+reading: the worker's cards go to a fresh list handed back to the spawning turn, its reviewer context
+carries a new budget and *the spawning turn's* request (a person asked for this work), and the sinks a
+finished turn would keep growing (metrics, requests, the bus, artifacts) are `None`. It takes no
+conversation lock and no turn-gate reader, so chat never waits on it; only the lifecycle drain does, after
+`pending` has started refusing new starts. Invariants 13 and 14 in `core/turns.py` are the written rules.
+
+Delivery is `BackgroundWorkers`' `deliver`, which picks one of two destinations. If a turn is running on that
+conversation, the outcome goes into its message bus and the model sees it at its next round. If not,
+`TurnRunner` starts a completion turn whose input is the outcome. That turn is recorded as a background
+result rather than as the user's words, and is never used as the request auto-approval judges. A result no
+turn read when it closed is **owed**: saved in the conversation, and delivered as a turn of its
+own after the next turn that ends well, or at the next start or select. A result arriving while a reload or
+restart is pending, or cancelled by a shutdown or a web disconnect, is owed the same way. A worker still
+running at a restart is not carried across it.
+
+The front ends draw it from the records. The card reads "Running in the background" with a Stop control and
+survives later messages and switching away and back (`with_running_cards` re-adds it to the saved
+conversation's metadata); the result is a compact marker `Background task "<label>" finished`, `failed`, or
+`stopped` with the body folded; the CLI prints one line; an export labels it `Background task bg-N
+(<label>)`; retrying a completion turn keeps its record. Known limits: a web disconnect cancels workers
+([#62](https://github.com/saxman/kokua/issues/62)); a composed worker's round cap is the global
+`[assistant].max_iterations` ([#66](https://github.com/saxman/kokua/issues/66)); the worker's model cost is
+counted in no turn's metrics; images it generates are saved but not shown. A background worker is refused
+in an unattended turn, inside a nested composer, and while a reload or restart is pending.
+
 ### How an agent's tools resolve
 
 Six steps. The first two run once at startup, before Kokua opens or connects to anything; the next
@@ -855,7 +888,7 @@ loads it:
 anything deferred adds AIMU's `available_tools` and `load_tools`, which no toolset provides (a gate names
 them `core.available_tools` and `core.load_tools`). So the agent starts each conversation with twenty-three
 of the 59 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
-19,516 bytes, against 52,537 bytes once every deferred toolset is loaded: 62.9% smaller, on every round of
+19,628 bytes, against 53,916 bytes once every deferred toolset is loaded: 63.6% smaller, on every round of
 every turn that loads nothing. It declares no `delegates_to`, so it holds no `spawn_subagent`; an agent
 that does gets one, built by AIMU's `make_async_subagent_tool` and gated as `core.spawn_subagent`.
 

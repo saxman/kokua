@@ -78,6 +78,25 @@ already fills memory will usually serve workers one after another. Set `OLLAMA_N
 server that memory if you want them to overlap; otherwise the case for delegating is the caller's
 context, not time.
 
+### Running a worker in the background
+
+`compose_subagent(..., background=True)` returns a handle at once and delivers the result later, so a long
+task does not hold the conversation ([how that works](../how-agents-work/delegation.md#work-that-outlives-its-turn)).
+Use it for work you do not need before you can go on: a long survey, a slow lookup. Do not use it for
+a result the next step depends on. Know the limits before relying on it:
+
+- **A single local model server makes chat wait behind the worker.** Ollama or mlx-lm serving one model
+  handles one request at a time by default, so your next message queues behind the worker's rounds.
+  Backgrounding frees the turn, not the server.
+- **A web disconnect cancels running workers** ([#62](https://github.com/saxman/kokua/issues/62)).
+  Closing the tab loses the work; finished results already owed are kept.
+- **The round cap is the global `[assistant].max_iterations`**
+  ([#66](https://github.com/saxman/kokua/issues/66)), not a per-worker value.
+- **Its model cost is not counted in any turn's metrics.**
+- **Images it generates are saved but not shown**; the worker is told to name where they are.
+- **It is refused** in a scheduled (unattended) turn, inside a composed worker, and while a reload or
+  restart is pending. `list_background_tasks` and `stop_background_task` manage what is running.
+
 ## When to declare a specialist instead
 
 Composing builds a worker per call from whatever the assistant writes in the moment. Declare one in

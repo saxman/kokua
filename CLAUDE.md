@@ -241,6 +241,7 @@ src/kokua/
                 cost, accumulated from AIMU's run events), lifecycle (/reload and /restart: the check, the
                 change report, the front-end seam), lifecycle_runner (the pending request and the drain),
                 lifecycle_commands (what those two commands accept and print),
+                background (sub-agents that outlive their turn, the outcome each hands back, and what is owed),
                 messaging (the per-turn message bus a message typed mid-turn reaches, its two sources,
                 and the addresses an agent can send to)
   config/       schema, paths, file, store (writes + write policy), table, settings_sources (joins a

@@ -237,7 +237,7 @@ remains for the system prompt, the tool block, and the entire conversation. The 
 reach 59 tools, and the twenty-five it holds from the first turn (twenty-three from its resident toolsets, plus
 the `available_tools` / `load_tools` pair that loads the rest) each contribute a name, a description,
 and a described parameter list on *every* round of *every* turn ([Tool calling](tool-calling.md)),
-before a single word of conversation: 19,516 bytes of JSON, against 52,537 with every toolset loaded.
+before a single word of conversation: 19,628 bytes of JSON, against 53,916 with every toolset loaded.
 That block is a fixed subtraction from the budget
 (larger by whatever a turn loads), and a long working session on a real task is how you spend what is
 left.

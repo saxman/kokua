@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **A composed sub-agent can run in the background** (#67). `compose_subagent(..., background=True)` returns
+  a handle (`bg-1`) at once and the turn carries on; `list_background_tasks` and `stop_background_task`
+  manage what is running. The result joins a running turn at its next round, or becomes a turn Kokua starts,
+  recorded as a background result and never as the user's words or the request auto-approval judges. A
+  result no turn read is owed: saved in the conversation and delivered after the next turn that ends well,
+  or at the next start or select. The web card shows "Running in the background" with a Stop control and the
+  result as a compact marker; the CLI prints one line; export labels it. Refused for nested composers, in
+  scheduled turns, and while a reload or restart is pending. Known limits: a web disconnect cancels workers
+  (#62), the round cap is the global `[assistant].max_iterations` (#66), a worker's model cost is counted in
+  no turn's metrics, and a worker still running at a restart is not carried across it.
+
 - **`generate_image` no longer claims an image was shown when no turn took it.** A background sub-agent has
   no turn to publish into, so the tool now says the image was saved but not shown, and to tell the user
   where it is.

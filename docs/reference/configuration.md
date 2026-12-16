@@ -1437,9 +1437,12 @@ rejected against.
 ## `[capabilities]`
 
 Capability discovery is a toolset: an agent's `available` must list `capabilities` for the agent to see what
-is installed beyond its own tools. It gets two tools. `list_capabilities` reads the registry, every
+is installed beyond its own tools. It gets four tools. `list_capabilities` reads the registry, every
 installed capability except this one, which the agent reading it already holds. `compose_subagent` builds a
-sub-agent holding exactly the capabilities one task needs, and runs it.
+sub-agent holding exactly the capabilities one task needs, and runs it; with `background=True` it returns
+a handle at once and delivers the result later. `list_background_tasks` and `stop_background_task` show and
+cancel those. A background worker is refused in a scheduled turn, inside a composed worker, and while a
+reload or restart is pending, and a web disconnect cancels it.
 
 Unlike the sub-agents in `[agents.*]`, a composed one is not declared anywhere: its capabilities are
 chosen per task from everything installed, except two names it can never be given. `skills` works only
