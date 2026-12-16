@@ -759,3 +759,12 @@ def test_a_bus_that_takes_no_background_results_refuses_one_and_still_takes_the_
     assert bus.send("hello", sender=USER, to=EVERYONE) is True
     resubmit, _ = bus.close()
     assert [m.sender for m in resubmit] == [USER]
+
+
+def test_only_an_open_bus_that_takes_no_background_result_defers_one():
+    """A workflow turn's open bus defers a result until the turn ends; once closed, the turn is ending and a result
+    becomes a turn queued behind it, which is what lets the ending turn start what it was owed."""
+    workflow_bus, plain_bus = MessageBus(takes_background=False), MessageBus()
+    assert workflow_bus.defers_background and not plain_bus.defers_background
+    workflow_bus.close()
+    assert not workflow_bus.defers_background

@@ -309,7 +309,8 @@ Every rule here was learned from a bug. Read them before changing anything in th
     the user's words, and never as the request a reviewer judges against.** It travels as a ``BACKGROUND`` message,
     which ``close`` hands back undrained like a user's (invariant 9), not reported like an agent's (invariant 10):
     it is work someone asked for, and a sentence would lose it. A workflow turn's bus refuses one, since a planner's
-    rolled-back draft would drain it and keep nothing to owe; it runs as its own turn instead. A delivery that
+    rolled-back draft would drain it and keep nothing to owe; it is owed instead, since a turn of its own would take
+    the workflow's tracker entry from ``/stop`` (invariant 7). A delivery that
     raises owes it. The turn's ``finally`` keeps each one owed (``_owe_results``) on every ending, reactive and
     unattended alike, rather than re-submitting it: joined to the user's follow-up, a model's text would enter the
     request auto-approval judges, and run inline it would start a turn from a task that a shutdown, a delete, or a
@@ -326,7 +327,7 @@ Every rule here was learned from a bug. Read them before changing anything in th
     ``test_two_results_finishing_together_both_reach_the_model``,
     ``test_a_completion_turn_cancelled_before_it_commits_is_owed_not_lost``,
     ``test_a_stopped_turns_owed_results_wait_for_the_next_good_turn``,
-    ``test_a_result_arriving_during_a_workflow_turn_runs_as_its_own_turn``,
+    ``test_a_result_arriving_during_a_workflow_turn_runs_as_its_own_turn_after_it``,
     ``test_a_delivery_that_raises_is_owed_and_the_registry_still_empties``.)
 
 Request and ending frames (``TurnRequests``' ``notify``) are scheduled from AIMU's synchronous sink

@@ -135,7 +135,7 @@ class MessageBus:
         self._open = True
         # False on a workflow turn's bus: the planner drains the entry cursor and then rolls its draft back
         # (`workflows/planning`), so a result it read would leave the model's context with nothing left to owe.
-        # Refused, it runs as a completion turn instead (invariant 14 in `core/turns.py`).
+        # Refused, it is owed until that turn ends (`defers_background`, invariant 14 in `core/turns.py`).
         self._takes_background = takes_background
         # Amended by `send` so a reviewer judges a redirected turn against what the user now wants. Held here
         # rather than read from ``current_review_context`` because a send runs on the serve loop's task, where
@@ -199,11 +199,16 @@ class MessageBus:
         self._roster.append(address)
         return address
 
+    @property
+    def defers_background(self) -> bool:
+        """Open but taking no background result: a workflow turn, after which a result waits to run."""
+        return self._open and not self._takes_background
+
     def send(
         self, text: str, *, sender: str, to: str, token: Optional[str] = None, background: Optional[dict] = None
     ) -> bool:
         """Hand a message to the running turn. ``False`` means the turn is gone, or the message is a background
-        result and this bus takes none: run it as a turn.
+        result and this bus takes none (see :attr:`defers_background`).
 
         ``to`` is a selector and ``token`` an opaque front-end id (see :class:`Message`). Keyword-only, like
         every optional opaque id on this feature's surfaces, so a caller cannot pass one by position.

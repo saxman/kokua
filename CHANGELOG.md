@@ -5,7 +5,7 @@
 - **A composed sub-agent can run in the background** (#67). `compose_subagent(..., background=True)` returns
   a handle (`bg-1`) at once and the turn carries on; `list_background_tasks` and `stop_background_task`
   manage what is running. The result joins a running turn at its next round (a `/plan` turn excepted, whose
-  rolled-back draft could lose it), or becomes a turn Kokua starts, recorded as a background result and
+  rolled-back draft could lose it, so the result waits for the plan to end), or becomes a turn Kokua starts, recorded as a background result and
   never as the user's words or the request auto-approval judges. The worker and that turn are reviewed
   against the spawning turn's request, each with its own budget, and the worker's approval decisions are
   saved with the spawning turn. A result no turn read, or whose delivery failed, is owed: saved in the

@@ -608,8 +608,9 @@ conversation lock and no turn-gate reader, so chat never waits on it; only the l
 
 Delivery is `BackgroundWorkers`' `deliver` (`Assistant._deliver_background`), which picks one of two
 destinations. If a plain turn is running on that conversation, the outcome goes into its message bus and the
-model sees it at its next round; a workflow turn's bus refuses it, since the planner's rolled-back draft would
-take it out of the model's context. Otherwise `Assistant._deliver_background` starts a completion turn whose
+model sees it at its next round. A workflow turn's bus refuses it, since the planner's rolled-back draft would
+take it out of the model's context, and the result is owed rather than started as a turn, since that turn would
+take the running one's place as what `/stop` reaches. Otherwise `Assistant._deliver_background` starts a completion turn whose
 input is the outcome. That turn is recorded as a background result rather than as the user's words, and is
 never used as the request auto-approval judges. A result no turn read when it closed is **owed**: saved in the
 conversation, and delivered as a turn of its own after the next turn that ends well, or at the next start or

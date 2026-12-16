@@ -4472,22 +4472,33 @@ class _DrainsAndDiscardsRichRunner:
         return WorkflowResult(committed=True, user_index=0)
 
 
-async def test_a_result_arriving_during_a_workflow_turn_runs_as_its_own_turn(tmp_path):
+async def test_a_result_arriving_during_a_workflow_turn_runs_as_its_own_turn_after_it(tmp_path):
+    """Held while the workflow runs, so a completion turn never takes the workflow's tracker entry, the one
+    ``/stop`` reaches; started once the workflow ends well."""
     client = MockAsyncModelClient(["Noted."])
     assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=client)
     conversation_id = assistant._active_id
     outcome = BackgroundOutcome(conversation_id, "bg-1", "r", "answer", "X is fine.", "research X")
+    during = {}
+
+    def deliver():
+        entry = assistant._tracker.get(conversation_id)
+        assistant._deliver_background(outcome)
+        during["entry kept"] = assistant._tracker.get(conversation_id) is entry
+        during["owed"] = bool(assistant._book.get(conversation_id).metadata.get("background_owed"))
+
     workflow = Workflow(
         name="drains",
         description="D.",
         command="drains",
         usage="/drains <x>",
-        build=lambda ctx: _DrainsAndDiscardsRichRunner(ctx, lambda: assistant._deliver_background(outcome)),
+        build=lambda ctx: _DrainsAndDiscardsRichRunner(ctx, deliver),
     )
 
     assistant._submit_turn(ChannelMessage(text="plan X", channel="fake"), conversation_id, workflow)
     await settle_background(assistant)
 
+    assert during == {"entry kept": True, "owed": True}
     assert _FRAMED in user_texts(client)
     assert assistant._book.take_owed_background(conversation_id) == []
 

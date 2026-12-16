@@ -844,11 +844,10 @@ class Assistant:
     async def rename_conversation(self, conversation_id: str, title: str, *, replacing: Optional[str]) -> bool:
         """Give a conversation a title someone asked for. Returns whether it wrote.
 
-        *replacing* is the title the caller was showing, so a rename typed against a stale sidebar row does
-        not overwrite a generated title that landed in between; None skips that comparison
-        (``ConversationBook.retitle`` documents it and its other guards). An empty title writes nothing,
-        since a cleared input reads as a cancelled rename. Raises ``LifecyclePending`` while a reload or
-        restart waits.
+        *replacing* is the title the caller was showing, so a rename typed against a stale sidebar row does not
+        overwrite a generated title that landed in between; None skips that comparison (``ConversationBook.retitle``
+        documents it and its other guards). An empty title writes nothing, since a cleared input reads as a cancelled
+        rename. Raises ``LifecyclePending`` while a reload or restart waits.
         """
         self._lifecycle.refuse_while_pending()
         return await self._titles.rename(conversation_id, title, replacing=replacing)
@@ -1306,8 +1305,7 @@ class Assistant:
         return info.bus.send(msg.text or "", sender=USER, to=EVERYONE, token=(msg.metadata or {}).get("token"))
 
     def stop_background(self, handle: str, conversation_id: Optional[str] = None) -> bool:
-        """Stop one worker, which delivers a "stopped" outcome; False when unknown, finished, already stopping, or
-        not ``conversation_id``'s."""
+        """Stop one worker (it delivers a "stopped" outcome); False if unknown, done, stopping, or another's."""
         return self._background.stop(handle, conversation_id)
 
     def _deliver_background(self, outcome: BackgroundOutcome) -> None:
@@ -1326,6 +1324,9 @@ class Assistant:
             return
         info = self._tracker.get(conversation_id)
         if info is not None and info.bus is not None and not info.handle.done:
+            if info.bus.defers_background:  # a turn of its own would take the entry `/stop` reaches (invariant 14)
+                self._book.owe_background(conversation_id, outcome)
+                return
             if info.bus.send(text, sender=BACKGROUND, to=self._config.entry_agent, background=outcome.to_bus_record()):
                 return
         # Opened before the submit, as `_start_opening` does, so a repaint before the turn's first step draws it.
