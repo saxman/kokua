@@ -1,5 +1,7 @@
 import json
 import logging
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 from kokua.scheduling.history import (
@@ -98,3 +100,17 @@ def test_a_malformed_file_reads_empty_and_the_next_append_replaces_it(tmp_path, 
     append_run(path, "t", run)
     assert list(json.loads(path.read_text())) == ["t"]
     assert load_runs(path, "t") == [run]
+
+
+def test_concurrent_appends_for_different_tasks_all_survive(tmp_path):
+    path = tmp_path / "runs.json"
+    names = [f"task{i}" for i in range(40)]
+    barrier = threading.Barrier(len(names))
+
+    def record(name):
+        barrier.wait()
+        append_run(path, name, make_run())
+
+    with ThreadPoolExecutor(max_workers=len(names)) as pool:
+        list(pool.map(record, names))
+    assert all(len(load_runs(path, name)) == 1 for name in names)

@@ -4,14 +4,20 @@ History is its own file rather than a query over conversations because retention
 conversations a task opens, and the CLI fallback opens none to stamp. A run is recorded only when it
 ends: a crash mid-run leaves no entry, so the next run re-covers the ground instead of a half-finished
 run being mistaken for a completed one.
+
+Every mutator holds one module lock across its whole read, modify, write cycle: ``os.replace`` makes a
+write atomic but not the cycle, so two finishing runs could otherwise lose an update. Callers are on the
+event loop today, but nothing enforces that.
 """
 
 from __future__ import annotations
 
+import functools
 import json
 import logging
 import os
 import tempfile
+import threading
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime
@@ -22,6 +28,8 @@ from typing import Optional
 logger = logging.getLogger(__name__)
 
 RUNS_KEPT = 20
+
+_lock = threading.Lock()
 
 # The name of the task whose firing the current context belongs to, so a tool can find its own task
 # without the model naming it.
@@ -101,6 +109,15 @@ def _write(path: Path, data: dict[str, list]) -> None:
         raise
 
 
+def _locked(mutator):
+    @functools.wraps(mutator)
+    def wrapper(*args, **kwargs):
+        with _lock:
+            return mutator(*args, **kwargs)
+
+    return wrapper
+
+
 def load_runs(path: Path, name: str) -> list[TaskRun]:
     entries = _read(path).get(name, [])
     try:
@@ -111,6 +128,7 @@ def load_runs(path: Path, name: str) -> list[TaskRun]:
     return sorted(runs, key=lambda run: run.started_at, reverse=True)
 
 
+@_locked
 def append_run(path: Path, name: str, run: TaskRun) -> None:
     data = _read(path)
     runs = load_runs(path, name) if name in data else []
@@ -120,6 +138,7 @@ def append_run(path: Path, name: str, run: TaskRun) -> None:
     _write(path, data)
 
 
+@_locked
 def rename_runs(path: Path, old: str, new: str) -> None:
     data = _read(path)
     if old not in data:
@@ -128,6 +147,7 @@ def rename_runs(path: Path, old: str, new: str) -> None:
     _write(path, data)
 
 
+@_locked
 def remove_runs(path: Path, name: str) -> None:
     data = _read(path)
     if data.pop(name, None) is None:
@@ -135,6 +155,7 @@ def remove_runs(path: Path, name: str) -> None:
     _write(path, data)
 
 
+@_locked
 def retain_runs(path: Path, names: set[str]) -> None:
     data = _read(path)
     kept = {name: runs for name, runs in data.items() if name in names}
