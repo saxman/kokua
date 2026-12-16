@@ -434,12 +434,13 @@ def _check_collection_names(config: AssistantConfig, registry: ToolsetRegistry) 
 
 
 #: Agent names the message bus has already spent. An agent's declared name becomes the address a
-#: mid-turn message is sent to (``core/messaging.py``'s ``_register``), so these two collide rather
-#: than merely confuse: an entry agent named ``user`` mints the user's own address, and ``close``
-#: would re-run that agent's messages as the user's own words; one named ``everyone`` can never be
-#: addressed alone, since ``matches`` answers the broadcast before it looks at an address. Refused at
-#: startup rather than at reader-open time, because the collision is in the config and is silent
-#: everywhere else.
+#: mid-turn message is sent to (``core/messaging.py``'s ``_register``), so these collide rather than
+#: merely confuse. An entry agent named ``user`` mints the user's own address, and ``close`` would
+#: re-run that agent's messages as the user's own words. One named ``background`` collides the same
+#: way: ``close`` re-runs a background sender's messages as turns, so a same-named agent's notes would
+#: become turns. One named ``everyone`` can never be addressed alone, since ``matches`` answers the
+#: broadcast before it looks at an address. Refused at startup rather than at reader-open time,
+#: because the collision is in the config and is silent everywhere else.
 RESERVED_AGENT_NAMES = frozenset({USER, EVERYONE, BACKGROUND})
 #: Characters no declared agent name may contain: the approval gate binds composed workers and the default
 #: tier under names built from them, and a declared agent must never be able to equal one.

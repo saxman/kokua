@@ -60,6 +60,9 @@ class Message:
     the message's fate. It travels this far because a message accepted and never read is run as its own turn,
     and that turn's save is the only frame left to name the bubble (the text cannot: two messages can read the
     same). ``None`` on channels that draw no bubbles.
+
+    ``background`` is the outcome record of a ``BACKGROUND`` message, which a front end and the follow-up turn
+    use to treat the message as a worker's result rather than as words from the user. ``None`` otherwise.
     """
 
     text: str
@@ -360,8 +363,8 @@ class MessageBus:
         """Shut the bus and return what nobody read, as ``(resubmit, report)``.
 
         ``resubmit`` is what the user sent, or a background worker reported, and the conversation never saw,
-        which the caller re-runs as a follow-up turn (invariant 9 in ``core/turns.py``). ``report`` is what an agent sent and no reader
-        drained, reported rather than re-run so a worker's note never becomes a user turn (invariant 10). Both
+        which the caller re-runs as a follow-up turn (invariant 9 in ``core/turns.py``).
+        ``report`` is what an agent sent and no reader drained, reported rather than re-run so a worker's note never becomes a user turn (invariant 10). Both
         hold whole messages, so a follow-up turn carries the front end's token and a report names the address
         nothing answered to.
 
