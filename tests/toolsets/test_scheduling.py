@@ -547,9 +547,10 @@ async def test_get_task_runs_clamps_limit(tmp_path):
 
 def test_schedule_task_tells_the_writer_what_a_run_does_not_know(tmp_path):
     """A run sees only its prompt, so the agent writing it is where the unattended and run-history
-    guidance has to live."""
+    guidance has to live. Read from the tool spec, which is what the model is sent: AIMU drops a
+    docstring's ``Args:`` section and everything after it from the description."""
     *_, tools = _make(tmp_path)
-    doc = tools["schedule_task"].__doc__
+    doc = tools["schedule_task"].__tool_spec__["function"]["description"]
 
     assert "all the run sees" in doc
     assert "question or an offer" in doc

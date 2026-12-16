@@ -2264,7 +2264,7 @@ nothing else: the model is not told it is unattended, which task it is, or when 
 wrong when a prompt is written as if it were a chat message. A run that ends on a clarifying question or
 an offer ("want me to also check X?") produces nothing, because nobody is there to answer. And a fixed
 window ("the last 24 hours") repeats or misses items whenever a run is late, failed, or skipped. Both are
-fixed where the prompt is written: `schedule_task`'s docstring tells the scheduling agent to make the
+addressed where the prompt is written: `schedule_task`'s docstring tells the scheduling agent to make the
 prompt the run's complete brief, saying that nobody will answer and, for a differential task, to call
 `get_task_runs` for its window. Kokua adds no preamble of its own, because one the scheduling agent cannot
 see is one it writes against, repeating or contradicting it. So what the scheduling agent writes, what the

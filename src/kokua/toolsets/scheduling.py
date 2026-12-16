@@ -209,10 +209,11 @@ def make_scheduling_tools(tasks: TaskService, reach: Optional[Callable[[], Unatt
         Write ``prompt`` as the run's complete brief, because it is all the run sees: it is not told that
         it is a scheduled task, which one, or when it last ran. Say that nobody will be there to answer,
         so it should finish the task without ending on a question or an offer. For a task about what
-        changed ("anything new since last time"), tell it to call ``get_task_runs`` (a scheduling tool;
-        load that group first if it is not loaded) and start its window at the previous completed run's
-        start, rather than a fixed window such as "the last 24 hours", which repeats or misses items
-        whenever a run is late, failed, or skipped.
+        changed ("anything new since last time"), tell it to call ``get_task_runs`` (in the "scheduling"
+        group, which the run may first need to load with ``load_tools``) and start its window at the
+        previous completed run's start, rather than a fixed window such as "the last 24 hours", which
+        repeats or misses items whenever a run is late, failed, or skipped. Check ``get_scheduled_task``
+        first if you are unsure the run can reach that tool.
 
         Args:
             prompt: The run's complete brief, written as described above.
