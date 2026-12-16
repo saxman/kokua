@@ -329,8 +329,8 @@ Every rule here was learned from a bug. Read them before changing anything in th
     ``finally`` keeps each one owed (``_owe_results``) on every ending, reactive and unattended alike,
     rather than re-submitting it: joined to the user's follow-up, a model's text would enter the request
     auto-approval judges, and run inline it would start a turn from a task that a shutdown, a delete, or
-    a model switch may have cancelled. ``Assistant._handle`` delivers what is owed once the turn returns,
-    as a tracked turn of its own. A completion turn's message is tagged ``PROVENANCE_BACKGROUND``.
+    a model switch may have cancelled. ``Assistant._handle`` (``_proactive`` for a firing) delivers it once
+    the turn returns. A completion turn's message is tagged ``PROVENANCE_BACKGROUND``.
     (Regressions: ``test_a_background_result_nobody_read_is_resubmitted_not_reported``,
     ``test_an_undrained_user_message_runs_and_a_background_result_is_owed``,
     ``test_a_stopped_turn_owes_its_unread_background_result``,
@@ -1169,8 +1169,8 @@ class TurnRunner:
         task_name: Optional[str] = None,
         task_id: Optional[str] = None,
         max_conversations: int = 0,
-    ) -> None:
-        """Run an unattended turn with ``prompt`` and surface the result.
+    ) -> str:
+        """Run an unattended turn with ``prompt``, surface the result, and return the conversation it ran in.
 
         The substrate for scheduled tasks: the scheduler fires this with the task's instruction. The
         firing runs in a conversation minted for it and stamped with ``task_id``, so a front end can
@@ -1205,6 +1205,7 @@ class TurnRunner:
         await self._push_conversations()
         if report:
             await self._report(report, spec)
+        return spec.conversation_id
 
     async def _prune_task_conversations(self, spec: ProactiveTarget, cap: int) -> None:
         """Keep the firing task's newest ``cap`` conversations and delete the rest, once this run is done.

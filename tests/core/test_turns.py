@@ -13,10 +13,11 @@ from aimu.aio.channels.base import Channel, ChannelMessage
 from aimu.models import StreamingContentType
 
 from kokua.core.assistant import Assistant
-from kokua.core.background import current_turn_spawns
+from kokua.core.background import BackgroundOutcome, current_turn_spawns
 from kokua.core.messages import PROVENANCE_AGENT, PROVENANCE_BACKGROUND, PROVENANCE_MIXED, is_user_turn
 from kokua.core.messaging import BACKGROUND, ENTRY_SOURCE, EVERYONE, USER, Message, MessageBus, current_bus
 from kokua.core.transcripts import replay_items
+from kokua.core.conversations import TurnInFlight
 from kokua.core.turn_registry import TurnInfo
 from kokua.core.turns import UNDELIVERED_TEXT_CHARS
 from kokua.toolsets.planning import PLANNING_WORKFLOW
@@ -34,7 +35,7 @@ from tests.channels import (
 )
 from kokua.core.interaction import UNATTENDED_DENIAL
 from tests.fakes import _BlockingStreamClient, _RequestsToolOnce, _SeedsSystemMessage, _StreamsToolRequestOnce
-from tests.helpers import MockAsyncModelClient
+from tests.helpers import MockAsyncModelClient, settle_background
 
 
 @pytest.fixture
@@ -4016,3 +4017,218 @@ async def test_the_reviewer_request_names_documents_without_their_text(tmp_path)
     assert client.requests and set(client.requests) == {"fix it [document: r.pdf]"}
     stored = [m for m in assistant._store.get(assistant._active_id).messages if m["role"] == "user"]
     assert stored[-1]["content"] == composed
+
+
+# --- delivering a background worker's outcome (invariant 14) ---------------------------------------
+
+_FRAMED = '[Background task bg-1 "r" finished]\nX is fine.'
+
+
+def start_worker(assistant, conversation_id: str, run, *, label: str = "r") -> str:
+    return assistant._background.start(conversation_id, label, "research X", "research X", run)
+
+
+async def research(handle: str) -> str:
+    return "X is fine."
+
+
+async def forever(handle: str) -> str:
+    await asyncio.Event().wait()
+    return "never"
+
+
+def user_texts(client) -> list[str]:
+    return [str(m.get("content")) for m in client.messages if m["role"] == "user"]
+
+
+async def test_a_result_arriving_while_idle_starts_a_turn(tmp_path):
+    client = MockAsyncModelClient(["Noted."])
+    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=client)
+    conversation_id = assistant._active_id
+
+    start_worker(assistant, conversation_id, research)
+    await settle_background(assistant)
+
+    stored = assistant._store.get(conversation_id)
+    [user] = [m for m in stored.messages if m["role"] == "user"]
+    assert user["content"] == _FRAMED
+    assert user[PROVENANCE_KEY] == PROVENANCE_BACKGROUND
+    assert stored.messages[-1]["content"] == "Noted."
+
+
+async def test_a_result_arriving_mid_turn_is_delivered_into_it(assistant):
+    """Offered to the running turn's bus, so the model reads it at its next round and no turn of its own runs."""
+    conversation_id = assistant._active_id
+    agent = assistant._book.agent_for(conversation_id)
+    outcome = BackgroundOutcome(conversation_id, "bg-1", "r", "answer", "X is fine.", "research X")
+    agent.run = _delivering_run(agent, lambda: assistant._deliver_background(outcome))
+    assistant._submit_turn(message("hello"), conversation_id)
+    submitted = []
+    assistant._submit_turn = lambda *args, **kwargs: submitted.append(args)
+
+    await settle_background(assistant)
+
+    assert agent.model_client.messages[3]["content"] == _FRAMED
+    assert submitted == []
+    assert assistant._book.take_owed_background(conversation_id) == []
+
+
+async def test_two_results_finishing_together_both_reach_the_model(tmp_path):
+    """The second is offered to the first completion turn's bus, or runs as its own turn; neither is lost."""
+    client = MockAsyncModelClient(["First noted.", "Second noted.", "Spare."])
+    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=client)
+    conversation_id = assistant._active_id
+    release = asyncio.Event()
+
+    async def wait_then_answer(handle: str) -> str:
+        await release.wait()
+        return f"{handle} found it."
+
+    start_worker(assistant, conversation_id, wait_then_answer, label="a")
+    start_worker(assistant, conversation_id, wait_then_answer, label="b")
+    await asyncio.sleep(0)
+    release.set()
+    await settle_background(assistant)
+
+    texts = user_texts(client)
+    assert any("bg-1 found it." in text for text in texts)
+    assert any("bg-2 found it." in text for text in texts)
+    assert assistant._book.take_owed_background(conversation_id) == []
+
+
+async def test_a_result_a_finished_turn_owed_runs_as_its_own_turn(assistant):
+    """The turn's ``finally`` only owes it (invariant 14); ``_handle`` starts it once the turn has returned."""
+    conversation_id = assistant._active_id
+    asked = []
+
+    async def run(text, *args, **kwargs):
+        asked.append(text)
+        if len(asked) == 1:
+            current_bus.get().send("worker text", sender=BACKGROUND, to="assistant", background=dict(_RESULT))
+        return "done"
+
+    assistant._book.agent_for(conversation_id).run = run
+    await assistant._handle(message("hello"), conversation_id=conversation_id)
+    await settle_background(assistant)
+
+    assert asked == ["hello", _FRAMED]
+    assert assistant._book.take_owed_background(conversation_id) == []
+
+
+async def test_a_result_an_unattended_firing_owed_runs_as_a_turn_after_it(assistant):
+    asked = []
+
+    async def run(text, *args, **kwargs):
+        asked.append(text)
+        if len(asked) == 1:
+            current_bus.get().send("worker text", sender=BACKGROUND, to="assistant", background=dict(_RESULT))
+        return "done"
+
+    assistant._book.agent_for(assistant._active_id).run = run
+    await asyncio.wait_for(assistant._proactive("the scheduled prompt"), timeout=5)
+    await settle_background(assistant)
+
+    assert asked == ["the scheduled prompt", _FRAMED]
+
+
+async def test_deleting_a_conversation_cancels_its_workers_and_delivers_nothing(tmp_path):
+    """A late delivery would start a turn on, or owe a result to, a conversation that no longer exists."""
+    assistant = await Assistant.create(
+        _config(tmp_path), FakeChannel(), client_factory=lambda conversation_id: MockAsyncModelClient([])
+    )
+    doomed = assistant._active_id
+    await assistant.new_conversation()
+    start_worker(assistant, doomed, forever)
+    submitted, owed = [], []
+    assistant._submit_turn = lambda *args, **kwargs: submitted.append(args)
+    assistant._book.owe_background = lambda *args: owed.append(args)
+
+    await assistant.delete_conversation(doomed)
+    await settle_background(assistant)
+
+    assert (submitted, owed) == ([], [])
+    assert assistant._background.running(doomed) == []
+    assert not assistant._book.exists(doomed)
+
+
+async def test_a_turn_stopped_by_a_delete_starts_no_turn_for_the_result_it_owed(tmp_path):
+    """The stopped turn owes its unread result while its conversation still exists; ``_handle`` must not then
+    submit a turn that would rebuild the conversation's agent and persist it back into the store."""
+    assistant = await Assistant.create(
+        _config(tmp_path), FakeChannel(), client_factory=lambda conversation_id: MockAsyncModelClient([])
+    )
+    doomed = assistant._active_id
+    sent = asyncio.Event()
+
+    async def send_then_wait(*args, **kwargs):
+        current_bus.get().send("worker text", sender=BACKGROUND, to="assistant", background=dict(_RESULT))
+        sent.set()
+        await asyncio.Event().wait()
+
+    assistant._book.agent_for(doomed).run = send_then_wait
+    assistant._submit_turn(message("hello"), doomed)
+    await asyncio.wait_for(sent.wait(), timeout=5)
+    submitted = []
+    assistant._submit_turn = lambda *args, **kwargs: submitted.append(args)
+
+    await assistant.delete_conversation(doomed)
+    await settle_background(assistant)
+
+    assert submitted == []
+    assert not assistant._book.exists(doomed)
+
+
+async def test_truncate_is_refused_while_a_background_worker_runs(tmp_path):
+    """Cutting the spawning turn would rewrite the turn holding the handle, as a running turn's refusal says."""
+    client = MockAsyncModelClient(["hi"])
+    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=client)
+    conversation_id = assistant._active_id
+    await assistant._handle(message("hello"), conversation_id=conversation_id)
+    before = assistant._store.get(conversation_id).messages
+    index = next(i for i, m in enumerate(before) if m["role"] == "user")
+    start_worker(assistant, conversation_id, forever)
+    try:
+        with pytest.raises(TurnInFlight):
+            await assistant.truncate_conversation(conversation_id, index)
+        with pytest.raises(TurnInFlight):
+            await assistant.retry_turn(conversation_id, index)
+    finally:
+        assistant._background.cancel_conversation(conversation_id)
+        await assistant._background.wait_idle()
+
+    assert assistant._store.get(conversation_id).messages == before
+
+
+async def test_shutdown_owes_a_stopped_outcome_for_each_running_worker(tmp_path):
+    """Teardown cancels and awaits the workers before the store closes; ``_closing`` makes each outcome owed
+    rather than a turn started on an assistant about to close (invariant 7)."""
+    from aimu.sessions import TinyDBSessionStore
+
+    config = _config(tmp_path)
+    assistant = await Assistant.create(config, FakeChannel(), client=MockAsyncModelClient([]))
+    conversation_id = assistant._active_id
+    start_worker(assistant, conversation_id, forever, label="a")
+    start_worker(assistant, conversation_id, forever, label="b")
+
+    await asyncio.wait_for(assistant.run(), timeout=5)
+
+    store = TinyDBSessionStore(str(config.sessions_path))
+    try:
+        owed = store.get(conversation_id).metadata.get("background_owed", [])
+    finally:
+        store.close()
+    assert [(entry["handle"], entry["outcome"]) for entry in owed] == [("bg-1", "stopped"), ("bg-2", "stopped")]
+
+
+async def test_a_settings_save_does_not_wait_for_a_background_worker(tmp_path):
+    """A worker holds no gate reader (invariant 13), so the save's exclusive drain does not wait out its life."""
+    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient([]))
+    conversation_id = assistant._active_id
+    start_worker(assistant, conversation_id, forever)
+    try:
+        await asyncio.wait_for(assistant.apply_settings({"planning.plan_review": True}), timeout=2)
+    finally:
+        assistant._background.cancel_conversation(conversation_id)
+        await assistant._background.wait_idle()
+
+    assert assistant._config.toolset_settings["planning"]["plan_review"] is True

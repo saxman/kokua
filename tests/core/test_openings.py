@@ -10,10 +10,11 @@ from aimu import PROVENANCE_KEY
 from aimu.aio.channels.base import ChannelMessage
 
 from kokua.core.assistant import Assistant
+from kokua.core.background import BackgroundOutcome
 from kokua.core.messages import PROVENANCE_OPENING, OpeningRefused, is_user_turn
 from kokua.core.messaging import EVERYONE, USER, current_bus
 from tests.channels import AlertCapturingChannel, FakeChannel, _config
-from tests.helpers import BlockingModelClient, MockAsyncModelClient
+from tests.helpers import BlockingModelClient, MockAsyncModelClient, settle_background
 
 OPENING_TEXT = "Use the `about-you` skill to begin."
 
@@ -612,3 +613,49 @@ async def test_the_opening_that_just_minted_a_conversation_does_not_read_it_back
 
     assert assistant._active_id != calling
     assert reads == []
+
+
+# --- background results owed to a conversation -------------------------------------------------------
+
+
+async def test_selecting_a_conversation_runs_the_background_result_it_owes(tmp_path):
+    """Owed while a request was pending (or at shutdown); it reaches the model once the user is back there."""
+    clients: dict = {}
+    assistant = await Assistant.create(
+        _config(tmp_path),
+        FakeChannel(),
+        client_factory=lambda conversation_id: clients.setdefault(conversation_id, MockAsyncModelClient(["Noted."])),
+    )
+    owing = assistant._active_id
+    await assistant.new_conversation()
+    outcome = BackgroundOutcome(owing, "bg-1", "r", "answer", "X is fine.", "research X")
+    assistant._book.owe_background(owing, outcome)
+
+    await assistant.select_conversation(owing)
+    await settle_background(assistant)
+
+    assert outcome.text() in [m["content"] for m in clients[owing].messages]
+    assert assistant._book.take_owed_background(owing) == []
+
+
+async def test_a_result_owed_while_a_lifecycle_action_is_pending_waits_for_a_later_select(tmp_path):
+    clients: dict = {}
+    assistant = await Assistant.create(
+        _config(tmp_path),
+        FakeChannel(),
+        client_factory=lambda conversation_id: clients.setdefault(conversation_id, MockAsyncModelClient(["Noted."])),
+    )
+    owing = assistant._active_id
+    await assistant.new_conversation()
+    outcome = BackgroundOutcome(owing, "bg-1", "r", "answer", "X is fine.", "research X")
+    assistant._book.owe_background(owing, outcome)
+    assistant._lifecycle._pending = SimpleNamespace(action="reload")
+
+    await assistant.select_conversation(owing)
+
+    assert not assistant.turn_running(owing)
+    assistant._lifecycle._pending = None
+    await assistant.new_conversation()
+    await assistant.select_conversation(owing)
+    await settle_background(assistant)
+    assert outcome.text() in [m["content"] for m in clients[owing].messages]

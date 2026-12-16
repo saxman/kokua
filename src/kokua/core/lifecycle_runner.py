@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING, Callable, Literal, Optional
+from typing import TYPE_CHECKING, Awaitable, Callable, Literal, Optional
 
 from kokua.core import lifecycle_commands
 from kokua.core.lifecycle import (
@@ -47,7 +47,8 @@ class LifecycleRunner:
     ``host`` is the front end's seam; without one, both actions are unsupported. ``check`` answers "would
     config.toml as it is now load?" (``lifecycle.prepare`` bound to what the process started with).
     ``stop_serving`` ends the serve loop once the drain succeeds, so ``Assistant.run`` returns through its
-    usual teardown and the front end carries the request out.
+    usual teardown and the front end carries the request out. ``wait_background`` returns once no background
+    worker runs: a worker holds no gate reader, so the exclusive hold alone would not wait for it.
     """
 
     def __init__(
@@ -61,6 +62,7 @@ class LifecycleRunner:
         tracker: TurnTracker,
         note_path: Path,
         stop_serving: Callable[[], None],
+        wait_background: Callable[[], Awaitable[None]],
     ):
         self._host = host
         self._check = check
@@ -70,6 +72,7 @@ class LifecycleRunner:
         self._tracker = tracker
         self._note_path = note_path
         self._stop_serving = stop_serving
+        self._wait_background = wait_background
         self._pending: Optional[Request] = None
         self._carry_out_task: Optional[asyncio.Task] = None
         self._ending = False
@@ -187,6 +190,8 @@ class LifecycleRunner:
         place left to: the asker was already told the request was scheduled.
         """
         async with self._gate.exclusive():
+            # Inside the hold, so no turn can start a new worker meanwhile; ``start`` refuses while pending too.
+            await self._wait_background()
             if request.force:
                 errors: tuple[str, ...] = ()
             else:

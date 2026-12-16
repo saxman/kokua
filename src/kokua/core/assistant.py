@@ -48,6 +48,7 @@ from kokua.config import AssistantConfig
 from kokua.config.schema import BUILTIN_COLLECTION
 from kokua.core import conversation_commands, lifecycle_commands, welcome
 from kokua.core.auto_approval import resolve_auto_approval
+from kokua.core.background import BackgroundOutcome, BackgroundWorkers
 from kokua.core.conversations import UNTITLED, ConversationBook, TurnInFlight
 from kokua.core.diagnostics import diag_report
 from kokua.core.interaction import DecisionWaiting, HumanGate
@@ -60,7 +61,7 @@ from kokua.core.messages import (
     message_text,
     normalized_title,
 )
-from kokua.core.messaging import EVERYONE, USER
+from kokua.core.messaging import BACKGROUND, EVERYONE, USER
 from kokua.core.subagents import SubagentReporter
 from kokua.core import titles
 from kokua.mcp.auth import OAuthSettings
@@ -275,6 +276,14 @@ class Assistant:
         # Set at the top of `start()`, so a failed start is terminal rather than retried (which would connect
         # every MCP server twice). Both front ends abort on that failure: the user has a config to fix.
         self._started = False
+        # Sub-agents outliving the turn that started them. One per assistant, since its shutdown is final.
+        self._background = BackgroundWorkers(
+            deliver=self._deliver_background,
+            pending=lambda: self._lifecycle.pending is not None,
+            merge_events=self._book.merge_subagent_events,
+        )
+        # Conversations a delete is under way on, so a result owed there starts no turn (`_deliver_background`).
+        self._deleting: set[str] = set()
         self._lifecycle = LifecycleRunner(
             host=lifecycle,
             check=check_config,
@@ -284,6 +293,7 @@ class Assistant:
             tracker=self._tracker,
             note_path=config.lifecycle_note_path,
             stop_serving=self._stop_serving,
+            wait_background=self._background.wait_idle,
         )
         # Cancelled by a carried-out reload or restart to end `run`.
         self._serve_task: Optional[asyncio.Task] = None
@@ -416,6 +426,7 @@ class Assistant:
         state.collections_changed = assistant._frames.collections_changed
         state.request_lifecycle = assistant.request_lifecycle
         state.lifecycle_pending = lambda: assistant._lifecycle.pending is not None
+        state.background = assistant._background
         assistant._state = state
         assistant._tasks = state.tasks
         assistant._turns.state = state
@@ -690,6 +701,7 @@ class Assistant:
         # sidebar click would otherwise leave it standing.
         await self._ui.retire_alert(conversation_id)
         self._start_opening(conversation_id)
+        self._start_owed_background(conversation_id)
 
     async def branch_conversation(self, conversation_id: str, message_index: int) -> str:
         """Fork a conversation at one of its turns and switch to the copy; returns the copy's id.
@@ -708,7 +720,8 @@ class Assistant:
     async def truncate_conversation(self, conversation_id: str, message_index: int) -> int:
         """Delete a turn and everything after it from a conversation; returns messages removed.
 
-        Refuses (``TurnInFlight``) while that conversation has a turn in flight, rather than waiting for it.
+        Refuses (``TurnInFlight``) while that conversation has a turn or a background worker in flight (a cut could
+        take the turn that started it), rather than waiting for it.
         The refusal is not what protects the cut from a turn's save: ``ConversationBook.truncate`` takes
         the turn slot a turn holds across its ``persist``, so the two never interleave either way. It exists
         because waiting would queue every web control behind it, ``/stop`` included, for the length of a
@@ -723,9 +736,13 @@ class Assistant:
         (see ``LifecycleRunner.refuse_while_pending``).
         """
         self._lifecycle.refuse_while_pending()
-        if self.turn_running(conversation_id):
+        if self._busy(conversation_id):
             raise TurnInFlight(f"Conversation {conversation_id} has a turn in flight.")
-        return await self._book.truncate(conversation_id, message_index, turn_running=self.turn_running)
+        return await self._book.truncate(conversation_id, message_index, turn_running=self._busy)
+
+    def _busy(self, conversation_id: str) -> bool:
+        """Whether a turn or a background worker is in flight on ``conversation_id``."""
+        return self.turn_running(conversation_id) or bool(self._background.running(conversation_id))
 
     async def retry_turn(self, conversation_id: str, message_index: int, *, token: Optional[str] = None) -> None:
         """Delete a turn and everything after it, then send its opening message again as a new turn.
@@ -755,7 +772,7 @@ class Assistant:
         ``turn_saved`` can stamp the turn's controls on that bubble.
         """
         self._lifecycle.refuse_while_pending()
-        if self.turn_running(conversation_id):
+        if self._busy(conversation_id):
             raise TurnInFlight(f"Conversation {conversation_id} has a turn in flight.")
         message, metadata = self._book.opening_message(conversation_id, message_index)
         key = str(message_index)
@@ -823,9 +840,11 @@ class Assistant:
         """
         if conversation_id == self._active_id:
             self._human.leave(conversation_id)
+        self._deleting.add(conversation_id)
         try:
             await self._book.delete(conversation_id, cancel_turn=self._cancel_every_turn)
         finally:
+            self._deleting.discard(conversation_id)
             if not self._book.exists(conversation_id):
                 await self._human.forget(conversation_id)
 
@@ -998,9 +1017,10 @@ class Assistant:
             info.handle.cancel()
 
     def _cancel_every_turn(self, conversation_id: str) -> None:
-        """Cancel every turn still running on a conversation, displaced ones included, without awaiting."""
+        """Cancel a conversation's turns, displaced ones included, and its workers, which deliver nothing; no await."""
         for handle in self._tracker.live_on(conversation_id):
             handle.cancel()
+        self._background.cancel_conversation(conversation_id)
 
     def current_settings(self) -> dict:
         """The effective runtime settings, in the wire shape a settings client reads."""
@@ -1136,6 +1156,8 @@ class Assistant:
                 handle.cancel()
             if turns:
                 await asyncio.gather(*(handle.task for handle in turns), return_exceptions=True)
+            # Before the store closes; `_closing` makes each "stopped" outcome owed rather than a turn.
+            await self._background.shutdown()
             # Titles are cancelled rather than awaited, so an unresponsive model endpoint cannot hold up
             # shutdown. After the turns, because a cancelled turn still persists and can spawn a title task.
             await self._titles.cancel()
@@ -1172,7 +1194,8 @@ class Assistant:
             await self._ui.offer_welcome(session.metadata["welcome"])
         # A start (on the web, every page reload) lands on a conversation with no select, so an opening owed
         # there runs here. The repaint puts its user bubble on a page that drew its history before this loop.
-        if self._start_opening(self._active_id):
+        opened = self._start_opening(self._active_id)
+        if self._start_owed_background(self._active_id) or opened:
             await self._ui.show_history(*self.history_view())
             await self._ui.show_working(self.turn_elapsed(self._active_id))
         try:
@@ -1289,6 +1312,42 @@ class Assistant:
         # address a single run.
         return info.bus.send(msg.text or "", sender=USER, to=EVERYONE, token=(msg.metadata or {}).get("token"))
 
+    def stop_background(self, handle: str) -> bool:
+        """Stop one worker, which delivers a "stopped" outcome; False when unknown, finished, or already stopping."""
+        return self._background.stop(handle)
+
+    def _deliver_background(self, outcome: BackgroundOutcome) -> None:
+        """Hand a finished worker's outcome to the running turn, or start a turn of its own (invariant 14).
+
+        Synchronous, so nothing changes between a check and its act. Dropped for a conversation deleted or being
+        deleted, where a turn would persist it back; owed while a reload or restart is pending or the assistant
+        is closing, since neither starts a turn (invariants 7 and 11). The bus copy carries the body to be owed.
+        """
+        conversation_id, text = outcome.conversation_id, outcome.text()
+        if conversation_id in self._deleting or not self._book.exists(conversation_id):
+            logger.info("Dropped background task %s's outcome: its conversation is gone.", outcome.handle)
+            return
+        if self._closing or self._lifecycle.pending is not None:
+            self._book.owe_background(conversation_id, outcome)
+            return
+        info = self._tracker.get(conversation_id)
+        if info is not None and info.bus is not None and not info.handle.done:
+            if info.bus.send(text, sender=BACKGROUND, to=self._config.entry_agent, background=outcome.to_bus_record()):
+                return
+        # Opened before the submit, as `_start_opening` does, so a repaint before the turn's first step draws it.
+        self._ui.begin_catch_up(conversation_id, text, background=outcome.label)
+        self._submit_turn(ChannelMessage(text=text, metadata={"background": outcome.to_record()}), conversation_id)
+
+    def _start_owed_background(self, conversation_id: str) -> bool:
+        """Deliver the outcomes ``conversation_id`` is owed, and say whether there were any. Left owed while a
+        reload or restart is pending or the assistant is closing, for the next start or select."""
+        if self._closing or self._lifecycle.pending is not None or conversation_id in self._deleting:
+            return False
+        owed = self._book.take_owed_background(conversation_id)
+        for outcome in owed:
+            self._deliver_background(outcome)
+        return bool(owed)
+
     async def _run_conversation_command(self, word: str, argument: str) -> None:
         """Run `/new`, `/conversations`, or `/switch`, and report what happened on the channel.
 
@@ -1371,10 +1430,11 @@ class Assistant:
         self._cancel_turn(self._active_id)
 
     def _stop_waited_turns(self) -> None:
-        """Cancel every turn still running, displaced ones included, for a /stop while a reload or restart
-        drains. Each saves its partial state, which lets the drain finish."""
+        """Cancel every turn and background worker still running, displaced turns included, for a /stop while a
+        reload or restart drains. Each saves its partial state, which lets the drain finish."""
         for handle in self._tracker.live():
             handle.cancel()
+        self._background.stop_all()
 
     def _gate_for(self, agent_name: str) -> Callable:
         """The approval hook for one agent: the shared gate with that agent's name bound in.
@@ -1429,6 +1489,8 @@ class Assistant:
             succeeded = await self._turns.reactive(msg, conversation_id=conversation_id, workflow=workflow, tid=tid)
         finally:
             _opening_slot.reset(slot_token)
+        # `reactive` only owes a result its turn left unread (invariant 14); it starts here, after a stop too.
+        self._start_owed_background(conversation_id)
         if slot.opening is None:
             return
         if not succeeded:
@@ -1464,7 +1526,7 @@ class Assistant:
             await self._report_skipped_firing(pending.action, task_name, task_id)
             return
         try:
-            await self._turns.proactive(
+            conversation_id = await self._turns.proactive(
                 prompt, task_name=task_name, task_id=task_id, max_conversations=max_conversations
             )
         except asyncio.CancelledError:
@@ -1474,6 +1536,7 @@ class Assistant:
             if pending is not None:
                 await self._report_skipped_firing(pending.action, task_name, task_id)
             raise
+        self._start_owed_background(conversation_id)  # a result that landed on the firing's bus, unread
 
     async def _report_skipped_firing(self, action: Action, task_name: Optional[str], task_id: Optional[str]) -> None:
         """Say that a scheduled task came due during a reload or restart and did not run.
