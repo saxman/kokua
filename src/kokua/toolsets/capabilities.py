@@ -343,10 +343,7 @@ def _make_compose_tool(state: "LiveState", *, remaining_depth: int | None, model
                     streaming_conversation.get(), label, task, request=review_context.request, run=run
                 )
             except BackgroundRefused as refused:
-                return (
-                    f"Not started: {refused} A reload or restart is pending or Kokua is closing, so "
-                    "new background work is refused. Run it in the foreground or try again afterwards."
-                )
+                return f"Not started: {refused} Run it in the foreground or try again afterwards."
             return (
                 f"Started background task {handle} ({label}). Its result will arrive later as a message; tell the "
                 "user it is running and carry on. Do not wait for it or poll for it."

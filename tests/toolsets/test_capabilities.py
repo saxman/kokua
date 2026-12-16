@@ -910,7 +910,7 @@ async def test_background_is_refused_while_a_lifecycle_request_is_pending(tmp_pa
     state, _ = _background_state(tmp_path, pending=lambda: True)
     reply = await _tools_by_name(state)["compose_subagent"]("r", "t", ["web"], "i", background=True)
 
-    assert "reload or restart is pending" in reply
+    assert reply.count("reload or restart is pending") == 1
     assert state.background.running("c1") == []
 
 
