@@ -3,6 +3,18 @@
 The agent tools that drive this live in ``kokua.toolsets.scheduling``; nothing here formats a sentence.
 """
 
+from .history import (
+    RUNS_KEPT,
+    FiringResult,
+    RunOutcome,
+    TaskRun,
+    append_run,
+    current_task,
+    load_runs,
+    remove_runs,
+    rename_runs,
+    retain_runs,
+)
 from .recurrence import WEEKDAYS, next_fire
 from .tasks import (
     DuplicateName,
@@ -18,6 +30,16 @@ from .tasks import (
 )
 
 __all__ = [
+    "RUNS_KEPT",
+    "FiringResult",
+    "RunOutcome",
+    "TaskRun",
+    "append_run",
+    "current_task",
+    "load_runs",
+    "remove_runs",
+    "rename_runs",
+    "retain_runs",
     "next_fire",
     "WEEKDAYS",
     "TaskService",

@@ -619,6 +619,12 @@ class AssistantConfig:
         return self.data_dir / "payloads"
 
     @property
+    def task_runs_path(self) -> Path:
+        """Each scheduled task's recent runs. State the app records, not a declaration a user writes, so
+        it lives under ``data/`` rather than in config.toml."""
+        return self.data_dir / "task_runs.json"
+
+    @property
     def logs_path(self) -> Path:
         """Directory for the rotating diagnostic log (kokua.log). See logging_setup.configure_logging."""
         return self.data_dir / "logs"
