@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **A reloaded turn no longer puts two round-details buttons on one tool card and none on the card
+  before it.** When two rounds in a row each only called a tool, with no reasoning or text between the
+  cards, a reload could not tell the second round's call from one more call of the first, and moved the
+  first round's ⓘ onto it. A replayed tool call and a spawn card now carry the round that made them, as
+  a live call's announcement does, so each round's button stays on its own call.
 - **The architecture page no longer narrates every AIMU floor.** About 300 lines of release-by-release
   history, set in the middle of "Generation parameters", become a short "Which AIMU Kokua needs" section:
   today's floor and why, what the startup preflight checks, and where the rules and each release's reason

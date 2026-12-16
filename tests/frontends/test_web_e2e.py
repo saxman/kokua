@@ -3565,6 +3565,40 @@ def test_a_two_round_turn_puts_each_button_on_its_own_output(page, live_server):
     expect(page.locator("#log .ending")).to_have_count(0)
 
 
+# Two rounds in a row that each only called a tool, with no reasoning or text between the cards: the shape
+# a scheduled task's turn often takes.
+_TWO_TOOL_ROUNDS = [
+    {"role": "user", "content": "back it up"},
+    {
+        "role": "assistant",
+        "content": "",
+        "tool_calls": [{"type": "function", "function": {"name": "load_tools", "arguments": {}}, "id": "1"}],
+    },
+    {"role": "tool", "name": "load_tools", "content": "loaded", "tool_call_id": "1"},
+    {
+        "role": "assistant",
+        "content": "",
+        "tool_calls": [{"type": "function", "function": {"name": "backup", "arguments": {}}, "id": "2"}],
+    },
+    {"role": "tool", "name": "backup", "content": "done", "tool_call_id": "2"},
+    {"role": "assistant", "content": "Backed up."},
+]
+
+
+def test_consecutive_tool_only_rounds_each_keep_their_own_button_on_reload(page, live_server):
+    """On reload a round's tool card lands before its record, so the next round's card, landing straight
+    after it, looks exactly like a second call of the same round. Its round number is what tells them
+    apart; without it the first round's button moved onto the second card, which then held two."""
+    rounds = [{"tool_call_count": 1}, {"tool_call_count": 1}, {"tool_call_count": 0}]
+    _open(page, live_server(seed=_request_seed(messages=_TWO_TOOL_ROUNDS, rounds=rounds)))
+    tools = page.locator("#log > .bubble.tool")
+    expect(tools).to_have_count(2)
+    expect(tools.nth(0).locator(".round-button")).to_have_count(1)
+    expect(tools.nth(0).locator(".round-button")).to_have_attribute("data-round", "1")
+    expect(tools.nth(1).locator(".round-button")).to_have_count(1)
+    expect(tools.nth(1).locator(".round-button")).to_have_attribute("data-round", "2")
+
+
 def test_a_round_buttons_title_names_its_turn_and_round(page, live_server):
     _open(page, live_server(seed=_request_seed(messages=_TOOL_TURN, rounds=[{}, {}])))
     tool = page.locator("#log > .bubble.tool")

@@ -377,7 +377,10 @@ def replay_items(
     message exists -- a transcript stored before results were replayed, or a turn cut short mid-dispatch
     -- and the page then renders the card exactly as it always did. A tool item also carries its call's
     ``id``, as a running turn's catch-up item does, which is what joins it to the call's
-    ``approval_record`` items: two calls of one name are otherwise indistinguishable.
+    ``approval_record`` items: two calls of one name are otherwise indistinguishable. Where the turn
+    recorded its rounds (``requests``), a tool item and a spawn card's create event also carry the
+    ``round`` that made the call, which is what keeps a round's details button on its own call when the
+    next round's call lands straight after it (see ``next_round`` below).
 
     Two per-turn maps key a user-message index (as a string) to that turn's recorded reviewer activity:
       - ``subagent``: summary verdict cards (non-verbose turns), right after the user bubble, and the
@@ -572,10 +575,13 @@ def replay_items(
                 item["arguments"] = _parsed_arguments(call.get("arguments"))
             add(item, None)  # None keeps the event's own ts: when it was decided, not when its turn began
 
-    def add_lineage(lineage: list[dict], timestamp) -> None:
+    def add_lineage(lineage: list[dict], timestamp, round_: Optional[int] = None) -> None:
         worker_calls: dict[str, dict] = {}
-        for event in lineage:
-            add({"type": "subagent", **event}, timestamp)
+        for position, event in enumerate(lineage):
+            item = {"type": "subagent", **event}
+            if position == 0 and round_ is not None:
+                item["round"] = round_  # on the event that creates the card, as on a tool item
+            add(item, timestamp)
             append = event.get("append")
             if isinstance(append, dict) and append.get("call_id"):
                 worker_calls.setdefault(append["call_id"], append)
@@ -585,7 +591,7 @@ def replay_items(
     def add_artifact(record: dict, timestamp) -> None:
         add({"type": "artifact", **{key: record.get(key) for key in ("url", "filename", "mime")}}, timestamp)
 
-    def place_card_for(call: dict, timestamp) -> bool:
+    def place_card_for(call: dict, timestamp, round_: Optional[int]) -> bool:
         """Place the first pending card a spawn ``call`` opened, if there is one, and say whether one was.
         First, so two spawns given the same task pair with their calls in the order they were made."""
         function = call.get("function", {})
@@ -596,9 +602,20 @@ def replay_items(
             if lineage[0].get("task") == task:
                 del pending_cards[position]
                 add_decisions(call.get("id"), function)
-                add_lineage(lineage, timestamp)
+                add_lineage(lineage, timestamp, round_)
                 return True
         return False
+
+    def next_round() -> Optional[int]:
+        """The round of the request group the next assistant message is followed by, which is the round
+        that made its calls. Stamped on each call's item because a reload places a round's calls ahead of
+        its record: by position alone the page cannot tell the next round's first call from one more call
+        of this round, and moved this round's button onto it (see adoptRoundButton in app.js). None when
+        the turn recorded no rounds."""
+        if pending_request_groups and pending_request_groups[0]:
+            round_ = pending_request_groups[0][0].get("round")
+            return round_ if isinstance(round_, int) else None
+        return None
 
     def emit_request_group(timestamp) -> None:
         if pending_request_groups:
@@ -788,10 +805,11 @@ def replay_items(
             text = message_text(message.get("content"))
             if text:
                 add({"type": "message", "text": text, "proactive": provenance == PROVENANCE_PROACTIVE}, ts)
+            round_ = next_round()
             for call in message.get("tool_calls") or []:
                 fn = call.get("function", {})
                 name = fn.get("name")
-                if place_card_for(call, ts):
+                if place_card_for(call, ts, round_):
                     continue  # the card stands in for its call; see SPAWN_TOOL_NAMES
                 item = {
                     "type": "tool",
@@ -805,6 +823,8 @@ def replay_items(
                     item["id"] = call["id"]
                 if call.get("id") in call_toolsets:
                     item["toolset"] = call_toolsets[call["id"]]
+                if round_ is not None:
+                    item["round"] = round_
                 add(item, ts)
                 add_decisions(call.get("id"), fn)
             emit_request_group(ts)

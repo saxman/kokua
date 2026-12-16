@@ -3955,6 +3955,44 @@ def test_replay_items_places_each_entry_round_after_its_assistant_message_and_th
     assert items[-2]["agent"] == "assistant"
 
 
+def test_replay_items_stamps_each_call_with_the_round_that_made_it():
+    """On reload a round's calls land before its record, so by position alone the page cannot tell the next
+    round's first call from one more call of this round, and moved this round's button onto it. The round
+    number is what tells them apart (see adoptRoundButton), as a live call's announcement carries it."""
+    messages = [
+        {"role": "user", "content": "go"},
+        {"role": "assistant", "content": "", "tool_calls": [_call("f", {}, "1")]},
+        {"role": "tool", "tool_call_id": "1", "content": "out"},
+        {"role": "assistant", "content": "", "tool_calls": [_call("g", {}, "2")]},
+        {"role": "tool", "tool_call_id": "2", "content": "out"},
+        {"role": "assistant", "content": "done"},
+    ]
+    requests = {"0": {"entry_run_id": "e", "calls": [_entry_call(0), _entry_call(1), _entry_call(2)], "endings": []}}
+    items = replay_items(messages, requests=requests)
+    assert [(i["name"], i["round"]) for i in items if i["type"] == "tool"] == [("f", 0), ("g", 1)]
+
+
+def test_replay_items_leaves_a_call_unstamped_without_a_recorded_round():
+    tool = next(item for item in replay_items(_two_round_messages()) if item["type"] == "tool")
+    assert "round" not in tool
+
+
+def test_replay_items_stamps_a_spawn_card_with_the_round_that_made_it():
+    messages = [
+        {"role": "user", "content": "do X"},
+        {"role": "assistant", "content": "", "tool_calls": [_call("spawn_subagent", {"task": "find it"}, "1")]},
+        {"role": "tool", "tool_call_id": "1", "content": "found"},
+        {"role": "assistant", "content": "done"},
+    ]
+    subagent = {"0": [{"id": "s", "role": "w", "task": "find it", "status": "running"}, {"id": "s", "status": "done"}]}
+    requests = {"0": {"entry_run_id": "e", "calls": [_entry_call(0), _entry_call(1)], "endings": []}}
+    cards = [
+        item for item in replay_items(messages, subagent=subagent, requests=requests) if item["type"] == "subagent"
+    ]
+    assert cards[0]["round"] == 0  # the event that creates the card
+    assert "round" not in cards[1]
+
+
 def test_replay_items_puts_a_leftover_round_at_the_turn_end():
     messages = _two_round_messages()[:3]  # the second round failed before any assistant message
     requests = {"0": {"entry_run_id": "e", "calls": [_entry_call(0), _entry_call(1)], "endings": []}}
