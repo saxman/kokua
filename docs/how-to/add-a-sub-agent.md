@@ -89,7 +89,7 @@ a result the next step depends on. Know the limits before relying on it:
   handles one request at a time by default, so your next message queues behind the worker's rounds.
   Backgrounding frees the turn, not the server.
 - **A web disconnect cancels running workers** ([#62](https://github.com/saxman/kokua/issues/62)).
-  Closing the tab loses the work; finished results already owed are kept.
+  Closing the tab loses the work, and the cancelled worker leaves an owed "stopped" outcome; finished results already owed are kept.
 - **The round cap is the global `[assistant].max_iterations`**
   ([#66](https://github.com/saxman/kokua/issues/66)), not a per-worker value.
 - **Its model cost is not counted in any turn's metrics.**

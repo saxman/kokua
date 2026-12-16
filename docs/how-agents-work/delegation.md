@@ -221,12 +221,14 @@ completion turn is recorded as a background result, not as something the user sa
 compact marker (`Background task "<label>" finished`) with the body folded away, and an export labels it.
 And it is **never the request a reviewer judges**. [Auto-approval](../explanation/auto-approval.md)
 decides a gated call by comparing it with what the user asked, and text a model wrote is the one thing
-that comparison must not be built from. So the worker's own gated calls are judged against the request
-of the turn that spawned it, and a completion turn has no request of its own to be judged against.
+that comparison must not be built from. So gated calls made by the worker, and by the completion turn that reports
+its result, are judged against the request of the turn that spawned it, never against the outcome text.
 
 What it refuses, and what it does not do. A nested composer cannot background, an unattended scheduled turn cannot (nobody is there to read the result), and
-nothing starts while a `/reload` or `/restart` is pending, because the drain would wait on it. Surviving a
-restart while still running is out of scope: only a result already finished is owed across one.
+nothing starts while a `/reload` or `/restart` is pending, because the drain would wait on it. A reload or restart
+request already pending waits for running workers (and `/stop` during that wait cancels them). A worker is
+lost only when a shutdown or a web disconnect cancels it, and that leaves an owed "stopped" outcome.
+Deleting a conversation cancels its workers and drops their outcomes.
 The limits are real. A web disconnect cancels workers
 ([#62](https://github.com/saxman/kokua/issues/62)); a background worker's model cost is not counted in any
 turn's metrics; images it generates are saved but not shown, since no turn publishes them. The

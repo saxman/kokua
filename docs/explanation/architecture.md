@@ -612,8 +612,10 @@ conversation, the outcome goes into its message bus and the model sees it at its
 result rather than as the user's words, and is never used as the request auto-approval judges. A result no
 turn read when it closed is **owed**: saved in the conversation, and delivered as a turn of its
 own after the next turn that ends well, or at the next start or select. A result arriving while a reload or
-restart is pending, or cancelled by a shutdown or a web disconnect, is owed the same way. A worker still
-running at a restart is not carried across it.
+restart is pending, or cancelled by a shutdown or a web disconnect, is owed the same way. A reload or restart request waits for
+running workers (`/stop` during the wait cancels them); a worker is lost only when a shutdown or a web
+disconnect cancels it, which leaves an owed "stopped" outcome. Deleting a conversation cancels its workers
+and drops their outcomes.
 
 The front ends draw it from the records. The card reads "Running in the background" with a Stop control and
 survives later messages and switching away and back (`with_running_cards` re-adds it to the saved

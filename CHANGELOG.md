@@ -11,7 +11,8 @@
   result as a compact marker; the CLI prints one line; export labels it. Refused for nested composers, in
   scheduled turns, and while a reload or restart is pending. Known limits: a web disconnect cancels workers
   (#62), the round cap is the global `[assistant].max_iterations` (#66), a worker's model cost is counted in
-  no turn's metrics, and a worker still running at a restart is not carried across it.
+  no turn's metrics, and a shutdown or web disconnect cancels a running worker (leaving an owed "stopped" outcome). A reload or
+  restart waits for running workers; deleting a conversation cancels its workers and drops their outcomes.
 
 - **`generate_image` no longer claims an image was shown when no turn took it.** A background sub-agent has
   no turn to publish into, so the tool now says the image was saved but not shown, and to tell the user
