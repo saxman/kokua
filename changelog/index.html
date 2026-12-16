@@ -2299,6 +2299,11 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 <h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>A reloaded turn no longer puts two round-details buttons on one tool card and none on the card
+  before it.</strong> When two rounds in a row each only called a tool, with no reasoning or text between the
+  cards, a reload could not tell the second round's call from one more call of the first, and moved the
+  first round's ⓘ onto it. A replayed tool call and a spawn card now carry the round that made them, as
+  a live call's announcement does, so each round's button stays on its own call.</li>
 <li><strong>The architecture page no longer narrates every AIMU floor.</strong> About 300 lines of release-by-release
   history, set in the middle of "Generation parameters", become a short "Which AIMU Kokua needs" section:
   today's floor and why, what the startup preflight checks, and where the rules and each release's reason
@@ -2328,11 +2333,21 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 <li><strong>The web UI's hover controls float over their row instead of holding space beside it.</strong> A
   conversation's export, duplicate, rename, and delete, a scheduled task's actions, and a task run's
   delete appear over the right end of the row on hover, so a title has the whole sidebar row at rest
-  rather than losing a third of it to invisible buttons. In the transcript, a block's timestamp, turn
-  number, round button, and branch/retry/delete controls appear as a toolbar straddling the block's top
-  edge, so text runs the full width. Two kinds of state still keep their own room, since a control that
-  is always showing would otherwise cover text for good: a running task's actions (its Stop) and a
-  round that ended badly (its tinted button).</li>
+  rather than losing a third of it to invisible buttons. Two kinds of state still keep their own room,
+  since a control that is always showing would otherwise cover text for good: a running task's actions
+  (its Stop) and a round that ended badly (its tinted button).</li>
+<li><strong>A thinking, tool, or sub-agent card's details wait in one hover section on its header line.</strong> Its
+  date, its size (a tool result's "N chars", reasoning's "N lines"), and its round-details button
+  appear together over the right end of the header while you point at it, with a short fade so the
+  arguments run out underneath, and the arguments have the whole line at rest. State stays on the label
+  where you can see it without asking: a call's "running…" and a sub-agent's "working…". A round that
+  ended badly keeps its tinted button showing at the line's far right. The round-details button is now
+  ⓘ rather than <code>{ }</code>, sized like a turn's other controls.</li>
+<li><strong>A message's timestamp is always shown, in a header line above it.</strong> Each user message, answer, and
+  proactive message is dated at the top right, the way a chat app dates each message, rather than only
+  while hovered. Hovering it brings up the turn number, the round-details button, and the branch, retry,
+  and delete controls to the timestamp's left. The line is reserved from the moment a block is drawn, so
+  a streamed answer, dated when it completes, does not jump down a line as it finishes.</li>
 <li><strong>The web composer's border is tinted with the accent color</strong>, so the input box no longer blends into
   the conversation it floats over. Focus still takes the full accent.</li>
 <li><strong><code>kokua config check</code> reads your config.toml and tells you what is wrong with it.</strong> Three groups:

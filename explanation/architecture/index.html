@@ -3585,9 +3585,8 @@ worth keeping. A sidebar row is 240px by default, and its controls used to hold 
 beside the title, invisible until hovered but still taking width: three controls left the title 130px,
 four left it 93px, and five left it <strong>56px</strong>, which is about six characters before the ellipsis. At
 five, the row's own centre point was the duplicate button, so clicking a row to switch conversations
-copied it instead. The controls now float over the title's end only while the row is hovered (the same
-treatment a transcript block's caption and turn controls get, as a toolbar over the block's top edge),
-so the title has the whole row at rest. The arithmetic still applies on hover, though, since the
+copied it instead. The controls now float over the title's end only while the row is hovered, so the
+title has the whole row at rest. The arithmetic still applies on hover, though, since the
 cluster covers what it no longer takes: grouping the two ways of naming under one control is what keeps
 the hovered row readable, and a sixth control here would still want a menu rather than a place in the
 line.</p>
@@ -4209,7 +4208,7 @@ woff2 fonts under <code>/fonts/</code>.</p>
 <p>What a turn recorded about its model calls (<code>core/requests.py</code>) reaches the page as <code>request</code> and
 <code>ending</code> frames, on replay as items of the same names, and inside a sub-agent's card as <code>request</code> and
 <code>ending</code> entries, which can arrive after the card's terminal status and are drawn anyway. A <code>request</code>
-renders as a <code>{ }</code> button on the round's own output (the last assistant output before it in the log or
+renders as an ⓘ button on the round's own output (the last assistant output before it in the log or
 card body; a round with none gets a small <code>round-orphan</code> row), and an <code>ending</code> attaches to its run's
 latest round, tinting the button for a wrap-up or error, with an inline line only as the fallback when no
 round exists. The button opens the single <code>#round-panel</code> beside the log, whose summary line is drawn from
