@@ -8,6 +8,7 @@ import pytest
 
 from kokua.channels.web import streaming_conversation
 from kokua.core.approval_log import ApprovalLog, current_approval_log
+from kokua.core.artifacts import ArtifactSink, current_artifacts
 from kokua.core.auto_approval import ReviewContext, current_review_context
 from kokua.core.background import (
     BackgroundOutcome,
@@ -16,7 +17,9 @@ from kokua.core.background import (
     TurnSpawns,
     current_turn_spawns,
 )
+from kokua.core.messaging import MessageBus, current_bus
 from kokua.core.metrics import TurnMetrics, current_metrics
+from kokua.core.requests import TurnRequests, current_requests
 from kokua.core.subagents import subagent_events
 
 
@@ -109,9 +112,19 @@ async def test_a_worker_stopped_before_its_first_step_still_delivers_and_leaves_
 
 
 async def test_cancel_conversation_delivers_nothing():
+    """Nor hands off any events: the conversation they would be recorded in is being deleted."""
     harness = _Harness()
-    harness.workers.start("c1", "one", "task", "request", _forever())
-    harness.workers.start("c1", "two", "task", "request", _forever())
+
+    async def run(handle: str) -> str:
+        subagent_events.get().append({"id": handle, "type": "create"})
+        await asyncio.Event().wait()
+        return "unreachable"
+
+    turn_list: list[dict] = []
+    current_turn_spawns.set(TurnSpawns(events=turn_list))
+    harness.workers.start("c1", "one", "task", "request", run)
+    current_turn_spawns.set(TurnSpawns(events=[], user_index=4, recorded=True))
+    harness.workers.start("c1", "two", "task", "request", run)
     harness.workers.start("c2", "three", "task", "request", _forever())
     await asyncio.sleep(0)
     doomed = [worker.task_handle for worker in harness.workers.running("c1")]
@@ -120,10 +133,26 @@ async def test_cancel_conversation_delivers_nothing():
     await asyncio.wait(doomed)
 
     assert [outcome for outcome in harness.delivered if outcome.conversation_id == "c1"] == []
+    assert turn_list == []
+    assert harness.merged == []
     assert harness.workers.running("c1") == []
     assert len(harness.workers.running("c2")) == 1
     harness.workers.stop_all()
     await harness.workers.wait_idle()
+
+
+async def test_cancel_conversation_after_the_run_returned_but_before_cleanup_delivers_nothing():
+    harness = _Harness()
+    harness.workers.start("c1", "research", "find papers", "find papers on X", _answering("done"))
+    await asyncio.sleep(0)
+    (worker,) = harness.workers.running("c1")
+    assert worker.task_handle.done()  # the run returned; its done callback has not run yet
+
+    harness.workers.cancel_conversation("c1")
+    await harness.workers.wait_idle()
+
+    assert harness.delivered == []
+    assert harness.workers.running("c1") == []
 
 
 async def test_stop_all_stops_every_worker_and_counts_them():
@@ -166,7 +195,7 @@ async def test_the_worker_judges_against_the_spawning_request_with_its_own_budge
     assert current_review_context.get().used == 3
 
 
-async def test_the_worker_does_not_write_into_the_spawning_turns_contextvars():
+async def test_the_worker_does_not_write_into_the_spawning_turns_contextvars(tmp_path):
     harness = _Harness()
     turn_log = ApprovalLog()
     current_metrics.set(TurnMetrics())
@@ -177,15 +206,66 @@ async def test_the_worker_does_not_write_into_the_spawning_turns_contextvars():
         seen["metrics"] = current_metrics.get()
         seen["log"] = current_approval_log.get()
         seen["spawns"] = current_turn_spawns.get()
+        seen["requests"] = current_requests.get()
+        seen["bus"] = current_bus.get()
+        seen["artifacts"] = current_artifacts.get()
         return "done"
 
     current_turn_spawns.set(TurnSpawns(events=[]))
+    current_requests.set(TurnRequests(payloads_path=tmp_path, capture=False))
+    current_bus.set(MessageBus())
+    current_artifacts.set(ArtifactSink(ui=None, position=lambda: None))
     harness.workers.start("c1", "research", "find papers", "find papers on X", run)
     await harness.workers.wait_idle()
 
     assert seen["metrics"] is None
     assert isinstance(seen["log"], ApprovalLog) and seen["log"] is not turn_log
     assert seen["spawns"] is None
+    assert seen["requests"] is None
+    assert seen["bus"] is None
+    assert seen["artifacts"] is None
+
+
+async def test_delivery_runs_outside_the_workers_context():
+    """So a turn ``deliver`` schedules inherits none of the worker's review context, events, or conversation."""
+    seen: dict = {}
+
+    def deliver(outcome: BackgroundOutcome) -> None:
+        seen["review"] = current_review_context.get()
+        seen["events"] = subagent_events.get()
+        seen["streaming"] = streaming_conversation.get()
+
+    workers = BackgroundWorkers(deliver=deliver, pending=lambda: False, merge_events=lambda *args: None)
+    streaming_conversation.set("c1")
+    workers.start("c1", "research", "find papers", "find papers on X", _answering("done"))
+    await workers.wait_idle()
+
+    assert seen == {"review": None, "events": None, "streaming": None}
+
+
+async def test_shutdown_refuses_new_starts_during_and_after():
+    harness = _Harness()
+    refused: list[bool] = []
+
+    async def run(handle: str) -> str:
+        try:
+            await asyncio.Event().wait()
+        finally:
+            try:
+                harness.workers.start("c1", "late", "task", "request", _answering("never"))
+            except BackgroundRefused:
+                refused.append(True)
+        return "unreachable"
+
+    harness.workers.start("c1", "research", "find papers", "find papers on X", run)
+    await asyncio.sleep(0)
+
+    await harness.workers.shutdown()
+
+    assert refused == [True]
+    with pytest.raises(BackgroundRefused):
+        harness.workers.start("c1", "after", "task", "request", _answering("never"))
+    assert harness.workers.running("c1") == []
 
 
 async def test_events_of_a_worker_finishing_before_its_turn_records_join_that_turns_list():

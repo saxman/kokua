@@ -127,7 +127,8 @@ class BackgroundWorker:
 
 
 class BackgroundRefused(Exception):
-    """A worker was started while a reload or restart is pending, whose drain must not gain new work."""
+    """A worker was started while a reload or restart is pending, or during shutdown: a drain must not gain
+    new work while it waits."""
 
 
 class BackgroundWorkers:
@@ -145,6 +146,7 @@ class BackgroundWorkers:
         self._merge_events = merge_events
         self._workers: dict[str, BackgroundWorker] = {}
         self._numbers = itertools.count(1)
+        self._closing = False
 
     def start(
         self,
@@ -155,6 +157,8 @@ class BackgroundWorkers:
         run: Callable[[str], Awaitable[str]],
     ) -> str:
         """Start ``run(handle)`` as a worker and return its handle; see the module docstring for its context."""
+        if self._closing:
+            raise BackgroundRefused("Kokua is shutting down.")
         if self._pending():
             raise BackgroundRefused("A reload or restart is pending.")
         handle = f"bg-{next(self._numbers)}"
@@ -180,8 +184,8 @@ class BackgroundWorkers:
         return [worker for worker in self._workers.values() if worker.conversation_id == conversation_id]
 
     def stop(self, handle: str) -> bool:
-        """Cancel a worker, which delivers a "stopped" outcome. False when it is unknown, finished, or
-        already stopping."""
+        """Cancel a worker, which delivers a "stopped" outcome, unless its run swallows the cancellation, in
+        which case it delivers what the run returns. False when it is unknown, finished, or already stopping."""
         worker = self._workers.get(handle)
         if worker is None or worker.task_handle.done() or worker.task_handle.cancelling():
             return False
@@ -204,7 +208,8 @@ class BackgroundWorkers:
             await asyncio.wait([worker.task_handle for worker in self._workers.values()])
 
     async def shutdown(self) -> None:
-        """Cancel every worker and wait for each to deliver its "stopped" outcome."""
+        """Refuse new starts, then cancel every worker and wait for each to deliver its "stopped" outcome."""
+        self._closing = True
         for worker in self._workers.values():
             worker.task_handle.cancel()
         await self.wait_idle()
@@ -219,9 +224,14 @@ class BackgroundWorkers:
     ) -> None:
         """Drop the worker from the registry, hand its events to its turn, and deliver its outcome.
 
-        Removed before delivery, so ``deliver`` sees a registry that no longer counts this worker.
+        Removed before delivery, so ``deliver`` sees a registry that no longer counts this worker. A discarded
+        worker hands off nothing either: its conversation is being deleted. ``deliver`` runs in an empty
+        context, because this callback runs in the worker's, and a turn it schedules would otherwise inherit
+        the worker's review context, events list, and streaming conversation.
         """
         worker = self._workers.pop(handle)
+        if worker.discard:
+            return
         if spawns is not None and not spawns.recorded:
             spawns.events.extend(worker_events)
         elif spawns is not None and spawns.user_index >= 0:
@@ -229,11 +239,10 @@ class BackgroundWorkers:
                 self._merge_events(worker.conversation_id, spawns.user_index, worker_events)
             except Exception:
                 logger.exception("Background task %s's sub-agent events could not be saved.", handle)
-        if worker.discard:
-            return
         outcome, body = ("stopped", "") if task_handle.cancelled() else task_handle.result()
         try:
-            self._deliver(BackgroundOutcome(worker.conversation_id, handle, worker.label, outcome, body, request))
+            delivered = BackgroundOutcome(worker.conversation_id, handle, worker.label, outcome, body, request)
+            contextvars.Context().run(self._deliver, delivered)
         except Exception:
             logger.exception("Background task %s's outcome could not be delivered.", handle)
 
