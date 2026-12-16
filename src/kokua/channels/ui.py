@@ -557,6 +557,7 @@ class ChannelUI:
         *,
         token: Optional[str] = None,
         opening: bool = False,
+        background: Optional[str] = None,
     ) -> None:
         """Tell a channel that can replay a conversation that a turn is starting on this one, so it can
         record the turn's output for a user who switches in mid-turn.
@@ -567,7 +568,8 @@ class ChannelUI:
 
         ``token`` (the front end's id for the turn's opening bubble) is passed only when there is one, so
         a channel whose ``begin_catch_up`` predates the keyword still works for every turn no page is
-        waiting on. ``opening`` is passed on the same terms, only for a turn whose first message Kokua wrote.
+        waiting on. ``opening`` is passed on the same terms, only for a turn whose first message Kokua wrote, and
+        ``background`` (a worker's label) only for a completion turn.
         """
         if self._begin_catch_up is None:
             return
@@ -576,6 +578,8 @@ class ChannelUI:
             extra["token"] = token
         if opening:
             extra["opening"] = True
+        if background is not None:
+            extra["background"] = background
         self._begin_catch_up(conversation_id, text, image_paths, **extra)
 
     def end_catch_up(self, conversation_id: str) -> None:

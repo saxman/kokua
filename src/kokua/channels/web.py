@@ -172,6 +172,7 @@ class _CatchUpRecord:
         token: Optional[str] = None,
         opening: bool = False,
         documents: Optional[list[DocumentRef]] = None,
+        background: Optional[str] = None,
     ) -> None:
         """Open the record with the turn's own user bubble, which the page renders locally on send and
         so is the one item no frame ever carries.
@@ -182,11 +183,15 @@ class _CatchUpRecord:
         starts it, so this replayed bubble is the only one it has.
 
         ``opening`` marks words Kokua wrote (a conversation it opened), so the page labels the bubble the
-        way a stored replay does; this record is the only bubble such a turn has while it runs."""
+        way a stored replay does; this record is the only bubble such a turn has while it runs. ``background``
+        (a worker's label) marks a background worker's outcome the same way."""
         if text:
             item = {"type": "user", "text": text, "ts": ts}
             if opening:
                 item["from"] = "kokua"
+            if background is not None:
+                item["from"] = "background"
+                item["label"] = background
             self._items.append(item)
         for document in documents or []:
             self._items.append(
@@ -300,6 +305,7 @@ class WebChannel(BaseWebChannel):
         *,
         token: Optional[str] = None,
         opening: bool = False,
+        background: Optional[str] = None,
     ) -> None:
         """Start recording a turn's output, so switching into its conversation mid-turn shows the turn.
 
@@ -311,7 +317,13 @@ class WebChannel(BaseWebChannel):
         # and only the typed words and a chip per document belong on screen.
         typed, documents = split(text)
         record.record_user(
-            typed, [ROUTE_PREFIX + Path(path).name for path in image_paths or []], _now(), token, opening, documents
+            typed,
+            [ROUTE_PREFIX + Path(path).name for path in image_paths or []],
+            _now(),
+            token,
+            opening,
+            documents,
+            background,
         )
         self._catch_up[conversation_id] = record
 

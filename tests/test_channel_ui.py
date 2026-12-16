@@ -692,6 +692,18 @@ def test_an_opening_flag_reaches_a_rich_channel_only_when_set():
     assert channel.calls == [("begin_catch_up", ("c1", True)), ("begin_catch_up", ("c2", False))]
 
 
+def test_a_background_label_reaches_a_rich_channel_only_when_set():
+    class Recording(RichChannelDouble):
+        def begin_catch_up(self, conversation_id, text, image_paths=None, *, token=None, background=None):
+            self.calls.append(("begin_catch_up", (conversation_id, background)))
+
+    channel = Recording()
+    ui = ChannelUI(channel)
+    ui.begin_catch_up("c1", "hi", background="r")
+    ui.begin_catch_up("c2", "hi")
+    assert channel.calls == [("begin_catch_up", ("c1", "r")), ("begin_catch_up", ("c2", None))]
+
+
 _NOTE = {"text": "Welcome.", "suggestions": ["one", "two", "three"], "ts": "2026-12-01T00:00:00"}
 
 

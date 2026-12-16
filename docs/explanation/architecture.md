@@ -116,7 +116,7 @@ serve loop, and little else. It owns:
 - **`ConversationBook`** -- the session store, the per-conversation agent cache, and which
   conversation is being viewed. These move together on a switch, which is why they are one object.
 - **`TurnRunner`** -- reactive turns (the user sent something) and proactive turns (a scheduled task
-  fired). The twelve concurrency invariants are documented at the top of that module.
+  fired). The fourteen concurrency invariants are documented at the top of that module.
 - **`HumanGate`** -- tool approval and a workflow's own decision, which the serve loop resolves with the
   user's reply. Every waiting gated call is asked at once under its own prompt id (`PendingApprovals`);
   a workflow decision is a lock-guarded single slot, since one turn never asks two. With

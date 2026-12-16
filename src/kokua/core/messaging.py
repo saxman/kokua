@@ -43,8 +43,9 @@ USER = "user"
 #: looking at an address, so a message meant for an agent of that name would reach every run.
 EVERYONE = "everyone"
 
-#: The sender of a background worker's outcome (``core/background.py``). Reserved like ``USER``: ``close`` re-runs
-#: this sender's undelivered messages as turns, so an agent declared under the name would have its notes re-run too.
+#: The sender of a background worker's outcome (``core/background.py``). Reserved like ``USER``: ``close`` hands back
+#: this sender's undelivered messages to be owed as turns, so an agent declared under the name would have its notes
+#: run as turns too.
 BACKGROUND = "background"
 
 
@@ -362,11 +363,12 @@ class MessageBus:
     def close(self) -> tuple[list[Message], list[Message]]:
         """Shut the bus and return what nobody read, as ``(resubmit, report)``.
 
-        ``resubmit`` is what the user sent, or a background worker reported, and the conversation never saw,
-        which the caller re-runs as a follow-up turn (invariant 9 in ``core/turns.py``).
-        ``report`` is what an agent sent and no reader drained, reported rather than re-run so a worker's note never becomes a user turn (invariant 10). Both
-        hold whole messages, so a follow-up turn carries the front end's token and a report names the address
-        nothing answered to.
+        ``resubmit`` is what the user sent, or a background worker reported, and the conversation never saw: the
+        caller re-runs the user's as a follow-up turn and owes each result as a turn of its own (invariants 9 and
+        14 in ``core/turns.py``).
+        ``report`` is what an agent sent and no reader drained, reported rather than re-run so a worker's note
+        never becomes a user turn (invariant 10). Both hold whole messages, so a follow-up turn carries the front
+        end's token and a report names the address nothing answered to.
 
         A user's or background message is resubmitted if it is past the entry cursor (a worker seeing it is not the
         conversation seeing it) or if no reader matched it at all, which only the drain record can say. Each

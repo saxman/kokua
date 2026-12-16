@@ -13,8 +13,9 @@ from aimu.aio.channels.base import Channel, ChannelMessage
 from aimu.models import StreamingContentType
 
 from kokua.core.assistant import Assistant
-from kokua.core.messages import PROVENANCE_AGENT, PROVENANCE_MIXED, is_user_turn
-from kokua.core.messaging import ENTRY_SOURCE, EVERYONE, USER, Message, MessageBus, current_bus
+from kokua.core.background import current_turn_spawns
+from kokua.core.messages import PROVENANCE_AGENT, PROVENANCE_BACKGROUND, PROVENANCE_MIXED, is_user_turn
+from kokua.core.messaging import BACKGROUND, ENTRY_SOURCE, EVERYONE, USER, Message, MessageBus, current_bus
 from kokua.core.transcripts import replay_items
 from kokua.core.turn_registry import TurnInfo
 from kokua.core.turns import UNDELIVERED_TEXT_CHARS
@@ -76,7 +77,7 @@ def test_every_stated_invariant_count_matches_the_module_docstring():
 
     rules = re.findall(r"^(\d+)\. ", turns.__doc__, flags=re.MULTILINE)
     assert rules == [str(n) for n in range(1, len(rules) + 1)], f"the rules are not numbered 1..n: {rules}"
-    words = {8: "eight", 9: "nine", 10: "ten", 11: "eleven", 12: "twelve"}
+    words = {8: "eight", 9: "nine", 10: "ten", 11: "eleven", 12: "twelve", 13: "thirteen", 14: "fourteen"}
     expected = words[len(rules)]
 
     root = Path(__file__).resolve().parents[2]
@@ -2472,6 +2473,137 @@ async def test_a_message_the_entry_agent_never_read_runs_as_a_follow_up_turn(ass
     assert submitted == [
         (assistant._active_id, [Message("just missed it", sender=USER, to=EVERYONE)], message("hello"))
     ]
+
+
+_RESULT = {"handle": "bg-1", "label": "r", "outcome": "answer", "request": "research X", "body": "X is fine."}
+
+
+def result_message() -> ChannelMessage:
+    return ChannelMessage(
+        text='[Background task bg-1 "r" finished]\nX is fine.', channel="fake", metadata={"background": dict(_RESULT)}
+    )
+
+
+async def test_a_completion_turn_judges_against_the_spawning_request(assistant):
+    """The result text is a model's words; judging a gated call against it would let the worker speak for the
+    user (invariant 8)."""
+    from kokua.core.auto_approval import current_review_context
+
+    seen = []
+
+    async def capture_request(*args, **kwargs):
+        seen.append(current_review_context.get().request)
+        return "done"
+
+    assistant._book.agent_for(assistant._active_id).run = capture_request
+    await assistant._turns.reactive(result_message(), conversation_id=assistant._active_id)
+
+    assert seen == ["research X"]
+
+
+async def test_a_completion_turns_message_is_tagged_and_its_record_stored(assistant):
+    await assistant._turns.reactive(result_message(), conversation_id=assistant._active_id)
+
+    session = assistant._book.get(assistant._active_id)
+    index = next(i for i, m in enumerate(session.messages) if m["role"] == "user")
+    assert session.messages[index][PROVENANCE_KEY] == PROVENANCE_BACKGROUND
+    assert session.metadata["background"][str(index)]["handle"] == "bg-1"
+    # The body is the message's own text, so the record does not hold it twice.
+    assert "body" not in session.metadata["background"][str(index)]
+
+
+async def test_an_undrained_user_message_runs_and_a_background_result_is_owed(assistant):
+    """Joined into the user's turn, the result's text would become part of the request auto-approval judges;
+    run inline here, it would start a turn from a task that may be cancelled (invariant 14)."""
+    followed = []
+    run_turn = assistant._turns.reactive  # bound now, so only the follow-up reaches `capture`
+
+    async def capture(msg, *, conversation_id, workflow=None, tid=None):
+        followed.append(msg)
+        return True
+
+    async def send_both(*args, **kwargs):
+        bus = current_bus.get()
+        bus.send("worker text", sender=BACKGROUND, to="assistant", background=dict(_RESULT))
+        bus.send("and use the cache", sender=USER, to=EVERYONE, token="b2")
+        assistant._turns.reactive = capture
+        return "done"
+
+    assistant._book.agent_for(assistant._active_id).run = send_both
+    await run_turn(message("hello"), conversation_id=assistant._active_id)
+
+    assert [(msg.text, msg.metadata) for msg in followed] == [("and use the cache", {"token": "b2"})]
+    [owed] = assistant._book.take_owed_background(assistant._active_id)
+    assert (owed.handle, owed.body, owed.request) == ("bg-1", "X is fine.", "research X")
+
+
+async def test_a_stopped_turn_owes_its_unread_background_result(assistant):
+    """A stop drops the user's leftovers (invariant 9), but a result is work someone asked for."""
+    submitted = []
+    assistant._turns._resubmit_messages = lambda *args, **kwargs: submitted.append(args)
+
+    async def send_then_stop(*args, **kwargs):
+        current_bus.get().send("worker text", sender=BACKGROUND, to="assistant", background=dict(_RESULT))
+        raise asyncio.CancelledError()
+
+    assistant._book.agent_for(assistant._active_id).run = send_then_stop
+    await assistant._turns.reactive(message("hello"), conversation_id=assistant._active_id)
+
+    assert submitted == []
+    assert [owed.handle for owed in assistant._book.take_owed_background(assistant._active_id)] == ["bg-1"]
+
+
+async def test_a_background_result_an_unattended_firing_never_read_is_owed(assistant):
+    asked = []
+
+    async def run(text, *args, **kwargs):
+        asked.append(text)
+        current_bus.get().send("worker text", sender=BACKGROUND, to="assistant", background=dict(_RESULT))
+        return "done"
+
+    assistant._book.agent_for(assistant._active_id).run = run
+    await asyncio.wait_for(assistant._turns.proactive("the scheduled prompt"), timeout=5)
+
+    assert asked == ["the scheduled prompt"]
+    [owed] = assistant._book.take_owed_background(assistant._active_id)
+    assert owed.body == "X is fine."
+
+
+async def test_a_spawning_turn_records_its_index_for_its_background_workers(assistant):
+    """A worker finishing after its turn recorded merges its card at this index; before, it joins the list."""
+    agent = assistant._book.agent_for(assistant._active_id)
+    original_run = agent.run
+    seen = []
+
+    async def capture_spawns(*args, **kwargs):
+        seen.append(current_turn_spawns.get())
+        return await original_run(*args, **kwargs)
+
+    agent.run = capture_spawns
+    await assistant._turns.reactive(message("hello"), conversation_id=assistant._active_id)
+
+    session = assistant._book.get(assistant._active_id)
+    index = next(i for i, m in enumerate(session.messages) if m["role"] == "user")
+    assert seen[0].recorded is True
+    assert seen[0].user_index == index
+    assert current_turn_spawns.get() is None
+
+
+async def test_a_stopped_spawning_turn_still_records_its_index_for_its_background_workers(assistant):
+    agent = assistant._book.agent_for(assistant._active_id)
+    seen = []
+
+    async def commit_then_stop(*args, **kwargs):
+        seen.append(current_turn_spawns.get())
+        agent.model_client.messages.append({"role": "user", "content": "hello"})
+        raise asyncio.CancelledError()
+
+    agent.run = commit_then_stop
+    await assistant._turns.reactive(message("hello"), conversation_id=assistant._active_id)
+
+    index = next(i for i, m in enumerate(agent.model_client.messages) if m["role"] == "user")
+    assert seen[0].recorded is True
+    assert seen[0].user_index == index
 
 
 async def test_a_follow_up_turn_keeps_the_sender_and_channel_of_the_turn_it_came_from(assistant):

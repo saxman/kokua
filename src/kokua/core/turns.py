@@ -123,11 +123,13 @@ Every rule here was learned from a bug. Read them before changing anything in th
    (``Assistant._open_pending``) first, since one would submit a turn after that list is read, and sets
    ``Assistant._closing`` before doing so, so a turn finishing meanwhile cannot start an opening the
    cancel loop never saw (``_handle`` reads the flag). A turn cancelled there ends stopped, and a stopped
-   turn opens nothing.
+   turn opens nothing. Background workers are cancelled and awaited after the turns and before the store
+   closes (``BackgroundWorkers.shutdown``), each owing its "stopped" outcome rather than starting a turn.
    (Regressions: ``test_a_running_firing_is_tracked_under_its_task_so_it_can_be_stopped``,
    ``test_shutdown_cancellation_still_takes_the_firing_down_with_it``,
    ``test_shutdown_waits_for_a_turn_a_later_message_displaced``,
-   ``test_a_turn_finishing_during_shutdown_starts_no_opening``.)
+   ``test_a_turn_finishing_during_shutdown_starts_no_opening``,
+   ``test_shutdown_owes_a_stopped_outcome_for_each_running_worker``.)
 
 8. A reactive turn owns its auto-approval budget, opened as ``current_review_context``
    (``core/auto_approval.py``) for the turn's duration and absent outside one. Per turn rather than
@@ -136,7 +138,10 @@ Every rule here was learned from a bug. Read them before changing anything in th
    gated call there is denied before a reviewer is asked, so the missing context is a second, structural
    reason nothing is auto-approved in a turn nobody asked for. (A reactive turn the user has switched
    away from does open one, and is reviewed off screen: someone asked for it, and invariant 12 says
-   what they are shown.)
+   what they are shown.) A background worker and a completion turn open one too, judging against the
+   spawning turn's request, never the result's text, which is a model's words.
+   (Regressions: ``test_the_worker_judges_against_the_spawning_request_with_its_own_budget``,
+   ``test_a_completion_turn_judges_against_the_spawning_request``.)
 
 9. **A message typed mid-turn reaches the running turn or becomes the next one, never both and never
    neither.** ``MessageBus.send`` and ``close`` are both synchronous and asyncio is single-threaded,
@@ -146,7 +151,8 @@ Every rule here was learned from a bug. Read them before changing anything in th
    cursor (``ENTRY_SOURCE``): ``close`` measures leftovers from that cursor's position, so handing this
    run a worker's independent source would re-run every *delivered* message as its own turn. A stop is
    the deliberate exception: someone who cancelled the turn is not asking for one more, so those
-   messages are reported as undelivered instead.
+   messages are reported as undelivered instead. A background worker's result is not the user's and is
+   never re-submitted here: on every ending, a stop included, it is owed (invariant 14).
    Known window: the re-submit runs after the ``finally`` has released the gate, so an exception
    escaping that block (from ``_persist``, the gate's ``__aexit__``, ``_notify_if_backgrounded``, or a
    cancellation landing in ``_report_undeliverable``) drops the leftovers, which is "neither". Moving the
@@ -250,6 +256,9 @@ Every rule here was learned from a bug. Read them before changing anything in th
     refusals raise an alert naming the task, since the scheduler retires a one-shot as spent whether or
     not it ran. ``Assistant._open_pending`` drops an opening it finds a request pending for, and
     ``Assistant._start_opening`` leaves the opening owed for a later select.
+    The drain also waits for background workers (``BackgroundWorkers.wait_idle``; ``start`` refuses while
+    pending), ``/stop`` while pending reaches them too, and a result arriving while pending is owed
+    (``ConversationBook.owe_background``) rather than started as a turn.
     Known gap: a message the bus accepted before the request and no run read is re-submitted by
     ``_resubmit_messages`` after the finishing turn's hold has released; it queues behind the drain and
     is cancelled at teardown, so it is lost.
@@ -258,7 +267,9 @@ Every rule here was learned from a bug. Read them before changing anything in th
     ``test_stop_while_pending_cancels_every_waited_turn``,
     ``test_an_approval_reply_still_reaches_a_waited_turn``, ``test_gate_taking_operations_refuse_while_pending``,
     ``test_a_firing_arriving_while_pending_mints_no_conversation``,
-    ``test_a_firing_refused_while_pending_raises_an_alert_naming_the_task``.)
+    ``test_a_firing_refused_while_pending_raises_an_alert_naming_the_task``,
+    ``test_a_restart_waits_for_background_workers``, ``test_stop_while_pending_reaches_background_workers``,
+    ``test_a_result_arriving_while_pending_is_owed_and_runs_after_start``.)
 
 12. **A gated call waits for its own conversation to be shown, and only the shown conversation's replies
     answer it.** Switching away never cancels a reactive turn or costs it a capability:
@@ -282,7 +293,8 @@ Every rule here was learned from a bug. Read them before changing anything in th
     deleting a conversation cancels every turn on it, displaced ones included, since an older waiting
     turn holds the slot the delete waits for. A reactive call whose turn names no conversation (which
     invariant 3 rules out) is denied rather than left waiting for a show that cannot come, and a decision
-    takes its default.
+    takes its default. A background worker's gated calls wait by the same rule: it keeps the spawning
+    conversation as its ``streaming_conversation``.
     (Regressions: ``test_background_turn_waits_until_its_conversation_is_shown``,
     ``test_approve_backgrounded_waits_without_prompting``,
     ``test_switching_away_takes_a_waiting_approval_back``,
@@ -295,7 +307,37 @@ Every rule here was learned from a bug. Read them before changing anything in th
     ``test_a_settings_save_is_refused_while_a_call_waits``,
     ``test_deleting_a_conversation_ends_a_displaced_turn_waiting_on_a_gated_call``,
     ``test_a_show_for_a_conversation_already_left_again_does_nothing``,
-    ``test_a_gated_call_with_no_turn_conversation_is_denied_rather_than_left_waiting``.)
+    ``test_a_gated_call_with_no_turn_conversation_is_denied_rather_than_left_waiting``,
+    ``test_the_worker_keeps_the_spawning_conversation_as_its_streaming_conversation``.)
+
+13. **A background worker takes no conversation lock and no gate reader, is waited for by the lifecycle
+    drain alone, and owns its own per-turn contextvars** (``core/background.py``). A lock or a reader
+    would block chat, and a settings save's drain, for the worker's whole life. The turn's sinks it would
+    otherwise inherit are recorded when that turn ends, so events written there later are lost: its card
+    joins the spawning turn's list (``TurnSpawns``) until that turn records, and is merged into the store
+    at the recorded index after. ``_record_provenance`` marks the turn recorded before reading the list.
+    (Regressions: ``test_the_worker_does_not_write_into_the_spawning_turns_contextvars``,
+    ``test_events_of_a_worker_finishing_before_its_turn_records_join_that_turns_list``,
+    ``test_events_of_a_worker_finishing_after_its_turn_recorded_are_merged_at_its_index``,
+    ``test_a_spawning_turn_records_its_index_for_its_background_workers``,
+    ``test_a_settings_save_does_not_wait_for_a_background_worker``.)
+
+14. **A worker's outcome reaches a running turn or becomes a turn of its own, never both, never neither,
+    never as the user's words, and never as the request a reviewer judges against.** It travels as a
+    ``BACKGROUND`` message, which ``close`` hands back undrained like a user's (invariant 9), not reported
+    like an agent's (invariant 10): it is work someone asked for, and a sentence would lose it. The turn's
+    ``finally`` keeps each one owed (``_owe_results``) on every ending, reactive and unattended alike,
+    rather than re-submitting it: joined to the user's follow-up, a model's text would enter the request
+    auto-approval judges, and run inline it would start a turn from a task that a shutdown, a delete, or
+    a model switch may have cancelled. ``Assistant._handle`` delivers what is owed once the turn returns,
+    as a tracked turn of its own. A completion turn's message is tagged ``PROVENANCE_BACKGROUND``.
+    (Regressions: ``test_a_background_result_nobody_read_is_resubmitted_not_reported``,
+    ``test_an_undrained_user_message_runs_and_a_background_result_is_owed``,
+    ``test_a_stopped_turn_owes_its_unread_background_result``,
+    ``test_a_background_result_an_unattended_firing_never_read_is_owed``,
+    ``test_a_completion_turns_message_is_tagged_and_its_record_stored``,
+    ``test_a_result_arriving_mid_turn_is_delivered_into_it``,
+    ``test_two_results_finishing_together_both_reach_the_model``.)
 
 Request and ending frames (``TurnRequests``' ``notify``) are scheduled from AIMU's synchronous sink
 onto the event loop as tasks that copy the turn's context. Markers are emitted when a call completes, so
@@ -320,12 +362,14 @@ from kokua import attachments
 from kokua.channels.web import proactive_turn, streaming_conversation
 from kokua.config.file import thinking_request
 from kokua.core.auto_approval import ReviewContext, current_review_context
+from kokua.core.background import BackgroundOutcome, TurnSpawns, current_turn_spawns
 from kokua.core.build import model_label
 from kokua.core.conversations import turn_numbers
 from kokua.core.errors import describe_error
 from kokua.core.approval_log import ApprovalLog, current_approval_log
 from kokua.core.artifacts import ArtifactSink, current_artifacts
 from kokua.core.messages import (
+    PROVENANCE_BACKGROUND,
     PROVENANCE_MIXED,
     PROVENANCE_OPENING,
     answer_stranded_tool_calls,
@@ -593,9 +637,15 @@ class TurnRunner:
         # The front end's id for the message it drew, echoed back when the turn reaches the store so the
         # front end can match the two. Not the contextvar reset `token` below.
         bubble_token = (msg.metadata or {}).get("token")
+        # Set on a completion turn: the outcome record of the background worker whose result this is (invariant 14).
+        background = (msg.metadata or {}).get("background")
         self._book.pin(conversation_id)  # invariant 2
         token = streaming_conversation.set(conversation_id)  # invariant 3
-        collector_token = subagent_events.set([])
+        turn_events: list[dict] = []
+        collector_token = subagent_events.set(turn_events)
+        # Shares the turn's list, so a background worker finishing before this turn records lands in it (13).
+        spawns = TurnSpawns(events=turn_events)
+        spawns_token = current_turn_spawns.set(spawns)
         artifacts_token = current_artifacts.set(self._artifact_sink(conversation_id))
         approvals_token = current_approval_log.set(ApprovalLog())
         metrics = TurnMetrics()
@@ -611,8 +661,10 @@ class TurnRunner:
         )
         requests_token = current_requests.set(requests)
         # Invariant 8. The request is described rather than raw: a reviewer reads it as the user's own
-        # words, so an attached document's text there would let the document speak for the user.
-        review_context = ReviewContext(request=attachments.describe(msg.text or ""))
+        # words, so an attached document's text there would let the document speak for the user. A
+        # completion turn's text is a model's, so it judges against the spawning turn's request instead.
+        request = background["request"] if background else attachments.describe(msg.text or "")
+        review_context = ReviewContext(request=request)
         review_token = current_review_context.set(review_context)
         # Open for the turn's whole life so a message typed while it runs reaches it (invariant 9). The
         # serve loop routes by this conversation's tracker entry, which exists before this line runs, so a
@@ -632,8 +684,14 @@ class TurnRunner:
         agent.events = record_event
         # Record this turn's output for a user who switches into its conversation before it finishes;
         # ended below by `_persist` (and again in the `finally`, for a turn that never got that far).
+        opening = bool((msg.metadata or {}).get("opening"))
         self._ui.begin_catch_up(
-            conversation_id, msg.text, msg.images, token=bubble_token, opening=bool((msg.metadata or {}).get("opening"))
+            conversation_id,
+            msg.text,
+            msg.images,
+            token=bubble_token,
+            opening=opening,
+            background=background["label"] if background else None,
         )
         succeeded = False
         # Belt-and-braces: the cancelled branch returns before the re-submit, but this flag keeps a stopped
@@ -645,6 +703,22 @@ class TurnRunner:
         # committed, and recording no-ops.
         user_index = -1
         message_indices: list[int] = []
+
+        def record() -> None:
+            # Invariant 5: each branch's first action, reading the indices as they stand when it runs.
+            self._record_provenance(
+                conversation_id,
+                user_index,
+                thinking=thinking,
+                workflow=workflow_command,
+                metrics=metrics,
+                requests=requests,
+                started=started,
+                message_indices=message_indices,
+                spawns=spawns,
+                background=background,
+            )
+
         try:
             async with self._gate.turn(conversation_id):  # invariant 1
                 logger.info("turn %s gate entered (%s)", tid, conversation_id)
@@ -696,24 +770,16 @@ class TurnRunner:
                             message_indices = resolve_message_indices(agent.model_client.messages, user_index)
                             # Before `_persist`, which is what the tag has to reach.
                             self._tag_agent_messages(agent, bus, message_indices)
-                            if (msg.metadata or {}).get("opening") and user_index >= 0:
-                                # Kokua wrote this message, on the user's request; the tag says so to
-                                # every reader without making it any less a turn (see PROVENANCE_OPENING).
-                                agent.model_client.messages[user_index].setdefault(PROVENANCE_KEY, PROVENANCE_OPENING)
+                            if (opening or background) and user_index >= 0:
+                                # Kokua wrote this message (an opening, or a worker's outcome); the tag says
+                                # so to every reader without making it any less a turn (see PROVENANCE_OPENING).
+                                tag = PROVENANCE_BACKGROUND if background else PROVENANCE_OPENING
+                                agent.model_client.messages[user_index].setdefault(PROVENANCE_KEY, tag)
                 except asyncio.CancelledError:
                     # `/stop` (or shutdown). Record before the "(stopped)" send (invariant 5), keep the
                     # partial state the agent snapshotted, and return so the daemon keeps serving.
                     stopped = True
-                    self._record_provenance(
-                        conversation_id,
-                        user_index,
-                        thinking=thinking,
-                        workflow=workflow_command,
-                        metrics=metrics,
-                        requests=requests,
-                        started=started,
-                        message_indices=message_indices,
-                    )
+                    record()
                     logger.info("turn %s cancelled after %.1fs", tid, time.monotonic() - started)
                     # A stop does not re-submit (invariant 9), so say what went unread. Peek, not
                     # `close`: the `finally` below still has to see those messages.
@@ -727,61 +793,25 @@ class TurnRunner:
                     return False
                 except (ModelConnectionError, ModelNotInstalledError) as exc:
                     # before the send: invariant 5
-                    self._record_provenance(
-                        conversation_id,
-                        user_index,
-                        thinking=thinking,
-                        workflow=workflow_command,
-                        metrics=metrics,
-                        requests=requests,
-                        started=started,
-                        message_indices=message_indices,
-                    )
+                    record()
                     logger.exception("turn %s connection error after %.1fs", tid, time.monotonic() - started)
                     failure_reason = _describe_unavailable(exc)
                     await self._ui.send(f"The request {failure_reason}", reply_to=msg)
                 except ModelRefusalError as exc:
                     # before the send: invariant 5
-                    self._record_provenance(
-                        conversation_id,
-                        user_index,
-                        thinking=thinking,
-                        workflow=workflow_command,
-                        metrics=metrics,
-                        requests=requests,
-                        started=started,
-                        message_indices=message_indices,
-                    )
+                    record()
                     # info, not exception: the model answered, so there is no fault to trace.
                     logger.info("turn %s declined by the model after %.1fs", tid, time.monotonic() - started)
                     failure_reason = _describe_refusal(exc, "this request")
                     await self._ui.send(f"The model {failure_reason}", reply_to=msg)
                 except Exception as exc:
                     # before the send: invariant 5
-                    self._record_provenance(
-                        conversation_id,
-                        user_index,
-                        thinking=thinking,
-                        workflow=workflow_command,
-                        metrics=metrics,
-                        requests=requests,
-                        started=started,
-                        message_indices=message_indices,
-                    )
+                    record()
                     logger.exception("turn %s error after %.1fs", tid, time.monotonic() - started)
                     failure_reason = f"failed: {describe_error(exc)}"
                     await self._ui.send(f"Sorry, the request failed: {describe_error(exc)}", reply_to=msg)
                 else:
-                    self._record_provenance(
-                        conversation_id,
-                        user_index,
-                        thinking=thinking,
-                        workflow=workflow_command,
-                        metrics=metrics,
-                        requests=requests,
-                        started=started,
-                        message_indices=message_indices,
-                    )
+                    record()
                     logger.info("turn %s done after %.1fs", tid, time.monotonic() - started)
                     succeeded = True
                 await self._persist(conversation_id, user_index, token=bubble_token)
@@ -791,6 +821,7 @@ class TurnRunner:
             current_review_context.reset(review_token)
             current_bus.reset(bus_token)
             resubmit, undeliverable = bus.close()
+            resubmit = self._owe_results(conversation_id, resubmit)
             # Here rather than beside the report, so every ending is recorded; caught so a store error
             # neither replaces a propagating cancellation nor skips the resets below (invariant 10).
             try:
@@ -798,6 +829,7 @@ class TurnRunner:
             except Exception:
                 logger.warning("A message no run read could not be recorded", exc_info=True)
             subagent_events.reset(collector_token)
+            current_turn_spawns.reset(spawns_token)
             current_artifacts.reset(artifacts_token)
             current_approval_log.reset(approvals_token)
             streaming_conversation.reset(token)
@@ -863,7 +895,8 @@ class TurnRunner:
 
         The messages become one turn, so only the first one's front-end bubble carries the turn's
         controls (its token is the turn's), as a replay does for a turn that drew several bubbles; the
-        rest keep their mark as belonging inside the turn. Callers always pass at least one message.
+        rest keep their mark as belonging inside the turn. Callers always pass at least one message, and
+        only the user's: a background result is owed instead (:meth:`_owe_results`).
 
         ``like`` is the finishing turn's message, used as a template so the follow-up keeps its
         ``sender`` and ``channel``, which a channel may route a reply by and a bus message does not carry
@@ -882,6 +915,25 @@ class TurnRunner:
             ),
             conversation_id=conversation_id,
         )
+
+    def _owe_results(self, conversation_id: str, messages: list[Message]) -> list[Message]:
+        """Keep each background result in ``messages`` as owed, and return the user's messages.
+
+        Owed rather than run, on every ending (invariant 14): this runs in the turn's ``finally``, where the
+        task may be cancelled by a shutdown, a delete, or a model switch, none of which may start a new turn.
+        Synchronous, so the cancelled path reaches it; each owe is caught, as ``_record_undelivered`` is.
+        """
+        for message in messages:
+            if message.background is None:
+                continue
+            try:
+                record = message.background
+                self._book.owe_background(
+                    conversation_id, BackgroundOutcome.from_record(conversation_id, record, record["body"])
+                )
+            except Exception:
+                logger.exception("A background result no run read could not be kept for later.")
+        return [message for message in messages if message.background is None]
 
     def _workflow_context(self, agent, msg: ChannelMessage, workflow, conversation_id: str) -> WorkflowContext:
         """One turn's context for ``workflow``.
@@ -980,6 +1032,8 @@ class TurnRunner:
         requests: Optional[TurnRequests],
         started: Optional[float],
         message_indices: list[int],
+        spawns: Optional[TurnSpawns],
+        background: Optional[dict],
     ) -> None:
         """Persist what produced this turn: whatever its spawns reported, the model that answered, the
         reasoning effort it ran at, why it stopped early if it did, and what it cost. Synchronous, so it
@@ -996,7 +1050,12 @@ class TurnRunner:
         - ``message_indices``: where the user's mid-turn messages landed (see ``resolve_message_indices``).
         - ``workflow``: the command word that ran the turn, or None; omitted, a retry of a ``/plan`` turn
           would silently run without its workflow.
+        - ``spawns`` and ``background``: the turn's ``TurnSpawns`` and a completion turn's outcome record (None
+          on the unattended path); omitted, a late worker's card or a result's label would be lost.
         """
+        if spawns is not None:
+            # Before the events are read: a worker finishing from here on merges at this index (invariant 13).
+            spawns.user_index, spawns.recorded = user_index, True
         usage = None
         if metrics is not None and started is not None:
             usage = metrics.record(wall_seconds=time.monotonic() - started)
@@ -1016,6 +1075,7 @@ class TurnRunner:
             toolsets=self._call_toolsets(conversation_id, user_index),
             artifacts=sink.items if sink is not None else None,
             approvals=approvals.decisions if approvals is not None else None,
+            background=background,
         )
 
     def _artifact_sink(self, conversation_id: str) -> ArtifactSink:
@@ -1240,6 +1300,7 @@ class TurnRunner:
             # leave the bus open, routing later messages into a finished turn.
             current_bus.reset(bus_token)
             resubmit, undeliverable = bus.close()
+            resubmit = self._owe_results(conversation_id, resubmit)
             # The only place all three endings reach; caught for the same reasons (invariant 10).
             try:
                 self._record_undelivered(conversation_id, published_index.value, undeliverable)
@@ -1355,6 +1416,8 @@ class TurnRunner:
                 requests=requests,
                 started=started,
                 message_indices=message_indices,
+                spawns=None,
+                background=None,
             )
             await self._persist(conversation_id, proactive_index)
             if (stopped or error is not None) and not spec.echo_reply:

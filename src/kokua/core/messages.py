@@ -76,6 +76,12 @@ PROVENANCE_MIXED = "agent_mixed_message"
 # Excluding it would leave the opening turn's records with no turn to attach to.
 PROVENANCE_OPENING = "kokua_opening"
 
+# Written onto the user-role message of a completion turn: a background worker's outcome, framed by
+# ``core/background.py`` and run as a turn of its own (invariant 14 in ``core/turns.py``). A tag for readers,
+# as ``PROVENANCE_OPENING`` is, and for the same reason **not** in :data:`INJECTED_USER_PROVENANCE`: the turn's
+# provenance, cards, and ``session.metadata["background"]`` record are keyed by this message.
+PROVENANCE_BACKGROUND = "kokua_background_result"
+
 
 class OpeningRefused(Exception):
     """A conversation could not be scheduled to open, because no reactive turn on the caller is running.

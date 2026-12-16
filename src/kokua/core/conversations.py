@@ -74,6 +74,7 @@ TURN_KEYED_METADATA = (
     "artifacts",
     "workflow",
     "approvals",
+    "background",
 )
 
 
@@ -709,6 +710,7 @@ class ConversationBook:
         toolsets: Optional[dict[str, str]] = None,
         artifacts: Optional[list[dict]] = None,
         approvals: Optional[dict[str, list[dict]]] = None,
+        background: Optional[dict] = None,
     ) -> None:
         """Persist what produced a turn's output, each record keyed by the turn's user-message index.
 
@@ -742,6 +744,8 @@ class ConversationBook:
         - ``approvals``: the gate's decisions on the turn's gated calls, the entry agent's and its workers' alike,
           keyed by tool call id, in order (``core/approval_log.py``). Copied and written whole rather than merged,
           because the source log is cumulative for the turn and still open across its record calls.
+        - ``background``: a completion turn's outcome record (``BackgroundOutcome.to_record``), which a replay
+          labels the turn's input by and a retry re-sends.
         """
         if user_index < 0 or not (
             events
@@ -755,6 +759,7 @@ class ConversationBook:
             or toolsets
             or artifacts is not None
             or approvals
+            or background
         ):
             return
         session = self._store.get(conversation_id)
@@ -782,6 +787,10 @@ class ConversationBook:
             session.metadata.setdefault("approvals", {})[str(user_index)] = {
                 call_id: [dict(event) for event in events] for call_id, events in approvals.items()
             }
+        if background:
+            # The body is the message's own text, so it is not stored twice.
+            record = {key: value for key, value in background.items() if key != "body"}
+            session.metadata.setdefault("background", {})[str(user_index)] = record
         self._store.save(session)
 
     def record_undelivered(self, conversation_id: str, user_index: int, reports: list[dict]) -> None:

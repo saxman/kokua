@@ -4954,6 +4954,18 @@ async def test_an_opening_catch_up_user_item_is_marked_as_kokuas():
     assert (item["type"], item["from"]) == ("user", "kokua")
 
 
+async def test_a_completion_turns_catch_up_item_is_labeled_as_the_workers():
+    ws = _FakeWS()
+    channel = WebChannel(ws)
+    channel.active_conversation_id = "viewed"
+    channel.begin_catch_up("viewed", '[Background task bg-1 "r" finished]\nX.', background="r")
+
+    await channel.send_history([], {})
+
+    [item] = ws.frames[-1]["items"]
+    assert (item["type"], item["from"], item["label"]) == ("user", "background", "r")
+
+
 async def test_an_ordinary_catch_up_user_item_has_no_sender():
     ws = _FakeWS()
     channel = WebChannel(ws)
