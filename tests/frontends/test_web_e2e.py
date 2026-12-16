@@ -300,20 +300,25 @@ def _open(page, url: str) -> None:
     page.wait_for_selector("body:not(.booting)")
 
 
+# A tool card's metric: "running…" on its label while the call runs, then its size in its hover section.
+_METRIC = ":scope > .fold-header .fold-metric, :scope > .fold-meta > .fold-metric"
+
 _BLOCK = "xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' bubble ')][1]"
 
 
 def _reveal(control):
-    """Hover the transcript block a toolbar control belongs to, and return the control.
+    """Hover the transcript block a control belongs to, and return the control.
 
-    A block's toolbar takes no pointer events until its block is hovered (see the toolbar rule in
-    app.css), so a control in it cannot be clicked or hovered straight from wherever the pointer was:
-    Playwright reports the block's text as intercepting the event. Hovering the block first is what a
+    A card's hover section takes no pointer events until its header is hovered (see `.fold-meta` in
+    app.css), so a round button in it cannot be clicked or hovered straight from wherever the pointer
+    was: Playwright reports the label underneath as intercepting the event. Hovering first is what a
     user does too. A control outside the transcript (a sidebar row's) has no block and is returned as is.
     """
     block = control.locator(_BLOCK)
     if block.count():
-        block.first.hover()
+        # A card's hover section answers its header, not the whole card (see `.fold-meta`).
+        header = block.first.locator("> .fold-header")
+        (header if header.count() else block.first).hover()
     return control
 
 
@@ -1746,8 +1751,9 @@ def test_a_row_whose_kind_word_is_its_only_content_stays_legible(page, live_serv
 
 def test_a_collapsed_tool_line_names_the_call_and_its_result_size(page, live_server):
     """Everything in the transcript stays folded, so the one always-visible line has to carry the
-    call. The arguments ride the header (ellipsized, never wrapped) and the result size sits at the
-    right, so a reader learns what was called and what it cost without opening anything."""
+    call. The arguments ride the header (ellipsized, never wrapped) and the result size waits in the hover
+    section at its right, so a reader learns what was called, and on hover what it cost, without opening
+    anything."""
     _open(page, live_server(delay=0.0, seed=_seed_tool_call("the page body")))
     tool = page.locator(".bubble.tool")
     expect(tool).to_have_class(re.compile(r"\bcollapsed\b"))
@@ -1755,7 +1761,7 @@ def test_a_collapsed_tool_line_names_the_call_and_its_result_size(page, live_ser
     label = tool.locator("> .fold-header > .fold-label")
     expect(label.locator(".fold-kind")).to_have_text("tool")
     expect(label.locator(".fold-payload")).to_have_text('get_web_content(url="u")')
-    expect(label.locator(".fold-metric")).to_have_text("13 chars")
+    expect(tool.locator("> .fold-meta > .fold-metric")).to_have_text("13 chars")
 
     # One line tall regardless of argument length: the payload ellipsizes, the row never wraps.
     header = tool.locator("> .fold-header")
@@ -3157,7 +3163,7 @@ def test_a_round_button_opens_the_panel_and_expands_lazily(page, live_server):
 
     button = page.locator("#log button.round-button")
     expect(button).to_have_count(1)
-    expect(button).to_have_text("{ }")
+    expect(button).to_have_text("\u24d8")
     _reveal(button).hover()
     expect(button).to_have_attribute("title", "turn 1, round 1")
     expect(button).to_have_attribute("data-round", "1")
@@ -3186,12 +3192,12 @@ def test_a_round_button_opens_the_panel_and_expands_lazily(page, live_server):
 
 
 def _assert_button_on_header_line(card):
-    """A foldable card's round button rides the toolbar straddling its header's top edge, not wrapped
-    below the card."""
-    button = card.locator("> .round-slot > .round-button").first.bounding_box()
+    """A foldable card's round button rides the hover section on its header line, not wrapped below
+    the card."""
+    button = card.locator("> .fold-meta > .round-button").first.bounding_box()
     header = card.locator("> .fold-header").bounding_box()
     assert button is not None and header is not None
-    assert button["y"] <= header["y"] <= button["y"] + button["height"], (button, header)
+    assert header["y"] - 2 <= button["y"] < header["y"] + header["height"], (button, header)
     assert button["x"] + button["width"] <= header["x"] + header["width"] + 2, (button, header)
 
 
@@ -3200,7 +3206,7 @@ def test_a_foldable_cards_round_button_sits_on_its_header_line(page, live_server
     tool = page.locator("#log > .bubble.tool").first
     _assert_button_on_header_line(tool)
     collapsed = "collapsed" in (tool.get_attribute("class") or "")
-    _reveal(tool.locator("> .round-slot > .round-button")).click()
+    _reveal(tool.locator("> .fold-meta > .round-button")).click()
     expect(page.locator("#round-panel")).to_be_visible()
     assert ("collapsed" in (tool.get_attribute("class") or "")) == collapsed  # opening the panel does not fold
 
@@ -3267,11 +3273,11 @@ def test_a_live_tool_round_moves_its_button_onto_the_tool_card_that_follows(page
     _live_frame(page, _LIVE_CALL)
     _live_frame(page, {"type": "tool", "name": "get_current_date_and_time", "arguments": {}, "response": "08:48"})
     tool = page.locator("#log > .bubble.tool").last
-    expect(tool.locator("> .round-slot > .round-button")).to_have_count(1)
+    expect(tool.locator("> .fold-meta > .round-button")).to_have_count(1)
     expect(page.locator("#log > .round-orphan")).to_have_count(0)
     thinking = page.locator("#log > .bubble.thinking").last
     expect(thinking.locator(".round-button")).to_have_count(0)
-    expect(thinking.locator("> .fold-header > .fold-ts")).to_have_count(1)  # its caption went back home
+    expect(thinking.locator("> .fold-meta > .fold-ts")).to_have_count(1)  # its caption stays put
 
 
 def test_a_tool_card_names_its_toolset_and_one_without_stays_bare(page, live_server):
@@ -3310,11 +3316,11 @@ def test_an_announced_call_shows_while_it_runs_and_its_result_fills_the_same_car
     tools = page.locator("#log > .bubble.tool")
     expect(tools).to_have_count(1)
     expect(tools.first).to_have_class(re.compile(r"\bpending\b"))
-    expect(tools.first.locator("> .fold-header .fold-metric")).to_have_text("running…")
+    expect(tools.first.locator(_METRIC)).to_have_text("running…")
     _live_frame(page, _returned("generate_image", "c1", "Generated image."))
     expect(tools).to_have_count(1)
     expect(tools.first).not_to_have_class(re.compile(r"\bpending\b"))
-    expect(tools.first.locator("> .fold-header .fold-metric")).to_have_text("16 chars")
+    expect(tools.first.locator(_METRIC)).to_have_text("16 chars")
     expect(tools.first.locator("> .fold-body")).to_contain_text("output")  # the result's own foldable
 
 
@@ -3354,7 +3360,7 @@ def test_a_call_still_running_when_its_turn_ends_says_it_has_no_result(page, liv
     _live_frame(page, {"type": "done"})
     tool = page.locator("#log > .bubble.tool")
     expect(tool).not_to_have_class(re.compile(r"\bpending\b"))
-    expect(tool.locator("> .fold-header .fold-metric")).to_have_text("no result")
+    expect(tool.locator(_METRIC)).to_have_text("no result")
 
 
 def test_switching_into_a_running_call_shows_it_pending_and_its_result_fills_it(page, live_server):
@@ -3364,10 +3370,10 @@ def test_switching_into_a_running_call_shows_it_pending_and_its_result_fills_it(
     item = {"type": "tool", "name": "generate_image", "arguments": {}, "id": "c1", "round": 0, "pending": True}
     _live_frame(page, {"type": "history", "items": [{"type": "user", "text": "draw"}, item]})
     tools = page.locator("#log > .bubble.tool")
-    expect(tools.first.locator("> .fold-header .fold-metric")).to_have_text("running…")
+    expect(tools.first.locator(_METRIC)).to_have_text("running…")
     _live_frame(page, _returned("generate_image", "c1", "Generated image."))
     expect(tools).to_have_count(1)
-    expect(tools.first.locator("> .fold-header .fold-metric")).to_have_text("16 chars")
+    expect(tools.first.locator(_METRIC)).to_have_text("16 chars")
 
 
 def _card_opened(card_id):
@@ -3424,11 +3430,11 @@ def test_a_workers_call_shows_in_its_card_while_it_runs_and_its_result_fills_it(
     _live_frame(page, {"type": "subagent", **_card_announced("r-1", "c1")})
     tools = _card_tools(page, "r-1")
     expect(tools).to_have_count(1)
-    expect(tools.first.locator("> .fold-header .fold-metric")).to_have_text("running…")
+    expect(tools.first.locator(_METRIC)).to_have_text("running…")
     _live_frame(page, {"type": "subagent", **_card_returned("r-1", "c1", "three results")})
     expect(tools).to_have_count(1)
     expect(tools.first).not_to_have_class(re.compile(r"\bpending\b"))
-    expect(tools.first.locator("> .fold-header .fold-metric")).to_have_text("13 chars")
+    expect(tools.first.locator(_METRIC)).to_have_text("13 chars")
 
 
 def test_a_workers_call_still_running_when_its_card_finishes_says_it_has_no_result(page, live_server):
@@ -3436,7 +3442,7 @@ def test_a_workers_call_still_running_when_its_card_finishes_says_it_has_no_resu
     _live_frame(page, {"type": "subagent", **_card_opened("r-1")})
     _live_frame(page, {"type": "subagent", **_card_announced("r-1", "c1")})
     _live_frame(page, {"type": "subagent", "id": "r-1", "status": "stopped"})
-    expect(_card_tools(page, "r-1").first.locator("> .fold-header .fold-metric")).to_have_text("no result")
+    expect(_card_tools(page, "r-1").first.locator(_METRIC)).to_have_text("no result")
 
 
 def test_two_workers_with_the_same_call_id_each_fill_their_own_card(page, live_server):
@@ -3446,9 +3452,9 @@ def test_two_workers_with_the_same_call_id_each_fill_their_own_card(page, live_s
         _live_frame(page, {"type": "subagent", **_card_opened(card_id)})
         _live_frame(page, {"type": "subagent", **_card_announced(card_id, "c1")})
     _live_frame(page, {"type": "subagent", **_card_returned("r-2", "c1", "second")})
-    expect(_card_tools(page, "r-1").first.locator("> .fold-header .fold-metric")).to_have_text("running…")
+    expect(_card_tools(page, "r-1").first.locator(_METRIC)).to_have_text("running…")
     expect(_card_tools(page, "r-2")).to_have_count(1)
-    expect(_card_tools(page, "r-2").first.locator("> .fold-header .fold-metric")).to_have_text("6 chars")
+    expect(_card_tools(page, "r-2").first.locator(_METRIC)).to_have_text("6 chars")
 
 
 @pytest.mark.parametrize("request_first", [True, False], ids=["request-first", "announcement-first"])
@@ -3586,7 +3592,7 @@ def test_turn_badge_round_button_and_tool_metric_reveal_on_hover(page, live_serv
         "badge": user.locator(".turn-badge"),
         "tool button": tool.locator(".round-button"),
         "answer button": answer.locator(".round-button"),
-        "metric": tool.locator("> .fold-header .fold-metric"),
+        "metric": tool.locator(_METRIC),
     }
     page.wait_for_timeout(300)
     for name, target in quiet.items():
@@ -3627,9 +3633,7 @@ def test_the_right_edge_reads_info_buttons_timestamp_in_one_column(page, live_se
     # The character count shows only on hover, which also raises the toolbar, so it is read hovered: the
     # header makes room then, or the count would always sit under the toolbar that came up with it.
     tool.hover()
-    assert (
-        _right(tool.locator("> .fold-header .fold-metric")) <= tool.locator(".round-button").bounding_box()["x"] + 0.5
-    )
+    assert _right(tool.locator(_METRIC)) <= tool.locator(".round-button").bounding_box()["x"] + 0.5
     # Last in the cluster: flush with the inside of the toolbar's chip, past its padding and border.
     meta = answer.locator(".bubble-meta")
     inner_right = meta.evaluate(
@@ -3915,7 +3919,7 @@ def test_a_reloaded_image_does_not_take_a_rounds_button_from_its_tool_row(page, 
     expect(page.locator("#log > .bubble.image")).to_have_count(1 if with_image else 0)
     expect(page.locator("#log > .bubble.image .round-button")).to_have_count(0)
     expect(page.locator("#log .round-button")).to_have_count(1)
-    expect(page.locator("#log > .bubble.tool > .round-slot > .round-button")).to_have_count(1)
+    expect(page.locator("#log > .bubble.tool > .fold-meta > .round-button")).to_have_count(1)
 
 
 def test_a_turn_opening_user_bubble_still_orphans_a_round(page, live_server):

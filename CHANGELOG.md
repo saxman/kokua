@@ -31,11 +31,16 @@
 - **The web UI's hover controls float over their row instead of holding space beside it.** A
   conversation's export, duplicate, rename, and delete, a scheduled task's actions, and a task run's
   delete appear over the right end of the row on hover, so a title has the whole sidebar row at rest
-  rather than losing a third of it to invisible buttons. In the transcript, a thinking, tool, or
-  sub-agent card's timestamp and round button appear as a toolbar straddling the card's top edge, so its
-  header line keeps its full width. Two kinds of state still keep their own room, since a control that
-  is always showing would otherwise cover text for good: a running task's actions (its Stop) and a
-  round that ended badly (its tinted button).
+  rather than losing a third of it to invisible buttons. Two kinds of state still keep their own room,
+  since a control that is always showing would otherwise cover text for good: a running task's actions
+  (its Stop) and a round that ended badly (its tinted button).
+- **A thinking, tool, or sub-agent card's details wait in one hover section on its header line.** Its
+  date, its size (a tool result's "N chars", reasoning's "N lines"), and its round-details button
+  appear together over the right end of the header while you point at it, with a short fade so the
+  arguments run out underneath, and the arguments have the whole line at rest. State stays on the label
+  where you can see it without asking: a call's "running…" and a sub-agent's "working…". A round that
+  ended badly keeps its tinted button showing at the line's far right. The round-details button is now
+  ⓘ rather than `{ }`, sized like a turn's other controls.
 - **A message's timestamp is always shown, in a header line above it.** Each user message, answer, and
   proactive message is dated at the top right, the way a chat app dates each message, rather than only
   while hovered. Hovering it brings up the turn number, the round-details button, and the branch, retry,

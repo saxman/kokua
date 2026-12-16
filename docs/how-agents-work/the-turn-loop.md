@@ -90,7 +90,7 @@ second agent built for the occasion. [Delegation](delegation.md) is that mechani
 just a tool that took a while to return.
 
 The web UI exposes the loop's boundaries too, without drawing them into the conversation. Each model
-call puts a small `{ }` button on its own output (`round 1`, `round 2`, counted the way a person
+call puts a small ⓘ button on its own output (`round 1`, `round 2`, counted the way a person
 counts), and clicking it opens a panel on the right with that round's details. When the loop stops, the
 panel for its last round carries one line saying which rule stopped it: `ended: answered at round 2 of
 10`, `ended: tool-use limit of 10 rounds reached; answered on a forced wrap-up call` for the forced

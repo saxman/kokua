@@ -96,7 +96,7 @@ None of these is a mode. Each is the same declared machinery pointed at a differ
 - **Redirect a turn mid-flight.** A message typed while the assistant works reaches the running turn, and its workers, at the next model call, instead of queueing behind it.
 - **Agents can message each other** over the same per-turn bus, by address, by label, or to everyone. [Agent messaging](https://saxman.info/kokua/how-agents-work/agent-messaging/) shows which directions can carry anything, and why.
 - **Switching conversations does not cancel a turn.** Each conversation owns its agent: a reply you walk away from finishes, saves, and alerts you, and switching back catches you up.
-- **See what the model saw.** In the web UI each model call has a `{ }` button that opens the exact request and response, downloadable as JSON.
+- **See what the model saw.** In the web UI each model call has an ⓘ button that opens the exact request and response, downloadable as JSON.
 - **Tool calls, live and named.** A card appears when a tool starts and fills in with its result, shown as plain text because a tool result is untrusted. Each call is named `toolset.tool`, the same name you grant or gate.
 - **Transcripts replay and export.** Reloading replays reasoning and tool calls, and [`kokua export`](https://saxman.info/kokua/how-to/export-a-conversation/) writes a conversation to Markdown, even with the model server down.
 

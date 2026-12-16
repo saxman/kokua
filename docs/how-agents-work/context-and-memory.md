@@ -126,8 +126,8 @@ HNSW index binaries, which is what makes a similarity search fast. The `store_me
 numbered directory; the two `sqlite3` queries pull the stored string back out, byte for byte as the
 model wrote it.
 
-In the web UI the context itself is one click away. After each model call a small **`{ }` button**
-appears on that round's output. A round is one request and the one response it got. Clicking the button
+In the web UI the context itself is one click away. After each model call a small **ⓘ button**
+appears on that round's output when you point at it. A round is one request and the one response it got. Clicking the button
 opens a panel on the right, whose summary line gives the request's message count, tool count, and size,
 and how the call stopped; click it again, press Escape, or use the panel's close button to put it away.
 In a long turn, watch the message count and the size grow round by round: that is the context filling,

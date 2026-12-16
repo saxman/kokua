@@ -309,7 +309,8 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 
    Two blocks keep the background they have: `.approval` is the page's one warm surface, and
    `.notice` is a centered system line rather than a row you can point at and act on. */
-.bubble:hover:not(.foldable, .approval, .notice), .foldable > .fold-header:hover {
+.bubble:hover:not(.foldable, .approval, .notice), .foldable > .fold-header:hover,
+.foldable:has(> .fold-meta:hover) > .fold-header {
   background: var(--surface); border-radius: 6px; box-shadow: 0 0 0 3px var(--surface); }
 
 /* One column, for prose and machine event alike: every block in the transcript takes the same indent
@@ -443,10 +444,12 @@ header { display: flex; align-items: center; justify-content: space-between; gap
    the orphan row), the button is focused, or its round is the one the panel shows. Tinted when the loop
    ended on a forced wrap-up or an error. The output it opened is outlined while its details are shown.
    Hidden with `opacity`, like the captions, so it still counts as visible to a test and keeps its box. */
+/* The glyph (ⓘ) is sized like a turn's controls rather than like the caption beside it, and names its own
+   font so a tool card's monospace does not reach it. */
 .round-button { background: none; border: 1px solid transparent; border-radius: 4px; color: var(--fg-faint);
-  font: 0.75em ui-monospace, monospace; padding: 0 5px; cursor: pointer; opacity: 0; transition: opacity 120ms ease; }
-.bubble:hover > .bubble-meta > .round-button, .foldable:hover > .round-slot > .round-button,
-.round-orphan:hover .round-button,
+  font: 1.15em/1 -apple-system, system-ui, sans-serif; padding: 0 4px; cursor: pointer; opacity: 0;
+  transition: opacity 120ms ease; }
+.bubble:hover > .bubble-meta > .round-button, .round-orphan:hover .round-button,
 .round-button:hover, .round-button:focus-visible, .round-button[aria-expanded="true"] { opacity: 1; }
 .round-button:hover, .round-button:focus-visible, .round-button[aria-expanded="true"] { color: var(--fg);
   border-color: var(--border); }
@@ -455,15 +458,6 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .round-button.warn { color: var(--danger); opacity: 1; }
 .round-selected { outline: 1px solid var(--border); outline-offset: 2px; border-radius: 4px; }
 .round-orphan { margin: 1px 0 1px 14px; }
-/* On a foldable card (thinking, tool, sub-agent) the button cannot live in the header, which is itself
-   the button that folds the card, so it sits in a slot of its own, floated as the card's toolbar (see the
-   toolbar rule with the datetime captions below). The card's caption moves into the slot after the
-   buttons (see addRound), so the toolbar reads buttons, then the timestamp, which keeps the right edge
-   the header's caption had and so stays in the page's one caption column. Only a slot holding a warn
-   button reserves room in the header, a fixed reserve rather than a measurement because a collapsed
-   parent has no layout to measure. */
-.foldable > .round-slot { display: flex; align-items: baseline; gap: 2px; line-height: 1.5; }
-.foldable > .round-slot > .fold-ts { margin-left: 6px; }
 .foldable > .bubble-meta { margin: 0 0 0 14px; }
 .round-section { margin: 4px 0 6px; }
 .round-section-title { color: var(--fg); font-weight: 600; }
@@ -486,7 +480,7 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .json-more:hover { text-decoration: underline; }
 /* The inline fallback for an ending with no round to ride: one short dimmed line. */
 .ending { color: var(--fg-faint); margin: 1px 0 6px 14px; font-size: 0.8em; font-style: italic; }
-.subagent[data-status="running"] .fold-metric { font-style: italic; }
+.subagent[data-status="running"] > .fold-header .fold-metric { font-style: italic; }
 /* A spawn card stands in for the `spawn_subagent` tool block the server suppresses (see
    WebChannel.send_frame), so its header line and argument line carry the tool block's monospace
    type. Only those two: the body below keeps the card's roomier layout, which its nested blocks
@@ -531,12 +525,9 @@ header { display: flex; align-items: center; justify-content: space-between; gap
   font-family: -apple-system, system-ui, sans-serif; text-transform: none; }
 .fold-kind { font-size: 0.82em; }
 .fold-metric { font-size: 0.78em; }
-/* A tool card's character count is detail you look for, so it waits for the card to be hovered, like
-   its caption. Other metrics (a sub-agent's running status) are state and stay put. */
-.bubble.tool > .fold-header .fold-metric { opacity: 0; transition: opacity 120ms ease; }
-.bubble.tool:hover > .fold-header .fold-metric, .bubble.tool > .fold-header:focus-visible .fold-metric { opacity: 1; }
-/* A call still running is state, like a running sub-agent, so its "running…" shows unhovered. */
-.bubble.tool.pending > .fold-header .fold-metric { opacity: 1; font-style: italic; }
+/* A call still running is state, like a running sub-agent, so its "running…" stays on the label,
+   unhovered; the size that replaces it is detail, and goes to the hover section (see `.fold-meta`). */
+.bubble.tool.pending > .fold-header .fold-metric { font-style: italic; }
 /* No payload (thinking, continuation, plan): the kind word IS the line, so it takes the row's primary
    content colour and its full size. As the secondary label it wears next to a call, it reads as an
    empty row and the reasoning looks like it never happened. */
@@ -667,9 +658,8 @@ button.secondary { background: none; border-color: var(--border); color: var(--f
 /* Append-time datetime caption. On a prose block (a user message, an answer, a proactive message) it is
    always shown, in a header line above the content at the right, the way a chat app dates each message:
    when something was said is read in passing, not looked for. Elsewhere it is revealed on hover: a
-   foldable's rides its always-visible header (so it shows whether the block is collapsed or expanded)
-   or, once the card has a round button, the end of the round slot; a notice's and an image's ride their
-   meta cluster.
+   foldable's rides the hover section on its header line (so it is there whether the block is collapsed
+   or expanded), and a notice's and an image's ride their meta cluster.
 
    Hidden ones must stay `opacity`, never `display: none` or `visibility: hidden`: the e2e suite asserts
    a caption is visible, and Playwright's visibility check ignores opacity but not those two. */
@@ -695,46 +685,49 @@ button.secondary { background: none; border-color: var(--border); color: var(--f
    The caption shows at rest; the turn number and the controls stay quiet until the block is hovered
    (see `.turn-badge` and `.bubble-branch` below) and appear to the caption's left. A fixed height with
    centred items keeps a hovered control's taller chip from changing the line's height. The right padding
-   matches the chip around a foldable's caption (5px plus a 1px border), so every caption's last
-   character lands in one column. */
+   matches a foldable's hover section (see `.fold-meta`), so every caption's last character lands in one
+   column. */
 :is(.user, .assistant, .proactive):not(.foldable, .image) { position: relative; padding-top: 1.3em; }
 :is(.user, .assistant, .proactive):not(.foldable, .image) > .bubble-meta { position: absolute; top: 0; right: 0;
   height: 1.3em; padding-right: 6px; flex-wrap: nowrap; align-items: center; }
 :is(.user, .assistant, .proactive):not(.foldable, .image) > .bubble-meta > .bubble-ts { opacity: 1; }
-/* A foldable's toolbar: its header caption, and the slot holding its round button. It floats, straddling
-   the card's top edge at the right, so the header's own line keeps its whole width.
+/* A foldable's hover section (see addFoldable): its date, a tool or thinking block's measurement, and
+   its round buttons, in one cluster at the right end of the header line, shown only while the header
+   (or the section itself) is hovered. Everything in it is detail you look for, so at rest the header's
+   line belongs wholly to the label; revealed, the section covers the end of the label, and the fade on
+   its leading edge (its own padding, in the header's hover fill) lets the arguments run out under it
+   rather than being cut at a hard line, the way a sidebar row's controls do. It overlays rather than
+   making room, so revealing it never re-ellipsizes the label under the pointer.
 
-   Straddling rather than tucked inside the corner, so it covers the end of the block above rather than
-   the header it belongs to. The chip (fill and border) is what keeps it legible over that neighbour, and
-   it is drawn only while revealed.
-
-   Hidden, it takes no pointer events. A hidden toolbar's upper half lies over the block above, and
-   still catching the pointer there would select nothing, eat a click on a link, and reveal this card's
-   toolbar while you point at the last line of the previous one. The e2e suite therefore hovers a block
-   before clicking one of its controls, which is what a user has to do too. A keyboard user reveals it
-   by focusing a control inside, and the round whose details the panel is showing keeps its toolbar up.
+   Revealed by the header rather than by the card, so an expanded sub-agent card does not raise its own
+   section while you point at a block nested inside it. Hidden, it takes no pointer events, so the label
+   underneath stays clickable; a keyboard user reveals it by focusing the header or a control inside,
+   and the round whose details the panel is showing keeps it up. The fixed height and the resets match
+   the header's line and keep a phase row's uppercase bold off the section.
 
    The exception is a round that ended badly, whose tinted button must be seen unhovered (see
-   `.round-button.warn`): a toolbar always showing would cover its neighbour's text for good, so that
-   card's slot sits on the header line instead, and the header reserves room for it. */
+   `.round-button.warn`). It sits last, at the far right, so at rest it is the one visible thing in the
+   section, and the header reserves room for it so it never covers the label. */
 .foldable { position: relative; }
-.foldable > .fold-header > .fold-ts, .foldable > .round-slot {
-  position: absolute; top: 0; right: 0; translate: 0 -50%; z-index: 1; margin: 0; padding: 1px 5px;
-  border: 1px solid transparent; border-radius: 6px; pointer-events: none; }
-.foldable > .fold-header:hover > .fold-ts,
-.foldable:hover > .round-slot, .foldable > .round-slot:has(:focus-visible, [aria-expanded="true"]) {
-  background: var(--surface); border-color: var(--border); pointer-events: auto; }
-.foldable > .round-slot:has(> .round-button.warn) { translate: none; padding: 0; border: none; background: none;
-  pointer-events: auto; }
-.foldable:has(> .round-slot > .round-button.warn) > .fold-header {
-  padding-right: calc(var(--round-buttons, 1) * 2.4em + 8em); }
-/* A tool card's character count is revealed by the same hover that raises its toolbar, at the header's
-   right end, which is where the toolbar lands: without room made for it, the count would only ever
-   show underneath. So a hovered tool card's header takes the reserve a warn button's does, and the
-   payload gives up the width. A sub-agent card's metric is state, visible at rest, so it needs none. */
-.bubble.tool:hover > .fold-header { padding-right: calc(var(--round-buttons, 1) * 2.4em + 8em); }
+.foldable > .fold-meta { position: absolute; top: 0; right: 0; height: 1.5em; display: flex; align-items: center;
+  gap: 6px; padding: 0 6px 0 16px; line-height: 1.5; font-weight: 400; font-style: normal; text-transform: none;
+  letter-spacing: 0; pointer-events: none; }
+.foldable > .fold-meta:empty { display: none; }
+/* Below the divider rule a phase row draws above its header (its padding-top). */
+.phase > .fold-meta { top: 10px; }
+.fold-meta > * { opacity: 0; transition: opacity 120ms ease; }
+.fold-meta > .fold-metric { order: 0; }
+.fold-meta > .round-button { order: 1; }
+.fold-meta > .fold-ts { order: 2; margin-left: 0; }
+.fold-meta > .round-button.warn { order: 3; opacity: 1; pointer-events: auto; }
+.foldable:has(> .fold-header:hover, > .fold-header:focus-visible) > .fold-meta, .foldable > .fold-meta:hover,
+.foldable > .fold-meta:has(:focus-visible, [aria-expanded="true"]) {
+  background: linear-gradient(to right, transparent, var(--surface) 16px); pointer-events: auto; }
+.foldable:has(> .fold-header:hover, > .fold-header:focus-visible) > .fold-meta > *, .foldable > .fold-meta:hover > *,
+.foldable > .fold-meta:has(:focus-visible, [aria-expanded="true"]) > * { opacity: 1; }
+.foldable:has(> .fold-meta > .round-button.warn) > .fold-header { padding-right: 3em; }
 /* Last in the cluster whatever order it was appended in, so the caption is flush with the row's right
-   edge and every caption on the page forms one column, the way a foldable's `.fold-ts` does. It is
+   edge and every caption on the page forms one column with a foldable's `.fold-ts`. It is
    stamped before the turn's controls exist (the caption when the block is drawn, the controls once the
    turn ends), so DOM order cannot express this and `order` is what does. Nothing is lost by the
    mismatch: the caption is not focusable, and the turn's controls keep their relative order, so tab order
@@ -751,7 +744,7 @@ button.secondary { background: none; border-color: var(--border); color: var(--f
 /* A notice is not a flex row, so its meta lands below the text as ordinary flow content and wants the
    gap back. */
 .notice > .bubble-meta { margin-top: 2px; }
-.bubble:hover .bubble-ts, .fold-header:hover > .fold-ts, .foldable:hover > .round-slot > .fold-ts { opacity: 1; }
+.bubble:hover .bubble-ts { opacity: 1; }
 /* A turn's three controls are the sidebar row control the page already has, chip and all, declared with
    the chat rows' controls up in the conversation-list section: one kind of row control, one rule. Two
    things differ here and are all this adds.
