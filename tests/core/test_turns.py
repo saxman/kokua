@@ -4352,3 +4352,75 @@ async def test_an_owed_result_whose_delivery_raises_stays_owed_and_the_rest_stil
     assert [text.rsplit("\n", 1)[-1] for text in texts] == ["bg-2 found it.", "bg-1 found it."]
     assert assistant._book.take_owed_background(conversation_id) == []
     assert "bg-1's owed outcome could not be delivered" in caplog.text
+
+
+class _DrainsAndDiscardsRichRunner:
+    """A workflow that drains the entry cursor mid-turn and keeps none of it, as the planner's rolled-back draft
+    does (``workflows/planning``): whatever it drained is past the cursor, so ``close`` would never hand it back."""
+
+    def __init__(self, ctx, during):
+        self.ctx = ctx
+        self.during = during
+
+    async def run_turn(self):
+        self.during()
+        current_bus.get().entry_reader("assistant")()
+        self.ctx.publish_user_index(0)
+        return WorkflowResult(committed=True, user_index=0)
+
+
+async def test_a_result_arriving_during_a_workflow_turn_runs_as_its_own_turn(tmp_path):
+    client = MockAsyncModelClient(["Noted."])
+    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=client)
+    conversation_id = assistant._active_id
+    outcome = BackgroundOutcome(conversation_id, "bg-1", "r", "answer", "X is fine.", "research X")
+    workflow = Workflow(
+        name="drains",
+        description="D.",
+        command="drains",
+        usage="/drains <x>",
+        build=lambda ctx: _DrainsAndDiscardsRichRunner(ctx, lambda: assistant._deliver_background(outcome)),
+    )
+
+    assistant._submit_turn(ChannelMessage(text="plan X", channel="fake"), conversation_id, workflow)
+    await settle_background(assistant)
+
+    assert _FRAMED in user_texts(client)
+    assert assistant._book.take_owed_background(conversation_id) == []
+
+
+async def test_a_turns_approval_log_is_the_one_its_background_workers_hand_back_to(assistant):
+    """A worker finishing before its turn records adds its decisions to ``TurnSpawns.approvals``; that has to be the
+    log the turn records, or they would be dropped."""
+    from kokua.core.approval_log import current_approval_log
+
+    conversation_id = assistant._active_id
+    seen = []
+
+    async def run(text, *args, **kwargs):
+        seen.append(current_approval_log.get() is current_turn_spawns.get().approvals)
+        return "done"
+
+    assistant._book.agent_for(conversation_id).run = run
+    await assistant._handle(message("hello"), conversation_id=conversation_id)
+
+    assert seen == [True]
+
+
+async def test_a_completion_turns_review_context_is_marked_and_a_typed_turns_is_not(assistant):
+    """``compose_subagent`` reads the mark to refuse background work in a turn nobody typed."""
+    from kokua.core.auto_approval import current_review_context
+
+    conversation_id = assistant._active_id
+    marks = []
+
+    async def run(text, *args, **kwargs):
+        marks.append(current_review_context.get().completion)
+        return "done"
+
+    assistant._book.agent_for(conversation_id).run = run
+    await assistant._handle(message("hello"), conversation_id=conversation_id)
+    completion = ChannelMessage(text=_FRAMED, channel="fake", metadata={"background": {**_RESULT}})
+    await assistant._handle(completion, conversation_id=conversation_id)
+
+    assert marks == [False, True]

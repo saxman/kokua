@@ -130,9 +130,13 @@ def matches(selector: str, address: Optional[str]) -> bool:
 class MessageBus:
     """One running turn's pending messages, with a cursor per reader."""
 
-    def __init__(self, review_context: Optional["ReviewContext"] = None) -> None:
+    def __init__(self, review_context: Optional["ReviewContext"] = None, *, takes_background: bool = True) -> None:
         self._messages: list[Message] = []
         self._open = True
+        # False on a workflow turn's bus: the planner drains the entry cursor and then rolls its draft back
+        # (`workflows/planning`), so a result it read would leave the model's context with nothing left to owe.
+        # Refused, it runs as a completion turn instead (invariant 14 in `core/turns.py`).
+        self._takes_background = takes_background
         # Amended by `send` so a reviewer judges a redirected turn against what the user now wants. Held here
         # rather than read from ``current_review_context`` because a send runs on the serve loop's task, where
         # the turn's contextvar is not visible.
@@ -198,12 +202,13 @@ class MessageBus:
     def send(
         self, text: str, *, sender: str, to: str, token: Optional[str] = None, background: Optional[dict] = None
     ) -> bool:
-        """Hand a message to the running turn. ``False`` means the turn is gone: run it as a turn.
+        """Hand a message to the running turn. ``False`` means the turn is gone, or the message is a background
+        result and this bus takes none: run it as a turn.
 
         ``to`` is a selector and ``token`` an opaque front-end id (see :class:`Message`). Keyword-only, like
         every optional opaque id on this feature's surfaces, so a caller cannot pass one by position.
         """
-        if not self._open:
+        if not self._open or (sender == BACKGROUND and not self._takes_background):
             return False
         self._messages.append(Message(text, sender, to, token, background))
         if sender == USER:

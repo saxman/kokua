@@ -222,12 +222,17 @@ def _make_list_tool(state: "LiveState") -> Callable:
     return list_capabilities
 
 
-def _make_compose_tool(state: "LiveState", *, remaining_depth: int | None, model: str | None) -> Callable:
+def _make_compose_tool(
+    state: "LiveState", *, remaining_depth: int | None, model: str | None, backgrounds: bool = False
+) -> Callable:
     """``compose_subagent`` with ``remaining_depth`` compositions left to the agent holding it.
 
     ``None`` means "read the cap when called", which is what the tool given to a real agent is built
     with. A nested tool carries a concrete count instead, so lowering the cap mid-turn cannot extend a
     chain that is already running.
+
+    ``backgrounds`` is true only for the entry agent's tool: a declared worker holding ``capabilities`` gets the
+    same unspent depth, but neither it nor a nested composer has a conversation of its own to report back into.
 
     The recursion lives here and only here. Since a composed sub-agent refers to no declared agent, there
     is no graph for ``validate_agents`` to prove acyclic, so this decrement is the whole termination
@@ -276,15 +281,20 @@ def _make_compose_tool(state: "LiveState", *, remaining_depth: int | None, model
             # Imported here for the cycle the other function-scope imports in this module dodge.
             from kokua.core.auto_approval import current_review_context
 
-            # Nested composers first: the worker inherits this call's spawn contextvars, which is safe only
-            # because a worker that could itself start background work is never built.
-            if remaining_depth is not None:
+            # Sub-agents first: the worker inherits this call's spawn contextvars, which is safe only because
+            # a worker that could itself start background work is never built.
+            if not backgrounds:
                 return "Background work can only be started by the agent the user talks to, not by a sub-agent."
             review_context = current_review_context.get()
             if review_context is None:
                 return (
                     "This is an unattended run, so a background sub-agent is refused: nobody could approve its "
                     "tool calls or hear its result. Run it in the foreground instead."
+                )
+            if review_context.completion:
+                return (
+                    "This turn reports a background task's result, and background work starts only from a turn "
+                    "the user typed. Run it in the foreground, or tell the user and let them ask for it."
                 )
             if state.background is None:
                 return "Background sub-agents are not available in this session. Run it in the foreground instead."
@@ -408,11 +418,10 @@ def make_capability_tools(ctx: "ToolsetContext") -> list:
     # not from `ctx.agent`'s client, which answers with a resolved enum and so cannot report the
     # endpoint a default may carry. See `AssistantConfig.default_model`.
     model = state.config.default_model
-    return [
-        _make_list_tool(state),
-        _make_compose_tool(state, remaining_depth=None, model=model),
-        *_make_background_tools(state),
-    ]
+    # Background work is the entry agent's alone, so a declared worker holding this toolset gets no controls for it.
+    entry = ctx.agent_name == state.config.entry_agent
+    tools = [_make_list_tool(state), _make_compose_tool(state, remaining_depth=None, model=model, backgrounds=entry)]
+    return tools + (_make_background_tools(state) if entry else [])
 
 
 # Ranked deliberately. `spawn_subagent`'s roles and `compose_subagent` are two routes to the same place,

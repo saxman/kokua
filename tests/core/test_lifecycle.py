@@ -1029,3 +1029,33 @@ async def test_a_result_arriving_while_pending_is_owed_and_runs_after_start(tmp_
     assert '[Background task bg-1 "r" finished]\nX is fine.' in [m["content"] for m in client.messages]
     assert "background_owed" not in after._book.get(conversation_id).metadata
     await after.aclose()
+
+
+async def test_a_request_names_conversations_whose_background_workers_it_waits_on(tmp_path):
+    """The drain waits on workers too, so a reply naming only turns would leave the user with nothing to /stop and
+    no idea why the restart has not happened. From a tool too: the asking turn is waited on by design, its worker
+    is not."""
+    from kokua.core.lifecycle_commands import describe
+    from kokua.toolsets.lifecycle import _tell
+
+    host = FakeHost()
+    channel = QueueChannel()
+    assistant, _ = await lifecycle_assistant(tmp_path, channel, host=host, client=MockAsyncModelClient([]))
+    run = asyncio.create_task(assistant.run())
+    await assistant.start()
+    conversation_id = assistant.active_id
+
+    async def forever(handle):
+        await asyncio.Event().wait()
+
+    start_worker(assistant, forever)
+    typed = await assistant.request_lifecycle(Action.RESTART, source="command", conversation_id=conversation_id)
+    assistant.withdraw_lifecycle()
+    from_tool = await assistant.request_lifecycle(Action.RESTART, source="tool", conversation_id=conversation_id)
+
+    assert typed.waiting == (conversation_id,)
+    assert from_tool.waiting == (conversation_id,)
+    assert "turns or background tasks" in describe(typed) and "/stop ends them" in describe(typed)
+    assert "turns or background tasks" in _tell(Action.RESTART, from_tool)
+    channel.inbox.put_nowait("/stop")
+    await asyncio.wait_for(run, timeout=5)

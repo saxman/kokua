@@ -4548,7 +4548,7 @@ async def test_web_pending_request_survives_disconnect(monkeypatch):
         asker = assistants[0].active_id
         _edit_shipped_config("agent_cache_cap = 8", "agent_cache_cap = 3")
         first.type("/reload")
-        await first.until(_says("Waiting for turns still running in"))
+        await first.until(_says("Waiting for turns or background tasks still running in"))
 
         first.disconnect()
         await _ended(serving)

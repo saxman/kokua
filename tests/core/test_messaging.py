@@ -746,3 +746,16 @@ def test_a_background_result_reaches_the_model_as_written():
     text = '[Background task bg-1 "r" finished]\nbody'
 
     assert _for_model(Message(text=text, sender=BACKGROUND, to="assistant")) == text
+
+
+def test_a_bus_that_takes_no_background_results_refuses_one_and_still_takes_the_users():
+    """A workflow turn's bus: its planner may drain a result and then roll the draft back, losing it, so the
+    result is refused here and runs as a completion turn instead (invariant 14)."""
+    bus = MessageBus(takes_background=False)
+
+    taken = bus.send("[Background task bg-1 ...]", sender=BACKGROUND, to="assistant", background={"handle": "bg-1"})
+
+    assert taken is False
+    assert bus.send("hello", sender=USER, to=EVERYONE) is True
+    resubmit, _ = bus.close()
+    assert [m.sender for m in resubmit] == [USER]

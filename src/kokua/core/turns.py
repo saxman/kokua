@@ -131,90 +131,85 @@ Every rule here was learned from a bug. Read them before changing anything in th
    ``test_a_turn_finishing_during_shutdown_starts_no_opening``,
    ``test_shutdown_owes_a_stopped_outcome_for_each_running_worker``.)
 
-8. A reactive turn owns its auto-approval budget, opened as ``current_review_context``
-   (``core/auto_approval.py``) for the turn's duration and absent outside one. Per turn rather than
-   per gate, because concurrent turns on different conversations would otherwise share one counter and
-   one conversation's retry loop could spend another's. Absent in an unattended turn on purpose: a
-   gated call there is denied before a reviewer is asked, so the missing context is a second, structural
-   reason nothing is auto-approved in a turn nobody asked for. (A reactive turn the user has switched
-   away from does open one, and is reviewed off screen: someone asked for it, and invariant 12 says
-   what they are shown.) A background worker and a completion turn open one too, judging against the
-   spawning turn's request, never the result's text, which is a model's words.
+8. A reactive turn owns its auto-approval budget, opened as ``current_review_context`` (``core/auto_approval.py``)
+   for the turn's duration and absent outside one. Per turn rather than per gate, because concurrent turns on
+   different conversations would otherwise share one counter and one conversation's retry loop could spend
+   another's. Absent in an unattended turn on purpose: a gated call there is denied before a reviewer is asked, so
+   the missing context is a second, structural reason nothing is auto-approved in a turn nobody asked for. (A
+   reactive turn the user has switched away from does open one, and is reviewed off screen: someone asked for it,
+   and invariant 12 says what they are shown.) A background worker and a completion turn open one too, judging
+   against the spawning turn's request, never the result's text, which is a model's words; a completion turn's is
+   marked (``ReviewContext.completion``) so ``compose_subagent`` starts no background work from it, and work nobody
+   typed cannot start more.
    (Regressions: ``test_the_worker_judges_against_the_spawning_request_with_its_own_budget``,
-   ``test_a_completion_turn_judges_against_the_spawning_request``.)
+   ``test_a_completion_turn_judges_against_the_spawning_request``,
+   ``test_background_is_refused_inside_a_completion_turn``.)
 
-9. **A message typed mid-turn reaches the running turn or becomes the next one, never both and never
-   neither.** ``MessageBus.send`` and ``close`` are both synchronous and asyncio is single-threaded,
-   so the serve loop cannot observe a bus as open in the same tick the ``finally`` shuts it. A message
-   accepted after the loop's last drain is never read, so ``close`` hands it back and this path runs it
-   as a follow-up turn. "Never both" rests on the entry agent's run opening the conversation's own
-   cursor (``ENTRY_SOURCE``): ``close`` measures leftovers from that cursor's position, so handing this
-   run a worker's independent source would re-run every *delivered* message as its own turn. A stop is
-   the deliberate exception: someone who cancelled the turn is not asking for one more, so those
-   messages are reported as undelivered instead. A background worker's result is not the user's and is
+9. **A message typed mid-turn reaches the running turn or becomes the next one, never both and never neither.**
+   ``MessageBus.send`` and ``close`` are both synchronous and asyncio is single-threaded, so the serve loop cannot
+   observe a bus as open in the same tick the ``finally`` shuts it. A message accepted after the loop's last drain
+   is never read, so ``close`` hands it back and this path runs it as a follow-up turn. "Never both" rests on the
+   entry agent's run opening the conversation's own cursor (``ENTRY_SOURCE``): ``close`` measures leftovers from
+   that cursor's position, so handing this run a worker's independent source would re-run every *delivered* message
+   as its own turn. A stop is the deliberate exception: someone who cancelled the turn is not asking for one more,
+   so those messages are reported as undelivered instead. A background worker's result is not the user's and is
    never re-submitted here: on every ending, a stop included, it is owed (invariant 14).
-   Known window: the re-submit runs after the ``finally`` has released the gate, so an exception
-   escaping that block (from ``_persist``, the gate's ``__aexit__``, ``_notify_if_backgrounded``, or a
-   cancellation landing in ``_report_undeliverable``) drops the leftovers, which is "neither". Moving the
-   re-submit into the ``finally`` would await during a cancellation and re-run a gate-cancelled turn's
-   messages, which is worse. ``_report_undeliverable`` catches everything but cancellation so that an
-   invariant-10 notice cannot widen this window.
-   A scheduled firing carries the same bus and guarantee, differing in three ways that follow from its
-   shape. ``_run_unattended`` opens the bus, since the child task copies the context at creation, and
-   ``close`` must be reached outside the gate hold: the follow-up turn takes a hold of its own, and a
-   re-submit from inside would wait on the firing's own per-conversation lock (invariant 1). The window
-   above is wider, because a firing reports a failure rather than catching it, so a failed run's
-   leftovers are lost. And a stopped firing drops its leftovers silently, with no "not delivered" notice,
-   even where ``echo_reply`` puts its output in front of a reader.
+   Known window: the re-submit runs after the ``finally`` has released the gate, so an exception escaping that block
+   (from ``_persist``, the gate's ``__aexit__``, ``_notify_if_backgrounded``, or a cancellation landing in
+   ``_report_undeliverable``) drops the leftovers, which is "neither". Moving the re-submit into the ``finally``
+   would await during a cancellation and re-run a gate-cancelled turn's messages, which is worse.
+   ``_report_undeliverable`` catches everything but cancellation so that an invariant-10 notice cannot widen this
+   window.
+   A scheduled firing carries the same bus and guarantee, differing in three ways that follow from its shape.
+   ``_run_unattended`` opens the bus, since the child task copies the context at creation, and ``close`` must be
+   reached outside the gate hold: the follow-up turn takes a hold of its own, and a re-submit from inside would wait
+   on the firing's own per-conversation lock (invariant 1). The window above is wider, because a firing reports a
+   failure rather than catching it, so a failed run's leftovers are lost. And a stopped firing drops its leftovers
+   silently, with no "not delivered" notice, even where ``echo_reply`` puts its output in front of a reader.
    (Regressions: ``test_a_message_the_entry_agent_never_read_runs_as_a_follow_up_turn``,
    ``test_the_entry_agents_run_opens_the_conversations_own_cursor``,
    ``test_a_stopped_turn_does_not_resubmit_its_undelivered_messages``,
    ``test_a_user_message_no_reader_matched_still_runs_as_a_follow_up_turn``,
    ``test_a_message_an_unattended_firing_never_read_runs_as_a_follow_up_turn``.)
 
-10. **A message addressed to an agent is delivered to a matching reader at its next round boundary,
-    or reported undeliverable because no matching reader took it, never both and never neither.**
-    ``close`` splits by who a message was *from*, not who it was for: a user's message to a run nothing
-    answered for is re-submitted (invariant 9), while an agent's cannot become a turn, because that
-    would put words in the user's mouth, so its fallback is a sentence.
-    "A matching reader" is the weak reading on purpose: a bare label naming several runs is satisfied by
-    any one of them, because the drain record is per message rather than per address. The stronger rule
-    would need to know which addresses are still running, which AIMU's protocol does not say (see
-    ``MessageBus._register``), so a sender can be told a message was accepted and later that nothing
-    took it, never that a particular run read it.
-    The bus records which messages a reader drained; a cursor position cannot carry that, since every
-    cursor advances past every message whether its filter matched or not. ``close`` returns the user's
-    messages to re-run and the agents' to report, and this path reports before re-running, so the notice
-    reads ahead of the follow-up turn's output.
-    **Where the report goes follows from who is watching, not from which path ran.** The report is
-    display-only and lands after ``_persist`` and after the ``finally`` has reset
-    ``streaming_conversation``, so sent to a channel showing another conversation it would be lost, not
-    just misplaced. ``_report_undeliverable`` therefore compares the turn's conversation with the active
-    one and raises a ``ChannelUI.alert`` when they differ. A scheduled firing is backgrounded by
-    construction (invariant 4), so it alerts, except on a channel with no conversation list, where it
-    shares the viewed conversation.
-    The sentence has three known gaps: an exception escaping the outer ``finally`` (invariant 9's
-    window), a stopped turn (the report sits after the ``finally``, the cancelled branch returns before
-    it, and an await cannot move inside a cancellation), and a firing whose own run failed (the error
-    raises past the report). A message to an address that never existed this turn is reported like any
-    other undeliverable one; refusing it at send time belongs with whatever lets a sender write an address.
+10. **A message addressed to an agent is delivered to a matching reader at its next round boundary, or reported
+    undeliverable because no matching reader took it, never both and never neither.**
+    ``close`` splits by who a message was *from*, not who it was for: a user's message to a run nothing answered for
+    is re-submitted (invariant 9), while an agent's cannot become a turn, because that would put words in the user's
+    mouth, so its fallback is a sentence.
+    "A matching reader" is the weak reading on purpose: a bare label naming several runs is satisfied by any one of
+    them, because the drain record is per message rather than per address. The stronger rule would need to know
+    which addresses are still running, which AIMU's protocol does not say (see ``MessageBus._register``), so a
+    sender can be told a message was accepted and later that nothing took it, never that a particular run read it.
+    The bus records which messages a reader drained; a cursor position cannot carry that, since every cursor
+    advances past every message whether its filter matched or not. ``close`` returns the user's messages to re-run
+    and the agents' to report, and this path reports before re-running, so the notice reads ahead of the follow-up
+    turn's output.
+    **Where the report goes follows from who is watching, not from which path ran.** The report is display-only and
+    lands after ``_persist`` and after the ``finally`` has reset ``streaming_conversation``, so sent to a channel
+    showing another conversation it would be lost, not just misplaced. ``_report_undeliverable`` therefore compares
+    the turn's conversation with the active one and raises a ``ChannelUI.alert`` when they differ. A scheduled
+    firing is backgrounded by construction (invariant 4), so it alerts, except on a channel with no conversation
+    list, where it shares the viewed conversation.
+    The sentence has three known gaps: an exception escaping the outer ``finally`` (invariant 9's window), a stopped
+    turn (the report sits after the ``finally``, the cancelled branch returns before it, and an await cannot move
+    inside a cancellation), and a firing whose own run failed (the error raises past the report). A message to an
+    address that never existed this turn is reported like any other undeliverable one; refusing it at send time
+    belongs with whatever lets a sender write an address.
     **The record has no such gaps: ``_record_undelivered`` persists the same list
-    (``ConversationBook.record_undelivered``) from inside the outer ``finally`` on both paths, right
-    after the ``bus.close()`` that discovers it, so every ending reaches it.** The write is synchronous,
-    which is why it can sit there and the report cannot. A firing's index is resolved in a child task
-    that raises on two of its three endings, so ``_unattended_body`` publishes it (see
-    :class:`_PublishedIndex`). Both calls catch: a store error must not replace a cancellation
-    propagating out of that ``finally``, nor skip the teardown below it and leave the turn's pin and
-    contextvars set for the life of the process.
-    **The write takes no hold of its own, so a delete racing it is
-    :meth:`ConversationBook.record_undelivered`'s own guard to refuse.** It runs after the gate hold has
-    released, and ``TurnGate.turn``'s exit can suspend while re-acquiring the gate's shared condition, a
-    yield point a waiting ``delete_conversation`` can run on. The guard (checking
-    :meth:`ConversationBook.exists` before reading) closes the window because the store is synchronous
-    (``aimu.sessions``'s contract), so the check and the write cannot be interleaved; a second gate hold
-    here would add nothing. ``_record_provenance`` runs inside the hold and has no such exposure. The
-    re-submit, by contrast, takes a whole new hold, sequential rather than nested, which invariant 1
-    allows.
+    (``ConversationBook.record_undelivered``) from inside the outer ``finally`` on both paths, right after the
+    ``bus.close()`` that discovers it, so every ending reaches it.** The write is synchronous, which is why it can
+    sit there and the report cannot. A firing's index is resolved in a child task that raises on two of its three
+    endings, so ``_unattended_body`` publishes it (see :class:`_PublishedIndex`). Both calls catch: a store error
+    must not replace a cancellation propagating out of that ``finally``, nor skip the teardown below it and leave
+    the turn's pin and contextvars set for the life of the process.
+    **The write takes no hold of its own, so a delete racing it is :meth:`ConversationBook.record_undelivered`'s own
+    guard to refuse.** It runs after the gate hold has released, and ``TurnGate.turn``'s exit can suspend while
+    re-acquiring the gate's shared condition, a yield point a waiting ``delete_conversation`` can run on. The guard
+    (checking :meth:`ConversationBook.exists` before reading) closes the window because the store is synchronous
+    (``aimu.sessions``'s contract), so the check and the write cannot be interleaved; a second gate hold here would
+    add nothing. ``_record_provenance`` runs inside the hold and has no such exposure. The re-submit, by contrast,
+    takes a whole new hold, sequential rather than nested, which invariant 1 allows.
     (Regressions: ``test_close_reports_an_undelivered_agent_message_rather_than_resubmitting_it``,
     ``test_a_message_every_cursor_passed_over_is_reported_rather_than_lost``,
     ``test_a_bare_label_one_of_two_readers_drained_is_delivered_not_reported``,
@@ -225,43 +220,43 @@ Every rule here was learned from a bug. Read them before changing anything in th
     ``test_a_stopped_firing_still_records_an_undelivered_agent_message``,
     ``test_a_delete_racing_the_undelivered_record_does_not_resurrect_the_conversation``.)
 
-11. **A reload or restart drains on a task outside every turn, holds the drain until teardown, and no turn
-    starts while it is pending.** The drain is ``TurnGate.exclusive()``, which waits for the reader count
-    to reach zero. The lifecycle tool asks from inside a turn whose reader is in that count, so a tool
-    taking the hold itself would wait on its own turn forever and, the gate being writer-preferring,
-    freeze every other conversation too (invariant 1's deadlock; see ``SettingsApplier.apply_one``). So
-    ``Assistant.request_lifecycle`` only records the request and starts ``LifecycleRunner._carry_out`` as a task
-    of its own, which takes the hold once the asking turn has saved its reply (``_persist`` runs inside
-    the turn's hold) and every other turn, sub-agents and firings included, has finished.
-    On success the hold is kept until ``Assistant.run``'s teardown cancels the task: releasing it as the
-    serve loop ends would let a queued firing through onto an assistant about to close its store. While
-    the request is pending, every route that starts or joins a turn refuses instead of queuing, because a
-    queued message is lost to a restart and a new turn extends a wait that has no timeout: the serve loop
-    replies to a typed message or a workflow command (above the mid-turn delivery to ``_offer_message``
-    and the submit), and ``Assistant.retry_turn`` raises ``LifecyclePending``. Approval and decision
-    replies still pass, since a waited-on turn may be waiting on one, and ``/stop`` then reaches every
-    live turn rather than the viewed one. A backgrounded turn waiting for its conversation to be shown
-    (invariant 12) holds the drain like a prompt on screen; selecting a conversation is not refused, so
-    the drain ends once the user opens it and answers, or stops the turn.
-    Every other front-end operation that takes the gate (deleting, truncating, or renaming a
-    conversation, regenerating a title, applying settings, running a task now) refuses through
-    ``LifecycleRunner.refuse_while_pending``: writer preference would queue it behind the drain on the web
-    front end's socket-reading task, where an approval reply behind it could never be read, so the drain
-    would never finish. A tool-queued rename (``schedule_rename``) and a task's pruning of old runs take
-    unguarded paths, since neither runs on a front end's task; each queues behind the drain and is
-    cancelled at teardown if the request is carried out.
-    A scheduled firing is refused at entry, in ``Assistant._proactive`` before a target is resolved, so it
-    mints no empty conversation; the model's ``run_scheduled_task`` is refused by ``TaskService.run_now``
-    and told so. A firing already queued on the gate when the request arrived is left to teardown. Both
-    refusals raise an alert naming the task, since the scheduler retires a one-shot as spent whether or
-    not it ran. ``Assistant._open_pending`` drops an opening it finds a request pending for, and
-    ``Assistant._start_opening`` leaves the opening owed for a later select.
-    The drain also waits for background workers (``BackgroundWorkers.wait_idle``; ``start`` refuses while
-    pending), ``/stop`` while pending reaches them too, and a result arriving while pending is owed
+11. **A reload or restart drains on a task outside every turn, holds the drain until teardown, and no turn starts
+    while it is pending.** The drain is ``TurnGate.exclusive()``, which waits for the reader count to reach zero.
+    The lifecycle tool asks from inside a turn whose reader is in that count, so a tool taking the hold itself would
+    wait on its own turn forever and, the gate being writer-preferring, freeze every other conversation too
+    (invariant 1's deadlock; see ``SettingsApplier.apply_one``). So ``Assistant.request_lifecycle`` only records the
+    request and starts ``LifecycleRunner._carry_out`` as a task of its own, which takes the hold once the asking
+    turn has saved its reply (``_persist`` runs inside the turn's hold) and every other turn, sub-agents and firings
+    included, has finished.
+    On success the hold is kept until ``Assistant.run``'s teardown cancels the task: releasing it as the serve loop
+    ends would let a queued firing through onto an assistant about to close its store. While the request is pending,
+    every route that starts or joins a turn refuses instead of queuing, because a queued message is lost to a
+    restart and a new turn extends a wait that has no timeout: the serve loop replies to a typed message or a
+    workflow command (above the mid-turn delivery to ``_offer_message`` and the submit), and
+    ``Assistant.retry_turn`` raises ``LifecyclePending``. Approval and decision replies still pass, since a
+    waited-on turn may be waiting on one, and ``/stop`` then reaches every live turn rather than the viewed one. A
+    backgrounded turn waiting for its conversation to be shown (invariant 12) holds the drain like a prompt on
+    screen; selecting a conversation is not refused, so the drain ends once the user opens it and answers, or stops
+    the turn.
+    Every other front-end operation that takes the gate (deleting, truncating, or renaming a conversation,
+    regenerating a title, applying settings, running a task now) refuses through
+    ``LifecycleRunner.refuse_while_pending``: writer preference would queue it behind the drain on the web front
+    end's socket-reading task, where an approval reply behind it could never be read, so the drain would never
+    finish. A tool-queued rename (``schedule_rename``) and a task's pruning of old runs take unguarded paths, since
+    neither runs on a front end's task; each queues behind the drain and is cancelled at teardown if the request is
+    carried out.
+    A scheduled firing is refused at entry, in ``Assistant._proactive`` before a target is resolved, so it mints no
+    empty conversation; the model's ``run_scheduled_task`` is refused by ``TaskService.run_now`` and told so. A
+    firing already queued on the gate when the request arrived is left to teardown. Both refusals raise an alert
+    naming the task, since the scheduler retires a one-shot as spent whether or not it ran.
+    ``Assistant._open_pending`` drops an opening it finds a request pending for, and ``Assistant._start_opening``
+    leaves the opening owed for a later select.
+    The drain also waits for background workers (``BackgroundWorkers.wait_idle``; ``start`` refuses while pending),
+    ``/stop`` while pending reaches them too, and a result arriving while pending is owed
     (``ConversationBook.owe_background``) rather than started as a turn.
     Known gap: a message the bus accepted before the request and no run read is re-submitted by
-    ``_resubmit_messages`` after the finishing turn's hold has released; it queues behind the drain and
-    is cancelled at teardown, so it is lost.
+    ``_resubmit_messages`` after the finishing turn's hold has released; it queues behind the drain and is cancelled
+    at teardown, so it is lost.
     (Regressions: ``test_tool_request_waits_for_its_own_turn``,
     ``test_a_firing_queued_during_the_wait_never_runs``, ``test_new_message_refused_while_pending``,
     ``test_stop_while_pending_cancels_every_waited_turn``,
@@ -271,30 +266,29 @@ Every rule here was learned from a bug. Read them before changing anything in th
     ``test_a_restart_waits_for_background_workers``, ``test_stop_while_pending_reaches_background_workers``,
     ``test_a_result_arriving_while_pending_is_owed_and_runs_after_start``.)
 
-12. **A gated call waits for its own conversation to be shown, and only the shown conversation's replies
-    answer it.** Switching away never cancels a reactive turn or costs it a capability:
-    ``HumanGate.approve`` raises one card per waiting call and sleeps until ``HumanGate.show_waiting``
-    says that conversation has been drawn, then prompts there. Denying instead would leave the user
-    coming back to calls refused by a decision they never made. Two halves keep the wait honest.
-    *Shown* is not *in view*: a front end repaints after a switch and wipes a prompt sent before the
-    repaint, so a conversation the user left counts as shown again only once its front end has called
-    ``Assistant.show_waiting_prompts`` after that repaint (the web front end's ``_sync_view``, the core's
-    switch report on the terminal), naming the conversation it repainted; a show arriving after the user
-    has moved again counts for nothing. *Answered* is scoped to the screen: a typed reply naming no
-    prompt answers only the oldest waiting call of the conversation in view, and a reply naming another
-    conversation's prompt is consumed and answers nothing, so a "y" typed in one conversation never
-    approves a call in another. A switch away puts a prompt back to waiting (``HumanGate.leave``); a call
-    stops waiting without the user only when its turn is cancelled (``/stop``, deleting its conversation,
-    shutdown, or the web connection closing), recorded as ``stopped``. The auto-approval reviewer needs
-    no view: it runs as the call arrives, inside invariant 8's budget, and an off-screen approval raises
-    its own card. A workflow decision waits by the same rule. A waiting call holds its turn, so it holds
-    a pending reload (invariant 11); it would hold a settings save's drain while its answer queued behind
-    the save, so ``Assistant.apply_settings`` refuses with ``DecisionWaiting`` while anything waits; and
-    deleting a conversation cancels every turn on it, displaced ones included, since an older waiting
-    turn holds the slot the delete waits for. A reactive call whose turn names no conversation (which
-    invariant 3 rules out) is denied rather than left waiting for a show that cannot come, and a decision
-    takes its default. A background worker's gated calls wait by the same rule: it keeps the spawning
-    conversation as its ``streaming_conversation``.
+12. **A gated call waits for its own conversation to be shown, and only the shown conversation's replies answer
+    it.** Switching away never cancels a reactive turn or costs it a capability:
+    ``HumanGate.approve`` raises one card per waiting call and sleeps until ``HumanGate.show_waiting`` says that
+    conversation has been drawn, then prompts there. Denying instead would leave the user coming back to calls
+    refused by a decision they never made. Two halves keep the wait honest.
+    *Shown* is not *in view*: a front end repaints after a switch and wipes a prompt sent before the repaint, so a
+    conversation the user left counts as shown again only once its front end has called
+    ``Assistant.show_waiting_prompts`` after that repaint (the web front end's ``_sync_view``, the core's switch
+    report on the terminal), naming the conversation it repainted; a show arriving after the user has moved again
+    counts for nothing. *Answered* is scoped to the screen: a typed reply naming no prompt answers only the oldest
+    waiting call of the conversation in view, and a reply naming another conversation's prompt is consumed and
+    answers nothing, so a "y" typed in one conversation never approves a call in another. A switch away puts a
+    prompt back to waiting (``HumanGate.leave``); a call stops waiting without the user only when its turn is
+    cancelled (``/stop``, deleting its conversation, shutdown, or the web connection closing), recorded as
+    ``stopped``. The auto-approval reviewer needs no view: it runs as the call arrives, inside invariant 8's budget,
+    and an off-screen approval raises its own card. A workflow decision waits by the same rule. A waiting call holds
+    its turn, so it holds a pending reload (invariant 11); it would hold a settings save's drain while its answer
+    queued behind the save, so ``Assistant.apply_settings`` refuses with ``DecisionWaiting`` while anything waits;
+    and deleting a conversation cancels every turn on it, displaced ones included, since an older waiting turn holds
+    the slot the delete waits for. A reactive call whose turn names no conversation (which invariant 3 rules out) is
+    denied rather than left waiting for a show that cannot come, and a decision takes its default. A background
+    worker's gated calls wait by the same rule: it keeps the spawning conversation as its
+    ``streaming_conversation``.
     (Regressions: ``test_background_turn_waits_until_its_conversation_is_shown``,
     ``test_approve_backgrounded_waits_without_prompting``,
     ``test_switching_away_takes_a_waiting_approval_back``,
@@ -310,29 +304,31 @@ Every rule here was learned from a bug. Read them before changing anything in th
     ``test_a_gated_call_with_no_turn_conversation_is_denied_rather_than_left_waiting``,
     ``test_the_worker_keeps_the_spawning_conversation_as_its_streaming_conversation``.)
 
-13. **A background worker takes no conversation lock and no gate reader, is waited for by the lifecycle
-    drain alone, and owns its own per-turn contextvars** (``core/background.py``). A lock or a reader
-    would block chat, and a settings save's drain, for the worker's whole life. The turn's sinks it would
-    otherwise inherit are recorded when that turn ends, so events written there later are lost: its card
-    joins the spawning turn's list (``TurnSpawns``) until that turn records, and is merged into the store
-    at the recorded index after. ``_record_provenance`` marks the turn recorded before reading the list.
+13. **A background worker takes no conversation lock and no gate reader, is waited for by the lifecycle drain alone,
+    and owns its own per-turn contextvars** (``core/background.py``). A lock or a reader would block chat, and a
+    settings save's drain, for the worker's whole life. The turn's sinks it would otherwise inherit are recorded
+    when that turn ends, so events written there later are lost: its card and approval decisions join the spawning
+    turn's list and log (``TurnSpawns``) until that turn records, and are merged into the store at the recorded
+    index after. ``_record_provenance`` marks the turn recorded before reading the list.
     (Regressions: ``test_the_worker_does_not_write_into_the_spawning_turns_contextvars``,
     ``test_events_of_a_worker_finishing_before_its_turn_records_join_that_turns_list``,
     ``test_events_of_a_worker_finishing_after_its_turn_recorded_are_merged_at_its_index``,
+    ``test_a_workers_approval_decisions_merge_at_the_index_of_a_turn_that_recorded``,
     ``test_a_spawning_turn_records_its_index_for_its_background_workers``,
     ``test_a_settings_save_does_not_wait_for_a_background_worker``.)
 
-14. **A worker's outcome reaches a running turn or becomes a turn of its own, never both, never neither,
-    never as the user's words, and never as the request a reviewer judges against.** It travels as a
-    ``BACKGROUND`` message, which ``close`` hands back undrained like a user's (invariant 9), not reported
-    like an agent's (invariant 10): it is work someone asked for, and a sentence would lose it. The turn's
-    ``finally`` keeps each one owed (``_owe_results``) on every ending, reactive and unattended alike,
-    rather than re-submitting it: joined to the user's follow-up, a model's text would enter the request
-    auto-approval judges, and run inline it would start a turn from a task that a shutdown, a delete, or
-    a model switch may have cancelled. A completion turn ending before it commits its message owes its own
-    outcome again, so a shutdown or a restart never loses it. ``Assistant._handle`` (``_proactive`` for a
-    firing) starts what is owed only after a turn that ended well, so a stop never re-runs what it stopped.
-    A completion turn's message is tagged ``PROVENANCE_BACKGROUND``.
+14. **A worker's outcome reaches a running turn or becomes a turn of its own, never both, never neither, never as
+    the user's words, and never as the request a reviewer judges against.** It travels as a ``BACKGROUND`` message,
+    which ``close`` hands back undrained like a user's (invariant 9), not reported like an agent's (invariant 10):
+    it is work someone asked for, and a sentence would lose it. A workflow turn's bus refuses one, since a planner's
+    rolled-back draft would drain it and keep nothing to owe; it runs as its own turn instead. A delivery that
+    raises owes it. The turn's ``finally`` keeps each one owed (``_owe_results``) on every ending, reactive and
+    unattended alike, rather than re-submitting it: joined to the user's follow-up, a model's text would enter the
+    request auto-approval judges, and run inline it would start a turn from a task that a shutdown, a delete, or a
+    model switch may have cancelled. A completion turn ending before it commits its message owes its own outcome
+    again, so a shutdown or a restart never loses it. ``Assistant._handle`` (``_proactive`` for a firing) starts
+    what is owed only after a turn that ended well, so a stop never re-runs what it stopped. A completion turn's
+    message is tagged ``PROVENANCE_BACKGROUND``.
     (Regressions: ``test_a_background_result_nobody_read_is_resubmitted_not_reported``,
     ``test_an_undrained_user_message_runs_and_a_background_result_is_owed``,
     ``test_a_stopped_turn_owes_its_unread_background_result``,
@@ -341,7 +337,9 @@ Every rule here was learned from a bug. Read them before changing anything in th
     ``test_a_result_arriving_mid_turn_is_delivered_into_it``,
     ``test_two_results_finishing_together_both_reach_the_model``,
     ``test_a_completion_turn_cancelled_before_it_commits_is_owed_not_lost``,
-    ``test_a_stopped_turns_owed_results_wait_for_the_next_good_turn``.)
+    ``test_a_stopped_turns_owed_results_wait_for_the_next_good_turn``,
+    ``test_a_result_arriving_during_a_workflow_turn_runs_as_its_own_turn``,
+    ``test_a_delivery_that_raises_is_owed_and_the_registry_still_empties``.)
 
 Request and ending frames (``TurnRequests``' ``notify``) are scheduled from AIMU's synchronous sink
 onto the event loop as tasks that copy the turn's context. Markers are emitted when a call completes, so
@@ -654,10 +652,10 @@ class TurnRunner:
         turn_events: list[dict] = []
         collector_token = subagent_events.set(turn_events)
         # Shares the turn's list, so a background worker finishing before this turn records lands in it (13).
-        spawns = TurnSpawns(events=turn_events)
+        spawns = TurnSpawns(events=turn_events, approvals=ApprovalLog())
         spawns_token = current_turn_spawns.set(spawns)
         artifacts_token = current_artifacts.set(self._artifact_sink(conversation_id))
-        approvals_token = current_approval_log.set(ApprovalLog())
+        approvals_token = current_approval_log.set(spawns.approvals)
         metrics = TurnMetrics()
         metrics_token = current_metrics.set(metrics)
         # Named before the run so the entry agent's records can be told from a critic's, which is also
@@ -670,19 +668,18 @@ class TurnRunner:
             entry_run_id=entry_run_id,
         )
         requests_token = current_requests.set(requests)
-        # Invariant 8. The request is described rather than raw: a reviewer reads it as the user's own
-        # words, so an attached document's text there would let the document speak for the user. A
-        # completion turn's text is a model's, so it judges against the spawning turn's request instead.
+        # Invariant 8. The request is described rather than raw: a reviewer reads it as the user's own words, so an
+        # attached document's text there would let the document speak for the user. A completion turn's text is a
+        # model's, so it judges against the spawning turn's request instead, and starts no background work (14).
         request = background["request"] if background else attachments.describe(msg.text or "")
-        review_context = ReviewContext(request=request)
+        review_context = ReviewContext(request=request, completion=background is not None)
         review_token = current_review_context.set(review_context)
-        # Open for the turn's whole life so a message typed while it runs reaches it (invariant 9). The
-        # serve loop routes by this conversation's tracker entry, which exists before this line runs, so a
-        # message drained in the same loop step can find the entry with no bus yet;
-        # `Assistant._offer_message` handles that. A late reader is harmless: the bus is append-only.
-        # Carries `review_context` explicitly because a send arrives on the serve loop's task, where this
-        # turn's contextvar is invisible.
-        bus = MessageBus(review_context=review_context)
+        # Open for the turn's whole life so a message typed while it runs reaches it (invariant 9). The serve loop
+        # routes by this conversation's tracker entry, which exists before this line runs, so a message drained in
+        # the same loop step can find the entry with no bus yet; `Assistant._offer_message` handles that. A late
+        # reader is harmless: the bus is append-only. Carries `review_context` because a send arrives on the serve
+        # loop's task, where this turn's contextvar is invisible. A workflow's takes no background result (14).
+        bus = MessageBus(review_context=review_context, takes_background=workflow is None)
         bus_token = current_bus.set(bus)
         self._tracker.attach_bus(conversation_id, bus)
         # Wired on both: the client for events emitted outside a run, and the agent so AIMU installs it as

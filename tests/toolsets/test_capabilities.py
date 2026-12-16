@@ -800,7 +800,9 @@ def _background_state(tmp_path, *, pending=lambda: False):
 
     delivered: list = []
     state = _state(tmp_path)
-    state.background = BackgroundWorkers(deliver=delivered.append, pending=pending, merge_events=lambda *a: None)
+    state.background = BackgroundWorkers(
+        deliver=delivered.append, pending=pending, merge_record=lambda *a: None, owe=lambda *a: None
+    )
     return state, delivered
 
 
@@ -980,3 +982,37 @@ async def test_stop_background_task_stops_one_and_answers_for_unknown_handles(tm
     streaming_conversation.set("other")
     assert "no running background task" in await tools["stop_background_task"]("bg-2")
     await state.background.shutdown()
+
+
+async def test_a_declared_worker_holding_capabilities_cannot_start_background_work(tmp_path, monkeypatch, attended):
+    """Only the entry agent may background: a declared worker's turn has no conversation of its own to report into,
+    and its compose_subagent is built with the same unspent depth as the entry agent's."""
+    _spawn_factory(monkeypatch, lambda: None)
+    state, _ = _background_state(tmp_path)
+    tools = {
+        fn.__name__: fn
+        for fn in make_capability_tools(ToolsetContext(state=state, agent=None, agent_name="researcher"))
+    }
+
+    reply = await tools["compose_subagent"]("r", "t", ["web"], "i", background=True)
+
+    assert "can only be started by the agent the user talks to" in reply
+    assert state.background.running("c1") == []
+    assert "list_background_tasks" not in tools and "stop_background_task" not in tools
+
+
+async def test_background_is_refused_inside_a_completion_turn(tmp_path, monkeypatch):
+    """Work nobody typed must not start more work nobody typed: a chain of results each spawning another worker
+    would run with no one asking."""
+    from kokua.channels.web import streaming_conversation
+    from kokua.core.auto_approval import ReviewContext, current_review_context
+
+    _spawn_factory(monkeypatch, lambda: None)
+    state, _ = _background_state(tmp_path)
+    streaming_conversation.set("c1")
+    current_review_context.set(ReviewContext(request="research X", completion=True))
+
+    reply = await _tools_by_name(state)["compose_subagent"]("r", "t", ["web"], "i", background=True)
+
+    assert "only from a turn the user typed" in reply
+    assert state.background.running("c1") == []

@@ -167,21 +167,29 @@ class ReviewContext:
     conversation's retry loop exhaust another's budget. It carries the request text as well as the
     count because the packet needs both and neither is reachable from ``HumanGate``, which sees a tool
     name and its arguments.
+
+    ``completion`` marks a completion turn, the one turn Kokua starts that opens a context: a person asked for
+    the work whose result it reports, so it is reviewed against that person's request. ``compose_subagent``
+    reads the mark to refuse background work there, so work nobody typed cannot keep starting more.
     """
 
     request: str
     used: int = 0
+    completion: bool = False
 
 
-#: The running turn's review context, opened by ``TurnRunner`` for a *reactive* turn only. Its absence
-#: is load-bearing rather than incidental: an unattended turn opens none, so a gated call in one has no
-#: budget to spend and escalates on the fail-closed path, which is the same answer the proactive branch
-#: of ``HumanGate.approve`` already gives and a second reason for it. Any future turn path that forgets
-#: to open one therefore fails safe rather than reviewing with an unbounded budget and no request text.
-#: The edit that would take that guarantee away is worth naming outright, because it looks like tidying:
-#: adding a ``current_review_context.set(...)`` to the unattended path makes a gated call there
-#: reviewable, and a reviewer may approve it, so a shell command would run in a turn nobody is watching.
-#: The asymmetry is the feature.
+#: The running turn's review context, opened by ``TurnRunner`` for a *reactive* turn and by
+#: ``core/background.py`` for each background worker. Both are work a person asked for: a completion turn
+#: (the reactive turn Kokua starts to report a worker's result) and a worker judge against the request of
+#: the turn the user typed, each with a budget of its own. Its absence is load-bearing rather than
+#: incidental: an unattended turn opens none, so a gated call in one has no budget to spend and escalates
+#: on the fail-closed path, which is the same answer the proactive branch of ``HumanGate.approve`` already
+#: gives and a second reason for it. Any future turn path that forgets to open one therefore fails safe
+#: rather than reviewing with an unbounded budget and no request text. The edit that would take that
+#: guarantee away is worth naming outright, because it looks like tidying: adding a
+#: ``current_review_context.set(...)`` to the unattended path makes a gated call there reviewable, and a
+#: reviewer may approve it, so a shell command would run in a turn nobody is watching. The asymmetry is
+#: the feature.
 current_review_context: ContextVar[Optional[ReviewContext]] = ContextVar("current_review_context", default=None)
 
 

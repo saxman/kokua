@@ -94,8 +94,10 @@ a result the next step depends on. Know the limits before relying on it:
   ([#66](https://github.com/saxman/kokua/issues/66)), not a per-worker value.
 - **Its model cost is not counted in any turn's metrics.**
 - **Images it generates are saved but not shown**; the worker is told to name where they are.
-- **It is refused** in a scheduled (unattended) turn, inside a composed worker, and while a reload or
-  restart is pending. `list_background_tasks` and `stop_background_task` manage what is running.
+- **Only the assistant itself can start one.** It is refused to a composed worker and to a declared
+  worker holding `capabilities`, in a scheduled (unattended) turn, in the turn that reports another
+  background result, and while a reload or restart is pending. `list_background_tasks` and
+  `stop_background_task` manage what is running.
 
 ## When to declare a specialist instead
 

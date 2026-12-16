@@ -17,9 +17,11 @@ A worker runs in a context of its own, built from a copy of the spawning turn's 
 - ``current_review_context`` is a fresh ``ReviewContext`` with a new budget and the *spawning turn's*
   request: a person asked for this work, so a reviewer may answer a gated call for it off screen, judging
   against what that person asked rather than anything a model wrote.
-- ``current_approval_log`` is a fresh ``ApprovalLog``, and ``current_metrics``, ``current_requests``,
-  ``current_bus``, and ``current_turn_spawns`` are ``None``: a finished turn's sinks must not keep
-  growing after they were recorded, and its message bus is closed or about to be.
+- ``current_approval_log`` is a fresh ``ApprovalLog``, handed back to the spawning turn the way the events
+  are (``TurnSpawns.approvals`` until it records, the stored ``approvals`` after), so a replay shows what was
+  decided about the worker's gated calls. ``current_metrics``, ``current_requests``, ``current_bus``, and
+  ``current_turn_spawns`` are ``None``: a finished turn's sinks must not keep growing after they were
+  recorded, and its message bus is closed or about to be.
 - ``current_artifacts`` is ``None`` too. A sink is read once, when its turn records, and places each file
   by the conversation's newest assistant message, so a file published into it after that would be shown
   at the wrong place, never replayed, and would look up the conversation's agent with no pin holding it.
@@ -45,12 +47,13 @@ import itertools
 import logging
 import time
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Awaitable, Callable, Literal, Optional
 
 from kokua.core.approval_log import ApprovalLog, current_approval_log
 from kokua.core.artifacts import current_artifacts
 from kokua.core.auto_approval import ReviewContext, current_review_context
+from kokua.core.conversations import TurnNotFound
 from kokua.core.errors import describe_error
 from kokua.core.messaging import current_bus
 from kokua.core.metrics import current_metrics
@@ -116,11 +119,16 @@ class BackgroundOutcome:
         )
 
 
-def retry_record(record: dict, text: str) -> dict:
+def retry_record(record: Optional[dict], text: str) -> dict:
     """The bus record a retried completion turn carries: the stored ``record`` plus the body its ``text`` was
     framed around, so an outcome owed again re-frames to the same text. A text that does not open with its
-    record's framing (a hand edit) is kept whole as the body, and a record too malformed to frame is carried
-    as it is, for ``TurnRunner.reactive`` to refuse."""
+    record's framing (a hand edit) is kept whole as the body.
+
+    Raises ``TurnNotFound`` for a record missing, or lacking the ``request`` and ``label`` ``TurnRunner.reactive``
+    requires: called before the retry cuts anything, so the old turn is kept rather than replaced by one that
+    ``reactive`` refuses silently."""
+    if not isinstance(record, dict) or not all(isinstance(record.get(key), str) for key in ("request", "label")):
+        raise TurnNotFound("That turn reported a background result whose record is missing, so it cannot be resent.")
     try:
         header = BackgroundOutcome.from_record("", record, "").text()
     except KeyError:
@@ -131,10 +139,11 @@ def retry_record(record: dict, text: str) -> dict:
 
 @dataclass
 class TurnSpawns:
-    """Where a worker's sub-agent events go when it finishes: the spawning turn's own list until that
-    turn records it, and the stored conversation under ``user_index`` after."""
+    """Where a worker's sub-agent events and approval decisions go when it finishes: the spawning turn's own list
+    and log until that turn records them, and the stored conversation under ``user_index`` after."""
 
     events: list[dict]
+    approvals: ApprovalLog = field(default_factory=ApprovalLog)
     user_index: int = -1
     recorded: bool = False
 
@@ -152,7 +161,8 @@ class BackgroundWorker:
     started: float  # time.monotonic()
     task_handle: asyncio.Task  # named so it does not shadow `task`
     events: list[dict]  # its sub-agent events so far, in its own context's list
-    spawns: Optional[TurnSpawns]  # where those events go when it finishes
+    approvals: ApprovalLog  # its approval decisions so far, in its own context's log
+    spawns: Optional[TurnSpawns]  # where both go when it finishes
     discard: bool = False  # set by cancel_conversation: the outcome is dropped, not delivered
 
 
@@ -169,28 +179,36 @@ class UnstartedCompletion:
 
     outcome: BackgroundOutcome
     owe: Callable[[str, BackgroundOutcome], None]
+    ui: "ChannelUI"
     started: bool = False
 
-    async def show(self, ui: "ChannelUI") -> None:
+    async def show(self) -> None:
         """Show the turn's input, which no front end drew because none sent it: a marker appended to a page in view
         (``ChannelUI.background_result``), never a repaint, which would wipe what the page holds that no record
         does. Called by the turn's task before the turn runs, and never raises: a channel failing to show the input
         must not cost the user the result."""
         outcome = self.outcome
         try:
-            await ui.background_result(
+            await self.ui.background_result(
                 outcome.conversation_id, outcome.text(), outcome.to_record(), token=outcome.token
             )
         except Exception:
             logger.warning("Could not show background task %s's result.", outcome.handle, exc_info=True)
 
     def settle(self, task: asyncio.Task) -> None:
+        """Owe the outcome back if the turn never ran, and end the catch-up record ``Assistant._deliver_background``
+        opened for it, which no turn will end now: left open, a switch-in would replay a marker for a turn that
+        never happened."""
         if self.started:
             return
         try:
             self.owe(self.outcome.conversation_id, self.outcome)
         except Exception:
             logger.exception("Background task %s's outcome could not be kept for later.", self.outcome.handle)
+        try:
+            self.ui.end_catch_up(self.outcome.conversation_id)
+        except Exception:
+            logger.warning("Could not end background task %s's catch-up record.", self.outcome.handle, exc_info=True)
 
 
 def deliver_owed(
@@ -223,11 +241,16 @@ class BackgroundWorkers:
         *,
         deliver: Callable[[BackgroundOutcome], None],
         pending: Callable[[], bool],
-        merge_events: Callable[[str, int, list[dict]], None],
+        merge_record: Callable[[str, int, list[dict], dict[str, list[dict]]], None],
+        owe: Callable[[str, BackgroundOutcome], None],
     ) -> None:
         self._deliver = deliver
         self._pending = pending
-        self._merge_events = merge_events
+        # Saves a finished worker's events and approval decisions under its spawning turn once that turn has
+        # recorded (``ConversationBook.merge_worker_record``).
+        self._merge_record = merge_record
+        # Keeps an outcome whose delivery raised, so a failing channel cannot lose it (invariant 14).
+        self._owe = owe
         self._workers: dict[str, BackgroundWorker] = {}
         self._numbers = itertools.count(1)
         self._closing = False
@@ -248,8 +271,9 @@ class BackgroundWorkers:
         handle = f"bg-{next(self._numbers)}"
         spawns = current_turn_spawns.get()
         worker_events: list[dict] = []
+        worker_approvals = ApprovalLog()
         context = contextvars.copy_context()
-        context.run(_isolate, worker_events, request)
+        context.run(_isolate, worker_events, worker_approvals, request)
         task_handle = asyncio.create_task(_work(handle, run), name=f"background {handle}", context=context)
         self._workers[handle] = BackgroundWorker(
             handle=handle,
@@ -259,15 +283,19 @@ class BackgroundWorkers:
             started=time.monotonic(),
             task_handle=task_handle,
             events=worker_events,
+            approvals=worker_approvals,
             spawns=spawns,
         )
-        task_handle.add_done_callback(
-            functools.partial(self._finish, handle, request, spawns, worker_events), context=context
-        )
+        task_handle.add_done_callback(functools.partial(self._finish, handle, request), context=context)
         return handle
 
     def running(self, conversation_id: str) -> list[BackgroundWorker]:
         return [worker for worker in self._workers.values() if worker.conversation_id == conversation_id]
+
+    def live_conversations(self) -> list[str]:
+        """Every conversation with a worker running, once each, oldest worker first: what a reload or restart
+        says it is waiting on, beside the turns in flight."""
+        return list(dict.fromkeys(worker.conversation_id for worker in self._workers.values()))
 
     def stop(self, handle: str, conversation_id: Optional[str] = None) -> bool:
         """Cancel a worker, which delivers a "stopped" outcome, unless its run swallows the cancellation, in
@@ -320,44 +348,49 @@ class BackgroundWorkers:
             worker.task_handle.cancel()
         await self.wait_idle()
 
-    def _finish(
-        self,
-        handle: str,
-        request: str,
-        spawns: Optional[TurnSpawns],
-        worker_events: list[dict],
-        task_handle: asyncio.Task,
-    ) -> None:
-        """Drop the worker from the registry, hand its events to its turn, and deliver its outcome.
+    def _finish(self, handle: str, request: str, task_handle: asyncio.Task) -> None:
+        """Drop the worker from the registry, hand its events and decisions to its turn, and deliver its outcome.
 
         Removed before delivery, so ``deliver`` sees a registry that no longer counts this worker. A discarded
         worker hands off nothing either: its conversation is being deleted. ``deliver`` runs in an empty
         context, because this callback runs in the worker's, and a turn it schedules would otherwise inherit
-        the worker's review context, events list, and streaming conversation.
+        the worker's review context, events list, and streaming conversation. Neither a run escaping ``_work``
+        nor a ``deliver`` that raises costs the user the outcome: the first is delivered as a failure, the
+        second owed.
         """
         worker = self._workers.pop(handle)
         if worker.discard:
             return
+        spawns = worker.spawns
         if spawns is not None and not spawns.recorded:
-            spawns.events.extend(worker_events)
+            spawns.events.extend(worker.events)
+            spawns.approvals.extend(worker.approvals.decisions)
         elif spawns is not None and spawns.user_index >= 0:
             try:
-                self._merge_events(worker.conversation_id, spawns.user_index, worker_events)
+                self._merge_record(worker.conversation_id, spawns.user_index, worker.events, worker.approvals.decisions)
             except Exception:
                 logger.exception("Background task %s's sub-agent events could not be saved.", handle)
-        outcome, body = ("stopped", "") if task_handle.cancelled() else task_handle.result()
         try:
-            delivered = BackgroundOutcome(worker.conversation_id, handle, worker.label, outcome, body, request)
+            outcome, body = ("stopped", "") if task_handle.cancelled() else task_handle.result()
+        except BaseException as exc:  # only what `_work` does not catch reaches here: still an outcome
+            logger.error("Background task %s ended abnormally.", handle, exc_info=exc)
+            outcome, body = "failed", describe_error(exc)
+        delivered = BackgroundOutcome(worker.conversation_id, handle, worker.label, outcome, body, request)
+        try:
             contextvars.Context().run(self._deliver, delivered)
         except Exception:
-            logger.exception("Background task %s's outcome could not be delivered.", handle)
+            logger.exception("Background task %s's outcome could not be delivered; it is owed instead.", handle)
+            try:
+                self._owe(worker.conversation_id, delivered)
+            except Exception:
+                logger.exception("Background task %s's outcome could not be kept for later.", handle)
 
 
-def _isolate(worker_events: list[dict], request: str) -> None:
+def _isolate(worker_events: list[dict], worker_approvals: ApprovalLog, request: str) -> None:
     """Give a worker's context its own per-turn state; the module docstring says why each one."""
     subagent_events.set(worker_events)
     current_review_context.set(ReviewContext(request=request))
-    current_approval_log.set(ApprovalLog())
+    current_approval_log.set(worker_approvals)
     current_metrics.set(None)
     current_requests.set(None)
     current_artifacts.set(None)

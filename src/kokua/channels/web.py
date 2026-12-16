@@ -701,8 +701,8 @@ class WebChannel(BaseWebChannel):
 
         The item its catch-up record replays, token included, so a repaint landing either side of this frame draws
         one marker, not two: the page skips a marker whose token it already holds. Appended rather than repainted,
-        because a repaint wipes what the page holds that no record does (a bubble just typed, a prompt on screen). A conversation out of view gets nothing; its catch-up record is
-        what a switch into it draws.
+        because a repaint wipes what the page holds that no record does (a bubble just typed, a prompt on screen). A
+        conversation out of view gets nothing; its catch-up record is what a switch into it draws.
         """
         if self.active_conversation_id is not None and conversation_id != self.active_conversation_id:
             return

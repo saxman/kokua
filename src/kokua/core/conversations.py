@@ -818,16 +818,25 @@ class ConversationBook:
         session.metadata.setdefault("undelivered", {})[str(user_index)] = list(reports)
         self._store.save(session)
 
-    def merge_subagent_events(self, conversation_id: str, user_index: int, events: list[dict]) -> None:
-        """Save sub-agent cards under a turn that has already been recorded: a background worker's, finishing late.
+    def merge_worker_record(
+        self, conversation_id: str, user_index: int, events: list[dict], approvals: dict[str, list[dict]]
+    ) -> None:
+        """Save a background worker's sub-agent cards and approval decisions under a turn that has already recorded.
 
-        Checked against :meth:`exists` first, for the reason :meth:`record_undelivered` gives: no turn gate is held,
-        and the conversation may have been deleted while the worker ran. An empty list writes nothing.
+        Merged rather than written whole, as :meth:`record_turn_provenance` writes ``approvals``, because the turn's
+        own decisions are already there. Checked against :meth:`exists` first, for the reason
+        :meth:`record_undelivered` gives: no turn gate is held, and the conversation may have been deleted while the
+        worker ran. Nothing to save writes nothing.
         """
-        if user_index < 0 or not events or not self.exists(conversation_id):
+        if user_index < 0 or not (events or approvals) or not self.exists(conversation_id):
             return
         session = self._store.get(conversation_id)
-        _merge_subagent_events(session, user_index, events)
+        if events:
+            _merge_subagent_events(session, user_index, events)
+        if approvals:
+            stored = session.metadata.setdefault("approvals", {}).setdefault(str(user_index), {})
+            for call_id, decisions in approvals.items():
+                stored.setdefault(call_id, []).extend(dict(event) for event in decisions)
         self._store.save(session)
 
     def owe_background(self, conversation_id: str, outcome: BackgroundOutcome) -> None:

@@ -18,6 +18,7 @@ from kokua.core.background import (
     current_turn_spawns,
     retry_record,
 )
+from kokua.core.conversations import TurnNotFound
 from kokua.core.messaging import MessageBus, current_bus
 from kokua.core.metrics import TurnMetrics, current_metrics
 from kokua.core.requests import TurnRequests, current_requests
@@ -30,11 +31,20 @@ class _Harness:
     def __init__(self, *, pending: bool = False):
         self.delivered: list[BackgroundOutcome] = []
         self.merged: list[tuple[str, int, list[dict]]] = []
+        self.merged_approvals: list[tuple[str, int, dict]] = []
+        self.owed: list[BackgroundOutcome] = []
         self.workers = BackgroundWorkers(
             deliver=self.delivered.append,
             pending=lambda: pending,
-            merge_events=lambda cid, index, events: self.merged.append((cid, index, list(events))),
+            merge_record=self._merge,
+            owe=lambda cid, outcome: self.owed.append(outcome),
         )
+
+    def _merge(self, cid: str, index: int, events: list[dict], approvals: dict) -> None:
+        if events:
+            self.merged.append((cid, index, list(events)))
+        if approvals:
+            self.merged_approvals.append((cid, index, dict(approvals)))
 
 
 def _answering(text: str):
@@ -236,7 +246,9 @@ async def test_delivery_runs_outside_the_workers_context():
         seen["events"] = subagent_events.get()
         seen["streaming"] = streaming_conversation.get()
 
-    workers = BackgroundWorkers(deliver=deliver, pending=lambda: False, merge_events=lambda *args: None)
+    workers = BackgroundWorkers(
+        deliver=deliver, pending=lambda: False, merge_record=lambda *args: None, owe=lambda *args: None
+    )
     streaming_conversation.set("c1")
     workers.start("c1", "research", "find papers", "find papers on X", _answering("done"))
     await workers.wait_idle()
@@ -339,16 +351,122 @@ async def test_wait_idle_returns_once_every_worker_has_finished():
     assert sorted(outcome.body for outcome in harness.delivered) == ["bg-1", "bg-2"]
 
 
-async def test_a_delivery_that_raises_is_logged_and_the_registry_still_empties(caplog):
+async def test_a_delivery_that_raises_is_owed_and_the_registry_still_empties(caplog):
+    """A channel failing mid-delivery must not cost the user the result: it is kept for the next start or select."""
+    owed: list[tuple[str, BackgroundOutcome]] = []
+
     def deliver(outcome: BackgroundOutcome) -> None:
         raise RuntimeError("channel gone")
 
-    workers = BackgroundWorkers(deliver=deliver, pending=lambda: False, merge_events=lambda *args: None)
+    workers = BackgroundWorkers(
+        deliver=deliver,
+        pending=lambda: False,
+        merge_record=lambda *args: None,
+        owe=lambda cid, outcome: owed.append((cid, outcome)),
+    )
     workers.start("c1", "research", "find papers", "find papers on X", _answering("done"))
     await workers.wait_idle()
 
     assert workers.running("c1") == []
     assert "channel gone" in caplog.text
+    assert [(cid, outcome.handle, outcome.body) for cid, outcome in owed] == [("c1", "bg-1", "done")]
+
+
+async def test_a_run_escaping_as_a_base_exception_is_still_delivered_as_a_failure():
+    """``_work`` turns an ``Exception`` into an outcome; anything else would raise out of the done callback after the
+    worker left the registry, delivering nothing."""
+    harness = _Harness()
+
+    class Escaped(BaseException):
+        pass
+
+    async def run(handle: str) -> str:
+        raise Escaped("torn down")
+
+    harness.workers.start("c1", "research", "find papers", "find papers on X", run)
+    (worker,) = harness.workers.running("c1")
+    await asyncio.wait([worker.task_handle])
+    await asyncio.sleep(0)
+
+    assert [(outcome.handle, outcome.outcome) for outcome in harness.delivered] == [("bg-1", "failed")]
+    assert "torn down" in harness.delivered[0].body
+    assert harness.workers.running("c1") == []
+
+
+async def test_a_workers_approval_decisions_join_the_log_of_a_turn_that_has_not_recorded():
+    harness = _Harness()
+    spawns = TurnSpawns(events=[])
+    spawns.approvals.record("turn-call", by="user", outcome="allowed", agent="assistant", tool="fs_write.write_file")
+    current_turn_spawns.set(spawns)
+
+    async def run(handle: str) -> str:
+        current_approval_log.get().record(
+            "worker-call", by="reviewer", outcome="allowed", agent="composed:r", tool="compute.execute_python"
+        )
+        return "done"
+
+    harness.workers.start("c1", "research", "find papers", "find papers on X", run)
+    await harness.workers.wait_idle()
+
+    assert set(spawns.approvals.decisions) == {"turn-call", "worker-call"}
+    assert spawns.approvals.decisions["worker-call"][0]["by"] == "reviewer"
+    assert harness.merged_approvals == []
+
+
+async def test_a_workers_approval_decisions_merge_at_the_index_of_a_turn_that_recorded():
+    harness = _Harness()
+    spawns = TurnSpawns(events=[])
+    current_turn_spawns.set(spawns)
+    release = asyncio.Event()
+
+    async def run(handle: str) -> str:
+        current_approval_log.get().record("worker-call", by="user", outcome="denied", agent="composed:r", tool="t.x")
+        await release.wait()
+        return "done"
+
+    harness.workers.start("c1", "research", "find papers", "find papers on X", run)
+    await asyncio.sleep(0)
+    spawns.recorded, spawns.user_index = True, 4
+    release.set()
+    await harness.workers.wait_idle()
+
+    assert spawns.approvals.decisions == {}
+    [(cid, index, approvals)] = harness.merged_approvals
+    assert (cid, index, list(approvals)) == ("c1", 4, ["worker-call"])
+    assert approvals["worker-call"][0]["outcome"] == "denied"
+
+
+async def test_live_conversations_names_each_conversation_with_a_running_worker_once():
+    harness = _Harness()
+    harness.workers.start("c1", "one", "task", "request", _forever())
+    harness.workers.start("c2", "two", "task", "request", _forever())
+    harness.workers.start("c1", "three", "task", "request", _forever())
+
+    assert harness.workers.live_conversations() == ["c1", "c2"]
+    await harness.workers.shutdown()
+
+
+async def test_a_completion_turn_that_never_ran_is_owed_and_its_catch_up_record_ended():
+    """``Assistant._deliver_background`` opened a catch-up record for the turn; nothing else will end it now, and a
+    switch-in would replay a marker for a turn that never happened."""
+    from kokua.core.background import UnstartedCompletion
+
+    outcome = BackgroundOutcome("c1", "bg-1", "r", "answer", "X is fine.", "research X")
+    owed, ended = [], []
+
+    class UI:
+        def end_catch_up(self, conversation_id):
+            ended.append(conversation_id)
+
+    claim = UnstartedCompletion(outcome, owe=lambda cid, kept: owed.append(kept), ui=UI())
+    task = asyncio.create_task(asyncio.sleep(0))
+    task.cancel()
+    await asyncio.wait([task])
+
+    claim.settle(task)
+
+    assert owed == [outcome]
+    assert ended == ["c1"]
 
 
 async def test_the_worker_keeps_the_spawning_conversation_as_its_streaming_conversation():
@@ -407,8 +525,14 @@ def test_a_retried_result_whose_text_does_not_match_its_record_keeps_the_text_wh
     record = {"handle": "bg-1", "label": "r", "outcome": "answer", "request": "research X"}
 
     assert retry_record(record, "hand-edited")["body"] == "hand-edited"
-    # A record too malformed to frame is carried as it is, for `reactive` to refuse.
-    assert retry_record({}, "text") == {"body": "text"}
+    # One `reactive` would accept but that cannot be framed is carried with the text as its body.
+    assert retry_record({"label": "r", "request": "x"}, "text") == {"label": "r", "request": "x", "body": "text"}
+
+
+@pytest.mark.parametrize("record", [None, {}, {"label": "r"}, {"label": "r", "request": 3}])
+def test_a_retried_result_with_no_usable_record_is_refused(record):
+    with pytest.raises(TurnNotFound):
+        retry_record(record, "text")
 
 
 async def test_running_cards_join_a_copy_of_the_metadata_at_their_spawning_turn():
@@ -467,7 +591,7 @@ async def test_a_completion_turns_input_shows_through_the_channel_and_a_failure_
             shown.append((conversation_id, text, record, token))
             raise RuntimeError("the socket went away")
 
-    await UnstartedCompletion(outcome, owe=lambda *_: None).show(UI())
+    await UnstartedCompletion(outcome, owe=lambda *_: None, ui=UI()).show()
 
     assert shown == [("c1", outcome.text(), outcome.to_record(), "background:c1:bg-1")]
     assert "Could not show background task bg-1" in caplog.text

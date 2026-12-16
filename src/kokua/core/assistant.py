@@ -281,7 +281,8 @@ class Assistant:
         self._background = BackgroundWorkers(
             deliver=self._deliver_background,
             pending=lambda: self._lifecycle.pending is not None,
-            merge_events=self._book.merge_subagent_events,
+            merge_record=self._book.merge_worker_record,
+            owe=self._book.owe_background,
         )
         # Conversations a delete is under way on, so a result owed there starts no turn (`_deliver_background`).
         self._deleting: set[str] = set()
@@ -294,7 +295,7 @@ class Assistant:
             tracker=self._tracker,
             note_path=config.lifecycle_note_path,
             stop_serving=self._stop_serving,
-            wait_background=self._background.wait_idle,
+            background=self._background,
         )
         # Cancelled by a carried-out reload or restart to end `run`.
         self._serve_task: Optional[asyncio.Task] = None
@@ -715,7 +716,7 @@ class Assistant:
         interleave either way. It exists because waiting would queue every web control behind it, ``/stop`` included,
         for the length of a model turn; because a cut applied minutes later would take a turn the user never saw with
         it; and because ``TurnRunner.reactive`` fetches its agent before taking the gate, so a turn queued behind the
-        cut would run on the agent the cut drops and stream an answer ``persist`` then discards.
+        cut would run on the agent the cut drops and stream an answer ``persist`` then discards (GitHub issue #1).
 
         ``turn_running`` is handed to the book so the question is asked again inside the hold, closing the
         window between this check and the ``await``. No prompt is withdrawn: a waiting prompt belongs to a
@@ -741,8 +742,9 @@ class Assistant:
         Everything is read before anything is cut, so every refusal deletes nothing: ``LifecyclePending`` first (this
         starts a turn from outside the serve loop, so it needs the serve loop's refusal, invariant 11), then
         ``TurnInFlight``, ``TurnNotFound``, and ``ConversationNotFound`` as ``truncate_conversation`` raises them,
-        ``WorkflowUnavailable``, and ``ImagesUnavailable``. A turn with no recorded workflow reruns as a plain turn. The
-        truncation re-validates inside its hold, which covers the window between the read and the cut.
+        ``WorkflowUnavailable``, ``ImagesUnavailable``, and ``TurnNotFound`` for a completion turn whose record is gone
+        (``retry_record``). A turn with no recorded workflow reruns as a plain turn. The truncation re-validates inside
+        its hold, which covers the window between the read and the cut.
 
         Only the opening message is resent; messages typed into the turn steered a run being discarded. Its attached
         images are resolved back to files, and one whose file is gone is dropped with an alert rather than failing the
@@ -787,7 +789,7 @@ class Assistant:
             # Kokua's words, resent as Kokua's: without the key the turn would tag them as the user's.
             request["opening"] = True
         elif message.get(PROVENANCE_KEY) == PROVENANCE_BACKGROUND:  # a worker's, judged against its request (8)
-            request["background"] = retry_record(metadata.get("background", {}).get(key) or {}, text)
+            request["background"] = retry_record(metadata.get("background", {}).get(key), text)
         recorded_effort = metadata.get("thinking", {}).get(key)
         if workflow is None and isinstance(recorded_effort, str):
             request["thinking"] = recorded_effort
@@ -1328,7 +1330,7 @@ class Assistant:
         self._ui.begin_catch_up(conversation_id, text, token=outcome.token, background=outcome.to_record())
         # With the body, so the turn can owe it again if it ends before committing it (invariant 14).
         msg = ChannelMessage(text=text, metadata={"background": outcome.to_bus_record(), "token": outcome.token})
-        self._submit_turn(msg, conversation_id, claim=UnstartedCompletion(outcome, self._book.owe_background))
+        self._submit_turn(msg, conversation_id, claim=UnstartedCompletion(outcome, self._book.owe_background, self._ui))
 
     def _start_owed_background(self, conversation_id: str) -> bool:
         """Deliver the outcomes ``conversation_id`` is owed, and say whether there were any. Left owed while a
@@ -1475,7 +1477,7 @@ class Assistant:
         nothing, since the request was part of a turn that did not happen.
         """
         if claim is not None:
-            await claim.show(self._ui)
+            await claim.show()
             # The step that can fail before `reactive` owns the outcome; cached now, so `reactive`'s own cannot.
             self._book.agent_for(conversation_id)
             claim.started = True
