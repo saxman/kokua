@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -13,11 +15,13 @@ from aimu.aio.channels.base import Channel, ChannelMessage
 from aimu.models import StreamingContentType
 
 from kokua.core.assistant import Assistant
+from kokua.core.lifecycle import Action
 from kokua.core.messages import PROVENANCE_AGENT, PROVENANCE_MIXED, is_user_turn
 from kokua.core.messaging import ENTRY_SOURCE, EVERYONE, USER, Message, MessageBus, current_bus
 from kokua.core.transcripts import replay_items
 from kokua.core.turn_registry import TurnInfo
 from kokua.core.turns import UNDELIVERED_TEXT_CHARS
+from kokua.scheduling import RunOutcome, current_task
 from kokua.toolsets.planning import PLANNING_WORKFLOW
 from kokua.workflows import Workflow, WorkflowResult
 from tests.channels import (
@@ -1076,7 +1080,7 @@ async def test_proactive_surfaces_errors_and_keeps_the_conversation_it_minted(tm
 async def test_proactive_surfaces_errors_on_the_fallback_path(tmp_path):
     channel = FakeChannel()
     assistant = await Assistant.create(_config(tmp_path), channel, client_factory=lambda cid: _FailingClient([]))
-    assert await assistant._proactive("do it") is None  # swallowed, not raised
+    assert (await assistant._proactive("do it")).outcome == RunOutcome.FAILED  # swallowed, not raised
     assert any("failed" in str(text) for text in channel.sent)
 
 
@@ -3202,6 +3206,105 @@ async def test_a_follow_up_turn_that_fails_is_not_reported_as_the_firing_failing
 
     assert asked == ["the scheduled prompt"]
     assert not [text for text in assistant._ui.channel.sent if "failed" in text]
+
+
+# --- what a firing reports back to the scheduler ----------------------------------------------------
+
+
+async def test_a_firing_reports_completed_with_its_minted_conversation(tmp_path):
+    assistant = await Assistant.create(
+        _config(tmp_path), _ConvCapturingChannel(), client_factory=lambda cid: MockAsyncModelClient(["out"])
+    )
+
+    result = await assistant._turns.proactive("p", task_name="t", task_id="t")
+
+    assert result.outcome == RunOutcome.COMPLETED
+    assert [s.key for s in assistant._book.sessions_for_task("t")] == [result.conversation_id]
+
+
+async def test_a_firing_reports_failed_when_the_run_raises(assistant):
+    async def explode(*args, **kwargs):
+        raise RuntimeError("model exploded")
+
+    assistant._book.agent_for(assistant._active_id).run = explode
+
+    result = await assistant._turns.proactive("p", task_name="t", task_id="t")  # swallowed, not raised
+
+    assert result.outcome == RunOutcome.FAILED
+
+
+async def test_a_stopped_firing_reports_stopped(tmp_path):
+    client = _BlockingStreamClient()
+    assistant = await Assistant.create(_config(tmp_path), _ConvCapturingChannel(), client_factory=lambda c: client)
+
+    run, _ = await _firing(assistant)
+    assistant.stop_task_runs("t1")
+
+    assert (await asyncio.wait_for(run, timeout=2.0)).outcome == RunOutcome.STOPPED
+
+
+async def test_a_cli_fallback_firing_reports_no_conversation(assistant):
+    """The fallback runs in the conversation the user is viewing, which belongs to them, not the task."""
+    result = await assistant._turns.proactive("p", task_name="t", task_id="t")
+
+    assert result.outcome == RunOutcome.COMPLETED
+    assert result.conversation_id is None
+
+
+async def test_current_task_is_set_for_the_firing_and_not_for_its_follow_up_turn(assistant):
+    """The follow-up turn runs a message the user typed, so it is theirs, not the task's."""
+    seen = []
+
+    async def run(text, *args, **kwargs):
+        seen.append(current_task.get())
+        if len(seen) == 1:
+            current_bus.get().send("while you are at it, check the log", sender=USER, to=EVERYONE)
+        return "done"
+
+    assistant._book.agent_for(assistant._active_id).run = run
+    await asyncio.wait_for(assistant._turns.proactive("the scheduled prompt", task_id="t"), timeout=5)
+
+    assert seen == ["t", None]
+    assert current_task.get() is None
+
+
+async def test_finished_at_is_taken_before_a_follow_up_turn(assistant):
+    """A follow-up turn belongs to the user, so its running time is not the firing's."""
+    started = []
+
+    async def run(text, *args, **kwargs):
+        started.append(datetime.now().astimezone())
+        if len(started) == 1:
+            current_bus.get().send("while you are at it, check the log", sender=USER, to=EVERYONE)
+        return "done"
+
+    assistant._book.agent_for(assistant._active_id).run = run
+    result = await asyncio.wait_for(assistant._turns.proactive("the scheduled prompt", task_id="t"), timeout=5)
+
+    assert len(started) == 2
+    assert started[0] <= result.finished_at <= started[1]
+
+
+async def test_the_task_panel_preview_is_the_unframed_prompt(assistant):
+    previews = []
+
+    async def run(*args, **kwargs):
+        previews.append(assistant._tracker.get(assistant._active_id).preview)
+        return "done"
+
+    assistant._book.agent_for(assistant._active_id).run = run
+    await assistant._turns.proactive("framing the task never wrote\n\nown prompt", task_id="t", preview="own prompt")
+
+    assert previews == ["own prompt"]
+
+
+async def test_a_skipped_firing_returns_skipped(assistant):
+    assistant._lifecycle._pending = SimpleNamespace(action=Action.RELOAD)
+
+    result = await assistant._proactive("p", task_name="t", task_id="t")
+
+    assert result.outcome == RunOutcome.SKIPPED
+    assert result.conversation_id is None
 
 
 # --- what a turn records about the messages sent into it ------------------------------------------

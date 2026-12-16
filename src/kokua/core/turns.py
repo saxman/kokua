@@ -308,6 +308,7 @@ import asyncio
 import logging
 import time
 from dataclasses import dataclass, replace
+from datetime import datetime
 from typing import Optional, Union
 from uuid import uuid4
 
@@ -339,6 +340,7 @@ from kokua.core.metrics import TurnMetrics, current_metrics, record_event
 from kokua.core.requests import TurnRequests, current_requests
 from kokua.core.subagents import subagent_events
 from kokua.core.turn_registry import TurnInfo
+from kokua.scheduling import FiringResult, RunOutcome, current_task
 from kokua.workflows import SettingsView, WorkflowContext, is_rich
 
 logger = logging.getLogger(__name__)
@@ -1101,8 +1103,9 @@ class TurnRunner:
         task_name: Optional[str] = None,
         task_id: Optional[str] = None,
         max_conversations: int = 0,
-    ) -> None:
-        """Run an unattended turn with ``prompt`` and surface the result.
+        preview: Optional[str] = None,
+    ) -> FiringResult:
+        """Run an unattended turn with ``prompt``, surface the result, and report how it ended.
 
         The substrate for scheduled tasks: the scheduler fires this with the task's instruction. The
         firing runs in a conversation minted for it and stamped with ``task_id``, so a front end can
@@ -1116,11 +1119,16 @@ class TurnRunner:
 
         A stop (invariant 7) withholds the announce, since there is no output to send the user to; the
         prune and the refreshed list happen as for a run that finished.
+
+        ``preview`` is what the task panel shows for the running firing, so a prompt the caller framed
+        does not crowd out the task's own words; it defaults to ``prompt``.
         """
         spec = self._resolve_target(prompt, task_name, task_id)
         report: Optional[str] = None
+        outcome = RunOutcome.FAILED
+        finished_at: Optional[datetime] = None
         try:
-            stopped = await self._run_unattended(prompt, spec)
+            stopped, finished_at = await self._run_unattended(prompt, spec, preview=preview or prompt)
         except (ModelConnectionError, ModelNotInstalledError) as exc:  # invariant 6
             logger.exception("proactive turn connection error")
             report = f"A scheduled task {_describe_unavailable(exc)}"
@@ -1131,12 +1139,20 @@ class TurnRunner:
             logger.exception("proactive turn error")
             report = f"A scheduled task failed: {describe_error(exc)}"
         else:
+            outcome = RunOutcome.STOPPED if stopped else RunOutcome.COMPLETED
             report = None if stopped else spec.announce
+        result = FiringResult(
+            outcome,
+            # The fallback ran in the user's own conversation, which a task's history must not claim.
+            spec.conversation_id if spec.prunes_for_task else None,
+            finished_at or datetime.now().astimezone(),  # a failure raised past the run's own stamp
+        )
         await self._prune_task_conversations(spec, max_conversations)
         # Every path clears the running marker the run put on its conversation when it started.
         await self._push_conversations()
         if report:
             await self._report(report, spec)
+        return result
 
     async def _prune_task_conversations(self, spec: ProactiveTarget, cap: int) -> None:
         """Keep the firing task's newest ``cap`` conversations and delete the rest, once this run is done.
@@ -1190,11 +1206,13 @@ class TurnRunner:
             task_id=task_id,
         )
 
-    async def _run_unattended(self, prompt: str, spec: ProactiveTarget) -> bool:
-        """Run one unattended turn, returning whether it was stopped instead of allowed to finish.
+    async def _run_unattended(self, prompt: str, spec: ProactiveTarget, *, preview: str) -> tuple[bool, datetime]:
+        """Run one unattended turn, returning whether it was stopped instead of allowed to finish, and when
+        it ended.
 
         The body runs in a child task, which is what a stop cancels, so the scheduler job survives and
-        re-arms (invariant 7).
+        re-arms (invariant 7). The end is stamped before any follow-up turn runs a message the firing
+        never read, since that turn is the user's, not the task's.
         """
         conversation_id = spec.conversation_id
         token = streaming_conversation.set(conversation_id)  # invariant 3
@@ -1202,12 +1220,15 @@ class TurnRunner:
         artifacts_token = current_artifacts.set(self._artifact_sink(conversation_id))
         approvals_token = current_approval_log.set(ApprovalLog())
         proactive_token = proactive_turn.set(True)  # gated tools auto-deny for the whole run
+        # Reset with the rest below, so a follow-up turn is not mistaken for the task's own.
+        task_token = current_task.set(spec.task_id) if spec.task_id is not None else None
         # Opened here rather than in the body, so the child task inherits it and `close` is reached outside
         # the gate hold (invariant 9). No review context: invariant 8.
         bus = MessageBus()
         bus_token = current_bus.set(bus)
         self._book.pin(conversation_id)  # invariant 2
         published_index = _PublishedIndex()
+        stopped = False
         try:
             async with self._gate.turn(conversation_id):  # invariant 1: the firing's only hold
                 handle = RunHandle.start(self._unattended_body(prompt, spec, bus=bus, index=published_index))
@@ -1219,7 +1240,7 @@ class TurnRunner:
                     TurnInfo(
                         handle=handle,
                         started=time.monotonic(),
-                        preview=prompt[:120],
+                        preview=preview[:120],
                         task_id=spec.task_id,
                         bus=bus,
                     ),
@@ -1232,7 +1253,7 @@ class TurnRunner:
                         handle.cancel()  # already cascaded, except if we were cancelled outside the await
                         raise
                     logger.info("scheduled firing in %s was stopped", conversation_id)
-                    return True
+                    stopped = True
                 finally:
                     self._tracker.remove_if(conversation_id, handle)
         finally:
@@ -1249,12 +1270,17 @@ class TurnRunner:
             # Normally already done by `_persist`; this covers a run that raised before reaching it.
             self._ui.end_catch_up(conversation_id)
             proactive_turn.reset(proactive_token)
+            if task_token is not None:
+                current_task.reset(task_token)
             subagent_events.reset(collector_token)
             current_artifacts.reset(artifacts_token)
             current_approval_log.reset(approvals_token)
             streaming_conversation.reset(token)
-        # Reached only by a firing that finished (a stop returns above, a failure raises past); see
-        # invariant 10 for where the report goes.
+        finished_at = datetime.now().astimezone()
+        if stopped:
+            return True, finished_at
+        # Reached only by a firing that finished (a failure raises past); see invariant 10 for where the
+        # report goes.
         await self._report_undeliverable(conversation_id, undeliverable)
         if resubmit:
             # Invariant 9; a failed firing never gets here, so its leftovers are lost.
@@ -1264,7 +1290,7 @@ class TurnRunner:
                 # Not allowed out, where it would read as the firing failing and suppress the announce.
                 # `reactive` reports what it catches, so this is only what escaped it (invariant 6).
                 logger.warning("A message a scheduled firing never read could not be run", exc_info=True)
-        return False
+        return False, finished_at
 
     async def _unattended_body(
         self, prompt: str, spec: ProactiveTarget, *, bus: MessageBus, index: _PublishedIndex
