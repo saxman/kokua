@@ -59,8 +59,6 @@ from kokua.core.subagents import subagent_events
 
 if TYPE_CHECKING:
     from kokua.channels.ui import ChannelUI
-    from kokua.core.conversations import ConversationBook
-    from kokua.core.interaction import HumanGate
 
 logger = logging.getLogger(__name__)
 
@@ -89,6 +87,13 @@ class BackgroundOutcome:
         if self.outcome == "failed":
             return f'[Background task {self.handle} "{self.label}" failed]\n{self.body}'
         return f'[Background task {self.handle} "{self.label}" was stopped before finishing]'
+
+    @property
+    def token(self) -> str:
+        """The id a completion turn's marker goes by on a page, as a typed message's bubble goes by the token the
+        page minted for it, so the turn's ``turn_saved`` can stamp its controls on the marker. Unique per page
+        load, since handles are unique per assistant and a page's assistant lives as long as its connection."""
+        return f"background:{self.conversation_id}:{self.handle}"
 
     def to_record(self) -> dict:
         """What a message carrying this outcome stores beside its text; the body is the text, so it is left out."""
@@ -146,6 +151,8 @@ class BackgroundWorker:
     task: str
     started: float  # time.monotonic()
     task_handle: asyncio.Task  # named so it does not shadow `task`
+    events: list[dict]  # its sub-agent events so far, in its own context's list
+    spawns: Optional[TurnSpawns]  # where those events go when it finishes
     discard: bool = False  # set by cancel_conversation: the outcome is dropped, not delivered
 
 
@@ -158,15 +165,24 @@ class UnstartedCompletion:
     coroutine, and one failing before ``reactive`` never reaches its ``finally``. So ``Assistant._handle`` sets
     ``started`` just before calling ``reactive``, and ``settle``, the turn task's done callback, owes the outcome
     when it was never set.
-
-    ``repaint`` says the turn was started mid-session rather than by a select or a start, whose own repaint
-    already draws its bubble (``CompletionView``).
     """
 
     outcome: BackgroundOutcome
     owe: Callable[[str, BackgroundOutcome], None]
     started: bool = False
-    repaint: bool = False
+
+    async def show(self, ui: "ChannelUI") -> None:
+        """Show the turn's input, which no front end drew because none sent it: a marker appended to a page in view
+        (``ChannelUI.background_result``), never a repaint, which would wipe what the page holds that no record
+        does. Called by the turn's task before the turn runs, and never raises: a channel failing to show the input
+        must not cost the user the result."""
+        outcome = self.outcome
+        try:
+            await ui.background_result(
+                outcome.conversation_id, outcome.text(), outcome.to_record(), token=outcome.token
+            )
+        except Exception:
+            logger.warning("Could not show background task %s's result.", outcome.handle, exc_info=True)
 
     def settle(self, task: asyncio.Task) -> None:
         if self.started:
@@ -192,39 +208,6 @@ def deliver_owed(
                 "Background task %s's owed outcome could not be delivered; still owed.", outcome.handle, exc_info=True
             )
             owe(outcome.conversation_id, outcome)
-
-
-class CompletionView:
-    """Shows a completion turn's input, which no front end drew because no front end sent it.
-
-    A channel that prints as it goes gets a line (``ChannelUI.background_result``). A repainting one is repainted
-    from the turn's catch-up record, which carries the labeled bubble, but only mid-session and only on the
-    conversation in view: a select or a start repaints on its own, and a second repaint racing that one could
-    wipe the prompts it asked. The prompts come down before the repaint and are asked again after it, as on a
-    move of the view (invariant 12 in ``core/turns.py``): the history frame wipes a prompt drawn before it, and a
-    prompt already asked is not asked again, so a worker's call waiting on screen would be left with none.
-    """
-
-    def __init__(
-        self, ui: "ChannelUI", human: "HumanGate", book: "ConversationBook", elapsed: Callable[[str], Optional[float]]
-    ) -> None:
-        self._ui, self._human, self._book, self._elapsed = ui, human, book, elapsed
-
-    async def show(self, conversation_id: str, claim: UnstartedCompletion) -> None:
-        """Called by the turn's task before the turn runs; never raises, since a channel failing to show the input
-        must not cost the user the result."""
-        outcome = claim.outcome
-        try:
-            await self._ui.background_result(outcome.label, outcome.outcome)
-            if not (claim.repaint and self._ui.repaints and conversation_id == self._book.active_id):
-                return
-            self._human.leave(conversation_id)
-            session = self._book.session
-            await self._ui.show_history(session.messages, session.metadata)
-            await self._ui.show_working(self._elapsed(conversation_id))
-            await self._human.show_waiting(conversation_id)
-        except Exception:
-            logger.warning("Could not show background task %s's result.", outcome.handle, exc_info=True)
 
 
 class BackgroundRefused(Exception):
@@ -275,6 +258,8 @@ class BackgroundWorkers:
             task=task,
             started=time.monotonic(),
             task_handle=task_handle,
+            events=worker_events,
+            spawns=spawns,
         )
         task_handle.add_done_callback(
             functools.partial(self._finish, handle, request, spawns, worker_events), context=context
@@ -284,13 +269,33 @@ class BackgroundWorkers:
     def running(self, conversation_id: str) -> list[BackgroundWorker]:
         return [worker for worker in self._workers.values() if worker.conversation_id == conversation_id]
 
-    def stop(self, handle: str) -> bool:
+    def stop(self, handle: str, conversation_id: Optional[str] = None) -> bool:
         """Cancel a worker, which delivers a "stopped" outcome, unless its run swallows the cancellation, in
-        which case it delivers what the run returns. False when it is unknown, finished, or already stopping."""
+        which case it delivers what the run returns. False when it is unknown, finished, or already stopping, or
+        when ``conversation_id`` is given and the worker belongs to another conversation."""
         worker = self._workers.get(handle)
         if worker is None or worker.task_handle.done() or worker.task_handle.cancelling():
             return False
+        if conversation_id is not None and worker.conversation_id != conversation_id:
+            return False
         return worker.task_handle.cancel()
+
+    def with_running_cards(self, conversation_id: str, metadata: dict) -> dict:
+        """``metadata`` with the cards of ``conversation_id``'s running workers added, for a history frame.
+
+        A running worker's events live only in its own list until it finishes, so a repaint (a switch back, a
+        reload) would otherwise draw nothing of its card, and with the card its Stop. Each is added under its
+        spawning turn's stored index, where it will land when it finishes. A worker whose spawning turn has not
+        recorded yet adds nothing: that turn's catch-up record already holds the card's frames. A copy, so the
+        stored record is never touched.
+        """
+        running = [w for w in self.running(conversation_id) if w.spawns is not None and w.spawns.user_index >= 0]
+        if not running:
+            return metadata
+        subagent = {key: list(events) for key, events in (metadata.get("subagent") or {}).items()}
+        for worker in running:
+            subagent.setdefault(str(worker.spawns.user_index), []).extend(worker.events)
+        return {**metadata, "subagent": subagent}
 
     def stop_all(self) -> int:
         """Stop every worker and return how many were stopped: ``/stop`` while a lifecycle request is

@@ -54,7 +54,13 @@ from aimu.sessions import Session
 
 from kokua import attachments, payloads
 from kokua.core.conversations import turn_numbers
-from kokua.core.messages import PROVENANCE_BACKGROUND, PROVENANCE_OPENING, derive_title, message_text
+from kokua.core.messages import (
+    PROVENANCE_BACKGROUND,
+    PROVENANCE_OPENING,
+    background_attribution,
+    derive_title,
+    message_text,
+)
 from kokua.core.transcripts import replay_items, short_time
 
 # The rendered size of a tool call's arguments or result, a sub-agent's own text, or a failure
@@ -777,20 +783,21 @@ def _render_body(
                     lines.extend(block)
             lines.append("")
         if item["type"] == "user":
-            lines.append(f"**{_speaker(item.get('from'), item.get('label'))}:** {item['text']}")
+            lines.append(f"**{_speaker(item)}:** {item['text']}")
         else:
             lines.extend(_render_item(item, max_payload_chars, payloads_path))
         index += 1
     return lines
 
 
-def _speaker(origin: Optional[str], label: Optional[str]) -> str:
-    """Who wrote a turn's opening message: the user, Kokua opening a conversation, or a background task's result,
-    named by its label so two tasks' results read apart."""
-    if origin == "kokua":
+def _speaker(item: dict) -> str:
+    """Who wrote a turn's opening message, from its replay item: the user, Kokua opening a conversation, or a
+    background task's result, named by its handle and label so two tasks' results read apart."""
+    if item.get("from") == "kokua":
         return "Kokua (opening)"
-    if origin == "background":
-        return f"Background task ({label})" if label else "Background task"
+    if item.get("from") == "background":
+        parts = ["Background task", item.get("handle"), f"({item['label']})" if item.get("label") else None]
+        return " ".join(part for part in parts if part)
     return "User"
 
 
@@ -929,9 +936,12 @@ def render_turn_markdown(session: Session, turn: int, *, payloads_path: Path) ->
     user_index = index_of_turn[turn]
     title = session.metadata.get("title") or derive_title(session.messages) or "Untitled conversation"
     provenance = session.messages[user_index].get(PROVENANCE_KEY)
-    origin = {PROVENANCE_OPENING: "kokua", PROVENANCE_BACKGROUND: "background"}.get(provenance)
-    result = (session.metadata.get("background") or {}).get(str(user_index)) or {}
-    speaker = _speaker(origin, result.get("label"))
+    if provenance == PROVENANCE_BACKGROUND:
+        speaker = _speaker(
+            background_attribution((session.metadata.get("background") or {}).get(str(user_index)) or {})
+        )
+    else:
+        speaker = _speaker({"from": "kokua" if provenance == PROVENANCE_OPENING else None})
     lines = [
         f"# {title}: turn {turn}",
         "",

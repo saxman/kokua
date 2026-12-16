@@ -48,8 +48,7 @@ from kokua.config import AssistantConfig
 from kokua.config.schema import BUILTIN_COLLECTION
 from kokua.core import conversation_commands, lifecycle_commands, welcome
 from kokua.core.auto_approval import resolve_auto_approval
-from kokua.core.background import BackgroundOutcome, BackgroundWorkers, UnstartedCompletion, deliver_owed
-from kokua.core.background import CompletionView, retry_record
+from kokua.core.background import BackgroundOutcome, BackgroundWorkers, UnstartedCompletion, deliver_owed, retry_record
 from kokua.core.conversations import UNTITLED, ConversationBook, TurnInFlight
 from kokua.core.diagnostics import diag_report
 from kokua.core.interaction import DecisionWaiting, HumanGate
@@ -284,8 +283,6 @@ class Assistant:
             pending=lambda: self._lifecycle.pending is not None,
             merge_events=self._book.merge_subagent_events,
         )
-        # A completion turn's input, which no front end drew (`_handle`); on the web, a repaint mid-session.
-        self._completions = CompletionView(self._ui, self._human, self._book, self.turn_elapsed)
         # Conversations a delete is under way on, so a result owed there starts no turn (`_deliver_background`).
         self._deleting: set[str] = set()
         self._lifecycle = LifecycleRunner(
@@ -620,10 +617,11 @@ class Assistant:
         """The active conversation's messages (OpenAI format) and metadata, from one store read.
 
         One read, because a background turn's save landing between two reads would pair messages from
-        before it with metadata from after.
+        before it with metadata from after. Running background workers' cards are added to the metadata
+        (``BackgroundWorkers.with_running_cards``), since no record holds them until they finish.
         """
         session = self._session
-        return session.messages, session.metadata
+        return session.messages, self._background.with_running_cards(session.key, session.metadata)
 
     def list_conversations(self) -> list[dict]:
         """All conversations as {id, title, updated_at, active, task_id, running}, most-recently-updated
@@ -1303,11 +1301,12 @@ class Assistant:
         # address a single run.
         return info.bus.send(msg.text or "", sender=USER, to=EVERYONE, token=(msg.metadata or {}).get("token"))
 
-    def stop_background(self, handle: str) -> bool:
-        """Stop one worker, which delivers a "stopped" outcome; False when unknown, finished, or already stopping."""
-        return self._background.stop(handle)
+    def stop_background(self, handle: str, conversation_id: Optional[str] = None) -> bool:
+        """Stop one worker, which delivers a "stopped" outcome; False when unknown, finished, already stopping, or
+        not ``conversation_id``'s."""
+        return self._background.stop(handle, conversation_id)
 
-    def _deliver_background(self, outcome: BackgroundOutcome, *, repaint: bool = True) -> None:
+    def _deliver_background(self, outcome: BackgroundOutcome) -> None:
         """Hand a finished worker's outcome to the running turn, or start a turn of its own (invariant 14).
 
         Synchronous, so nothing changes between a check and its act. Dropped for a conversation deleted or being
@@ -1326,19 +1325,18 @@ class Assistant:
             if info.bus.send(text, sender=BACKGROUND, to=self._config.entry_agent, background=outcome.to_bus_record()):
                 return
         # Opened before the submit, as `_start_opening` does, so a repaint before the turn's first step draws it.
-        self._ui.begin_catch_up(conversation_id, text, background=outcome.to_record())
+        self._ui.begin_catch_up(conversation_id, text, token=outcome.token, background=outcome.to_record())
         # With the body, so the turn can owe it again if it ends before committing it (invariant 14).
-        msg = ChannelMessage(text=text, metadata={"background": outcome.to_bus_record()})
-        claim = UnstartedCompletion(outcome, self._book.owe_background, repaint=repaint)
-        self._submit_turn(msg, conversation_id, claim=claim)
+        msg = ChannelMessage(text=text, metadata={"background": outcome.to_bus_record(), "token": outcome.token})
+        self._submit_turn(msg, conversation_id, claim=UnstartedCompletion(outcome, self._book.owe_background))
 
-    def _start_owed_background(self, conversation_id: str, *, repaint: bool = False) -> bool:
+    def _start_owed_background(self, conversation_id: str) -> bool:
         """Deliver the outcomes ``conversation_id`` is owed, and say whether there were any. Left owed while a
         reload or restart is pending or the assistant is closing, for the next start or select."""
         if self._closing or self._lifecycle.pending is not None or conversation_id in self._deleting:
             return False
         owed = self._book.take_owed_background(conversation_id)
-        deliver_owed(owed, functools.partial(self._deliver_background, repaint=repaint), self._book.owe_background)
+        deliver_owed(owed, self._deliver_background, self._book.owe_background)
         return bool(owed)
 
     async def _run_conversation_command(self, word: str, argument: str) -> None:
@@ -1477,7 +1475,7 @@ class Assistant:
         nothing, since the request was part of a turn that did not happen.
         """
         if claim is not None:
-            await self._completions.show(conversation_id, claim)
+            await claim.show(self._ui)
             # The step that can fail before `reactive` owns the outcome; cached now, so `reactive`'s own cannot.
             self._book.agent_for(conversation_id)
             claim.started = True
@@ -1489,7 +1487,7 @@ class Assistant:
             _opening_slot.reset(slot_token)
         # `reactive` only owes a result its turn left unread; it starts here once a turn ends well (invariant 14).
         if succeeded:
-            self._start_owed_background(conversation_id, repaint=True)
+            self._start_owed_background(conversation_id)
         if slot.opening is None:
             return
         if not succeeded:
@@ -1536,7 +1534,7 @@ class Assistant:
                 await self._report_skipped_firing(pending.action, task_name, task_id)
             raise
         if conversation_id is not None:  # the firing finished; start a result it left unread
-            self._start_owed_background(conversation_id, repaint=True)
+            self._start_owed_background(conversation_id)
 
     async def _report_skipped_firing(self, action: Action, task_name: Optional[str], task_id: Optional[str]) -> None:
         """Say that a scheduled task came due during a reload or restart and did not run.

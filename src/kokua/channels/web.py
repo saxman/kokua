@@ -191,8 +191,11 @@ class _CatchUpRecord:
             if opening:
                 item["from"] = "kokua"
             if background is not None:
-                item["from"] = "background"
-                item.update({key: background[key] for key in ("label", "outcome") if key in background})
+                # Imported here for send_frame's reason: a module-level import of kokua.core runs its
+                # __init__, which imports assistant.py, which imports this module before it has loaded.
+                from kokua.core.messages import background_attribution
+
+                item.update(background_attribution(background))
             self._items.append(item)
         for document in documents or []:
             self._items.append(
@@ -692,6 +695,21 @@ class WebChannel(BaseWebChannel):
         if record is not None:
             items.extend(record.items())
         await self.send_frame({"type": "history", "items": items})
+
+    async def send_background_result(self, conversation_id: str, text: str, record: dict, *, token: str) -> None:
+        """Append a completion turn's marker to the page, if its conversation is the one in view.
+
+        The item its catch-up record replays, token included, so a repaint landing either side of this frame draws
+        one marker, not two: the page skips a marker whose token it already holds. Appended rather than repainted,
+        because a repaint wipes what the page holds that no record does (a bubble just typed, a prompt on screen). A conversation out of view gets nothing; its catch-up record is
+        what a switch into it draws.
+        """
+        if self.active_conversation_id is not None and conversation_id != self.active_conversation_id:
+            return
+        from kokua.core.messages import background_attribution  # at call time, for the cycle in record_user
+
+        item = {"text": text, "ts": _now(), "token": token, **background_attribution(record)}
+        await self.send_frame({"type": "background_result", "item": item})
 
     async def send_notice(self, text: str) -> None:
         """Tell the user something about what they just sent, as a notice rather than as a message.

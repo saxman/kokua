@@ -563,7 +563,8 @@ def test_a_background_result_replays_labeled_not_as_the_user():
 
     [user] = [item for item in replay_items(messages, background={"0": record}) if item["type"] == "user"]
 
-    assert (user["from"], user["label"], user["outcome"]) == ("background", "r", "failed")
+    assert (user["from"], user["handle"], user["label"], user["outcome"]) == ("background", "bg-1", "r", "failed")
+    assert "request" not in user  # the reviewer's, never shown
     assert (user["message_index"], user["turn"]) == (0, 1)
 
 

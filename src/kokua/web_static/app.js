@@ -998,7 +998,9 @@ function addBackgroundControls(card, handle) {
   stop.addEventListener("click", () => {
     if (ws.readyState !== WebSocket.OPEN) return;
     stop.disabled = true;  // once: a second click would only be told the task had already ended
-    ws.send(JSON.stringify({ type: "stop_background", handle }));
+    // The conversation in view is the card's: a switch repaints, which redraws every card it shows.
+    const id = (lastConversations.find((conversation) => conversation.active) || {}).id;
+    ws.send(JSON.stringify({ type: "stop_background", handle, id }));
   });
   row.append(marker, stop);
   card.outer.insertBefore(row, card.body);
@@ -1382,6 +1384,30 @@ function backgroundOrigin(item) {
   const verb = { answer: "finished", failed: "failed", stopped: "stopped" }[item.outcome];
   if (typeof item.label !== "string" || !verb) return "Background task";
   return `Background task "${item.label}" ${verb}`;
+}
+// A background task's result opening a turn: a compact marker naming the task and how it ended, with the result
+// (the text the model read) folded behind a disclosure. Not a user row: no `>` marker and none of the user's
+// styling, since these are a worker's words. It still opens the turn, so its meta row takes the turn's badge and
+// controls like any opening bubble. One renderer for the replayed item and the live `background_result` frame,
+// so a marker reads the same whether it was watched or reloaded.
+function addBackgroundResult(item) {
+  const el = document.createElement("div");
+  el.className = "bubble background-result";
+  const details = document.createElement("details");
+  const summary = document.createElement("summary");
+  const label = document.createElement("span");
+  label.className = "origin-label";
+  label.textContent = backgroundOrigin(item);
+  summary.appendChild(label);
+  const text = document.createElement("div");
+  text.className = "background-result-text";
+  text.textContent = item.text || "";
+  details.append(summary, text);
+  bubbleBody(el).appendChild(details);
+  stampBubble(el, item.ts);
+  appendToLog(el);
+  autoscroll();
+  return el;
 }
 
 // The welcome note, rendered through the same sanitizing path as any assistant answer. A chip puts its
@@ -2628,6 +2654,19 @@ function handleFrame(event) {
     document.body.appendChild(a);
     a.click();
     a.remove();
+  } else if (frame.type === "background_result") {
+    // A turn the server started on this conversation from a background task's result. Appended, never a
+    // repaint, which would wipe what the page holds that no record does. Its token is what the turn's
+    // `turn_saved` stamps the controls by; a marker whose token this page already holds was drawn by a repaint
+    // that landed first, from the same catch-up item, so it is not drawn twice.
+    const item = frame.item || {};
+    if (!pendingBubbles.has(item.token)) {
+      const marker = addBackgroundResult(item);
+      if (typeof item.token === "string") pendingBubbles.set(item.token, marker);
+    }
+    // The page started nothing, so nothing else says a turn is now running here.
+    setProcessing(true);
+    setWorking(0);
   } else if (frame.type === "turn_saved") {
     // A turn reached the store. Only the transcript on screen can take the control, and only if this
     // is the conversation it belongs to: a background turn's completion must not stamp a branch point
@@ -2724,10 +2763,9 @@ function handleFrame(event) {
         replayTurnStamped = false;
       }
       if (item.type === "user") {
-        const bubble = addBubble("user", item.text, item.ts);
-        // Kokua or a background task wrote this message, so the bubble says so instead of passing as the user's.
+        // Kokua or a background task wrote this message, so it says so instead of passing as the user's.
+        const bubble = item.from === "background" ? addBackgroundResult(item) : addBubble("user", item.text, item.ts);
         if (item.from === "kokua") addOriginLabel(bubble, "Sent by Kokua");
-        else if (item.from === "background") addOriginLabel(bubble, backgroundOrigin(item));
         addTurnBadge(bubble, item.turn);
         stampTurnStart(bubble);
         registerReplayedBubble(bubble, item);
@@ -3361,7 +3399,9 @@ form.addEventListener("submit", (e) => {
   const text = input.value.trim();
   if ((!text && attached.length === 0 && attachedDocuments.length === 0) || ws.readyState !== WebSocket.OPEN) return;
   stickToBottom = true;  // sending snaps back to the bottom to follow the reply
-  subagentCards = {};  // new turn: card ids (reviewer's plan-review-0, ... or a spawn's id) start fresh
+  // New turn: card ids (reviewer's plan-review-0, ... or a spawn's id) start fresh, except a running background
+  // worker's, which outlives the turn that started it and must keep updating the card it opened.
+  subagentCards = Object.fromEntries(Object.entries(subagentCards).filter(([, card]) => card.background));
   const now = new Date();
   // The first bubble this message draws is the turn's opening bubble, whichever it is: an image-only
   // message has no text bubble, so its control has to land on the image instead.

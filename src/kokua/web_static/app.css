@@ -344,6 +344,14 @@ header { display: flex; align-items: center; justify-content: space-between; gap
    one. */
 .bubble.user.mid-turn { margin-top: 10px; }
 .row-marker { flex: none; color: var(--fg-faint); user-select: none; }
+/* A background task's result opening a turn (addBackgroundResult): a compact marker in the user row's place and
+   indent, with the turn's gap above it, but none of a user row's styling, since the words are a worker's. Its
+   result is folded behind the disclosure and dimmed when open. */
+.background-result { max-width: var(--row-measure); margin: 22px 0 2px 14px; display: flex; align-items: baseline;
+  gap: 8px; }
+.background-result summary { cursor: pointer; color: var(--fg-faint); }
+.background-result summary .origin-label { display: inline; margin: 0; }
+.background-result-text { color: var(--fg-dim); margin-top: 4px; }
 /* Inside the body, above the text, for the reason the proactive label is: as a sibling it would be a flex
    track beside the content. A real element rather than generated content so the words are in the DOM. */
 .origin-label { display: block; font-size: 0.72em; text-transform: uppercase; letter-spacing: 0.06em;

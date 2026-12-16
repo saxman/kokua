@@ -5,7 +5,7 @@ frame in :class:`kokua.channels.protocol.RichChannel` has exactly one documented
 plain ``send()`` line, or a no-op), decided once at construction rather than at each of the seventeen
 call sites that used to ask ``getattr(channel, "send_x", None)`` for themselves.
 
-Six capabilities are exposed as named booleans rather than hidden behind a fallback, because they
+Five capabilities are exposed as named booleans rather than hidden behind a fallback, because they
 are not "call it if present" -- they change what the core *does*:
 
 ``supports_conversations``
@@ -23,9 +23,6 @@ are not "call it if present" -- they change what the core *does*:
 ``replays_decisions``
     Whether a conversation's repaint draws the approval decisions recorded while its turn ran. The
     approval gate leaves an escalation made off screen to that repaint rather than drawing it twice.
-``repaints``
-    Whether the channel redraws a conversation whole. A redraw wipes the prompts on screen, so the core
-    takes them down before one it starts itself and asks them again after.
 """
 
 from __future__ import annotations
@@ -96,6 +93,7 @@ class ChannelUI:
         self._history = getattr(channel, "send_history", None)
         self._working = getattr(channel, "send_working", None)
         self._turn_saved = getattr(channel, "send_turn_saved", None)
+        self._background_result = getattr(channel, "send_background_result", None)
         self._turn = getattr(channel, "send_turn", None)
         self._message_frame = getattr(channel, "send_message_frame", None)
 
@@ -199,21 +197,19 @@ class ChannelUI:
         if self._history is not None:
             await self._history(messages, metadata)
 
-    @property
-    def repaints(self) -> bool:
-        """Whether :meth:`show_history` redraws anything; the terminal prints as it goes and has no view to replace."""
-        return self._history is not None
+    async def background_result(self, conversation_id: str, text: str, record: dict, *, token: str) -> None:
+        """Show a completion turn's input as it starts: a background task's result, which no front end drew.
 
-    async def background_result(self, label: str, outcome: str) -> None:
-        """Say that a background task's result is starting a turn, where nothing else shows that turn's input.
-
-        A repainting channel draws the input as a labeled bubble from the turn's catch-up record, so this is a
-        no-op there. The terminal never replays that record, so it prints the bubble's label as a line, or the
-        reply that follows would arrive from nowhere.
+        A channel with the frame appends a marker for it (``record`` names the task and how it ended; ``token``
+        lets the turn's ``turn_saved`` find the marker) to the conversation, if it is the one in view. Appended
+        rather than repainted, since a repaint wipes what the page holds that no record does. Any other channel
+        prints the marker's words as a line, or the reply that follows would arrive from nowhere.
         """
-        if self._history is None:
-            verb = {"answer": "finished", "failed": "failed"}.get(outcome, "stopped")
-            await self.send(f'Background task "{label}" {verb}.')
+        if self._background_result is not None:
+            await self._background_result(conversation_id, text, record, token=token)
+            return
+        verb = {"answer": "finished", "failed": "failed"}.get(record.get("outcome"), "stopped")
+        await self.send(f'Background task "{record.get("label")}" {verb}.')
 
     async def offer_welcome(self, note: dict) -> None:
         """Say the first-run welcome in words, then list its suggestions as lines to type.

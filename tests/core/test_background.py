@@ -409,3 +409,65 @@ def test_a_retried_result_whose_text_does_not_match_its_record_keeps_the_text_wh
     assert retry_record(record, "hand-edited")["body"] == "hand-edited"
     # A record too malformed to frame is carried as it is, for `reactive` to refuse.
     assert retry_record({}, "text") == {"body": "text"}
+
+
+async def test_running_cards_join_a_copy_of_the_metadata_at_their_spawning_turn():
+    """A history frame's metadata gains each running worker's card at the index it will be stored under; a worker
+    whose spawning turn has not recorded adds nothing, since that turn's catch-up record holds its frames."""
+    harness = _Harness()
+    release = asyncio.Event()
+
+    async def run(handle):
+        subagent_events.get().append({"id": handle, "status": "running"})
+        await release.wait()
+        return "done"
+
+    for spawns in (TurnSpawns(events=[], user_index=2, recorded=True), TurnSpawns(events=[])):
+        token = current_turn_spawns.set(spawns)
+        try:
+            harness.workers.start("c1", "r", "task", "request", run)
+        finally:
+            current_turn_spawns.reset(token)
+    harness.workers.start("c2", "r", "task", "request", run)  # another conversation's
+    await asyncio.sleep(0)
+    stored = {"title": "T", "subagent": {"2": [{"id": "s0", "status": "done"}]}}
+
+    view = harness.workers.with_running_cards("c1", stored)
+    release.set()
+    await harness.workers.wait_idle()
+
+    assert view["subagent"] == {"2": [{"id": "s0", "status": "done"}, {"id": "bg-1", "status": "running"}]}
+    assert view["title"] == "T"
+    assert stored["subagent"] == {"2": [{"id": "s0", "status": "done"}]}
+    assert harness.workers.with_running_cards("c1", stored) is stored  # nothing running: nothing copied
+
+
+async def test_a_stop_naming_another_conversation_reaches_no_worker():
+    harness = _Harness()
+
+    async def run(handle):
+        await asyncio.Event().wait()
+
+    handle = harness.workers.start("c1", "r", "task", "request", run)
+
+    assert harness.workers.stop(handle, "c2") is False
+    assert harness.workers.stop(handle, "c1") is True
+    await harness.workers.wait_idle()
+    assert [outcome.outcome for outcome in harness.delivered] == ["stopped"]
+
+
+async def test_a_completion_turns_input_shows_through_the_channel_and_a_failure_costs_nothing(caplog):
+    from kokua.core.background import UnstartedCompletion
+
+    outcome = BackgroundOutcome("c1", "bg-1", "r", "answer", "X is fine.", "research X")
+    shown = []
+
+    class UI:
+        async def background_result(self, conversation_id, text, record, *, token):
+            shown.append((conversation_id, text, record, token))
+            raise RuntimeError("the socket went away")
+
+    await UnstartedCompletion(outcome, owe=lambda *_: None).show(UI())
+
+    assert shown == [("c1", outcome.text(), outcome.to_record(), "background:c1:bg-1")]
+    assert "Could not show background task bg-1" in caplog.text

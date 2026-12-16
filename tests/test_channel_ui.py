@@ -728,18 +728,22 @@ async def test_offer_welcome_noop_with_history_frame():
     assert channel.sent == []
 
 
-async def test_a_background_result_prints_a_line_only_where_nothing_repaints():
-    """The terminal never replays the turn's catch-up record, so the bubble's label is its only sign of the turn."""
+async def test_a_background_result_is_a_frame_where_offered_and_a_line_everywhere_else():
+    """The terminal never replays the turn's catch-up record, so the marker's words are its only sign of the turn."""
 
-    class Repainting(BareChannel):
-        async def send_history(self, messages, metadata=None) -> None:
-            pass
+    class Marking(BareChannel):
+        def __init__(self):
+            super().__init__()
+            self.markers = []
 
-    plain, rich = BareChannel(), Repainting()
+        async def send_background_result(self, conversation_id, text, record, *, token):
+            self.markers.append((conversation_id, text, record["label"], token))
 
-    await ChannelUI(plain).background_result("r", "failed")
-    await ChannelUI(rich).background_result("r", "failed")
+    plain, rich = BareChannel(), Marking()
+    record = {"handle": "bg-1", "label": "r", "outcome": "failed", "request": "research X"}
+
+    await ChannelUI(plain).background_result("c1", "[...]", record, token="t")
+    await ChannelUI(rich).background_result("c1", "[...]", record, token="t")
 
     assert plain.sent == ['Background task "r" failed.']
-    assert rich.sent == []
-    assert (ChannelUI(plain).repaints, ChannelUI(rich).repaints) == (False, True)
+    assert (rich.sent, rich.markers) == ([], [("c1", "[...]", "r", "t")])

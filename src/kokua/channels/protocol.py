@@ -209,6 +209,10 @@ class RichChannel(Protocol):
         passed only for a turn whose first message Kokua wrote, and ``background`` (the worker's outcome record,
         whose ``label`` and ``outcome`` a page shows) only for a turn whose input is a background worker's result."""
 
+    async def send_background_result(self, conversation_id: str, text: str, record: dict, *, token: str) -> None:
+        """Append a marker for a completion turn's input (a background task's result) to ``conversation_id`` if it is
+        the conversation in view: the item its catch-up record replays, so a live marker and a replayed one match."""
+
     def end_catch_up(self, conversation_id: str) -> None:
         """Stop recording: the turn's output is in the store, or the turn ended without getting there."""
 

@@ -34,6 +34,7 @@ from kokua.core.messages import (
     PROVENANCE_BACKGROUND,
     PROVENANCE_MIXED,
     PROVENANCE_OPENING,
+    background_attribution,
     message_text,
 )
 
@@ -481,9 +482,10 @@ def replay_items(
 
     ``background`` is keyed the same way and holds a completion turn's outcome record (``core/background.py``):
     a turn whose opening message is a background worker's result rather than anything the user typed. Its user
-    item carries ``from: "background"`` and, from the record, the worker's ``label`` and ``outcome``, so a
-    renderer can say whose words these are and how the task ended. A message tagged as a result whose record is
-    missing still carries the ``from``: the tag rides the message, and it alone says the words are not the user's.
+    item carries ``from: "background"`` and, from the record, the worker's ``handle``, ``label``, and ``outcome``
+    (``messages.background_attribution``), so a renderer can say whose words these are and how the task ended. A
+    message tagged as a result whose record is missing still carries the ``from``: the tag rides the message, and it
+    alone says the words are not the user's.
 
     ``welcome`` is the first-run note (``metadata["welcome"]``: ``text``, ``suggestions``, ``ts``), which is
     display-only like ``lifecycle`` and emitted first as a ``welcome`` item. Its ``suggestions`` are dropped
@@ -767,9 +769,7 @@ def replay_items(
                     # turn-opening user item: the tag is for attribution, not for dropping the turn.
                     item["from"] = "kokua"
                 elif provenance == PROVENANCE_BACKGROUND:
-                    item["from"] = "background"
-                    result = background.get(str(index)) or {}
-                    item.update({key: result[key] for key in ("label", "outcome") if key in result})
+                    item.update(background_attribution(background.get(str(index)) or {}))
                 add(item, ts)
             for document in documents:  # attached documents, a chip each under the bubble, never their text
                 # Opens the turn when the message carried no typed words, as an uploaded image does below.

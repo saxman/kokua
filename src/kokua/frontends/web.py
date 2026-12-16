@@ -943,10 +943,12 @@ def build_app(
                     if control["type"] == "get_collections":
                         refresh_collections()
                         continue
-                    # A background card's Stop. Nothing is repainted: the worker's "stopped" outcome is what
-                    # reports the stop, as a turn of its own. A worker already gone has nothing to stop.
+                    # A background card's Stop, naming the conversation the card was drawn in so it cannot reach
+                    # another's worker. Nothing is repainted: the worker's "stopped" outcome is what reports the stop,
+                    # as a turn of its own. A worker already gone has nothing to stop.
                     if control["type"] == "stop_background":
-                        if not assistant.stop_background(str(control.get("handle", ""))):
+                        handle, conversation_id = str(control.get("handle", "")), str(control.get("id", ""))
+                        if not assistant.stop_background(handle, conversation_id):
                             await channel.send("That background task had already ended.")
                         continue
                     if control["type"] == "task":

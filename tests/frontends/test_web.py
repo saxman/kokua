@@ -2183,15 +2183,15 @@ def test_the_web_front_end_routes_a_stop_background_control(tmp_path, monkeypatc
 
     asked = []
 
-    def stop_background(self, handle):
-        asked.append(handle)
+    def stop_background(self, handle, conversation_id=None):
+        asked.append((handle, conversation_id))
         return stopped
 
     monkeypatch.setattr(Assistant, "stop_background", stop_background)
     app = build_app(_config(tmp_path), client_factory=lambda cid: MockAsyncModelClient([]))
     with TestClient(app).websocket_connect("/ws") as ws:
         _drain_until_limit(ws, "collections")
-        ws.send_text(json.dumps({"type": "stop_background", "handle": "bg-3"}))
+        ws.send_text(json.dumps({"type": "stop_background", "handle": "bg-3", "id": "c1"}))
         # A second control whose reply is known, so everything the first one sent is collected before it.
         ws.send_text(json.dumps({"type": "retry", "id": "nope", "message_index": 42}))
         seen = []
@@ -2201,7 +2201,8 @@ def test_the_web_front_end_routes_a_stop_background_control(tmp_path, monkeypatc
             if frame["type"] == "message" and "retry" in frame["text"]:
                 break
 
-    assert asked == ["bg-3"]
+    # The card's conversation rides along, so a Stop can never reach another conversation's worker.
+    assert asked == [("bg-3", "c1")]
     assert [frame["text"] for frame in seen[:-1] if frame["type"] == "message"] == replies
     assert "history" not in [frame["type"] for frame in seen]
 
@@ -5005,6 +5006,7 @@ async def test_a_completion_turns_catch_up_item_is_labeled_as_the_workers():
         "text": '[Background task bg-1 "r" finished]\nX.',
         "ts": item["ts"],
         "from": "background",
+        "handle": "bg-1",
         "label": "r",
         "outcome": "answer",
     }
@@ -5025,73 +5027,91 @@ async def _web_assistant(tmp_path):
     return assistant, ws
 
 
-async def test_a_completion_turn_on_the_viewed_conversation_repaints_it_mid_session(tmp_path):
-    """Nothing else repaints a page that is already showing the conversation, so the result's labeled bubble
-    would otherwise appear only on the next switch or reload."""
+async def test_a_completion_turn_on_the_viewed_conversation_appends_its_marker_without_repainting(tmp_path):
+    """Nothing else draws the input of a turn the server started, and a repaint would wipe what the page holds that
+    no record does (a running worker's latest frames, a bubble just typed), so the marker is appended live."""
     from kokua.core.background import BackgroundOutcome
     from tests.helpers import settle_background
 
     assistant, ws = await _web_assistant(tmp_path)
     viewed = assistant.active_id
+    outcome = BackgroundOutcome(viewed, "bg-1", "r", "answer", "X is fine.", "research X")
 
-    assistant._deliver_background(BackgroundOutcome(viewed, "bg-1", "r", "answer", "X is fine.", "research X"))
+    assistant._deliver_background(outcome)
     await settle_background(assistant)
 
     types = [frame["type"] for frame in ws.frames]
-    history = ws.frames[types.index("history")]
-    [user] = [item for item in history["items"] if item["type"] == "user"]
-    assert (user["from"], user["label"], user["outcome"]) == ("background", "r", "answer")
-    # Before the reply, which streams below the bubble, and with the working indicator behind it.
-    assert types.index("history") < types.index("working") < types.index("done")
-    assert types.count("history") == 1
+    assert "history" not in types
+    marker = ws.frames[types.index("background_result")]["item"]
+    assert marker == {
+        "text": outcome.text(),
+        "ts": marker["ts"],
+        "token": outcome.token,
+        "from": "background",
+        "handle": "bg-1",
+        "label": "r",
+        "outcome": "answer",
+    }
+    # Before the reply, which streams below it; the turn's save names the marker, so its controls land on it.
+    assert types.index("background_result") < types.index("done")
+    assert ws.frames[types.index("turn_saved")]["token"] == outcome.token
 
 
-async def test_a_completion_turns_repaint_takes_the_prompts_down_first_and_asks_them_after(tmp_path):
-    """The history frame wipes a prompt drawn before it, and a prompt already asked is not asked again, so a
-    worker's call waiting on screen would otherwise be left with no prompt (invariant 12)."""
-    from kokua.core.background import BackgroundOutcome
-    from tests.helpers import settle_background
-
-    assistant, ws = await _web_assistant(tmp_path)
-    viewed = assistant.active_id
-    order = []
-    leave, show = assistant._human.leave, assistant._human.show_waiting
-
-    def record_leave(conversation_id):
-        order.append(("leave", conversation_id, len(ws.frames)))
-        leave(conversation_id)
-
-    async def record_show(conversation_id):
-        order.append(("show", conversation_id, len(ws.frames)))
-        await show(conversation_id)
-
-    assistant._human.leave, assistant._human.show_waiting = record_leave, record_show
-    assistant._deliver_background(BackgroundOutcome(viewed, "bg-1", "r", "answer", "X is fine.", "research X"))
-    await settle_background(assistant)
-
-    history_at = next(i for i, frame in enumerate(ws.frames) if frame["type"] == "history")
-    [(_, left, left_at), (_, shown, shown_at)] = [entry for entry in order if entry[1] == viewed]
-    assert (left, shown) == (viewed, viewed)
-    assert left_at <= history_at < shown_at
-
-
-async def test_a_completion_turn_off_screen_or_from_a_select_sends_no_repaint_of_its_own(tmp_path):
-    """Off screen there is nothing to draw; a select is repainted by the front end that asked for it, and a
-    second repaint racing that one could wipe the prompts it asked."""
+async def test_a_completion_turn_off_screen_sends_no_marker(tmp_path):
+    """Its catch-up record is what a switch into the conversation draws."""
     from kokua.core.background import BackgroundOutcome
     from tests.helpers import settle_background
 
     assistant, ws = await _web_assistant(tmp_path)
     first = assistant.active_id
     await assistant.new_conversation()
+
     assistant._deliver_background(BackgroundOutcome(first, "bg-1", "r", "answer", "X is fine.", "research X"))
     await settle_background(assistant)
-    assistant._book.owe_background(first, BackgroundOutcome(first, "bg-2", "s", "answer", "Y.", "research Y"))
 
-    await assistant.select_conversation(first)
+    assert not [frame for frame in ws.frames if frame["type"] in ("background_result", "history")]
+
+
+async def test_a_repaint_draws_a_running_background_workers_card_at_its_spawning_turn(tmp_path):
+    """A running worker's events are in no record until it finishes, so a switch back would otherwise draw nothing
+    of its card, and with the card its Stop."""
+    from kokua.core.background import TurnSpawns, current_turn_spawns
+    from kokua.core.subagents import subagent_events
+    from tests.helpers import settle_background
+
+    assistant, ws = await _web_assistant(tmp_path)
+    viewed = assistant.active_id
+    session = assistant._book.get(viewed)
+    session.messages = [
+        {"role": "user", "content": "research X in the background"},
+        {"role": "assistant", "content": "Started bg-1."},
+    ]
+    assistant._book.save(session)
+    release = asyncio.Event()
+
+    async def run(handle):
+        create = {"id": "s1", "role": "researcher", "task": "look into X", "status": "running"}
+        subagent_events.get().append({**create, "arguments": {"task": "look into X", "background": handle}})
+        await release.wait()
+        return "X is fine."
+
+    # As if started by the turn at index 0, which has since recorded.
+    token = current_turn_spawns.set(TurnSpawns(events=[], user_index=0, recorded=True))
+    try:
+        assistant._background.start(viewed, "r", "look into X", "research X", run)
+    finally:
+        current_turn_spawns.reset(token)
+    await asyncio.sleep(0)
+
+    await assistant._ui.show_history(*assistant.history_view())
+    history = ws.frames[-1]
+    stored = assistant._book.get(viewed).metadata.get("subagent")
+    release.set()
     await settle_background(assistant)
 
-    assert "history" not in [frame["type"] for frame in ws.frames]
+    [card] = [item for item in history["items"] if item["type"] == "subagent"]
+    assert (card["id"], card["status"], card["arguments"]["background"]) == ("s1", "running", "bg-1")
+    assert stored is None  # added to the view only; the store gets the card when the worker finishes
 
 
 async def test_an_ordinary_catch_up_user_item_has_no_sender():

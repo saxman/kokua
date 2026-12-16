@@ -1356,14 +1356,14 @@ _BACKGROUND_SESSION = (
 def test_export_names_a_background_result_by_its_task():
     out = render_markdown(_session(*_BACKGROUND_SESSION))
 
-    assert '**Background task (r):** [Background task bg-1 "r" finished]' in out
+    assert '**Background task bg-1 (r):** [Background task bg-1 "r" finished]' in out
     assert "**User:**" not in out
 
 
 def test_a_single_turn_export_names_a_background_result_by_its_task(tmp_path):
     out = render_turn_markdown(_session(*_BACKGROUND_SESSION), 1, payloads_path=tmp_path)
 
-    assert '**Background task (r):** [Background task bg-1 "r" finished]' in out
+    assert '**Background task bg-1 (r):** [Background task bg-1 "r" finished]' in out
 
 
 def test_export_renders_a_welcome_note_as_kokuas_with_no_messages():
