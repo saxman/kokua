@@ -293,7 +293,12 @@ ENTRY_AGENT_TOOLS = {
     },
     "kokua toolsets/config.py": {"read_config", "update_config"},
     "kokua toolsets/mcp.py": {"add_mcp_server", "remove_mcp_server"},
-    "kokua toolsets/capabilities.py": {"list_capabilities", "compose_subagent"},
+    "kokua toolsets/capabilities.py": {
+        "list_capabilities",
+        "compose_subagent",
+        "list_background_tasks",
+        "stop_background_task",
+    },
     "kokua toolsets/scheduling.py": {
         "schedule_task",
         "list_scheduled_tasks",

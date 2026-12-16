@@ -822,9 +822,9 @@ unconfigured, which is what `email-report` did on the entry agent until the seco
 
 #### The shipped entry agent's inventory
 
-All 57 tools the shipped `[agents.assistant]` table resolves to, and where each comes from. This is what
+All 59 tools the shipped `[agents.assistant]` table resolves to, and where each comes from. This is what
 `config.example.toml` declares, not a fixed list: a different `available` list produces a different set.
-Twenty-eight of the 57 come from AIMU, nearly half, and so are not greppable in this repository (more
+Twenty-eight of the 59 come from AIMU, nearly half, and so are not greppable in this repository (more
 once skills are installed, since AIMU injects a tool per skill script on top of this set), which is why
 this table exists rather than a naming convention alone. The table declares a `resident` list too, so
 only part of the inventory is in the agent's tools from its first turn; the rest arrives when the model
@@ -838,7 +838,7 @@ loads it:
 | `list_conversations`, `read_conversation`, `search_conversations`, `rename_conversation`, `export_conversation`, `start_conversation` | `toolsets/conversations.py` | `conversations` | resident |
 | `get_current_date_and_time`, `convert_time` | AIMU `builtin.time` | `time` | resident |
 | `web_search`, `get_web_content`, `get_webpage_html`, `wikipedia`, `get_weather`, `fetch_page`, `read_page`, `find_in_page` | AIMU `builtin.web` and `make_page_tools` | `web` | resident |
-| `list_capabilities`, `compose_subagent` | `toolsets/capabilities.py` | `capabilities` | deferred, with a pre-load note |
+| `list_capabilities`, `compose_subagent`, `list_background_tasks`, `stop_background_task` | `toolsets/capabilities.py` | `capabilities` | deferred, with a pre-load note |
 | `send_message`, `list_agents` | `toolsets/messaging.py` | `messaging` | deferred |
 | `list_directory`, `read_file` | AIMU `builtin.fs`, its read half | `fs` | deferred |
 | `write_file`, `edit_file` | AIMU `builtin.fs`, its `unscoped` half | `fs_write` | deferred |
@@ -854,8 +854,8 @@ loads it:
 `planning` is resident too and contributes no tools, only its `/plan` workflow and its guidance. Holding
 anything deferred adds AIMU's `available_tools` and `load_tools`, which no toolset provides (a gate names
 them `core.available_tools` and `core.load_tools`). So the agent starts each conversation with twenty-three
-of the 57 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
-19,516 bytes, against 51,154 bytes once every deferred toolset is loaded: 61.8% smaller, on every round of
+of the 59 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
+19,516 bytes, against 52,537 bytes once every deferred toolset is loaded: 62.9% smaller, on every round of
 every turn that loads nothing. It declares no `delegates_to`, so it holds no `spawn_subagent`; an agent
 that does gets one, built by AIMU's `make_async_subagent_tool` and gated as `core.spawn_subagent`.
 

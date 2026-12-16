@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **`generate_image` no longer claims an image was shown when no turn took it.** A background sub-agent has
+  no turn to publish into, so the tool now says the image was saved but not shown, and to tell the user
+  where it is.
+
 - **A composed sub-agent can no longer compose sub-agents of its own by default.**
   `[capabilities].max_depth` now defaults to `1` instead of `3`: the agent holding `compose_subagent`
   still composes workers, but they get neither `compose_subagent` nor `list_capabilities`, and a worker

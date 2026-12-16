@@ -159,11 +159,15 @@ def build(config: AssistantConfig) -> list:
         reference = await asyncio.to_thread(images.adopt_file, config.images_path, Path(written))
         stored = config.images_path / reference.rsplit("/", 1)[1]
         mime = mimetypes.guess_type(stored.name)[0] or "image/png"
-        await publish(reference, filename=_filename_for(prompt, stored.suffix), mime=mime, path=stored)
-        # Reads the file to inline it, so off the loop like the adopt above.
-        result = await asyncio.to_thread(
-            ToolResult, f"Generated image, shown to the user ({reference}).", images=[stored]
+        shown = await publish(reference, filename=_filename_for(prompt, stored.suffix), mime=mime, path=stored)
+        # A background worker has no turn to publish into, so the image is saved but nobody was shown it.
+        reply = (
+            f"Generated image, shown to the user ({reference})."
+            if shown
+            else f"Generated image, saved but not shown to the user ({reference}); tell them where it is."
         )
+        # Reads the file to inline it, so off the loop like the adopt above.
+        result = await asyncio.to_thread(ToolResult, reply, images=[stored])
         yield _final(result)
 
     # Three shapes of one tool, so the model is only ever offered arguments its image model honours.

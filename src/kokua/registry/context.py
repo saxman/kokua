@@ -161,6 +161,8 @@ class LiveState:
     # imports this module -- the same cycle resolve_system_message's docstring works around by importing
     # kokua.core.agents late. Left honestly untyped rather than worked around, unlike observer below.
     conversation_book: Optional[Any] = None
+    # Typed Any for the reason conversation_book is: kokua.core.background is under kokua.core.
+    background: Optional[Any] = None
     turn_running: Optional[Callable[[str], bool]] = None
     # Queues a conversation rename to be written once the calling turn's gate hold is released. A
     # callable rather than the book's own ``retitle`` because a tool runs inside a turn and ``retitle``
