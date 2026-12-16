@@ -329,15 +329,19 @@ Every rule here was learned from a bug. Read them before changing anything in th
     ``finally`` keeps each one owed (``_owe_results``) on every ending, reactive and unattended alike,
     rather than re-submitting it: joined to the user's follow-up, a model's text would enter the request
     auto-approval judges, and run inline it would start a turn from a task that a shutdown, a delete, or
-    a model switch may have cancelled. ``Assistant._handle`` (``_proactive`` for a firing) delivers it once
-    the turn returns. A completion turn's message is tagged ``PROVENANCE_BACKGROUND``.
+    a model switch may have cancelled. A completion turn ending before it commits its message owes its own
+    outcome again, so a shutdown or a restart never loses it. ``Assistant._handle`` (``_proactive`` for a
+    firing) starts what is owed only after a turn that ended well, so a stop never re-runs what it stopped.
+    A completion turn's message is tagged ``PROVENANCE_BACKGROUND``.
     (Regressions: ``test_a_background_result_nobody_read_is_resubmitted_not_reported``,
     ``test_an_undrained_user_message_runs_and_a_background_result_is_owed``,
     ``test_a_stopped_turn_owes_its_unread_background_result``,
     ``test_a_background_result_an_unattended_firing_never_read_is_owed``,
     ``test_a_completion_turns_message_is_tagged_and_its_record_stored``,
     ``test_a_result_arriving_mid_turn_is_delivered_into_it``,
-    ``test_two_results_finishing_together_both_reach_the_model``.)
+    ``test_two_results_finishing_together_both_reach_the_model``,
+    ``test_a_completion_turn_cancelled_before_it_starts_is_owed_not_lost``,
+    ``test_a_stopped_turns_owed_results_wait_for_the_next_good_turn``.)
 
 Request and ending frames (``TurnRequests``' ``notify``) are scheduled from AIMU's synchronous sink
 onto the event loop as tasks that copy the turn's context. Markers are emitted when a call completes, so
@@ -828,6 +832,8 @@ class TurnRunner:
             current_bus.reset(bus_token)
             resubmit, undeliverable = bus.close()
             resubmit = self._owe_results(conversation_id, resubmit)
+            if background is not None and user_index < 0 and not succeeded:  # never committed: owed again (14)
+                self._owe(conversation_id, background, msg.text or "")
             # Here rather than beside the report, so every ending is recorded; caught so a store error
             # neither replaces a propagating cancellation nor skips the resets below (invariant 10).
             try:
@@ -862,13 +868,9 @@ class TurnRunner:
         ended, so there is nobody else to tell. Sender, selector, and text are all named, since no two of
         them identify the message; the text is capped as the record caps it (:func:`_capped_message_text`).
 
-        **A backgrounded turn raises an alert instead of sending, and the comparison is made here.**
-        ``streaming_conversation`` has already been reset, so a muting channel would show the notice in
-        whatever conversation the user moved to, and since the notice is never stored it would be lost.
-        ``alert`` rather than a log, because ``CLIChannel`` does not mute and its user is reading the
-        terminal this turn prints to; ``ChannelUI.alert`` raises a card where there is a card surface and
-        prints where there is not, which is why the text names the conversation in words. No ``group``:
-        two turns in one conversation each losing a message are two things to know, not one to supersede.
+        **A backgrounded turn raises an alert instead of sending** (invariant 10 says why). ``alert`` rather
+        than a log, because ``CLIChannel`` does not mute and prints a card as text, which is why the text names
+        the conversation in words. No ``group``: two turns each losing a message are two things to know.
 
         ``Exception`` is caught and ``CancelledError`` deliberately is not: this await sits ahead of the
         re-submit, so a failing channel must not cost the user their follow-up turn, while a cancellation
@@ -925,23 +927,23 @@ class TurnRunner:
     def _owe_results(self, conversation_id: str, messages: list[Message]) -> list[Message]:
         """Keep each background result in ``messages`` as owed, and return the user's messages.
 
-        Owed rather than run, on every ending (invariant 14): this runs in the turn's ``finally``, where the
-        task may be cancelled by a shutdown, a delete, or a model switch, none of which may start a new turn.
-        Synchronous, so the cancelled path reaches it; each owe is caught, as ``_record_undelivered`` is.
+        Owed rather than run, on every ending (invariant 14): this runs in the turn's ``finally``, where the task
+        may be cancelled, and a cancelled task may not start a turn. Synchronous, so the cancelled path reaches it.
         """
         for message in messages:
-            if message.background is None:
-                continue
-            record = message.background
-            if "body" not in record:
-                # Not dropped: the framed text is a worse body than the worker's own, not a lost one.
-                logger.warning("Background result %s reached the bus with no body.", record.get("handle"))
-            try:
-                body = record.get("body", message.text)
-                self._book.owe_background(conversation_id, BackgroundOutcome.from_record(conversation_id, record, body))
-            except Exception:
-                logger.warning("A background result no run read could not be kept for later.", exc_info=True)
+            if message.background is not None:
+                self._owe(conversation_id, message.background, message.text)
         return [message for message in messages if message.background is None]
+
+    def _owe(self, conversation_id: str, record: dict, text: str) -> None:
+        """Keep one outcome record as owed; with no body, the framed ``text`` stands in (worse, but not lost)."""
+        if "body" not in record:
+            logger.warning("Background result %s arrived with no body.", record.get("handle"))
+        try:
+            body = record.get("body", text)
+            self._book.owe_background(conversation_id, BackgroundOutcome.from_record(conversation_id, record, body))
+        except Exception:
+            logger.warning("A background result no run read could not be kept for later.", exc_info=True)
 
     def _workflow_context(self, agent, msg: ChannelMessage, workflow, conversation_id: str) -> WorkflowContext:
         """One turn's context for ``workflow``.
@@ -1144,13 +1146,10 @@ class TurnRunner:
         return model_label(self._config, self._config.entry_agent)
 
     async def _notify_if_backgrounded(self, conversation_id: str, *, succeeded: bool, failure_reason: str) -> None:
-        """The user switched away before this turn finished: tell them rather than silently updating
-        a conversation they are not looking at.
+        """The user switched away before this turn finished: tell them, since its reply went out muted.
 
-        The reply (or the error message) went out muted, so this notification is the only signal they
-        get. A cancelled turn returns before this point, so it never notifies. On failure the reason
-        rides along, because the muted error message is not persisted and so is not visible on
-        switching back in.
+        A cancelled turn returns before this point, so it never notifies. On failure the reason rides along,
+        because the muted error message is not persisted and so is not visible on switching back in.
         """
         if conversation_id == self._book.active_id:
             return
@@ -1169,8 +1168,8 @@ class TurnRunner:
         task_name: Optional[str] = None,
         task_id: Optional[str] = None,
         max_conversations: int = 0,
-    ) -> str:
-        """Run an unattended turn with ``prompt``, surface the result, and return the conversation it ran in.
+    ) -> Optional[str]:
+        """Run an unattended turn with ``prompt``, surface the result, and return its conversation if it finished.
 
         The substrate for scheduled tasks: the scheduler fires this with the task's instruction. The
         firing runs in a conversation minted for it and stamped with ``task_id``, so a front end can
@@ -1187,6 +1186,7 @@ class TurnRunner:
         """
         spec = self._resolve_target(prompt, task_name, task_id)
         report: Optional[str] = None
+        finished = False
         try:
             stopped = await self._run_unattended(prompt, spec)
         except (ModelConnectionError, ModelNotInstalledError) as exc:  # invariant 6
@@ -1199,13 +1199,14 @@ class TurnRunner:
             logger.exception("proactive turn error")
             report = f"A scheduled task failed: {describe_error(exc)}"
         else:
+            finished = not stopped
             report = None if stopped else spec.announce
         await self._prune_task_conversations(spec, max_conversations)
         # Every path clears the running marker the run put on its conversation when it started.
         await self._push_conversations()
         if report:
             await self._report(report, spec)
-        return spec.conversation_id
+        return spec.conversation_id if finished else None
 
     async def _prune_task_conversations(self, spec: ProactiveTarget, cap: int) -> None:
         """Keep the firing task's newest ``cap`` conversations and delete the rest, once this run is done.

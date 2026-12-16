@@ -4232,3 +4232,53 @@ async def test_a_settings_save_does_not_wait_for_a_background_worker(tmp_path):
         await assistant._background.wait_idle()
 
     assert assistant._config.toolset_settings["planning"]["plan_review"] is True
+
+
+async def test_a_completion_turn_cancelled_before_it_starts_is_owed_not_lost(tmp_path):
+    """Queued on the gate behind a running turn when shutdown cancels it, it never commits its message; owed
+    again with its body, the next start runs it rather than losing the worker's answer."""
+    from aimu.sessions import TinyDBSessionStore
+
+    config = _config(tmp_path)
+    client = _BlockingStreamClient()
+    assistant = await Assistant.create(config, FakeChannel(), client=client)
+    conversation_id = assistant._active_id
+    assistant._submit_turn(message("work"), conversation_id)
+    await asyncio.wait_for(client.started.wait(), timeout=5)
+    running_bus = assistant._tracker.get(conversation_id).bus
+    running_bus.close()  # as a turn ending would, so the outcome cannot be read there and becomes a turn
+    assistant._deliver_background(BackgroundOutcome(conversation_id, "bg-1", "r", "answer", "X is fine.", "research X"))
+    async with asyncio.timeout(5):  # until the completion turn has published its bus, queued on the gate
+        while assistant._tracker.get(conversation_id).bus in (None, running_bus):
+            await asyncio.sleep(0)
+
+    await asyncio.wait_for(assistant.run(), timeout=5)
+
+    store = TinyDBSessionStore(str(config.sessions_path))
+    try:
+        owed = store.get(conversation_id).metadata.get("background_owed", [])
+    finally:
+        store.close()
+    assert [(entry["handle"], entry["body"]) for entry in owed] == [("bg-1", "X is fine.")]
+
+
+async def test_a_stopped_turns_owed_results_wait_for_the_next_good_turn(assistant):
+    """Started after a stop, an owed result would re-run the very turn the user just stopped."""
+    conversation_id = assistant._active_id
+    asked = []
+
+    async def run(text, *args, **kwargs):
+        asked.append(text)
+        if len(asked) == 1:
+            current_bus.get().send("worker text", sender=BACKGROUND, to="assistant", background=dict(_RESULT))
+            raise asyncio.CancelledError()
+        return "done"
+
+    assistant._book.agent_for(conversation_id).run = run
+    await assistant._handle(message("hello"), conversation_id=conversation_id)
+    await settle_background(assistant)
+    assert asked == ["hello"]
+
+    await assistant._handle(message("next"), conversation_id=conversation_id)
+    await settle_background(assistant)
+    assert asked == ["hello", "next", _FRAMED]

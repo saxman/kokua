@@ -649,17 +649,6 @@ class Assistant:
         except Exception:
             logger.warning("Reporting the startup step %s raised.", step, exc_info=True)
 
-    async def _cancel_current_turn(self) -> None:
-        """Cancel the viewed conversation's in-flight turn, if any, and wait for it to persist its partial
-        state. For a model switch, which replaces the client under the turn and so cannot leave it running."""
-        info = self._tracker.get(self._active_id)
-        if info is not None and not info.handle.done:
-            info.handle.cancel()
-            try:
-                await info.handle.task
-            except Exception:
-                pass
-
     async def _move_view[T](self, move: Callable[[], T]) -> T:
         """Leave the viewed conversation, then run ``move``, the book operation that switches the view.
 
@@ -1336,7 +1325,8 @@ class Assistant:
                 return
         # Opened before the submit, as `_start_opening` does, so a repaint before the turn's first step draws it.
         self._ui.begin_catch_up(conversation_id, text, background=outcome.label)
-        self._submit_turn(ChannelMessage(text=text, metadata={"background": outcome.to_record()}), conversation_id)
+        # With the body, so the turn can owe it again if it ends before committing it (invariant 14).
+        self._submit_turn(ChannelMessage(text=text, metadata={"background": outcome.to_bus_record()}), conversation_id)
 
     def _start_owed_background(self, conversation_id: str) -> bool:
         """Deliver the outcomes ``conversation_id`` is owed, and say whether there were any. Left owed while a
@@ -1489,8 +1479,9 @@ class Assistant:
             succeeded = await self._turns.reactive(msg, conversation_id=conversation_id, workflow=workflow, tid=tid)
         finally:
             _opening_slot.reset(slot_token)
-        # `reactive` only owes a result its turn left unread (invariant 14); it starts here, after a stop too.
-        self._start_owed_background(conversation_id)
+        # `reactive` only owes a result its turn left unread; it starts here once a turn ends well (invariant 14).
+        if succeeded:
+            self._start_owed_background(conversation_id)
         if slot.opening is None:
             return
         if not succeeded:
@@ -1536,7 +1527,8 @@ class Assistant:
             if pending is not None:
                 await self._report_skipped_firing(pending.action, task_name, task_id)
             raise
-        self._start_owed_background(conversation_id)  # a result that landed on the firing's bus, unread
+        if conversation_id is not None:  # the firing finished; start a result it left unread
+            self._start_owed_background(conversation_id)
 
     async def _report_skipped_firing(self, action: Action, task_name: Optional[str], task_id: Optional[str]) -> None:
         """Say that a scheduled task came due during a reload or restart and did not run.
