@@ -1746,7 +1746,7 @@ woff2 fonts under `/fonts/`.
 What a turn recorded about its model calls (`core/requests.py`) reaches the page as `request` and
 `ending` frames, on replay as items of the same names, and inside a sub-agent's card as `request` and
 `ending` entries, which can arrive after the card's terminal status and are drawn anyway. A `request`
-renders as a `{ }` button on the round's own output (the last assistant output before it in the log or
+renders as an ⓘ button on the round's own output (the last assistant output before it in the log or
 card body; a round with none gets a small `round-orphan` row), and an `ending` attaches to its run's
 latest round, tinting the button for a wrap-up or error, with an inline line only as the fallback when no
 round exists. The button opens the single `#round-panel` beside the log, whose summary line is drawn from

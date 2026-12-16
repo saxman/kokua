@@ -1008,7 +1008,7 @@ function appendSubagentEntry(card, entry) {
     card.answer = null;
     if (!card.reasoning) card.reasoning = addFoldable("thinking", { kind: "thinking" }, { parent: card.body });
     card.reasoning.body.appendChild(document.createTextNode(entry.text || ""));
-    setFoldLabel(card.reasoning.label, "thinking", "", lineMetric(card.reasoning.body.textContent));
+    setFoldMetric(card.reasoning, lineMetric(card.reasoning.body.textContent));
     return;
   }
   card.reasoning = null;
@@ -1306,15 +1306,16 @@ function stampTurnControls(bubble, messageIndex, conversationId) {
   addRetryControl(bubble, messageIndex, conversationId);
   addTruncateControl(bubble, messageIndex, conversationId);
 }
-// Caption a foldable block on its header line, so the time shows whether collapsed or expanded.
-function stampHeader(header, value) {
+// Caption a foldable block in its hover section, which rides the header line, so the time is there
+// whether the block is collapsed or expanded.
+function stampFoldCaption(meta, value) {
   const t = tsParts(value);
   if (!t) return;
   const span = document.createElement("span");
   span.className = "fold-ts";
   span.textContent = t.label;
   span.title = t.full;
-  header.appendChild(span);
+  meta.appendChild(span);
 }
 
 function addBubble(cls, text, ts) {
@@ -1388,6 +1389,10 @@ function notice(text) { return addBubble("notice", text); }
 // A row with no payload (thinking, continuation, plan) is labelled `no-payload`, because there the
 // kind word is the entire visible line and has to be the row's primary content. Wearing the dimmer
 // secondary styling it takes beside a tool call's arguments, such a row reads as blank space.
+//
+// The metric here is state you should see without asking (a sub-agent's "working…", a call still
+// "running…"). A measurement you look for (a result's size, reasoning's length) goes in the block's
+// hover section instead, through `setFoldMetric`.
 function setFoldLabel(label, kind, payload, metric) {
   label.replaceChildren();
   label.classList.toggle("no-payload", !payload);
@@ -1398,6 +1403,23 @@ function setFoldLabel(label, kind, payload, metric) {
     span.textContent = text;
     label.appendChild(span);
   }
+}
+
+// A tool or thinking block's measurement ("N chars", "N lines"), in its hover section beside the date
+// and round buttons rather than on the label, since it is detail you look for and the label's line is
+// the arguments'. An empty `text` removes it.
+function setFoldMetric(f, text) {
+  let span = f.meta.querySelector(":scope > .fold-metric");
+  if (!text) {
+    if (span) span.remove();
+    return;
+  }
+  if (!span) {
+    span = document.createElement("span");
+    span.className = "fold-metric";
+    f.meta.prepend(span);
+  }
+  span.textContent = text;
 }
 
 // "N lines" for a folded text block. With the body hidden by default this count is the only signal
@@ -1415,7 +1437,10 @@ function isBlank(text) {
 }
 
 // A foldable auxiliary block: a header (identifying label, always visible) over a body (verbose
-// detail, hidden until expanded). Starts collapsed. Returns handles so callers can populate/stream
+// detail, hidden until expanded), with a hover section (`.fold-meta`) riding the header line's right
+// end: the date, a tool or thinking block's measurement, and its round buttons. The section is a
+// sibling of the header rather than inside it because the header is itself the <button> that folds
+// the block, and a button cannot hold another. Starts collapsed. Returns handles so callers can populate/stream
 // into `body` and update `label` (e.g. a sub-agent card whose status changes). `labelParts` is
 // `{kind, payload, metric}`; only the payload ellipsizes, so the arguments belong there.
 // `opts.md` marks the body as markdown-rendered content (drops plain-text pre-wrap; see the .md
@@ -1439,7 +1464,14 @@ function addFoldable(cls, labelParts, opts, ts) {
   setFoldLabel(label, parts.kind, parts.payload, parts.metric);
   header.appendChild(tri);
   header.appendChild(label);
-  stampHeader(header, ts);  // rides the header so it stays visible while collapsed
+  const meta = document.createElement("div");
+  meta.className = "fold-meta";
+  stampFoldCaption(meta, ts);
+  // The section lies over the header's right end, so a click on its date or measurement (anything but
+  // a round button) is a click on the header underneath, as it was before they moved into the section.
+  meta.addEventListener("click", (e) => {
+    if (!e.target.closest("button")) header.click();
+  });
   const body = document.createElement("div");
   body.className = "fold-body" + (opts && opts.md ? " md" : "");
   // `opts.onFirstExpand` fills the body the first time it is opened and never again, so a block
@@ -1456,12 +1488,13 @@ function addFoldable(cls, labelParts, opts, ts) {
     }
   });
   outer.appendChild(header);
+  outer.appendChild(meta);
   outer.appendChild(body);
   // Set before the block lands, because appendToLog decides on landing whether it takes a round button.
   if (opts && Number.isInteger(opts.round)) outer.dataset.round = String(opts.round);
   appendToLog(outer, opts && opts.parent);
   autoscroll();
-  return { outer, header, body, label };
+  return { outer, header, meta, body, label };
 }
 
 // An image in the chat: an uploaded image echoed under the user's turn, or one the assistant
@@ -1757,7 +1790,7 @@ function renderToolOutput(parent, response, opts) {
 }
 
 // --- What the model saw -------------------------------------------------------------------
-// One `{ }` button per model call, on the round's own output, opening a right-hand panel with the round's
+// One ⓘ button per model call, on the round's own output, opening a right-hand panel with the round's
 // two halves: the request the model was sent and the response it returned (a small file, fetched when the
 // round is shown). A single request can be 120 KB at 30k tokens
 // of context and megabytes once images ride along (base64, repeated on every call), so the viewer
@@ -2016,7 +2049,7 @@ function addRound(call, container, rounds, agent) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "round-button";
-  button.textContent = "{ }";
+  button.textContent = "\u24d8";  // ⓘ, details: the round's request and response
   labelRoundButton(button, record, output);
   button.dataset.round = String(record.round);
   button.setAttribute("aria-controls", "round-panel");
@@ -2041,23 +2074,10 @@ function addRound(call, container, rounds, agent) {
 // Put a round's button on `output`, or, with no output, in a small row of its own in `container`.
 function placeRoundButton(record, output, container) {
   const button = record.button;
-  if (output && output.classList.contains("foldable")) {
-    // A foldable's header is itself the <button> that folds it, and a button cannot hold another, so
-    // the round button sits in a slot floated as the card's toolbar instead (see .round-slot); the
-    // count is the room a header reserves when that toolbar has to stay showing (a warn button).
-    let slot = output.querySelector(":scope > .round-slot");
-    if (!slot) {
-      slot = document.createElement("div");
-      slot.className = "round-slot";
-      output.appendChild(slot);
-    }
-    // Info, buttons, timestamp: the caption leaves the header (where it would sit left of the buttons)
-    // and rides the end of the slot, after the buttons, at the same right edge it had.
-    const caption = output.querySelector(":scope > .fold-header > .fold-ts");
-    if (caption) slot.appendChild(caption);
-    slot.insertBefore(button, slot.querySelector(".fold-ts"));
-    output.style.setProperty("--round-buttons", String(slot.children.length));
-  } else if (output) bubbleMetaRow(output).appendChild(button);
+  // A foldable's round button joins its hover section (see addFoldable), where CSS orders it after the
+  // measurement and before the date.
+  if (output && output.classList.contains("foldable")) output.querySelector(":scope > .fold-meta").appendChild(button);
+  else if (output) bubbleMetaRow(output).appendChild(button);
   else {
     output = document.createElement("div");
     output.className = "round-orphan";
@@ -2068,27 +2088,13 @@ function placeRoundButton(record, output, container) {
 }
 
 // Take a round's button off the output holding it, undoing what placeRoundButton did there: an orphan
-// row goes, and a foldable whose slot is left with no button gets its caption back in its header.
+// row goes with it.
 function releaseRoundButton(record) {
   const held = record.output;
   record.button.remove();
   if (!held) return;
   held.classList.remove("round-selected");
-  if (held.classList.contains("round-orphan")) {
-    held.remove();
-    return;
-  }
-  const slot = held.querySelector(":scope > .round-slot");
-  if (!slot) return;
-  if (slot.querySelector(".round-button")) {
-    held.style.setProperty("--round-buttons", String(slot.children.length));
-    return;
-  }
-  const caption = slot.querySelector(".fold-ts");
-  const header = held.querySelector(":scope > .fold-header");
-  if (caption && header) header.appendChild(caption);
-  slot.remove();
-  held.style.removeProperty("--round-buttons");
+  if (held.classList.contains("round-orphan")) held.remove();
 }
 
 // A dispatch result (a tool card, a sub-agent card, a generated image) is the last thing its round
@@ -2296,7 +2302,7 @@ function renderTool(name, args, ts, opts) {
   return f;
 }
 
-// A tool card's result: its size on the header and its output below the arguments.
+// A tool card's result: its size in the hover section and its output below the arguments.
 function fillToolResult(f, opts) {
   // An absent response means no result was recorded (a transcript stored before results were
   // replayed, a turn cut short mid-dispatch); an empty one means the tool returned nothing. Neither
@@ -2309,7 +2315,8 @@ function fillToolResult(f, opts) {
   // expanded.
   const metric = returned ? `${(opts.responseBytes ?? response.length).toLocaleString()} chars` : "";
   f.outer.classList.remove("pending");
-  setFoldLabel(f.label, "tool", f.payload, metric);
+  setFoldLabel(f.label, "tool", f.payload);  // drops "running…"
+  setFoldMetric(f, metric);
   if (returned) {
     renderToolOutput(f.body, response, {
       responseRef: opts && opts.responseRef,
@@ -2346,7 +2353,8 @@ function renderToolResult(frame, ts) {
 function settlePendingTools(pending) {
   for (const f of pending.values()) {
     f.outer.classList.remove("pending");
-    setFoldLabel(f.label, "tool", f.payload, "no result");
+    setFoldLabel(f.label, "tool", f.payload);  // drops "running…"
+    setFoldMetric(f, "no result");
   }
   pending.clear();
 }
@@ -2459,7 +2467,7 @@ function handleFrame(event) {
     // on the header is the only thing that shows reasoning happened, so it grows as tokens land.
     if (!thinkingBlock) thinkingBlock = addFoldable("thinking", { kind: "thinking" }, undefined, new Date());
     thinkingBlock.body.appendChild(document.createTextNode(frame.text));
-    setFoldLabel(thinkingBlock.label, "thinking", "", lineMetric(thinkingBlock.body.textContent));
+    setFoldMetric(thinkingBlock, lineMetric(thinkingBlock.body.textContent));
     autoscroll();
   } else if (frame.type === "tool_requested") {
     // The call is drawn as the tool starts, so a slow one is on screen while it works.
@@ -2712,7 +2720,7 @@ function handleFrame(event) {
       else if (item.type === "thinking") {
         const f = addFoldable("thinking", { kind: "thinking" }, undefined, item.ts);
         f.body.textContent = item.text || "";
-        setFoldLabel(f.label, "thinking", "", lineMetric(item.text));
+        setFoldMetric(f, lineMetric(item.text));
       }
       // A `pending` tool is a call still running in an in-flight turn's catch-up, which its live result fills.
       else if (item.type === "tool" && item.pending) renderToolRequested(item, item.ts);
