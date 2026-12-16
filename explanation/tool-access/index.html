@@ -2335,9 +2335,9 @@ when it is.</p>
 <p>The shipped entry agent keeps <code>memory</code>, <code>profile</code>, <code>config</code>, <code>conversations</code>, <code>planning</code>, <code>time</code>, and <code>web</code>
 resident, the toolsets it reaches for on most turns, and loads <code>documents</code>, <code>skills</code>, <code>mcp</code>,
 <code>scheduling</code>, <code>capabilities</code>, <code>benchmark</code>, <code>messaging</code>, <code>lifecycle</code>, <code>fs</code>, <code>fs_write</code>, and <code>compute</code> on
-demand. Measured as the JSON of every tool spec the model is sent, its tool block is 19,516 bytes for
-twenty-five tools (twenty-three resident, plus the two loaders), against 51,154 bytes with everything loaded:
-61.8% smaller, on every round of every turn that loads nothing. The approval gate covers the same tools whether they are
+demand. Measured as the JSON of every tool spec the model is sent, its tool block is 19,578 bytes for
+twenty-five tools (twenty-three resident, plus the two loaders), against 54,720 bytes with everything loaded:
+64.2% smaller, on every round of every turn that loads nothing. The approval gate covers the same tools whether they are
 resident or deferred. What it costs is a round: a turn that needs a deferred toolset spends one model
 call on <code>load_tools</code> before it can use it. Each model call in the web UI still shows its <code>N tools</code>
 count, which is residency as the model experienced it.</p>

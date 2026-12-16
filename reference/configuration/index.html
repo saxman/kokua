@@ -4533,16 +4533,17 @@ Locked by default.</p>
 </span><span id="__span-19-2"><a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>  config.toml
 </span><span id="__span-19-3"><a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>  data/                  &lt;- data_dir
 </span><span id="__span-19-4"><a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a>    sessions.json        conversations
-</span><span id="__span-19-5"><a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a>    profile.md           your profile, embedded in every turn (see `profile` below)
-</span><span id="__span-19-6"><a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a>    memory/              the memory store
-</span><span id="__span-19-7"><a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a>    documents/           the built-in `kokua` document collection
-</span><span id="__span-19-8"><a id="__codelineno-19-8" name="__codelineno-19-8" href="#__codelineno-19-8"></a>    index/&lt;collection&gt;/  each document collection's search index, a cache rebuilt from the folder
-</span><span id="__span-19-9"><a id="__codelineno-19-9" name="__codelineno-19-9" href="#__codelineno-19-9"></a>    skills/              installed skills
-</span><span id="__span-19-10"><a id="__codelineno-19-10" name="__codelineno-19-10" href="#__codelineno-19-10"></a>    images/              uploaded and generated images, served at /images
-</span><span id="__span-19-11"><a id="__codelineno-19-11" name="__codelineno-19-11" href="#__codelineno-19-11"></a>    attachments/         documents attached to a message, served at /attachments
-</span><span id="__span-19-12"><a id="__codelineno-19-12" name="__codelineno-19-12" href="#__codelineno-19-12"></a>    payloads/            oversized sub-agent tool responses, served at /payloads
-</span><span id="__span-19-13"><a id="__codelineno-19-13" name="__codelineno-19-13" href="#__codelineno-19-13"></a>    downloads/           generated artifacts (PDFs, exported conversation Markdown), served at /download
-</span><span id="__span-19-14"><a id="__codelineno-19-14" name="__codelineno-19-14" href="#__codelineno-19-14"></a>    logs/kokua.log       the rotating diagnostic log
+</span><span id="__span-19-5"><a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a>    task_runs.json       each scheduled task's last 20 runs, for get_task_runs
+</span><span id="__span-19-6"><a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a>    profile.md           your profile, embedded in every turn (see `profile` below)
+</span><span id="__span-19-7"><a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a>    memory/              the memory store
+</span><span id="__span-19-8"><a id="__codelineno-19-8" name="__codelineno-19-8" href="#__codelineno-19-8"></a>    documents/           the built-in `kokua` document collection
+</span><span id="__span-19-9"><a id="__codelineno-19-9" name="__codelineno-19-9" href="#__codelineno-19-9"></a>    index/&lt;collection&gt;/  each document collection's search index, a cache rebuilt from the folder
+</span><span id="__span-19-10"><a id="__codelineno-19-10" name="__codelineno-19-10" href="#__codelineno-19-10"></a>    skills/              installed skills
+</span><span id="__span-19-11"><a id="__codelineno-19-11" name="__codelineno-19-11" href="#__codelineno-19-11"></a>    images/              uploaded and generated images, served at /images
+</span><span id="__span-19-12"><a id="__codelineno-19-12" name="__codelineno-19-12" href="#__codelineno-19-12"></a>    attachments/         documents attached to a message, served at /attachments
+</span><span id="__span-19-13"><a id="__codelineno-19-13" name="__codelineno-19-13" href="#__codelineno-19-13"></a>    payloads/            oversized sub-agent tool responses, served at /payloads
+</span><span id="__span-19-14"><a id="__codelineno-19-14" name="__codelineno-19-14" href="#__codelineno-19-14"></a>    downloads/           generated artifacts (PDFs, exported conversation Markdown), served at /download
+</span><span id="__span-19-15"><a id="__codelineno-19-15" name="__codelineno-19-15" href="#__codelineno-19-15"></a>    logs/kokua.log       the rotating diagnostic log
 </span></code></pre></div>
 <p>Process-level: a <code>/reload</code> keeps the running value, and only <code>/restart</code> applies a new one, writing its
 outcome note to the new location.</p>
@@ -4789,9 +4790,13 @@ cheaper) model than the agent it is reviewing, and the place to read the standar
 rejected against.</p>
 <h2 id="capabilities"><code>[capabilities]</code><a class="headerlink" href="#capabilities" title="Permanent link">&para;</a></h2>
 <p>Capability discovery is a toolset: an agent's <code>available</code> must list <code>capabilities</code> for the agent to see what
-is installed beyond its own tools. It gets two tools. <code>list_capabilities</code> reads the registry, every
-installed capability except this one, which the agent reading it already holds. <code>compose_subagent</code> builds a
-sub-agent holding exactly the capabilities one task needs, and runs it.</p>
+is installed beyond its own tools. The entry agent gets four tools, and a declared worker the first two.
+<code>list_capabilities</code> reads the registry, every installed capability except this one, which the agent reading
+it already holds. <code>compose_subagent</code> builds a sub-agent holding exactly the capabilities one task needs, and
+runs it; with <code>background=True</code> (the entry agent's only) it returns a handle at once and delivers the result
+later. <code>list_background_tasks</code> and <code>stop_background_task</code> show and cancel those. A background worker is
+refused in a scheduled turn, in a turn reporting another background result, and while a reload or restart
+is pending, and a web disconnect cancels it.</p>
 <p>Unlike the sub-agents in <code>[agents.*]</code>, a composed one is not declared anywhere: its capabilities are
 chosen per task from everything installed, except two names it can never be given. <code>skills</code> works only
 on the agent Kokua constructs directly, and <code>capabilities</code> itself would hand it a fresh
@@ -4802,10 +4807,13 @@ and generation defaults, and its tools go through the default <code>[assistant.t
 you first. Composing itself is in neither shipped list, so it does not ask; add
 <code>capabilities.compose_subagent</code> to <code>confirm</code> to gate that too.</p>
 <h3 id="max_depth"><code>max_depth</code><a class="headerlink" href="#max_depth" title="Permanent link">&para;</a></h3>
-<p>How far composition may nest. Default <code>3</code>. Hot.</p>
-<p>At <code>3</code> a chain reaches three sub-agents, and the last of them holds neither <code>compose_subagent</code> nor
-<code>list_capabilities</code>, since a <code>compose_subagent</code> with no way to look up capability names is useless to
-whatever holds it. <code>0</code> switches composing off entirely. The cap is read when <code>compose_subagent</code> is called,
+<p>How far composition may nest. Default <code>1</code>. Hot.</p>
+<p>At <code>1</code> the agent holding <code>compose_subagent</code> may compose sub-agents, and none of them holds
+<code>compose_subagent</code> or <code>list_capabilities</code> itself, so a worker that finds it lacks a capability reports
+back and its caller composes a better-equipped one. Claude Code's sub-agents are bounded the same way.
+At <code>3</code> a chain reaches three sub-agents, and only the last holds neither tool, since a <code>compose_subagent</code>
+with no way to look up capability names is useless to whatever holds it. Each level multiplies what a
+turn costs and nests its cards one level deeper. <code>0</code> switches composing off entirely. The cap is read when <code>compose_subagent</code> is called,
 so an <code>update_config</code> change applies to the next composition with no restart, though a chain already
 running keeps the count it started with.</p>
 <h2 id="github_backup"><code>[github_backup]</code><a class="headerlink" href="#github_backup" title="Permanent link">&para;</a></h2>

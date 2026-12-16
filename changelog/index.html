@@ -2299,6 +2299,51 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 <h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li>
+<p><strong>A composed sub-agent can run in the background</strong> (#67). <code>compose_subagent(..., background=True)</code> returns
+  a handle (<code>bg-1</code>) at once and the turn carries on; <code>list_background_tasks</code> and <code>stop_background_task</code>
+  manage what is running. The result joins a running turn at its next round (a <code>/plan</code> turn excepted, whose
+  rolled-back draft could lose it, so the result waits for the plan to end), or becomes a turn Kokua starts, recorded as a background result and
+  never as the user's words or the request auto-approval judges. The worker and that turn are reviewed
+  against the spawning turn's request, each with its own budget, and the worker's approval decisions are
+  saved with the spawning turn. A result no turn read, or whose delivery failed, is owed: saved in the
+  conversation and delivered after the next turn that ends well, or at the next start or select. The web
+  card shows "Running in the background" with a Stop control and the result as a compact marker; the CLI
+  prints one line; export labels it. Only the entry agent can start one: it is refused to nested composers
+  and declared workers, in scheduled turns, in a turn reporting another result, and while a reload or
+  restart is pending. A reload or restart waits for running workers and names their conversations;
+  deleting a conversation cancels its workers and drops their outcomes. Known limits: a shutdown or web
+  disconnect cancels a running worker, leaving an owed "stopped" outcome (#62); the round cap is the
+  global <code>[assistant].max_iterations</code> (#66); a worker's model cost is counted in no turn's metrics.</p>
+</li>
+<li>
+<p><strong><code>generate_image</code> no longer claims an image was shown when no turn took it.</strong> A background sub-agent has
+  no turn to publish into, so the tool now says the image was saved but not shown, and to tell the user
+  where it is.</p>
+</li>
+<li>
+<p><strong>A composed sub-agent can no longer compose sub-agents of its own by default.</strong>
+  <code>[capabilities].max_depth</code> now defaults to <code>1</code> instead of <code>3</code>: the agent holding <code>compose_subagent</code>
+  still composes workers, but they get neither <code>compose_subagent</code> nor <code>list_capabilities</code>, and a worker
+  missing a capability reports back so its caller can compose another. Nesting multiplied a turn's cost
+  at each level and buried the work in nested cards. A config that sets <code>max_depth</code> keeps its value; set
+  <code>max_depth = 3</code> for the old behavior.</p>
+</li>
+<li><strong>A scheduled run knows it is one, and can look up the runs before it.</strong> Each firing's prompt now opens
+  with a bracketed note naming the task, saying whether the run is scheduled or manual, when it started,
+  and that no one is watching, so a question it asks will not be answered and it should not end on one.
+  The note is part of the stored message, so the transcript shows exactly what the model was sent, and it
+  names <code>get_task_runs</code> only when the run can call it (held, and not gated), saying to load the group first
+  when it is deferred. A new read-only <code>get_task_runs</code> tool
+  (in <code>scheduling</code>) lists a task's previous runs: start and finish time, how each ended (completed,
+  failed, stopped, or skipped for a pending reload), whether it was manual, and its conversation id, so a
+  run that wants "everything since last time" reads its window instead of guessing. History lives in
+  <code>data/task_runs.json</code>, the last 20 runs per task, written when a run ends. It follows a task through a
+  rename and goes when the task is cancelled. No new setting.</li>
+<li><strong>A job armed from inside a turn no longer inherits that turn's context.</strong> A task scheduled, edited,
+  enabled, or run from inside a turn (a chat turn or a firing) carried that turn's context into its job,
+  and each re-arm copied it forward, so a task's follow-up turn could inherit a firing's auto-deny. Every
+  job is now armed from an empty context.</li>
 <li><strong>A model request that stops arriving now fails instead of holding its turn forever.</strong> New
   <code>[assistant].request_timeout_seconds</code> (default <code>600</code>) is a stall timeout on every model client Kokua
   builds or has AIMU build: each agent's, each spawned worker's, the title writer's, the approval reviewer's,

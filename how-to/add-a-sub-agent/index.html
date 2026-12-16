@@ -1031,6 +1031,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#running-a-worker-in-the-background" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running a worker in the background
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1687,6 +1698,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#running-a-worker-in-the-background" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running a worker in the background
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1845,6 +1867,26 @@ memory the model's context needs (<a href="https://docs.ollama.com/faq">Ollama F
 already fills memory will usually serve workers one after another. Set <code>OLLAMA_NUM_PARALLEL</code> and give the
 server that memory if you want them to overlap; otherwise the case for delegating is the caller's
 context, not time.</p>
+<h3 id="running-a-worker-in-the-background">Running a worker in the background<a class="headerlink" href="#running-a-worker-in-the-background" title="Permanent link">&para;</a></h3>
+<p><code>compose_subagent(..., background=True)</code> returns a handle at once and delivers the result later, so a long
+task does not hold the conversation (<a href="../../how-agents-work/delegation/#work-that-outlives-its-turn">how that works</a>).
+Use it for work you do not need before you can go on: a long survey, a slow lookup. Do not use it for
+a result the next step depends on. Know the limits before relying on it:</p>
+<ul>
+<li><strong>A single local model server makes chat wait behind the worker.</strong> Ollama or mlx-lm serving one model
+  handles one request at a time by default, so your next message queues behind the worker's rounds.
+  Backgrounding frees the turn, not the server.</li>
+<li><strong>A web disconnect cancels running workers</strong> (<a href="https://github.com/saxman/kokua/issues/62">#62</a>).
+  Closing the tab loses the work, and the cancelled worker leaves an owed "stopped" outcome; finished results already owed are kept.</li>
+<li><strong>The round cap is the global <code>[assistant].max_iterations</code></strong>
+  (<a href="https://github.com/saxman/kokua/issues/66">#66</a>), not a per-worker value.</li>
+<li><strong>Its model cost is not counted in any turn's metrics.</strong></li>
+<li><strong>Images it generates are saved but not shown</strong>; the worker is told to name where they are.</li>
+<li><strong>Only the assistant itself can start one.</strong> It is refused to a composed worker and to a declared
+  worker holding <code>capabilities</code>, in a scheduled (unattended) turn, in the turn that reports another
+  background result, and while a reload or restart is pending. <code>list_background_tasks</code> and
+  <code>stop_background_task</code> manage what is running.</li>
+</ul>
 <h2 id="when-to-declare-a-specialist-instead">When to declare a specialist instead<a class="headerlink" href="#when-to-declare-a-specialist-instead" title="Permanent link">&para;</a></h2>
 <p>Composing builds a worker per call from whatever the assistant writes in the moment. Declare one in
 <code>config.toml</code> when the role recurs and deserves to be written down once:</p>
@@ -1947,7 +1989,7 @@ composed worker runs under the default <code>[assistant.tools]</code> approval p
   removing the toolset when you mean "never".</li>
 <li><strong>More or less eager:</strong> edit the delegation sentence in <code>[agents.assistant].system_message</code>.
   <code>capabilities</code>' own pre-load note stays as it is.</li>
-<li><strong>How deep:</strong> <code>[capabilities] max_depth</code> (default 3) bounds how many levels of composed workers may
+<li><strong>How deep:</strong> <code>[capabilities] max_depth</code> (default 1) bounds how many levels of composed workers may
   nest.</li>
 </ul>
 <h2 id="making-the-change">Making the change<a class="headerlink" href="#making-the-change" title="Permanent link">&para;</a></h2>

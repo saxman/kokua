@@ -2122,7 +2122,7 @@ one kind of difference:</p>
 conversation is named by its short id):</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>A reload is scheduled and runs once every turn has finished. /reload cancel calls it off.
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>Changed: assistant.model.
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>Waiting for turns still running in: 3f9c2a. /stop ends them.
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>Waiting for turns or background tasks still running in: 3f9c2a. /stop ends them.
 </span></code></pre></div>
 <p>and once the reload has run, the conversation that asked shows:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>Reloaded: the assistant is now running config.toml as it is on disk.
@@ -2154,8 +2154,11 @@ running process importing new code beside modules already loaded is a half-upgra
 reason about. The report names it.</p>
 <h2 id="waiting-for-turns">Waiting for turns<a class="headerlink" href="#waiting-for-turns" title="Permanent link">&para;</a></h2>
 <p>The request runs once every turn has finished: the turn that asked, which saves its reply first, every
-other conversation's turn, the sub-agents inside them, and a scheduled firing already running. There is
-no timeout. A turn waiting on an approval waits as long as the approval does, including one in a
+other conversation's turn, the sub-agents inside them, a scheduled firing already running, and every
+<a href="../../how-agents-work/delegation/#work-that-outlives-its-turn">background sub-agent</a> still working. A background sub-agent holds no
+turn, so the gate's hold cannot see it: the drain also waits for <code>BackgroundWorkers.wait_idle</code>, no new one
+starts while the request is pending, and the reply names its conversation beside those with a turn
+running, even when the model asked from that same conversation. There is no timeout. A turn waiting on an approval waits as long as the approval does, including one in a
 conversation you are not viewing (its alert card takes you there to answer it), and <code>/stop</code> is how you
 cut the wait short.</p>
 <h3 id="why-the-wait-runs-outside-the-turn">Why the wait runs outside the turn<a class="headerlink" href="#why-the-wait-runs-outside-the-turn" title="Permanent link">&para;</a></h3>
@@ -2179,7 +2182,7 @@ refused with a reply rather than queued:</p>
 </ul>
 <p>What still passes is what the wait may depend on. <strong>Approval replies go through</strong>, since a turn being
 waited on may be waiting on one. <strong><code>/stop</code> reaches every turn being waited on</strong>, not only the one on
-screen, and each saves its partial state as a stopped turn always does, which is what lets the wait end.
+screen, and every background sub-agent, and each saves its partial state as a stopped turn always does, which is what lets the wait end.
 <code>/reload cancel</code> or <code>/restart cancel</code> withdraws the request. A second request while one is pending is
 refused, naming the one already pending.</p>
 <h3 id="what-happens-to-a-scheduled-task">What happens to a scheduled task<a class="headerlink" href="#what-happens-to-a-scheduled-task" title="Permanent link">&para;</a></h3>
