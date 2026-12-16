@@ -680,10 +680,10 @@ def test_the_floor_covers_the_skill_agent_parameter_the_probe_no_longer_grips():
     assert "steering" not in inspect.signature(SkillAgent.run).parameters
 
 
-def test_the_floor_is_0_47_0():
+def test_the_floor_is_0_48_0():
     from kokua.aimu_compat import MINIMUM_AIMU
 
-    assert MINIMUM_AIMU == (0, 47, 0)
+    assert MINIMUM_AIMU == (0, 48, 0)
 
 
 @pytest.mark.parametrize("awaited", [False, True], ids=["plain", "coroutine"])
@@ -860,8 +860,33 @@ def test_the_floor_covers_the_note_on_a_worker_cut_off_at_its_cap():
     assert result.endswith("partial findings")
 
 
+def test_the_floor_covers_the_timeout_a_workers_client_is_built_with():
+    """0.48.0's capability: ``make_async_subagent_tool(timeout=...)``, which ``core/agents.py`` passes so a
+    worker's client gets ``[assistant].request_timeout_seconds``. An older AIMU raises ``TypeError`` for the
+    unknown argument while a conversation's agent is wired: loud, so the probe slot stays where it is. What no
+    signature shows is that the value reaches the client a builder receives, which is how Kokua builds every
+    worker, so this asserts that end to end, down to the httpx client the worker's requests go through."""
+    from aimu.aio.tools.builtin import make_async_subagent_tool
+
+    received = []
+
+    def build(agent_type, client):
+        received.append(client)
+        raise RuntimeError("stop before running")
+
+    spawn = make_async_subagent_tool(
+        "ollama:qwen3:8b",
+        agent_types={"w": {"system_message": "x"}},
+        build_agent=build,
+        timeout=42.0,
+    )
+    with pytest.raises(RuntimeError, match="stop before running"):
+        asyncio.run(spawn("w", "task"))
+    assert received[0]._client._client._client.timeout.read == 42.0
+
+
 def test_the_floor_covers_the_builder_the_workers_are_made_through():
-    """0.47.0's capability: ``make_async_subagent_tool(build_agent=...)``, which ``core/agents.py`` builds
+    """0.47.0's capability, below today's floor: ``make_async_subagent_tool(build_agent=...)``, which ``core/agents.py`` builds
     every delegated and composed worker through. An older AIMU raises ``TypeError`` for the unknown
     argument while a conversation's agent is wired: loud, so the probe slot stays on a silent capability.
     What no signature shows is that builder mode closes the spec to a label, a model, and generation
@@ -976,7 +1001,9 @@ def test_aimu_still_names_a_spawned_worker_with_the_prefix_addresses_strip(monke
 
     # The factory builds a real `Agent` per spawn already; only the client needs faking, since a real
     # model call is what the loop's own `run()` needs to reach the point where it opens a reader.
-    monkeypatch.setattr(aio_builtin, "_fresh_async_subagent_client", lambda model: MockAsyncModelClient(["done"]))
+    monkeypatch.setattr(
+        aio_builtin, "_fresh_async_subagent_client", lambda model, timeout=None: MockAsyncModelClient(["done"])
+    )
 
     spawn = make_async_subagent_tool(
         "mock:mock",
@@ -1071,7 +1098,7 @@ def test_aimu_still_drains_the_inbox_after_a_rounds_dispatch_not_only_on_a_healt
 
             return drain
 
-    monkeypatch.setattr(aio_builtin, "_fresh_async_subagent_client", lambda model: _PendingToolClient())
+    monkeypatch.setattr(aio_builtin, "_fresh_async_subagent_client", lambda model, timeout=None: _PendingToolClient())
 
     spawn = make_async_subagent_tool(
         "mock:mock",

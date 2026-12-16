@@ -86,7 +86,7 @@ def no_generated_titles(monkeypatch):
     would leave a real endpoint one ``retitle`` control away.
     """
 
-    async def no_title(model, first_message):
+    async def no_title(model, first_message, **kwargs):
         return None
 
     monkeypatch.setattr("kokua.core.titles.summarize_title", no_title)

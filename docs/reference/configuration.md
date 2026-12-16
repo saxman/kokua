@@ -383,6 +383,39 @@ every agent's worst-case turn cost scales with this number.
 This key is not locked, so the assistant can change it too: see [who may change which
 key](#who-may-change-which-key).
 
+### `request_timeout_seconds`
+
+The longest a model request may go without receiving anything before it fails. Default `600`. It
+applies to every model client a conversation uses: each agent's, each spawned worker's, the title writer's,
+the approval reviewer's, and the `/plan` critics'.
+
+```toml
+[assistant]
+request_timeout_seconds = 600
+```
+
+It is a *stall* timeout, not a cap on the whole request. Kokua streams, and the timeout is applied to
+each read, so a long answer that keeps arriving never trips it. What it catches is a server that has
+stopped sending: the turn fails with a timeout error in the chat, instead of holding its conversation
+indefinitely, along with everything that waits for turns to finish (a reload, a restart, a settings
+save). The
+three calls that do not stream (a title, and the reviewer's and the critic's typed verdicts) receive
+nothing until the answer is complete, so for them it bounds the whole generation; their answers are a
+few words.
+
+Size it for the longest silence a healthy request has, which on a local model is the cold start plus
+the prefill of a long prompt: minutes, not seconds, before the first token. The default is the OpenAI and
+Anthropic SDKs' own, so the providers built on those SDKs (OpenAI, Anthropic, Gemini, and every
+OpenAI-compatible server) behave as before. Ollama's client has no default timeout, so on Ollama, `600`
+replaces waiting forever.
+
+Two things the value does not mean exactly. The OpenAI and Anthropic SDKs retry a timed-out request,
+twice by default (a streamed one only if it times out before the stream opens), so a stalled call can
+fail only after three times this value. And it replaces those SDKs' shorter connect timeout too, so a host that silently drops the
+connection (as opposed to refusing it, which fails at once) is waited on for the full value.
+
+Must be a positive number. Startup-only: a client is built with it.
+
 ### `generate_titles`
 
 Have the model write each new conversation's title from the message that opened it. Default `true`.

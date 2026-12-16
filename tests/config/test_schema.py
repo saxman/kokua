@@ -127,8 +127,18 @@ def test_reviewer_for_falls_back_to_assistant_tiers():
     config = AssistantConfig(model="ollama:a", thinking="high", generation={"temperature": 0.7})
     resolved = config.reviewer_for("plan")
     assert resolved == ResolvedReviewer(
-        name="plan", model="ollama:a", thinking="high", generation={"temperature": 0.7}, system_message=""
+        name="plan",
+        model="ollama:a",
+        thinking="high",
+        generation={"temperature": 0.7},
+        system_message="",
+        request_timeout_seconds=600.0,
     )
+
+
+def test_reviewer_for_carries_the_assistant_request_timeout():
+    """A reviewer has no timeout of its own: a stalled reviewer holds a turn exactly as a stalled agent does."""
+    assert AssistantConfig(request_timeout_seconds=42).reviewer_for("plan").request_timeout_seconds == 42
 
 
 def test_reviewer_for_prefers_its_own_declaration():

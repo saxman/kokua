@@ -1100,6 +1100,25 @@ def test_thinking_request_and_the_file_validator_agree_on_the_levels():
         assert settings.thinking_request(level) == settings._thinking("assistant", "thinking", level)
 
 
+# --- [assistant].request_timeout_seconds ----------------------------------------------------------
+
+
+def test_request_timeout_defaults_to_the_sdk_default():
+    """600 is what the OpenAI and Anthropic SDKs already use, so only a provider with none changes."""
+    assert AssistantConfig().request_timeout_seconds == 600.0
+
+
+def test_request_timeout_parses(tmp_path):
+    config = _load_toml(tmp_path, "[assistant]\nrequest_timeout_seconds = 90\n")
+    assert config.request_timeout_seconds == 90.0
+
+
+@pytest.mark.parametrize("value", ["0", "-5", "true", '"600"'])
+def test_request_timeout_rejects_anything_but_a_positive_number(tmp_path, value):
+    with pytest.raises(settings.ConfigError, match="request_timeout_seconds"):
+        _load_toml(tmp_path, f"[assistant]\nrequest_timeout_seconds = {value}\n")
+
+
 # --- [reviewers.<name>] ------------------------------------------------------------------------
 
 

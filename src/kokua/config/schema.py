@@ -193,6 +193,7 @@ class ResolvedReviewer:
     thinking: Optional[Union[bool, str]]
     generation: dict
     system_message: str
+    request_timeout_seconds: float
 
 
 #: The collection every install has: the documents the assistant itself saves under ``documents_path``.
@@ -336,6 +337,14 @@ class AssistantConfig:
     # card's tuned profile), and tests/test_aimu_compat.py pins the two so a change upstream is caught
     # rather than silently overridden.
     max_iterations: int = 10
+    # The longest a model request may go without receiving anything, on every model client (agents, workers,
+    # titles, reviewers, critics). Without it, Ollama's client waits forever on a stalled server and holds the
+    # turn, and with it every exclusive gate hold, since a turn ends only when its request does. A *stall*
+    # timeout rather than a total one, because Kokua streams and httpx times each read: a long answer that keeps
+    # arriving never trips it. Sized for a local model's cold start and a long prompt's prefill, where nothing
+    # arrives for minutes. 600 is the OpenAI and Anthropic SDKs' own default, so the shipped value changes only
+    # the providers that had none. Startup-only: a client is built with it.
+    request_timeout_seconds: float = 600.0
     # Whether a new conversation's title is written by the model (core/titles.py) rather than left as
     # the first message truncated. Runtime-mutable, so it is also a CORE_RUNTIME_SETTINGS entry: the
     # spawn reads it per conversation, which is what makes a change apply with no restart.
@@ -541,6 +550,7 @@ class AssistantConfig:
             thinking=self.thinking if declared_thinking is None else declared_thinking,
             generation={**self.generation, **(reviewer.generation if reviewer else {})},
             system_message=(reviewer.system_message if reviewer else ""),
+            request_timeout_seconds=self.request_timeout_seconds,
         )
 
     @property

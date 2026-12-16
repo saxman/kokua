@@ -20,7 +20,7 @@ from tests.helpers import BlockingModelClient, MockAsyncModelClient, settle_titl
 def _fixed_title(title: str):
     """A title writer that answers *title* whatever it is asked."""
 
-    async def write(model, first_message):
+    async def write(model, first_message, **kwargs):
         return title
 
     return write
@@ -728,7 +728,7 @@ async def test_retitle_waits_for_a_turn_running_on_its_conversation(tmp_path):
 
 
 async def test_a_first_turn_upgrades_its_derived_title_with_a_generated_one(tmp_path, monkeypatch):
-    async def title(model, first_message):
+    async def title(model, first_message, **kwargs):
         assert first_message == "plan my trip to Kauai"
         return "Kauai trip planning"
 
@@ -770,7 +770,7 @@ async def test_a_title_the_model_would_not_write_leaves_the_placeholder(tmp_path
 async def test_a_second_turn_writes_no_further_title(tmp_path, monkeypatch):
     calls: list = []
 
-    async def title(model, first_message):
+    async def title(model, first_message, **kwargs):
         calls.append(first_message)
         return "Kauai trip planning"
 
@@ -793,7 +793,7 @@ async def test_a_task_conversation_keeps_the_task_name_it_was_minted_with(tmp_pa
     """
     calls: list = []
 
-    async def title(model, first_message):
+    async def title(model, first_message, **kwargs):
         calls.append(first_message)
         return "Something else"
 
@@ -813,7 +813,7 @@ async def test_a_task_conversation_keeps_the_task_name_it_was_minted_with(tmp_pa
 async def test_the_title_is_written_on_the_model_the_conversation_runs_on(tmp_path, monkeypatch):
     seen: list = []
 
-    async def title(model, first_message):
+    async def title(model, first_message, **kwargs):
         seen.append(model)
         return None
 
@@ -849,7 +849,7 @@ async def test_an_error_writing_a_title_does_not_escape_its_task(tmp_path, monke
 async def test_titles_are_not_generated_when_the_setting_is_off(tmp_path, monkeypatch):
     calls: list = []
 
-    async def title(model, first_message):
+    async def title(model, first_message, **kwargs):
         calls.append(first_message)
         return "Kauai trip planning"
 
@@ -869,7 +869,7 @@ async def test_titles_can_be_turned_off_at_runtime(tmp_path, monkeypatch):
     """A hot setting: no restart, and the change is in config.toml under its own section afterwards."""
     calls: list = []
 
-    async def title(model, first_message):
+    async def title(model, first_message, **kwargs):
         calls.append(first_message)
         return "Kauai trip planning"
 
@@ -892,7 +892,7 @@ async def test_titles_can_be_turned_off_at_runtime(tmp_path, monkeypatch):
 def _fixed_conversation_title(title: str, seen: list = None):
     """A whole-conversation title writer that answers *title* whatever transcript it is shown."""
 
-    async def write(model, transcript):
+    async def write(model, transcript, **kwargs):
         if seen is not None:
             seen.append(transcript)
         return title
@@ -970,6 +970,25 @@ async def test_regenerating_a_title_shows_the_model_the_whole_conversation(tmp_p
     assert "Sure." in seen[0]
 
 
+async def test_both_title_calls_carry_the_request_timeout(tmp_path, monkeypatch):
+    """A title is written in the background, but a stalled one still holds a client open forever."""
+    timeouts: list = []
+
+    async def title(model, text, *, request_timeout_seconds):
+        timeouts.append(request_timeout_seconds)
+        return "Kauai trip planning"
+
+    monkeypatch.setattr("kokua.core.titles.summarize_title", title)
+    monkeypatch.setattr("kokua.core.titles.summarize_conversation_title", title)
+    config = _config(tmp_path, request_timeout_seconds=42.0)
+    assistant = await Assistant.create(config, FakeChannel(), client=MockAsyncModelClient(["ok"]))
+    await _one_turn(assistant)
+    assistant.regenerate_title(assistant._active_id)
+    await settle_titles(assistant)
+
+    assert timeouts == [42.0, 42.0]
+
+
 async def test_regenerating_a_title_repaints_the_sidebar(tmp_path, monkeypatch):
     monkeypatch.setattr(
         "kokua.core.titles.summarize_conversation_title", _fixed_conversation_title("Kauai snorkelling")
@@ -992,7 +1011,7 @@ async def test_regenerating_a_title_does_not_block_the_caller(tmp_path, monkeypa
     started = asyncio.Event()
     release = asyncio.Event()
 
-    async def slow(model, transcript):
+    async def slow(model, transcript, **kwargs):
         started.set()
         await release.wait()
         return "Kauai snorkelling"
@@ -1032,7 +1051,7 @@ async def test_a_regenerated_title_repaints_the_sidebar_even_when_the_model_decl
     """The page disables its rename-with-AI button until a conversation list arrives, so a decline has
     to answer as loudly as an answer does or the control never comes back."""
 
-    async def no_title(model, transcript):
+    async def no_title(model, transcript, **kwargs):
         return None
 
     monkeypatch.setattr("kokua.core.titles.summarize_conversation_title", no_title)
@@ -1048,7 +1067,7 @@ async def test_a_regenerated_title_repaints_the_sidebar_even_when_the_model_decl
 
 
 async def test_a_regenerated_title_the_model_declines_leaves_the_old_one(tmp_path, monkeypatch):
-    async def no_title(model, transcript):
+    async def no_title(model, transcript, **kwargs):
         return None
 
     monkeypatch.setattr("kokua.core.titles.summarize_conversation_title", no_title)

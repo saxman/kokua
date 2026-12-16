@@ -1,6 +1,6 @@
 """Startup preflight: confirm the installed AIMU is new enough to run Kokua.
 
-The ``aimu>=0.47.0`` requirement in ``pyproject.toml`` constrains a normal install and nothing else: uv
+The ``aimu>=0.48.0`` requirement in ``pyproject.toml`` constrains a normal install and nothing else: uv
 installs a ``[tool.uv.sources]`` path source without checking it against the specifier, so in a
 development checkout the pin says nothing about the AIMU actually running. Left unchecked, an old sibling
 fails as an ``ImportError`` or ``TypeError`` deep inside the composition root, naming a symbol rather
@@ -49,10 +49,11 @@ import inspect
 from importlib.metadata import PackageNotFoundError, version
 from typing import Optional
 
-# The floor is 0.47.0, for `make_async_subagent_tool(build_agent=...)`, which `core/agents.py` builds every
-# delegated and composed worker through. An older AIMU raises `TypeError` for the unknown argument while a
-# conversation's agent is wired, which is loud, so it does not take the probe (rule 1).
-MINIMUM_AIMU = (0, 47, 0)
+# The floor is 0.48.0, for `make_async_subagent_tool(timeout=...)`, which `core/agents.py` passes so every
+# delegated and composed worker's client gets `[assistant].request_timeout_seconds`. An older AIMU raises
+# `TypeError` for the unknown argument while a conversation's agent is wired, which is loud, so it does not
+# take the probe (rule 1).
+MINIMUM_AIMU = (0, 48, 0)
 
 # The probe is `SemanticMemoryStore.close` (0.42.0), which `LiveState.close()` calls so a memory store gives
 # back its share of a Chroma system. Without it, teardown raises `AttributeError` and skips releasing whatever

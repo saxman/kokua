@@ -1138,7 +1138,8 @@ def make_worker_spawn_tool(config: AssistantConfig, state: LiveState, model: str
 
     ``events=record_event`` rides the factory because a spawned worker builds its own client, so without
     a sink its model turns would be invisible to the turn's cost accounting; ``record_event`` reads the
-    running turn off a contextvar when an event fires.
+    running turn off a contextvar when an event fires. ``timeout`` rides it for the same reason: the client
+    is AIMU's to build, so ``[assistant].request_timeout_seconds`` reaches a worker only through the factory.
     """
     return make_async_subagent_tool(
         model,
@@ -1146,6 +1147,7 @@ def make_worker_spawn_tool(config: AssistantConfig, state: LiveState, model: str
         build_agent=lambda agent_type, client: build_worker(agent_type, workers[agent_type], client, config),
         observer=state.observer,
         events=record_event,
+        timeout=config.request_timeout_seconds,
     )
 
 

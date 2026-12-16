@@ -21,6 +21,7 @@ agent = "assistant"            # the [agents.<name>] table you talk to
 concurrent_tools = true        # run independent tool calls in one turn concurrently
 agent_cache_cap = 8            # per-conversation agents kept in memory
 # max_iterations = 10          # model calls one turn may make
+# request_timeout_seconds = 600  # a model request silent this long fails
 generate_titles = true         # model-written conversation titles; applies live
 capture_requests = true        # keep each model call's request and response on disk; applies live
 

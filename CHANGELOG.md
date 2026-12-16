@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **A model request that stops arriving now fails instead of holding its turn forever.** New
+  `[assistant].request_timeout_seconds` (default `600`) is a stall timeout on every model client Kokua
+  builds or has AIMU build: each agent's, each spawned worker's, the title writer's, the approval reviewer's,
+  and the `/plan` critics'. Ollama's
+  client had no timeout, so a stalled server held the turn, and with it every reload, restart, and
+  settings save waiting for turns to drain. The OpenAI and Anthropic SDKs already defaulted to 600
+  seconds, so other providers behave as before unless you set the key.
+  ([#2](https://github.com/saxman/kokua/issues/2))
 - **A reloaded turn no longer puts two round-details buttons on one tool card and none on the card
   before it.** When two rounds in a row each only called a tool, with no reasoning or text between the
   cards, a reload could not tell the second round's call from one more call of the first, and moved the
@@ -84,11 +92,12 @@
   agent, so each fallback (the global cap, the global window) lives in one function you can read instead of
   in a factory tier. No behavior changes: workers keep the `subagent-<type>` names their cards and
   transcripts key on. New: `build_worker`, `aimu_spec`, `make_worker_spawn_tool` in `kokua.core.agents`.
-- **Requires [AIMU](https://github.com/saxman/aimu) 0.47.0 or newer.** Today the floor is **0.47.0**, whose
-  `make_async_subagent_tool(build_agent=...)` the above builds through. An older AIMU fails loudly (a
-  `TypeError` for the unknown argument while a conversation's agent is wired), so the preflight's probe
+- **Requires [AIMU](https://github.com/saxman/aimu) 0.48.0 or newer.** Today the floor is **0.48.0**, for
+  `make_async_subagent_tool(timeout=...)`, which gives every worker's client `[assistant].request_timeout_seconds`
+  (see the first entry above); 0.47.0 brought the `build_agent=` the above builds through. An older AIMU fails
+  loudly (a `TypeError` for the unknown argument while a conversation's agent is wired), so the preflight's probe
   stays on `SemanticMemoryStore.close`; `tests/test_aimu_compat.py` pins that builder mode refuses the spec
-  keys Kokua stopped sending.
+  keys Kokua stopped sending, and that the timeout reaches the client a builder receives.
 - **The web composer floats over the transcript, narrower than it.** It used to be a full-width bar below
   the log with a hard edge, so when you had scrolled up nothing showed that more was below. Now it sits
   over the bottom of the log, inset 2rem inside the transcript column on each side, and the text scrolling

@@ -71,6 +71,7 @@ def reviewer_agent(
     thinking: Optional[Union[bool, str]] = None,
     generate_kwargs: Optional[dict] = None,
     name: str = "reviewer",
+    request_timeout_seconds: Optional[float] = None,
 ) -> aio.Agent:
     """A fresh, context-free reviewer agent with the verification toolset (an independent, tool-using
     critic). ``tools`` overrides ``REVIEWER_TOOLS``, for a workflow that needs its judge grounded in a
@@ -91,7 +92,9 @@ def reviewer_agent(
     and both are the caller's to decide: a reviewer is not an ``[agents.*]`` agent, so
     ``[assistant].thinking`` and ``[assistant.generation]`` are the only tiers it has, exactly as
     ``[assistant].model`` is for the model above it. ``thinking`` is an agent field, so it applies to
-    every turn of the review, including the typed verdict.
+    every turn of the review, including the typed verdict. ``request_timeout_seconds`` is the client's
+    stall timeout, ``[assistant].request_timeout_seconds`` for a Kokua caller; ``None`` leaves the
+    provider's own default, which for Ollama is no timeout at all.
 
     Wired to :func:`kokua.core.metrics.record_event` unconditionally, not a parameter: a critic builds
     its own client, so a caller's own scoped sink never reaches it, and a review's model turns are part
@@ -106,7 +109,7 @@ def reviewer_agent(
     can observe it. The tool-calling assessment that precedes it is fully counted; the one call that
     turns it into a typed ``Verdict`` is not, and nothing in this module can close that gap.
     """
-    client = aio.client(model, system=system)
+    client = aio.client(model, system=system, timeout=request_timeout_seconds)
     # Only when there is something to set: this is the tier above the model card's own tuned profile, so
     # an empty write would shadow it. The caller's to decide, like the model and the effort -- a reviewer
     # is no [agents.*] agent, so [assistant.generation] is the only tier it has.
@@ -146,6 +149,7 @@ async def review(
     thinking: Optional[Union[bool, str]] = None,
     generate_kwargs: Optional[dict] = None,
     name: str = "reviewer",
+    request_timeout_seconds: Optional[float] = None,
 ) -> Verdict:
     """Run one context-free review: a bounded tool-calling assessment, then the typed verdict.
 
@@ -153,7 +157,14 @@ async def review(
     curated verification toolset, a typed verdict), while what counts as approvable is the workflow's
     own business. ``name`` is forwarded to :func:`reviewer_agent`, unchanged.
     """
-    agent = reviewer_agent(model, system, thinking=thinking, generate_kwargs=generate_kwargs, name=name)
+    agent = reviewer_agent(
+        model,
+        system,
+        thinking=thinking,
+        generate_kwargs=generate_kwargs,
+        name=name,
+        request_timeout_seconds=request_timeout_seconds,
+    )
     await agent.run(user_input)  # free-text tool-calling loop; assessment lands in the agent's client
     return await finalize_verdict(agent.model_client)
 
@@ -165,6 +176,7 @@ async def stream_review(
     thinking: Optional[Union[bool, str]] = None,
     generate_kwargs: Optional[dict] = None,
     name: str = "reviewer",
+    request_timeout_seconds: Optional[float] = None,
 ):
     """Open a streamed review. Returns ``(client, chunk_stream)``; the caller streams the chunks (the
     reviewer's prose reasoning and tool activity) then calls :func:`finalize_verdict`.
@@ -176,7 +188,14 @@ async def stream_review(
     answer). So the assessment loop streams and the typed verdict
     is extracted from that reasoning afterwards, on the same client.
     """
-    agent = reviewer_agent(model, system, thinking=thinking, generate_kwargs=generate_kwargs, name=name)
+    agent = reviewer_agent(
+        model,
+        system,
+        thinking=thinking,
+        generate_kwargs=generate_kwargs,
+        name=name,
+        request_timeout_seconds=request_timeout_seconds,
+    )
     stream = await agent.run(user_input, stream=True)
     return agent.model_client, stream
 
