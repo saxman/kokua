@@ -24,6 +24,7 @@ import threading
 import time
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
+from datetime import datetime
 from typing import TYPE_CHECKING, Awaitable, Callable, Literal, Optional
 
 from aimu import aio
@@ -72,6 +73,7 @@ from kokua.core.turns import TurnRunner
 from kokua.core.turn_registry import TurnInfo, TurnTracker
 from kokua.registry.context import LiveState
 from kokua.registry.registry import RESERVED_GATE_NAMESPACE
+from kokua.scheduling import FiringResult, RunOutcome
 
 if TYPE_CHECKING:
     from kokua.core.approval import UnattendedReach
@@ -1456,16 +1458,17 @@ class Assistant:
         task_name: Optional[str] = None,
         task_id: Optional[str] = None,
         max_conversations: int = 0,
-    ) -> None:
+        preview: Optional[str] = None,
+    ) -> FiringResult:
         # Refused before `proactive` mints a conversation for a run the drain would cancel (invariant 11).
         pending = self._lifecycle.pending
         if pending is not None:
             logger.info("Skipped a scheduled firing: a %s is pending.", pending.action)
             await self._report_skipped_firing(pending.action, task_name, task_id)
-            return
+            return FiringResult(RunOutcome.SKIPPED, None, datetime.now().astimezone())
         try:
-            await self._turns.proactive(
-                prompt, task_name=task_name, task_id=task_id, max_conversations=max_conversations
+            return await self._turns.proactive(
+                prompt, task_name=task_name, task_id=task_id, max_conversations=max_conversations, preview=preview
             )
         except asyncio.CancelledError:
             # A firing queued on the gate behind the drain is cancelled at teardown; one already running was

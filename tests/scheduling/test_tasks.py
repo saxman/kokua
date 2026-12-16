@@ -4,6 +4,8 @@ These exercise ``TaskService`` directly, so they assert on records and raised er
 model reads are covered in ``tests/toolsets/test_scheduling.py``.
 """
 
+import asyncio
+import contextvars
 import logging
 from datetime import datetime, timedelta
 
@@ -12,12 +14,21 @@ import pytest
 from kokua.config import store
 from kokua.scheduling import (
     DuplicateName,
+    FiringResult,
     InvalidRetention,
+    RunOutcome,
     ScheduleInvalid,
     SchedulePast,
     TaskNotFound,
+    TaskRun,
     TaskService,
+    append_run,
+    load_runs,
 )
+
+
+def _done(outcome=RunOutcome.COMPLETED, conversation_id=None):
+    return FiringResult(outcome, conversation_id, datetime.now().astimezone())
 
 
 class FakeScheduler:
@@ -36,9 +47,10 @@ class FakeScheduler:
         return self.jobs.pop(name, None) is not None
 
 
-async def _noop_fire(prompt, *, task_name=None, task_id=None, max_conversations=0):
+async def _noop_fire(prompt, *, task_name=None, task_id=None, max_conversations=0, preview=None):
     _noop_fire.calls.append((prompt, task_name, max_conversations))
     _noop_fire.task_ids.append(task_id)
+    return _done()
 
 
 _noop_fire.calls = []
@@ -292,8 +304,9 @@ def test_run_now_leaves_the_armed_job_alone(tmp_path):
 async def test_a_read_failure_mid_session_skips_one_firing_and_re_arms(tmp_path):
     calls = []
 
-    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0):
+    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0, preview=None):
         calls.append(prompt)
+        return _done()
 
     scheduler, path, tasks = _make(tmp_path, fire=_fire)
     tasks.create("a", EVERY_MINUTE, name="live")
@@ -312,9 +325,10 @@ async def test_a_read_failure_after_the_run_still_re_arms_on_the_captured_schedu
     in ``_arm``'s callback, this is exactly the moment a recurring task would go silently unarmed."""
     calls = []
 
-    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0):
+    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0, preview=None):
         calls.append(prompt)
         path.write_text("[scheduling.task.live\nbroken", encoding="utf-8")
+        return _done()
 
     scheduler, path, tasks = _make(tmp_path, fire=_fire)
     tasks.create("a", EVERY_MINUTE, name="live")
@@ -416,8 +430,9 @@ async def test_fire_writes_nothing_back_to_the_file(tmp_path):
 
 
 async def test_fire_skips_the_rearm_if_cancelled_during_the_run(tmp_path):
-    async def cancelling_fire(prompt, *, task_name=None, task_id=None, max_conversations=0):
+    async def cancelling_fire(prompt, *, task_name=None, task_id=None, max_conversations=0, preview=None):
         store.remove_task(path, "c")
+        return _done()
 
     scheduler, path, tasks = _make(tmp_path, fire=cancelling_fire)
     tasks.create("x", EVERY_MINUTE, name="c")
@@ -428,10 +443,11 @@ async def test_fire_skips_the_rearm_if_cancelled_during_the_run(tmp_path):
 
 
 async def test_fire_skips_the_rearm_if_disabled_during_the_run(tmp_path):
-    async def disabling_fire(prompt, *, task_name=None, task_id=None, max_conversations=0):
+    async def disabling_fire(prompt, *, task_name=None, task_id=None, max_conversations=0, preview=None):
         record = store.load_tasks(path)[0]
         record["enabled"] = False
         store.write_task(path, record["name"], record)  # user disabled mid-run
+        return _done()
 
     scheduler, path, tasks = _make(tmp_path, fire=disabling_fire)
     tasks.create("x", EVERY_MINUTE, name="r")
@@ -707,8 +723,9 @@ def test_stop_raises_for_an_unknown_handle(tmp_path):
 async def test_a_fired_one_shot_is_retired_not_deleted(tmp_path):
     calls = []
 
-    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0):
+    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0, preview=None):
         calls.append(prompt)
+        return _done()
 
     scheduler, path, tasks = _make(tmp_path, fire=_fire)
     schedule = {"type": "once", "at": (datetime.now() + timedelta(seconds=30)).isoformat()}
@@ -846,3 +863,240 @@ async def test_a_one_shot_retiring_after_its_firing_announces_a_change(tmp_path)
     await job()
 
     assert len(calls) == 1
+
+
+# -- run history -------------------------------------------------------------------------------------
+
+
+def _history(tmp_path, fire=_noop_fire, **kwargs):
+    history_path = tmp_path / "runs.json"
+    scheduler, path, tasks = _make(tmp_path, fire=fire, history_path=history_path, **kwargs)
+    return scheduler, path, tasks, history_path
+
+
+async def test_fire_records_a_completed_scheduled_run(tmp_path):
+    scheduler, _path, tasks, _history_path = _history(tmp_path)
+    tasks.create("ping", EVERY_MINUTE, name="r")
+
+    await scheduler.jobs["r"][1]()
+
+    (run,) = tasks.runs("r")
+    assert run.outcome is RunOutcome.COMPLETED
+    assert run.manual is False
+    assert run.started_at <= run.finished_at
+
+
+async def test_run_now_records_a_manual_run(tmp_path):
+    scheduler, _path, tasks, _history_path = _history(tmp_path)
+    tasks.create("ping", EVERY_MINUTE, name="r")
+    tasks.run_now("r")
+
+    await scheduler.jobs["run-now:r"][1]()
+
+    assert [run.manual for run in tasks.runs("r")] == [True]
+
+
+@pytest.mark.parametrize("outcome", [RunOutcome.FAILED, RunOutcome.SKIPPED])
+async def test_fire_records_the_outcome_and_conversation_fire_returned(tmp_path, outcome):
+    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0, preview=None):
+        return _done(outcome, "c1")
+
+    scheduler, _path, tasks, _history_path = _history(tmp_path, fire=_fire)
+    tasks.create("ping", EVERY_MINUTE, name="r")
+
+    await scheduler.jobs["r"][1]()
+
+    (run,) = tasks.runs("r")
+    assert (run.outcome, run.conversation_id) == (outcome, "c1")
+
+
+async def test_fire_frames_the_prompt_and_passes_the_unframed_preview(tmp_path):
+    seen = {}
+
+    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0, preview=None):
+        seen.update(prompt=prompt, preview=preview)
+        return _done()
+
+    scheduler, _path, tasks, _history_path = _history(tmp_path, fire=_fire, frame=lambda c: f"[{c.name}|{c.manual}] ")
+    tasks.create("ping", EVERY_MINUTE, name="r")
+
+    await scheduler.jobs["r"][1]()
+
+    assert seen == {"prompt": "[r|False] ping", "preview": "ping"}
+
+
+async def test_a_run_whose_task_was_cancelled_mid_run_is_not_recorded(tmp_path):
+    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0, preview=None):
+        tasks.cancel("r")
+        return _done()
+
+    scheduler, _path, tasks, history_path = _history(tmp_path, fire=_fire)
+    tasks.create("ping", EVERY_MINUTE, name="r")
+
+    await scheduler.jobs["r"][1]()
+
+    assert load_runs(history_path, "r") == []
+
+
+async def test_a_run_whose_task_was_renamed_mid_run_is_not_recorded(tmp_path):
+    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0, preview=None):
+        tasks.update("r", new_name="s")
+        return _done()
+
+    scheduler, _path, tasks, history_path = _history(tmp_path, fire=_fire)
+    tasks.create("ping", EVERY_MINUTE, name="r")
+
+    await scheduler.jobs["r"][1]()
+
+    assert tasks.runs("s") == []
+    assert load_runs(history_path, "r") == []
+
+
+def _a_run():
+    now = datetime.now().astimezone()
+    return TaskRun(now, now, RunOutcome.COMPLETED, False, None)
+
+
+def test_rename_moves_history_and_cancel_deletes_it(tmp_path):
+    _scheduler, _path, tasks, history_path = _history(tmp_path)
+    tasks.create("ping", EVERY_MINUTE, name="r")
+    append_run(history_path, "r", _a_run())
+
+    tasks.update("r", new_name="s")
+    assert (len(tasks.runs("s")), load_runs(history_path, "r")) == (1, [])
+
+    tasks.cancel("s")
+    assert load_runs(history_path, "s") == []
+
+
+def test_arm_all_drops_history_of_tasks_no_longer_in_config(tmp_path):
+    _scheduler, _path, tasks, history_path = _history(tmp_path)
+    tasks.create("ping", EVERY_MINUTE, name="kept")
+    append_run(history_path, "kept", _a_run())
+    append_run(history_path, "gone", _a_run())
+
+    tasks.arm_all()
+
+    assert load_runs(history_path, "gone") == []
+    assert len(load_runs(history_path, "kept")) == 1
+
+
+async def test_an_unwritable_history_file_does_not_stop_the_task_firing(tmp_path, caplog, monkeypatch):
+    def refuse(*args, **kwargs):
+        raise OSError("read-only")
+
+    scheduler, _path, tasks, _history_path = _history(tmp_path)
+    tasks.create("ping", EVERY_MINUTE, name="r")
+    monkeypatch.setattr("kokua.scheduling.tasks.append_run", refuse)
+
+    with caplog.at_level(logging.WARNING):
+        await scheduler.jobs["r"][1]()
+
+    assert "r" in scheduler.jobs
+    assert any("history" in message.lower() for message in caplog.messages)
+
+
+def test_runs_rejects_an_unknown_task(tmp_path):
+    _scheduler, _path, tasks, _history_path = _history(tmp_path)
+
+    with pytest.raises(TaskNotFound):
+        tasks.runs("nope")
+
+
+async def test_a_frame_that_raises_fires_the_bare_prompt(tmp_path, caplog):
+    """A frame is a convenience: a bug in it must not cost the task its run."""
+    seen = []
+
+    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0, preview=None):
+        seen.append(prompt)
+        return _done()
+
+    def broken(context):
+        raise RuntimeError("frame bug")
+
+    scheduler, _path, tasks, _history_path = _history(tmp_path, fire=_fire, frame=broken)
+    tasks.create("ping", EVERY_MINUTE, name="r")
+
+    with caplog.at_level(logging.WARNING):
+        await scheduler.jobs["r"][1]()
+
+    assert seen == ["ping"]
+    assert len(tasks.runs("r")) == 1
+    assert any(record.exc_info for record in caplog.records)
+
+
+async def test_nothing_is_recorded_when_the_firing_never_starts(tmp_path):
+    """Both early returns (an unreadable config, a task cancelled between arming and firing) are firings
+    that did not happen, so neither leaves a run behind."""
+    scheduler, path, tasks, history_path = _history(tmp_path)
+    tasks.create("ping", EVERY_MINUTE, name="unreadable")
+    tasks.create("ping", EVERY_MINUTE, name="cancelled")
+    _delay, unreadable = scheduler.jobs["unreadable"]
+    _delay, cancelled = scheduler.jobs["cancelled"]
+
+    store.remove_task(path, "cancelled")
+    await cancelled()
+    text = path.read_text(encoding="utf-8")
+    path.write_text("[scheduling.task.unreadable\nbroken", encoding="utf-8")
+    await unreadable()
+    path.write_text(text, encoding="utf-8")
+
+    assert load_runs(history_path, "unreadable") == []
+    assert load_runs(history_path, "cancelled") == []
+    assert not history_path.exists()
+
+
+def test_create_clears_history_orphaned_under_the_new_name(tmp_path):
+    """The orphan sweep runs only at boot, so a task hand-deleted mid-session leaves its runs behind, and a
+    new task reusing the name must not inherit them."""
+    _scheduler, _path, tasks, history_path = _history(tmp_path)
+    append_run(history_path, "r", _a_run())
+
+    tasks.create("ping", EVERY_MINUTE, name="r")
+
+    assert tasks.runs("r") == []
+
+
+class _ContextCapturingScheduler(FakeScheduler):
+    """Captures the arming caller's context with each job, as AIMU's Scheduler does by creating the job's
+    task from inside that caller."""
+
+    def __init__(self):
+        super().__init__()
+        self.contexts: dict[str, contextvars.Context] = {}
+
+    def at(self, delay, job, *, name):
+        self.contexts[name] = contextvars.copy_context()
+        return super().at(delay, job, name=name)
+
+
+async def test_a_job_armed_inside_a_turn_does_not_inherit_its_context(tmp_path):
+    """Armed from inside a firing or a chat turn, a job (and every re-arm after it) would otherwise carry
+    that turn's task name and unattended flag into later, unrelated runs."""
+    from kokua.channels.web import proactive_turn
+    from kokua.scheduling import current_task
+
+    seen = []
+
+    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0, preview=None):
+        seen.append((task_name, current_task.get(), proactive_turn.get()))
+        return _done()
+
+    path = tmp_path / "config.toml"
+    path.write_text(_MINIMAL, encoding="utf-8")
+    scheduler = _ContextCapturingScheduler()
+    tasks = TaskService(scheduler, path, _fire)
+
+    task_token, proactive_token = current_task.set("firing"), proactive_turn.set(True)
+    try:
+        tasks.create("ping", EVERY_MINUTE, name="armed")
+        tasks.create("ping", EVERY_MINUTE, name="manual")
+        tasks.run_now("manual")
+    finally:
+        current_task.reset(task_token)
+        proactive_turn.reset(proactive_token)
+    for name in ("armed", "run-now:manual"):
+        _delay, job = scheduler.jobs[name]
+        await asyncio.create_task(job(), context=scheduler.contexts[name])
+
+    assert seen == [("armed", None, False), ("manual", None, False)]

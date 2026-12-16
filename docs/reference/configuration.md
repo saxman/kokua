@@ -1263,6 +1263,7 @@ $KOKUA_HOME/
   config.toml
   data/                  <- data_dir
     sessions.json        conversations
+    task_runs.json       each scheduled task's last 20 runs, for get_task_runs
     profile.md           your profile, embedded in every turn (see `profile` below)
     memory/              the memory store
     documents/           the built-in `kokua` document collection

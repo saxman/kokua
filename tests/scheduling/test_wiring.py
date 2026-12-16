@@ -21,6 +21,7 @@ async def test_create_registers_scheduling_tools(tmp_path):
         "get_scheduled_task",
         "update_scheduled_task",
         "cancel_scheduled_task",
+        "get_task_runs",
     } <= names
 
 
@@ -189,4 +190,34 @@ async def test_a_channel_without_a_task_list_is_not_told(tmp_path):
     assistant._tasks.create("p", {"type": "interval", "seconds": 3600}, name="brief")  # must not raise
     await _settle()
 
+    assistant._state.close()
+
+
+async def test_a_live_firing_is_framed_and_recorded(tmp_path):
+    from kokua.scheduling import RunOutcome, load_runs
+
+    cfg = _config(tmp_path)
+    store.write_task(
+        cfg.config_path,
+        "brief",
+        {
+            "prompt": "summarize inbox",
+            "schedule": {"type": "interval", "seconds": 3600},
+            "created_at": "x",
+            "enabled": True,
+        },
+    )
+    client = MockAsyncModelClient(["done"])
+    assistant = await Assistant.create(cfg, FakeChannel(), client=client)
+    await assistant.start()
+
+    # What a run-now job calls, awaited directly so the test does not wait on the real scheduler.
+    await assistant._tasks._fire("brief", {"type": "interval", "seconds": 3600}, rearm=False)
+
+    runs = load_runs(cfg.task_runs_path, "brief")
+    assert [run.outcome for run in runs] == [RunOutcome.COMPLETED]
+    sent = [m for m in client.messages if m.get("role") == "user"]
+    assert sent[-1]["content"].startswith('[Scheduled task "brief"')
+    # The shipped entry agent defers scheduling, so the frame names the tool and the load it needs first.
+    assert 'call get_task_runs, after loading the "scheduling" group with load_tools.]' in sent[-1]["content"]
     assistant._state.close()

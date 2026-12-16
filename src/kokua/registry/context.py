@@ -50,6 +50,7 @@ if TYPE_CHECKING:
     # Under TYPE_CHECKING for the cycle `conversation_book` describes: kokua.core imports this module.
     from kokua.core.approval import UnattendedReach
     from kokua.core.lifecycle import Answer
+    from kokua.scheduling.history import FiringResult
 
 
 #: The file suffixes that are documents, in every collection. A vault keeps more than notes (Obsidian puts
@@ -155,7 +156,7 @@ class LiveState:
     for_each_agent: Optional[Callable[[Callable], None]] = None
     reapply_config: Optional[Callable] = None
     scheduler: Optional[Scheduler] = None
-    proactive: Optional[Callable] = None
+    proactive: Optional[Callable[..., Awaitable[FiringResult]]] = None
     # Typed Any rather than kokua.core.conversations.ConversationBook: that class lives under kokua.core,
     # and importing it here would import kokua/core/__init__.py, which imports core/build.py, which
     # imports this module -- the same cycle resolve_system_message's docstring works around by importing
@@ -544,12 +545,18 @@ class LiveState:
         scheduling toolset, since a persisted task must still fire.
         """
         from kokua.scheduling import TaskService
-        from kokua.toolsets.scheduling import DEFAULT_MAX_TASK_CONVERSATIONS
+        from kokua.toolsets.scheduling import DEFAULT_MAX_TASK_CONVERSATIONS, history_reach, render_frame
 
         return TaskService(
             self.scheduler,
             self.config.config_path,
             self.proactive,
+            history_path=self.config.task_runs_path,
+            # Reach is read per firing: `unattended_reach` is assigned after construction, and a reload can
+            # change what the entry agent holds or gates.
+            frame=lambda context: render_frame(
+                context, history_reach(self.unattended_reach() if self.unattended_reach else None)
+            ),
             # A lambda rather than the value: read at fire time, so a change to the setting reaches the
             # next firing. The fallback covers a config built without ``resolve_config``, which is the
             # only thing that seeds a section for every declared toolset.

@@ -88,7 +88,7 @@ src/kokua/
                  critics.py's thin wrappers over the shared reviewer)
   mcp/           servers.py (connect, attach, reconnect, runtime add/remove), auth.py (ChatOAuth)
   scheduling/    recurrence.py (pure schedule math), tasks.py (TaskService, over the `[scheduling.task.*]`
-                 tables in config.toml)
+                 tables in config.toml), history.py (each task's recent runs, in data/task_runs.json)
   channels/      ui.py (ChannelUI), protocol.py (RichChannel), cli.py, web.py
   frontends/     cli.py, web.py -- registered as plugins, exactly like a third party's
   registry/      the machinery a toolset is built against, and no toolsets
@@ -822,9 +822,9 @@ unconfigured, which is what `email-report` did on the entry agent until the seco
 
 #### The shipped entry agent's inventory
 
-All 57 tools the shipped `[agents.assistant]` table resolves to, and where each comes from. This is what
+All 58 tools the shipped `[agents.assistant]` table resolves to, and where each comes from. This is what
 `config.example.toml` declares, not a fixed list: a different `available` list produces a different set.
-Twenty-eight of the 57 come from AIMU, nearly half, and so are not greppable in this repository (more
+Twenty-eight of the 58 come from AIMU, nearly half, and so are not greppable in this repository (more
 once skills are installed, since AIMU injects a tool per skill script on top of this set), which is why
 this table exists rather than a naming convention alone. The table declares a `resident` list too, so
 only part of the inventory is in the agent's tools from its first turn; the rest arrives when the model
@@ -847,14 +847,14 @@ loads it:
 | `add_document_collection` | `toolsets/documents.py`, on a whole `documents` grant only | `documents` | deferred |
 | `author_skill`, `update_skill`, `add_skill_script` | AIMU `make_skill_authoring_tool` / `make_skill_update_tool` / `make_skill_script_tool`, wrapped by `toolsets/skills.py` to refresh the registry after each write and refuse a taken name | `skills` (entry agent only) | deferred |
 | `add_mcp_server`, `remove_mcp_server` | `toolsets/mcp.py` | `mcp` | deferred |
-| `schedule_task`, `list_scheduled_tasks`, `get_scheduled_task`, `update_scheduled_task`, `cancel_scheduled_task`, `enable_scheduled_task`, `disable_scheduled_task`, `run_scheduled_task`, `stop_scheduled_task` | `toolsets/scheduling.py` | `scheduling` | deferred |
+| `schedule_task`, `list_scheduled_tasks`, `get_scheduled_task`, `update_scheduled_task`, `cancel_scheduled_task`, `enable_scheduled_task`, `disable_scheduled_task`, `run_scheduled_task`, `stop_scheduled_task`, `get_task_runs` | `toolsets/scheduling.py` | `scheduling` | deferred |
 | `benchmark_model` | `toolsets/benchmark.py` | `benchmark` | deferred |
 | `reload`, `restart` | `toolsets/lifecycle.py` | `lifecycle` (entry agent only) | deferred |
 
 `planning` is resident too and contributes no tools, only its `/plan` workflow and its guidance. Holding
 anything deferred adds AIMU's `available_tools` and `load_tools`, which no toolset provides (a gate names
 them `core.available_tools` and `core.load_tools`). So the agent starts each conversation with twenty-three
-of the 57 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
+of the 58 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
 19,516 bytes, against 51,154 bytes once every deferred toolset is loaded: 61.8% smaller, on every round of
 every turn that loads nothing. It declares no `delegates_to`, so it holds no `spawn_subagent`; an agent
 that does gets one, built by AIMU's `make_async_subagent_tool` and gated as `core.spawn_subagent`.
@@ -1516,7 +1516,7 @@ built out of bounded parts.
 ## State
 
 Everything lives under `~/.kokua` (override with `KOKUA_HOME`). `config.toml` sits at the root;
-`data/` holds only content: `sessions.json`, `skills/`, `memory/`, `documents/`, `downloads/`,
+`data/` holds only content: `sessions.json`, `task_runs.json`, `skills/`, `memory/`, `documents/`, `downloads/`,
 `images/`, `payloads/`, and `index/`, one search index per document collection. The index is the one
 leaf that is a cache rather than content: derived from a collection's folder, rebuilt if deleted, and
 kept here rather than in the folder so nothing Kokua derives ever lands in your vault (see
@@ -2220,6 +2220,60 @@ a task when any conversation nested under it is running. Nothing about
 running state reaches the `tasks` frame, so the core still never sends one -- which matters because the
 task's table does not change when a run starts or stops, and a `tasks` frame is only ever a reply to
 something the page asked for.
+
+**What a firing is told, and what it can look up.** A task's prompt was once all a firing sent, so the
+model could not know it was unattended, which task it was, or when it last ran. A run that ended on a
+clarifying question or an offer ("want me to also check X?") produced nothing, because nobody was there to
+answer. `TaskService._fire` now prefixes the prompt with a bracketed frame: the task's name, scheduled or
+manual, the start time, that no one is watching, and to finish without ending on a question or an offer.
+The frame is text, rendered by
+`toolsets/scheduling.py`'s `render_frame` and handed to `TaskService` as a callable, because a subsystem
+returns records and never a sentence the model reads. It sits in the *stored* user message rather than
+being added at request time, so the transcript, the catch-up record, and an export show exactly what the
+model saw; the cost is that a retried turn resends the frame with its original start time. A frame
+that fails to render is logged and the task fires unframed, since a frame helps a run and never gates it.
+Its last sentence, pointing at `get_task_runs`, follows `history_reach`, read from the entry agent's
+unattended reach (the agent a firing runs as) at each firing: left out when that agent does not hold the
+`scheduling` toolset, or when a gate entry (`scheduling`, `scheduling.*`, `scheduling.get_task_runs`)
+covers the tool, since an unattended run denies a gated call; told to load the group with `load_tools`
+first when the toolset is deferred. So the frame never names a tool the run cannot call. It says "no one is
+watching", not "no one can reply", because a message typed mid-run reaches the firing through the message
+bus. Where a run's prompt is shown rather than sent (the turn's preview) the unframed prompt is used.
+
+`get_task_runs` is how a differential run finds its window: the start time of the last run that ended the
+way it needs. It is read-only and named in no shipped `confirm` or `review` list, which
+`tests/core/test_approval.py` pins, because a gated call in a firing is denied. `scheduling` is deferred
+in the shipped entry agent, so a firing that calls it pays a `load_tools` round first. With no name it
+reads `scheduling.current_task`, a contextvar `_run_unattended` sets beside `proactive_turn` and resets in
+the same `finally`: it covers the firing's own turn, its tool calls, and the workers it spawns, and not a
+message typed mid-run that `_run_unattended` resubmits as an ordinary turn afterwards.
+
+That reach through context copying is also why `TaskService` arms every job from an empty context.
+AIMU's `Scheduler` creates a job's task in the context of whoever arms it, so a job armed from inside a
+turn (a chat turn or a firing calling a scheduling tool) would carry that turn's `current_task`,
+`proactive_turn`, and review context into a later, unrelated run, and each re-arm would copy them forward.
+
+**Run history is its own file.** `scheduling/history.py` keeps `data/task_runs.json`, the last 20 runs per
+task, newest first. It is not derived from conversations, which the retention below prunes, a user can
+delete, and the CLI fallback never stamps. It is not in `config.toml` either: a task's table is a
+declaration the user may have typed and commented, and it should not be rewritten on every firing.
+`TurnRunner.proactive` used to swallow its outcome and return nothing; it now returns a `FiringResult`
+(completed, failed, or stopped; the conversation it minted, or `None` on the CLI fallback; when the
+firing's own turn ended), and `Assistant._proactive` returns `skipped` for a firing a pending reload or
+restart refused. `finished_at` is stamped before `_run_unattended` resubmits a mid-run message, since that
+follow-up turn is the user's and not the run's. A firing cancelled at teardown re-raises and records
+nothing. A run is recorded once, when it ends, so a process that dies mid-run leaves no entry and the
+next run's window re-covers that ground rather than missing it.
+
+History follows the task's lifecycle. A rename moves it, beside `retag_task`; `cancel` deletes it;
+retiring a spent one-shot keeps it, since the table stays; `arm_all` sweeps history for names no longer in
+`config.toml`, so a hand-deleted task leaves none behind, and a hand-edited rename loses its history.
+Before appending, `_fire` looks the task up again: a task cancelled, or renamed by the run calling
+`update_scheduled_task` on itself, is not recorded, so a cancel stays a clean forget and nothing is
+stranded under an old name. After such a rename a nameless `get_task_runs()` in that run reports an unknown
+task, and the model can pass the new name. Writes hold one lock across the read, modify, and replace, and
+an unreadable file is logged and treated as empty: history is a convenience and must not stop a task
+firing.
 
 **Retention.** Every firing mints its own conversation, and a task's `max_conversations` decides how
 many survive: `1` replaces the previous run, `0` keeps them all, and a record with no cap of its own

@@ -304,6 +304,7 @@ ENTRY_AGENT_TOOLS = {
         "disable_scheduled_task",
         "run_scheduled_task",
         "stop_scheduled_task",
+        "get_task_runs",
     },
     "aimu make_skill_authoring_tool / make_skill_update_tool / make_skill_script_tool": {
         "author_skill",

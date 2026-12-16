@@ -4,9 +4,13 @@ The lifecycle itself is covered in ``tests/scheduling/test_tasks.py``; these ass
 surface, which is the half that exists for the model.
 """
 
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
 from kokua.config import store
-from kokua.scheduling import TaskService
-from kokua.toolsets.scheduling import make_scheduling_tools
+from kokua.scheduling import FiringContext, RunOutcome, TaskRun, TaskService, append_run, current_task
+from kokua.toolsets.scheduling import HistoryReach, history_reach, make_scheduling_tools, render_frame
 from tests.scheduling.test_tasks import _MINIMAL, FakeScheduler, _noop_fire
 
 
@@ -14,7 +18,9 @@ def _make(tmp_path, body: str = _MINIMAL):
     scheduler = FakeScheduler()
     path = tmp_path / "config.toml"
     path.write_text(body, encoding="utf-8")
-    tasks = TaskService(scheduler, path, _noop_fire, default_max_conversations=lambda: 3)
+    tasks = TaskService(
+        scheduler, path, _noop_fire, default_max_conversations=lambda: 3, history_path=tmp_path / "runs.json"
+    )
     return scheduler, path, tasks, {fn.__name__: fn for fn in make_scheduling_tools(tasks)}
 
 
@@ -479,3 +485,117 @@ def test_the_guidance_offers_a_run_rather_than_starting_one():
 
     assert "offer" in SCHEDULING_GUIDANCE
     assert "did not observe" in SCHEDULING_GUIDANCE
+
+
+# -- the frame and get_task_runs -------------------------------------------------------------------
+
+_PST = timezone(timedelta(hours=-8))
+
+
+def _context(manual: bool = False, name: str = "r") -> FiringContext:
+    return FiringContext(name, datetime(2026, 12, 16, 7, 0, tzinfo=_PST), manual)
+
+
+def _run(hour: int, outcome=RunOutcome.COMPLETED, manual=False, conversation_id=None) -> TaskRun:
+    started = datetime(2026, 12, 16, hour, 0, tzinfo=_PST)
+    return TaskRun(started, started + timedelta(minutes=5), outcome, manual, conversation_id)
+
+
+def test_render_frame_names_the_task_kind_and_start():
+    frame = render_frame(_context(name='brief "café"'), HistoryReach.ABSENT)
+
+    assert frame.startswith('[Scheduled task "brief "café"": a scheduled run started 2026-12-16T07:00-08:00.')
+    assert frame.endswith("]\n\n")
+    assert "No one is watching this run" in frame
+    assert "a manual run" in render_frame(_context(manual=True), HistoryReach.ABSENT)
+
+
+def test_render_frame_says_to_finish_without_ending_on_a_question():
+    """A run that ends on a question or an offer produces nothing, since nobody is there to answer."""
+    assert "do not end on a question or an offer" in render_frame(_context(), HistoryReach.ABSENT)
+
+
+def test_render_frame_names_the_tool_only_where_the_run_can_call_it():
+    absent = render_frame(_context(), HistoryReach.ABSENT)
+    resident = render_frame(_context(), HistoryReach.RESIDENT)
+    deferred = render_frame(_context(), HistoryReach.DEFERRED)
+
+    assert "get_task_runs" not in absent
+    assert "call get_task_runs." in resident and "load_tools" not in resident
+    assert "get_task_runs" in deferred and 'loading the "scheduling" group with load_tools' in deferred
+
+
+def _entry_reach(resident=(), deferred=(), denied=()):
+    from kokua.core.approval import AgentReach, UnattendedReach
+
+    entry = AgentReach("assistant", tuple(resident), tuple(deferred), tuple(denied), ())
+    return UnattendedReach(agents=(entry,), composable=None, composed_denied=None)
+
+
+def test_history_reach_follows_where_the_entry_agent_holds_scheduling():
+    assert history_reach(None) is HistoryReach.ABSENT
+    assert history_reach(_entry_reach(resident=["scheduling"])) is HistoryReach.RESIDENT
+    assert history_reach(_entry_reach(deferred=["scheduling"])) is HistoryReach.DEFERRED
+    assert history_reach(_entry_reach(resident=["time"], deferred=["web"])) is HistoryReach.ABSENT
+
+
+@pytest.mark.parametrize("entry", ["scheduling", "scheduling.*", "scheduling.get_task_runs"])
+def test_history_reach_is_absent_when_the_tool_is_gated(entry):
+    """An unattended run denies every gated call, so a gated get_task_runs is a tool the run cannot call."""
+    assert history_reach(_entry_reach(resident=["scheduling"], denied=[entry])) is HistoryReach.ABSENT
+    assert history_reach(_entry_reach(deferred=["scheduling"], denied=[entry])) is HistoryReach.ABSENT
+
+
+def test_history_reach_ignores_a_gate_on_another_scheduling_tool():
+    denied = ["scheduling.cancel_scheduled_task", "fs_write"]
+    assert history_reach(_entry_reach(resident=["scheduling"], denied=denied)) is HistoryReach.RESIDENT
+
+
+async def test_get_task_runs_lists_newest_first_with_outcomes(tmp_path):
+    scheduler, path, tasks, tools = _make(tmp_path)
+    tasks.create("x", {"type": "interval", "seconds": 60}, name="r")
+    append_run(tmp_path / "runs.json", "r", _run(7, conversation_id="c1"))
+    append_run(tmp_path / "runs.json", "r", _run(8, RunOutcome.FAILED, manual=True))
+
+    lines = (await tools["get_task_runs"]("r")).splitlines()
+
+    assert "failed (manual)" in lines[0]
+    assert "completed (scheduled), conversation c1" in lines[1]
+
+
+async def test_get_task_runs_resolves_the_firing_task_without_a_name(tmp_path):
+    scheduler, path, tasks, tools = _make(tmp_path)
+    tasks.create("x", {"type": "interval", "seconds": 60}, name="r")
+    append_run(tmp_path / "runs.json", "r", _run(7))
+
+    token = current_task.set("r")
+    try:
+        out = await tools["get_task_runs"]()
+    finally:
+        current_task.reset(token)
+
+    assert "completed (scheduled)" in out
+
+
+async def test_get_task_runs_asks_for_a_name_outside_a_firing(tmp_path):
+    scheduler, path, tasks, tools = _make(tmp_path)
+
+    assert await tools["get_task_runs"]() == "No task is running this turn, so pass the task's name."
+
+
+async def test_get_task_runs_reports_an_unknown_task_and_a_task_with_no_runs(tmp_path):
+    scheduler, path, tasks, tools = _make(tmp_path)
+    tasks.create("x", {"type": "interval", "seconds": 60}, name="r")
+
+    assert await tools["get_task_runs"]("nope") == "No scheduled task matches 'nope'."
+    assert await tools["get_task_runs"]("r") == "Scheduled task r has no recorded runs."
+
+
+async def test_get_task_runs_clamps_limit(tmp_path):
+    scheduler, path, tasks, tools = _make(tmp_path)
+    tasks.create("x", {"type": "interval", "seconds": 60}, name="r")
+    for hour in (7, 8, 9):
+        append_run(tmp_path / "runs.json", "r", _run(hour))
+
+    for limit, count in ((0, 1), (-5, 1), (999, 3)):
+        assert len((await tools["get_task_runs"]("r", limit)).splitlines()) == count

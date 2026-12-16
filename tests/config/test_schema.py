@@ -20,6 +20,11 @@ def test_logs_path_under_data_dir(tmp_path):
     assert cfg.logs_path == tmp_path / "logs"
 
 
+def test_task_runs_path_is_under_data_dir(tmp_path):
+    cfg = AssistantConfig(data_dir=tmp_path)
+    assert cfg.task_runs_path == tmp_path / "task_runs.json"
+
+
 def test_default_confirm_tools():
     """The code-level default gates the eight tools the shipped example does, and the example covers
     the same eight by splitting them across the pair: the three that install something to run later
