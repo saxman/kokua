@@ -131,6 +131,47 @@ class BackgroundWorker:
     discard: bool = False  # set by cancel_conversation: the outcome is dropped, not delivered
 
 
+@dataclass
+class UnstartedCompletion:
+    """A completion turn's outcome until its turn hands it to ``TurnRunner.reactive``, which owns it from there.
+
+    ``reactive`` owes the outcome again itself if it ends before committing it, but only once it has run: a
+    turn task cancelled before its first step (a ``/stop`` in the step that submitted it) never runs its
+    coroutine, and one failing before ``reactive`` never reaches its ``finally``. So ``Assistant._handle`` sets
+    ``started`` just before calling ``reactive``, and ``settle``, the turn task's done callback, owes the outcome
+    when it was never set.
+    """
+
+    outcome: BackgroundOutcome
+    owe: Callable[[str, BackgroundOutcome], None]
+    started: bool = False
+
+    def settle(self, task: asyncio.Task) -> None:
+        if self.started:
+            return
+        try:
+            self.owe(self.outcome.conversation_id, self.outcome)
+        except Exception:
+            logger.exception("Background task %s's outcome could not be kept for later.", self.outcome.handle)
+
+
+def deliver_owed(
+    outcomes: list[BackgroundOutcome],
+    deliver: Callable[[BackgroundOutcome], None],
+    owe: Callable[[str, BackgroundOutcome], None],
+) -> None:
+    """Deliver each owed outcome, owing back any whose delivery raises (a channel failing, say): the list was
+    taken from the store whole, so one failure would otherwise drop every outcome after it."""
+    for outcome in outcomes:
+        try:
+            deliver(outcome)
+        except Exception:
+            logger.warning(
+                "Background task %s's owed outcome could not be delivered; still owed.", outcome.handle, exc_info=True
+            )
+            owe(outcome.conversation_id, outcome)
+
+
 class BackgroundRefused(Exception):
     """A worker was started while a reload or restart is pending, or during shutdown: a drain must not gain
     new work while it waits."""

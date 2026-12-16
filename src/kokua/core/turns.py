@@ -340,7 +340,7 @@ Every rule here was learned from a bug. Read them before changing anything in th
     ``test_a_completion_turns_message_is_tagged_and_its_record_stored``,
     ``test_a_result_arriving_mid_turn_is_delivered_into_it``,
     ``test_two_results_finishing_together_both_reach_the_model``,
-    ``test_a_completion_turn_cancelled_before_it_starts_is_owed_not_lost``,
+    ``test_a_completion_turn_cancelled_before_it_commits_is_owed_not_lost``,
     ``test_a_stopped_turns_owed_results_wait_for_the_next_good_turn``.)
 
 Request and ending frames (``TurnRequests``' ``notify``) are scheduled from AIMU's synchronous sink

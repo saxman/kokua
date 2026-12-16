@@ -4234,7 +4234,7 @@ async def test_a_settings_save_does_not_wait_for_a_background_worker(tmp_path):
     assert assistant._config.toolset_settings["planning"]["plan_review"] is True
 
 
-async def test_a_completion_turn_cancelled_before_it_starts_is_owed_not_lost(tmp_path):
+async def test_a_completion_turn_cancelled_before_it_commits_is_owed_not_lost(tmp_path):
     """Queued on the gate behind a running turn when shutdown cancels it, it never commits its message; owed
     again with its body, the next start runs it rather than losing the worker's answer."""
     from aimu.sessions import TinyDBSessionStore
@@ -4282,3 +4282,73 @@ async def test_a_stopped_turns_owed_results_wait_for_the_next_good_turn(assistan
     await assistant._handle(message("next"), conversation_id=conversation_id)
     await settle_background(assistant)
     assert asked == ["hello", "next", _FRAMED]
+
+
+async def test_a_stop_in_the_same_step_as_the_delivery_leaves_the_result_owed(assistant):
+    """A task cancelled before its first step never runs its coroutine, so ``reactive``'s ``finally`` cannot owe
+    the outcome; the turn's done callback does, since the turn never reached ``reactive``."""
+    conversation_id = assistant._active_id
+    asked = []
+
+    async def run(text, *args, **kwargs):
+        asked.append(text)
+        return "done"
+
+    assistant._book.agent_for(conversation_id).run = run
+    assistant._deliver_background(BackgroundOutcome(conversation_id, "bg-1", "r", "answer", "X is fine.", "research X"))
+    handle = assistant._tracker.get(conversation_id).handle
+    assistant._stop_active_turn()
+    await asyncio.gather(handle.task, return_exceptions=True)
+
+    assert asked == []
+    [owed] = assistant._book.take_owed_background(conversation_id)
+    assert (owed.handle, owed.body) == ("bg-1", "X is fine.")
+
+
+async def test_a_completion_turn_whose_agent_fails_to_build_leaves_the_result_owed(assistant):
+    """The build fails in ``_handle``, before ``reactive`` owns the outcome."""
+    from kokua.core.build import ModelClientError
+
+    conversation_id = assistant._active_id
+
+    def fail(conversation_id):
+        raise ModelClientError("the model is gone")
+
+    assistant._book.agent_for = fail
+    assistant._deliver_background(BackgroundOutcome(conversation_id, "bg-1", "r", "answer", "X is fine.", "research X"))
+    await asyncio.gather(assistant._tracker.get(conversation_id).handle.task, return_exceptions=True)
+
+    assert [owed.handle for owed in assistant._book.take_owed_background(conversation_id)] == ["bg-1"]
+
+
+class _CatchUpFailsOnceChannel(FakeChannel):
+    def __init__(self):
+        super().__init__()
+        self.failed = False
+
+    def begin_catch_up(self, conversation_id, text, image_paths=None, **extra):
+        if not self.failed:
+            self.failed = True
+            raise RuntimeError("the socket is gone")
+
+    def end_catch_up(self, conversation_id):
+        pass
+
+
+async def test_an_owed_result_whose_delivery_raises_stays_owed_and_the_rest_still_run(tmp_path, caplog):
+    """The owed list is taken whole, so a delivery raising part way would otherwise drop every result after it."""
+    client = MockAsyncModelClient(["Noted.", "Also noted.", "Spare."])
+    assistant = await Assistant.create(_config(tmp_path), _CatchUpFailsOnceChannel(), client=client)
+    conversation_id = assistant._active_id
+    for handle in ("bg-1", "bg-2"):
+        outcome = BackgroundOutcome(conversation_id, handle, "r", "answer", f"{handle} found it.", "research X")
+        assistant._book.owe_background(conversation_id, outcome)
+
+    assert assistant._start_owed_background(conversation_id) is True
+    await settle_background(assistant)
+
+    # bg-1 was owed back, then started by bg-2's turn ending well; neither was dropped.
+    texts = [text for text in user_texts(client) if "found it." in text]
+    assert [text.rsplit("\n", 1)[-1] for text in texts] == ["bg-2 found it.", "bg-1 found it."]
+    assert assistant._book.take_owed_background(conversation_id) == []
+    assert "bg-1's owed outcome could not be delivered" in caplog.text

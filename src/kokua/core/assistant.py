@@ -48,7 +48,7 @@ from kokua.config import AssistantConfig
 from kokua.config.schema import BUILTIN_COLLECTION
 from kokua.core import conversation_commands, lifecycle_commands, welcome
 from kokua.core.auto_approval import resolve_auto_approval
-from kokua.core.background import BackgroundOutcome, BackgroundWorkers
+from kokua.core.background import BackgroundOutcome, BackgroundWorkers, UnstartedCompletion, deliver_owed
 from kokua.core.conversations import UNTITLED, ConversationBook, TurnInFlight
 from kokua.core.diagnostics import diag_report
 from kokua.core.interaction import DecisionWaiting, HumanGate
@@ -1264,21 +1264,24 @@ class Assistant:
         finally:
             self._scheduler.stop()  # so run()'s task group can end
 
-    def _submit_turn(self, msg: ChannelMessage, conversation_id: str, workflow=None) -> None:
+    def _submit_turn(self, msg: ChannelMessage, conversation_id: str, workflow=None, claim=None) -> None:
         """Start a reactive turn as a background task and track it.
 
         Background, so the serve loop keeps reading and a `/stop` can arrive mid-turn; the gate still
         serializes turns on one conversation. Tracked, so `/stop`, the page's spinner, and a destructive
         edit's refusal all see it. Every reactive turn starts here (typed, retried, or an opening), so none
-        can differ in how it is tracked or stopped.
+        can differ in how it is tracked or stopped. ``claim`` is a completion turn's `UnstartedCompletion`.
         """
         tid = self._turn_seq
         self._turn_seq += 1
         preview = (msg.text or "").strip()[:120]
         logger.info("turn %d submitted for %s: %r", tid, conversation_id, preview)
-        handle = RunHandle.start(self._handle(msg, conversation_id=conversation_id, workflow=workflow, tid=tid))
+        turn = self._handle(msg, conversation_id=conversation_id, workflow=workflow, tid=tid, claim=claim)
+        handle = RunHandle.start(turn)
         self._tracker.add(conversation_id, TurnInfo(handle=handle, started=time.monotonic(), preview=preview))
         handle.task.add_done_callback(lambda _t, cid=conversation_id, h=handle: self._tracker.remove_if(cid, h))
+        if claim is not None:
+            handle.task.add_done_callback(claim.settle)
 
     def _offer_message(self, msg: ChannelMessage, conversation_id: str) -> bool:
         """Hand this message to a turn already running on ``conversation_id``, if one will take it.
@@ -1326,7 +1329,8 @@ class Assistant:
         # Opened before the submit, as `_start_opening` does, so a repaint before the turn's first step draws it.
         self._ui.begin_catch_up(conversation_id, text, background=outcome.label)
         # With the body, so the turn can owe it again if it ends before committing it (invariant 14).
-        self._submit_turn(ChannelMessage(text=text, metadata={"background": outcome.to_bus_record()}), conversation_id)
+        msg = ChannelMessage(text=text, metadata={"background": outcome.to_bus_record()})
+        self._submit_turn(msg, conversation_id, claim=UnstartedCompletion(outcome, self._book.owe_background))
 
     def _start_owed_background(self, conversation_id: str) -> bool:
         """Deliver the outcomes ``conversation_id`` is owed, and say whether there were any. Left owed while a
@@ -1334,8 +1338,7 @@ class Assistant:
         if self._closing or self._lifecycle.pending is not None or conversation_id in self._deleting:
             return False
         owed = self._book.take_owed_background(conversation_id)
-        for outcome in owed:
-            self._deliver_background(outcome)
+        deliver_owed(owed, self._deliver_background, self._book.owe_background)
         return bool(owed)
 
     async def _run_conversation_command(self, word: str, argument: str) -> None:
@@ -1464,7 +1467,7 @@ class Assistant:
             self._human.auto_approval = updated_auto
 
     async def _handle(
-        self, msg: ChannelMessage, *, conversation_id: str, workflow=None, tid: Optional[int] = None
+        self, msg: ChannelMessage, *, conversation_id: str, workflow=None, tid: Optional[int] = None, claim=None
     ) -> None:
         """Run a submitted turn, then act on a conversation it asked to open (`schedule_opening`).
 
@@ -1473,6 +1476,10 @@ class Assistant:
         is done and no longer reported running when the view moves. A turn that failed or was stopped opens
         nothing, since the request was part of a turn that did not happen.
         """
+        if claim is not None:
+            # The step that can fail before `reactive` owns the outcome; cached now, so `reactive`'s own cannot.
+            self._book.agent_for(conversation_id)
+            claim.started = True
         slot = _OpeningSlot(conversation_id)
         slot_token = _opening_slot.set(slot)
         try:
