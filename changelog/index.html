@@ -2300,6 +2300,12 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
 <li>
+<p><strong>Configuration reference: the <code>max_tokens</code> fallback is 16000 on cloud backends, not 1024.</strong> The note under
+  <code>[assistant.generation]</code> predated AIMU raising its defaults (16000 cloud, 4096 local). It now also says that
+  thinking spends the same cap, and that a turn cut off before answering (<code>TruncatedTurnError</code>) on a cloud model
+  is fixed with <code>max_tokens</code>, since <code>context_length</code> is dropped there.</p>
+</li>
+<li>
 <p><strong>A composed sub-agent can run in the background</strong> (#67). <code>compose_subagent(..., background=True)</code> returns
   a handle (<code>bg-1</code>) at once and the turn carries on; <code>list_background_tasks</code> and <code>stop_background_task</code>
   manage what is running. The result joins a running turn at its next round (a <code>/plan</code> turn excepted, whose
