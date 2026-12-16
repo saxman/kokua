@@ -144,9 +144,9 @@ call goes to the prompt, carrying the reviewer's sentence.
 
 ## Why an unattended turn is never auto-approved
 
-A scheduled task, or anything else the assistant starts unprompted, already denies every gated tool:
-nobody will ever come to approve the call, and approving a call means reading it. Auto-approval does
-not change that, and it is excluded twice over, on purpose.
+A scheduled task already denies every gated tool: nobody will ever come to approve the call, and
+approving a call means reading it. Auto-approval does not change that, and it is excluded twice over, on
+purpose.
 
 The first guard is ordering.
 [`HumanGate.approve`](https://github.com/saxman/kokua/blob/main/src/kokua/core/interaction.py) runs
@@ -159,6 +159,29 @@ so a gated call in an unattended turn has no budget to spend and takes fail-clos
 asymmetry is the feature, and it is worth naming the edit that would remove it, because it looks like
 tidying: opening a review context on the unattended path would make those calls reviewable, and a
 reviewer may approve one, so a shell command would run in a turn nobody asked for.
+
+### Background work is asked for, so it is reviewed
+
+Not everything Kokua starts on its own is unattended. A
+[background sub-agent](../how-agents-work/delegation.md#work-that-outlives-its-turn) keeps working after
+the turn that started it has ended, and when it finishes Kokua may start a *completion turn* to report
+its result, a turn nobody typed. Both open a review context, and both are reviewed, because someone did
+ask for the work: the user, in the turn that started the worker. Their gated calls wait for the user
+like a backgrounded turn's (below), and a reviewer may answer for them meanwhile.
+
+Three rules keep that from widening what a reviewer can approve:
+
+- **The request is the user's, from the spawning turn.** The worker and the completion turn are judged
+  against the request of the turn the user typed, including anything the user added mid-turn, and never
+  against the worker's result, which is a model's words and may carry injected web content. A result
+  delivered into a running turn does not amend that turn's request either; only the user's own messages
+  do.
+- **Each has a budget of its own.** A worker's review context starts at zero, as a completion turn's
+  does, so the spawning turn's spending neither limits nor is extended by it.
+- **A completion turn cannot start more background work.** `compose_subagent(background=True)` is
+  refused there, as it is to every agent but the one the user talks to, so a result cannot start a
+  worker whose result starts another: every chain of work nobody typed is one link long and begins with
+  a turn somebody did.
 
 ## When you are in another conversation
 
