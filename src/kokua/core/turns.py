@@ -1156,7 +1156,6 @@ class TurnRunner:
         task_name: Optional[str] = None,
         task_id: Optional[str] = None,
         max_conversations: int = 0,
-        preview: Optional[str] = None,
     ) -> FiringResult:
         """Run an unattended turn with ``prompt``, surface the result, and report how it ended.
 
@@ -1172,16 +1171,13 @@ class TurnRunner:
 
         A stop (invariant 7) withholds the announce, since there is no output to send the user to; the
         prune and the refreshed list happen as for a run that finished.
-
-        ``preview`` is what the task panel shows for the running firing, so a prompt the caller framed
-        does not crowd out the task's own words; it defaults to ``prompt``.
         """
         spec = self._resolve_target(prompt, task_name, task_id)
         report: Optional[str] = None
         outcome = RunOutcome.FAILED
         finished_at: Optional[datetime] = None
         try:
-            stopped, finished_at = await self._run_unattended(prompt, spec, preview=preview or prompt)
+            stopped, finished_at = await self._run_unattended(prompt, spec)
         except (ModelConnectionError, ModelNotInstalledError) as exc:  # invariant 6
             logger.exception("proactive turn connection error")
             report = f"A scheduled task {_describe_unavailable(exc)}"
@@ -1259,7 +1255,7 @@ class TurnRunner:
             task_id=task_id,
         )
 
-    async def _run_unattended(self, prompt: str, spec: ProactiveTarget, *, preview: str) -> tuple[bool, datetime]:
+    async def _run_unattended(self, prompt: str, spec: ProactiveTarget) -> tuple[bool, datetime]:
         """Run one unattended turn, returning whether it was stopped instead of allowed to finish, and when
         it ended.
 
@@ -1293,7 +1289,7 @@ class TurnRunner:
                     TurnInfo(
                         handle=handle,
                         started=time.monotonic(),
-                        preview=preview[:120],
+                        preview=prompt[:120],
                         task_id=spec.task_id,
                         bus=bus,
                     ),

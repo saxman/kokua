@@ -47,7 +47,7 @@ class FakeScheduler:
         return self.jobs.pop(name, None) is not None
 
 
-async def _noop_fire(prompt, *, task_name=None, task_id=None, max_conversations=0, preview=None):
+async def _noop_fire(prompt, *, task_name=None, task_id=None, max_conversations=0):
     _noop_fire.calls.append((prompt, task_name, max_conversations))
     _noop_fire.task_ids.append(task_id)
     return _done()
@@ -304,7 +304,7 @@ def test_run_now_leaves_the_armed_job_alone(tmp_path):
 async def test_a_read_failure_mid_session_skips_one_firing_and_re_arms(tmp_path):
     calls = []
 
-    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0, preview=None):
+    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0):
         calls.append(prompt)
         return _done()
 
@@ -325,7 +325,7 @@ async def test_a_read_failure_after_the_run_still_re_arms_on_the_captured_schedu
     in ``_arm``'s callback, this is exactly the moment a recurring task would go silently unarmed."""
     calls = []
 
-    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0, preview=None):
+    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0):
         calls.append(prompt)
         path.write_text("[scheduling.task.live\nbroken", encoding="utf-8")
         return _done()
@@ -430,7 +430,7 @@ async def test_fire_writes_nothing_back_to_the_file(tmp_path):
 
 
 async def test_fire_skips_the_rearm_if_cancelled_during_the_run(tmp_path):
-    async def cancelling_fire(prompt, *, task_name=None, task_id=None, max_conversations=0, preview=None):
+    async def cancelling_fire(prompt, *, task_name=None, task_id=None, max_conversations=0):
         store.remove_task(path, "c")
         return _done()
 
@@ -443,7 +443,7 @@ async def test_fire_skips_the_rearm_if_cancelled_during_the_run(tmp_path):
 
 
 async def test_fire_skips_the_rearm_if_disabled_during_the_run(tmp_path):
-    async def disabling_fire(prompt, *, task_name=None, task_id=None, max_conversations=0, preview=None):
+    async def disabling_fire(prompt, *, task_name=None, task_id=None, max_conversations=0):
         record = store.load_tasks(path)[0]
         record["enabled"] = False
         store.write_task(path, record["name"], record)  # user disabled mid-run
@@ -723,7 +723,7 @@ def test_stop_raises_for_an_unknown_handle(tmp_path):
 async def test_a_fired_one_shot_is_retired_not_deleted(tmp_path):
     calls = []
 
-    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0, preview=None):
+    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0):
         calls.append(prompt)
         return _done()
 
@@ -898,7 +898,7 @@ async def test_run_now_records_a_manual_run(tmp_path):
 
 @pytest.mark.parametrize("outcome", [RunOutcome.FAILED, RunOutcome.SKIPPED])
 async def test_fire_records_the_outcome_and_conversation_fire_returned(tmp_path, outcome):
-    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0, preview=None):
+    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0):
         return _done(outcome, "c1")
 
     scheduler, _path, tasks, _history_path = _history(tmp_path, fire=_fire)
@@ -910,23 +910,24 @@ async def test_fire_records_the_outcome_and_conversation_fire_returned(tmp_path,
     assert (run.outcome, run.conversation_id) == (outcome, "c1")
 
 
-async def test_fire_frames_the_prompt_and_passes_the_unframed_preview(tmp_path):
-    seen = {}
+async def test_fire_passes_the_stored_prompt_unchanged(tmp_path):
+    """What the scheduling agent wrote is all a run sees, so nothing is added in front of it."""
+    seen = []
 
-    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0, preview=None):
-        seen.update(prompt=prompt, preview=preview)
+    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0):
+        seen.append(prompt)
         return _done()
 
-    scheduler, _path, tasks, _history_path = _history(tmp_path, fire=_fire, frame=lambda c: f"[{c.name}|{c.manual}] ")
+    scheduler, _path, tasks, _history_path = _history(tmp_path, fire=_fire)
     tasks.create("ping", EVERY_MINUTE, name="r")
 
     await scheduler.jobs["r"][1]()
 
-    assert seen == {"prompt": "[r|False] ping", "preview": "ping"}
+    assert seen == ["ping"]
 
 
 async def test_a_run_whose_task_was_cancelled_mid_run_is_not_recorded(tmp_path):
-    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0, preview=None):
+    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0):
         tasks.cancel("r")
         return _done()
 
@@ -939,7 +940,7 @@ async def test_a_run_whose_task_was_cancelled_mid_run_is_not_recorded(tmp_path):
 
 
 async def test_a_run_whose_task_was_renamed_mid_run_is_not_recorded(tmp_path):
-    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0, preview=None):
+    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0):
         tasks.update("r", new_name="s")
         return _done()
 
@@ -1003,28 +1004,6 @@ def test_runs_rejects_an_unknown_task(tmp_path):
         tasks.runs("nope")
 
 
-async def test_a_frame_that_raises_fires_the_bare_prompt(tmp_path, caplog):
-    """A frame is a convenience: a bug in it must not cost the task its run."""
-    seen = []
-
-    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0, preview=None):
-        seen.append(prompt)
-        return _done()
-
-    def broken(context):
-        raise RuntimeError("frame bug")
-
-    scheduler, _path, tasks, _history_path = _history(tmp_path, fire=_fire, frame=broken)
-    tasks.create("ping", EVERY_MINUTE, name="r")
-
-    with caplog.at_level(logging.WARNING):
-        await scheduler.jobs["r"][1]()
-
-    assert seen == ["ping"]
-    assert len(tasks.runs("r")) == 1
-    assert any(record.exc_info for record in caplog.records)
-
-
 async def test_nothing_is_recorded_when_the_firing_never_starts(tmp_path):
     """Both early returns (an unreadable config, a task cancelled between arming and firing) are firings
     that did not happen, so neither leaves a run behind."""
@@ -1078,7 +1057,7 @@ async def test_a_job_armed_inside_a_turn_does_not_inherit_its_context(tmp_path):
 
     seen = []
 
-    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0, preview=None):
+    async def _fire(prompt, *, task_name=None, task_id=None, max_conversations=0):
         seen.append((task_name, current_task.get(), proactive_turn.get()))
         return _done()
 

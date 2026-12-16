@@ -547,18 +547,13 @@ class LiveState:
         scheduling toolset, since a persisted task must still fire.
         """
         from kokua.scheduling import TaskService
-        from kokua.toolsets.scheduling import DEFAULT_MAX_TASK_CONVERSATIONS, history_reach, render_frame
+        from kokua.toolsets.scheduling import DEFAULT_MAX_TASK_CONVERSATIONS
 
         return TaskService(
             self.scheduler,
             self.config.config_path,
             self.proactive,
             history_path=self.config.task_runs_path,
-            # Reach is read per firing: `unattended_reach` is assigned after construction, and a reload can
-            # change what the entry agent holds or gates.
-            frame=lambda context: render_frame(
-                context, history_reach(self.unattended_reach() if self.unattended_reach else None)
-            ),
             # A lambda rather than the value: read at fire time, so a change to the setting reaches the
             # next firing. The fallback covers a config built without ``resolve_config``, which is the
             # only thing that seeds a section for every declared toolset.

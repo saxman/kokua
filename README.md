@@ -136,7 +136,7 @@ None of these is a mode. Each is the same declared machinery pointed at a differ
 
 ### Acting without you
 
-- **[Scheduled tasks](https://github.com/saxman/kokua/tree/main/src/kokua/scheduling/).** Ask for something on a schedule and the assistant writes a `[scheduling.task.*]` table you can read and edit. Tasks run once, at an interval, daily, or weekly; each firing gets its own conversation, is told it is an unattended run, and can look up the task's earlier runs. Gated tools are denied since nobody is there to approve them.
+- **[Scheduled tasks](https://github.com/saxman/kokua/tree/main/src/kokua/scheduling/).** Ask for something on a schedule and the assistant writes a `[scheduling.task.*]` table you can read and edit. Tasks run once, at an interval, daily, or weekly; each firing gets its own conversation, runs exactly the prompt the assistant wrote for it, and can look up the task's earlier runs. Gated tools are denied since nobody is there to approve them.
 - **Managed in place.** Pause, resume, run now, stop a run, or edit a task, from the assistant or the sidebar.
 
 ### Reaching outside the chat

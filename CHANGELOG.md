@@ -33,17 +33,15 @@
   missing a capability reports back so its caller can compose another. Nesting multiplied a turn's cost
   at each level and buried the work in nested cards. A config that sets `max_depth` keeps its value; set
   `max_depth = 3` for the old behavior.
-- **A scheduled run knows it is one, and can look up the runs before it.** Each firing's prompt now opens
-  with a bracketed note naming the task, saying whether the run is scheduled or manual, when it started,
-  and that no one is watching, so a question it asks will not be answered and it should not end on one.
-  The note is part of the stored message, so the transcript shows exactly what the model was sent, and it
-  names `get_task_runs` only when the run can call it (held, and not gated), saying to load the group first
-  when it is deferred. A new read-only `get_task_runs` tool
-  (in `scheduling`) lists a task's previous runs: start and finish time, how each ended (completed,
-  failed, stopped, or skipped for a pending reload), whether it was manual, and its conversation id, so a
-  run that wants "everything since last time" reads its window instead of guessing. History lives in
-  `data/task_runs.json`, the last 20 runs per task, written when a run ends. It follows a task through a
-  rename and goes when the task is cancelled. No new setting.
+- **A scheduled run can look up the runs before it.** A new read-only `get_task_runs` tool (in
+  `scheduling`) lists a task's previous runs: start and finish time, how each ended (completed, failed,
+  stopped, or skipped for a pending reload), whether it was manual, and its conversation id. Called with
+  no name during a firing, it means the task that is firing. History lives in `data/task_runs.json`, the
+  last 20 runs per task, written when a run ends; it follows a task through a rename and goes when the task
+  is cancelled. A run still sees only its prompt, so `schedule_task` now tells the agent writing one to make
+  it the run's complete brief: say nobody will be there to answer, and for "anything new since last time",
+  call `get_task_runs` and start the window at the previous run rather than at a fixed "last 24 hours". No
+  new setting.
 - **A job armed from inside a turn no longer inherits that turn's context.** A task scheduled, edited,
   enabled, or run from inside a turn (a chat turn or a firing) carried that turn's context into its job,
   and each re-arm copied it forward, so a task's follow-up turn could inherit a firing's auto-deny. Every

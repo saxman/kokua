@@ -3451,19 +3451,6 @@ async def test_finished_at_is_taken_before_a_follow_up_turn(assistant):
     assert started[0] <= result.finished_at <= started[1]
 
 
-async def test_the_task_panel_preview_is_the_unframed_prompt(assistant):
-    previews = []
-
-    async def run(*args, **kwargs):
-        previews.append(assistant._tracker.get(assistant._active_id).preview)
-        return "done"
-
-    assistant._book.agent_for(assistant._active_id).run = run
-    await assistant._turns.proactive("framing the task never wrote\n\nown prompt", task_id="t", preview="own prompt")
-
-    assert previews == ["own prompt"]
-
-
 async def test_a_skipped_firing_returns_skipped(assistant):
     assistant._lifecycle._pending = SimpleNamespace(action=Action.RELOAD)
 

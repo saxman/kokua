@@ -14,7 +14,6 @@ was filled wrongly. So ``_build_schedule`` and ``_flatten_schedule`` belong to t
 from __future__ import annotations
 
 import re
-from enum import Enum
 from typing import TYPE_CHECKING, Callable, Literal, Optional
 
 from aimu.tools import tool
@@ -26,7 +25,6 @@ from kokua.scheduling.tasks import (
     STATUS_INVALID,
     STATUS_PAST,
     DuplicateName,
-    FiringContext,
     InvalidRetention,
     RunRefused,
     ScheduleInvalid,
@@ -127,58 +125,6 @@ def _handle(record: dict) -> str:
     return record["name"]
 
 
-class HistoryReach(Enum):
-    """Whether a firing can call ``get_task_runs``, and if so whether it must load the toolset first."""
-
-    ABSENT = "absent"
-    RESIDENT = "resident"
-    DEFERRED = "deferred"
-
-
-_HISTORY_GATES = ("scheduling", "scheduling.*", "scheduling.get_task_runs")
-
-
-def history_reach(reach: Optional[UnattendedReach]) -> HistoryReach:
-    """Where ``get_task_runs`` sits for the entry agent, which every firing runs as.
-
-    A gate entry covering the tool makes it absent rather than held, since an unattended run denies every
-    gated call: naming it in the frame would send the run to a tool that refuses it.
-    """
-    if reach is None:
-        return HistoryReach.ABSENT
-    entry = reach.agents[0]
-    if any(gate in _HISTORY_GATES for gate in entry.denied):
-        return HistoryReach.ABSENT
-    if "scheduling" in entry.resident:
-        return HistoryReach.RESIDENT
-    if "scheduling" in entry.deferred:
-        return HistoryReach.DEFERRED
-    return HistoryReach.ABSENT
-
-
-def render_frame(context: FiringContext, history: HistoryReach) -> str:
-    """The bracketed note that opens a firing's prompt, set apart so it does not read as the user's words.
-
-    It exists because a scheduled run has nobody to answer a question, which a model cannot otherwise
-    know, and a run that ends on a question or an offer produces nothing. The history sentence follows
-    ``history``, so the frame never names a tool the run cannot call, and names the load a deferred one
-    needs first.
-    """
-    kind = "a manual run" if context.manual else "a scheduled run"
-    when = context.started_at.isoformat(timespec="minutes")
-    text = (
-        f'[Scheduled task "{context.name}": {kind} started {when}. No one is watching this run, so a '
-        "question you ask will not be answered before it ends. Finish the task, and do not end on a "
-        "question or an offer."
-    )
-    lookup = " To see when this task ran before and how each run ended, call get_task_runs"
-    if history is HistoryReach.RESIDENT:
-        text += lookup + "."
-    elif history is HistoryReach.DEFERRED:
-        text += lookup + ', after loading the "scheduling" group with load_tools.'
-    return text + "]\n\n"
-
-
 def _unknown(name: str) -> str:
     return f"No scheduled task matches {name!r}."
 
@@ -260,8 +206,16 @@ def make_scheduling_tools(tasks: TaskService, reach: Optional[Callable[[], Unatt
         that any call that would ask the user first is denied. ``get_scheduled_task`` shows exactly what
         a task can reach.
 
+        Write ``prompt`` as the run's complete brief, because it is all the run sees: it is not told that
+        it is a scheduled task, which one, or when it last ran. Say that nobody will be there to answer,
+        so it should finish the task without ending on a question or an offer. For a task about what
+        changed ("anything new since last time"), tell it to call ``get_task_runs`` (a scheduling tool;
+        load that group first if it is not loaded) and start its window at the previous completed run's
+        start, rather than a fixed window such as "the last 24 hours", which repeats or misses items
+        whenever a run is late, failed, or skipped.
+
         Args:
-            prompt: The instruction to run when the task fires.
+            prompt: The run's complete brief, written as described above.
             schedule_type: One of "once", "interval", "daily", or "weekly".
             time_of_day: For "daily" or "weekly", a 24-hour "HH:MM", e.g. "20:00".
             at_datetime: For "once", an ISO-8601 local datetime, e.g. "2026-07-16T17:00:00".
@@ -365,7 +319,7 @@ def make_scheduling_tools(tasks: TaskService, reach: Optional[Callable[[], Unatt
 
         Args:
             name: The task to edit, by name.
-            prompt: The complete new instruction, replacing the old one.
+            prompt: The complete new brief, replacing the old one; write it as ``schedule_task`` describes.
             schedule_type: One of "once", "interval", "daily", or "weekly".
             time_of_day: For "daily" or "weekly", a 24-hour "HH:MM".
             at_datetime: For "once", an ISO-8601 local datetime.
