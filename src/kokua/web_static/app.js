@@ -931,7 +931,8 @@ function renderSubagent(frame, ts) {
       parentCard.reasoning = null;
       parentCard.answer = null;
     }
-    const opts = { md: true, parent: parentCard ? parentCard.body : undefined };
+    // `round` is on a replayed spawn's create event, for the reason a replayed tool item carries it.
+    const opts = { md: true, parent: parentCard ? parentCard.body : undefined, round: frame.round };
     card = addFoldable("subagent" + (spawn ? " spawn" : ""), {}, opts, ts);  // stamp once, when first created
     if (frame.id) subagentCards[frame.id] = card;
     card.spawn = spawn;
@@ -2724,7 +2725,8 @@ function handleFrame(event) {
       }
       // A `pending` tool is a call still running in an in-flight turn's catch-up, which its live result fills.
       else if (item.type === "tool" && item.pending) renderToolRequested(item, item.ts);
-      // `round` is set only on a catch-up's announced call, which can sit ahead of its own round's request.
+      // `round` is the round that made the call, when the turn recorded one: a replayed call sits ahead of
+      // its own round's request, as a catch-up's announced call can (see adoptRoundButton).
       else if (item.type === "tool") renderTool(item.name, item.arguments, item.ts, { response: item.response, toolset: item.toolset, round: item.round });
       else if (item.type === "loop") renderLoop(item.text, item.ts, { reason: item.reason });
       // A message sent into a turn already running, read from the stored record
