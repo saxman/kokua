@@ -183,7 +183,7 @@ it is bounded on four sides. Only an agent whose own table names `capabilities` 
 exception is entered by declaration. The worker is constructed per call and dies with the call, so what
 widens is one task's reach and never a persistent agent's. It may not be handed `capabilities` itself,
 since a worker holding a fresh copy would read the depth budget from scratch instead of spending down
-the caller's, so `[capabilities].max_depth` (default 3, `0` off) is what governs nesting. And its calls
+the caller's, so `[capabilities].max_depth` (default 1, `0` off) is what governs nesting. And its calls
 are gated as well, under the label `composed:<label>` and always the default `[assistant.tools]` pair: no table
 describes a composed worker, so it takes the default rather than anything its delegator declared.
 

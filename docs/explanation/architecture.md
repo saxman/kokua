@@ -554,7 +554,7 @@ sibling's by accident, and there is no mode to branch on.
   names the model picked out of the registry rather than from a table, and runs one task on it through
   AIMU's subagent machinery instead of `wire_agent`. Only an agent whose own `available` names `capabilities`
   holds that tool; it may not be handed `capabilities` itself, since how far composition nests is
-  `[capabilities].max_depth`'s decision (default 3, `0` off) and not the model's; and its tools
+  `[capabilities].max_depth`'s decision (default 1, `0` off) and not the model's; and its tools
   still go through the approval gate, bound to the label `composed:<label>` and always under the default
   `[assistant.tools]` pair. It is built per call and discarded with the call, so
   what widens is one task's reach, never a persistent agent's.

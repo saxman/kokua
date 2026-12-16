@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **A composed sub-agent can no longer compose sub-agents of its own by default.**
+  `[capabilities].max_depth` now defaults to `1` instead of `3`: the agent holding `compose_subagent`
+  still composes workers, but they get neither `compose_subagent` nor `list_capabilities`, and a worker
+  missing a capability reports back so its caller can compose another. Nesting multiplied a turn's cost
+  at each level and buried the work in nested cards. A config that sets `max_depth` keeps its value; set
+  `max_depth = 3` for the old behavior.
+
 - **A model request that stops arriving now fails instead of holding its turn forever.** New
   `[assistant].request_timeout_seconds` (default `600`) is a stall timeout on every model client Kokua
   builds or has AIMU build: each agent's, each spawned worker's, the title writer's, the approval reviewer's,

@@ -1453,11 +1453,14 @@ you first. Composing itself is in neither shipped list, so it does not ask; add
 
 ### `max_depth`
 
-How far composition may nest. Default `3`. Hot.
+How far composition may nest. Default `1`. Hot.
 
-At `3` a chain reaches three sub-agents, and the last of them holds neither `compose_subagent` nor
-`list_capabilities`, since a `compose_subagent` with no way to look up capability names is useless to
-whatever holds it. `0` switches composing off entirely. The cap is read when `compose_subagent` is called,
+At `1` the agent holding `compose_subagent` may compose sub-agents, and none of them holds
+`compose_subagent` or `list_capabilities` itself, so a worker that finds it lacks a capability reports
+back and its caller composes a better-equipped one. Claude Code's sub-agents are bounded the same way.
+At `3` a chain reaches three sub-agents, and only the last holds neither tool, since a `compose_subagent`
+with no way to look up capability names is useless to whatever holds it. Each level multiplies what a
+turn costs and nests its cards one level deeper. `0` switches composing off entirely. The cap is read when `compose_subagent` is called,
 so an `update_config` change applies to the next composition with no restart, though a chain already
 running keeps the count it started with.
 
