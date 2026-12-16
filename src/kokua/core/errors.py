@@ -30,7 +30,14 @@ def _root_cause(exc: BaseException) -> BaseException:
         current = nxt
 
 
-def describe_error(exc: BaseException, *, max_length: int = 300) -> str:
+#: Long enough for an error whose message is its remedy to arrive whole: AIMU's ``TruncatedTurnError``
+#: names two fixes in about 520 characters, and a cut that drops the second one drops the advice that
+#: applies to a fixed-size local context. Still a bound, since a provider can put a whole response body in
+#: an exception message.
+DEFAULT_MAX_LENGTH = 600
+
+
+def describe_error(exc: BaseException, *, max_length: int = DEFAULT_MAX_LENGTH) -> str:
     """A one-line description of *exc* including its root cause, truncated to *max_length*."""
     top = _format(exc)
     root = _root_cause(exc)
