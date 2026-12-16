@@ -379,3 +379,12 @@ def test_outcome_record_round_trips():
 
     assert record == {"handle": "bg-3", "label": "research", "outcome": "answer", "request": "find papers on X"}
     assert BackgroundOutcome.from_record("c1", record, outcome.body) == outcome
+
+
+def test_the_bus_record_carries_the_body_so_an_owed_result_can_be_rebuilt():
+    outcome = BackgroundOutcome("c1", "bg-3", "research", "answer", "found 3 papers", "find papers on X")
+
+    record = outcome.to_bus_record()
+
+    assert record == {**outcome.to_record(), "body": "found 3 papers"}
+    assert BackgroundOutcome.from_record("c1", record, record["body"]) == outcome

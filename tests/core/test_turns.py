@@ -2540,7 +2540,12 @@ async def test_an_undrained_user_message_runs_and_a_background_result_is_owed(as
 async def test_a_stopped_turn_owes_its_unread_background_result(assistant):
     """A stop drops the user's leftovers (invariant 9), but a result is work someone asked for."""
     submitted = []
-    assistant._turns._resubmit_messages = lambda *args, **kwargs: submitted.append(args)
+
+    async def capture_resubmit(*args, **kwargs):
+        submitted.append(args)
+        return True
+
+    assistant._turns._resubmit_messages = capture_resubmit
 
     async def send_then_stop(*args, **kwargs):
         current_bus.get().send("worker text", sender=BACKGROUND, to="assistant", background=dict(_RESULT))
@@ -2551,6 +2556,34 @@ async def test_a_stopped_turn_owes_its_unread_background_result(assistant):
 
     assert submitted == []
     assert [owed.handle for owed in assistant._book.take_owed_background(assistant._active_id)] == ["bg-1"]
+
+
+async def test_a_result_whose_record_lost_its_body_is_owed_with_its_framed_text(assistant, caplog):
+    """Dropping it would lose work someone asked for; the framed text is a worse body, not a lost one."""
+    record = {key: value for key, value in _RESULT.items() if key != "body"}
+
+    async def send_result(*args, **kwargs):
+        current_bus.get().send("worker text", sender=BACKGROUND, to="assistant", background=record)
+        return "done"
+
+    assistant._book.agent_for(assistant._active_id).run = send_result
+    await assistant._turns.reactive(message("hello"), conversation_id=assistant._active_id)
+
+    [owed] = assistant._book.take_owed_background(assistant._active_id)
+    assert (owed.handle, owed.body) == ("bg-1", "worker text")
+    assert "no body" in caplog.text
+
+
+async def test_a_completion_turn_with_a_malformed_record_is_refused_before_pinning(assistant):
+    """Refused rather than run: without the spawning request, the only request left to judge gated calls
+    against is the result's own text, a model's words (invariant 8). Before the pin, so nothing is held."""
+    pinned = []
+    assistant._book.pin = pinned.append
+    malformed = {key: value for key, value in _RESULT.items() if key != "request"}
+    msg = ChannelMessage(text="[Background task bg-1]", channel="fake", metadata={"background": malformed})
+
+    assert await assistant._turns.reactive(msg, conversation_id=assistant._active_id) is False
+    assert pinned == []
 
 
 async def test_a_background_result_an_unattended_firing_never_read_is_owed(assistant):

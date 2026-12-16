@@ -89,6 +89,11 @@ class BackgroundOutcome:
         """What a message carrying this outcome stores beside its text; the body is the text, so it is left out."""
         return {"handle": self.handle, "label": self.label, "outcome": self.outcome, "request": self.request}
 
+    def to_bus_record(self) -> dict:
+        """The record a ``BACKGROUND`` bus message carries: ``to_record`` plus the body, so a result no run read
+        can be rebuilt and owed (``TurnRunner._owe_results``). The per-turn record stored with the turn omits it."""
+        return {**self.to_record(), "body": self.body}
+
     @classmethod
     def from_record(cls, conversation_id: str, record: dict, body: str) -> "BackgroundOutcome":
         return cls(

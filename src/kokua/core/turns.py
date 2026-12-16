@@ -639,6 +639,12 @@ class TurnRunner:
         bubble_token = (msg.metadata or {}).get("token")
         # Set on a completion turn: the outcome record of the background worker whose result this is (invariant 14).
         background = (msg.metadata or {}).get("background")
+        if background is not None and not all(isinstance(background.get(key), str) for key in ("request", "label")):
+            # Before the pin, so nothing is held. Refused, not run: the only request left to judge against would be
+            # the result's own text (invariant 8).
+            logger.warning("Refused a completion turn with a malformed background record: %r", background)
+            self._ui.end_catch_up(conversation_id)
+            return False
         self._book.pin(conversation_id)  # invariant 2
         token = streaming_conversation.set(conversation_id)  # invariant 3
         turn_events: list[dict] = []
@@ -926,13 +932,15 @@ class TurnRunner:
         for message in messages:
             if message.background is None:
                 continue
+            record = message.background
+            if "body" not in record:
+                # Not dropped: the framed text is a worse body than the worker's own, not a lost one.
+                logger.warning("Background result %s reached the bus with no body.", record.get("handle"))
             try:
-                record = message.background
-                self._book.owe_background(
-                    conversation_id, BackgroundOutcome.from_record(conversation_id, record, record["body"])
-                )
+                body = record.get("body", message.text)
+                self._book.owe_background(conversation_id, BackgroundOutcome.from_record(conversation_id, record, body))
             except Exception:
-                logger.exception("A background result no run read could not be kept for later.")
+                logger.warning("A background result no run read could not be kept for later.", exc_info=True)
         return [message for message in messages if message.background is None]
 
     def _workflow_context(self, agent, msg: ChannelMessage, workflow, conversation_id: str) -> WorkflowContext:
