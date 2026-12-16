@@ -2299,6 +2299,11 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 <h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>An error report keeps up to 600 characters, not 300.</strong> A scheduled task's failure alert and a turn's
+  "the request failed" message cut the error at 300 characters, which dropped the second of the two fixes
+  AIMU's <code>TruncatedTurnError</code> now names (shorten the conversation, advertise fewer tools, or raise
+  <code>context_length</code>), usually the one that applies to a local model. Its whole message, about 520
+  characters, now arrives uncut; every report is still bounded.</li>
 <li>
 <p><strong>Configuration reference: the <code>max_tokens</code> fallback is 16000 on cloud backends, not 1024.</strong> The note under
   <code>[assistant.generation]</code> predated AIMU raising its defaults (16000 cloud, 4096 local). It now also says that
@@ -2335,17 +2340,15 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
   at each level and buried the work in nested cards. A config that sets <code>max_depth</code> keeps its value; set
   <code>max_depth = 3</code> for the old behavior.</p>
 </li>
-<li><strong>A scheduled run knows it is one, and can look up the runs before it.</strong> Each firing's prompt now opens
-  with a bracketed note naming the task, saying whether the run is scheduled or manual, when it started,
-  and that no one is watching, so a question it asks will not be answered and it should not end on one.
-  The note is part of the stored message, so the transcript shows exactly what the model was sent, and it
-  names <code>get_task_runs</code> only when the run can call it (held, and not gated), saying to load the group first
-  when it is deferred. A new read-only <code>get_task_runs</code> tool
-  (in <code>scheduling</code>) lists a task's previous runs: start and finish time, how each ended (completed,
-  failed, stopped, or skipped for a pending reload), whether it was manual, and its conversation id, so a
-  run that wants "everything since last time" reads its window instead of guessing. History lives in
-  <code>data/task_runs.json</code>, the last 20 runs per task, written when a run ends. It follows a task through a
-  rename and goes when the task is cancelled. No new setting.</li>
+<li><strong>A scheduled run can look up the runs before it.</strong> A new read-only <code>get_task_runs</code> tool (in
+  <code>scheduling</code>) lists a task's previous runs: start and finish time, how each ended (completed, failed,
+  stopped, or skipped for a pending reload), whether it was manual, and its conversation id. Called with
+  no name during a firing, it means the task that is firing. History lives in <code>data/task_runs.json</code>, the
+  last 20 runs per task, written when a run ends; it follows a task through a rename and goes when the task
+  is cancelled. A run still sees only its prompt, so <code>schedule_task</code> now tells the agent writing one to make
+  it the run's complete brief: say nobody will be there to answer, and for "anything new since last time",
+  call <code>get_task_runs</code> and start the window at the previous run rather than at a fixed "last 24 hours". No
+  new setting.</li>
 <li><strong>A job armed from inside a turn no longer inherits that turn's context.</strong> A task scheduled, edited,
   enabled, or run from inside a turn (a chat turn or a firing) carried that turn's context into its job,
   and each re-arm copied it forward, so a task's follow-up turn could inherit a firing's auto-deny. Every

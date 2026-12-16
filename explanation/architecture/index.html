@@ -3095,25 +3095,28 @@ reason itself.</p>
 <h3 id="background-sub-agents">Background sub-agents<a class="headerlink" href="#background-sub-agents" title="Permanent link">&para;</a></h3>
 <p><code>compose_subagent(..., background=True)</code> starts the worker and returns a handle (<code>bg-1</code>), and the spawning
 turn ends without it. Work that outlives its turn is the one place the per-turn state the rest of the core
-relies on would be wrong, so <a href="https://github.com/saxman/kokua/blob/main/src/kokua/core/background.py"><code>core/background.py</code></a>
-builds the worker's context from a copy of the turn's before the task exists, and its docstring is the
-reading: the worker's cards and approval decisions go to a fresh list and log handed back to the spawning
-turn, its reviewer context carries a new budget and <em>the spawning turn's</em> request (a person asked for this
-work), and the sinks a finished turn would keep growing (metrics, requests, the bus, artifacts) are <code>None</code>. It takes no
-conversation lock and no turn-gate reader, so chat never waits on it; only the lifecycle drain does, after
-<code>pending</code> has started refusing new starts. Invariants 13 and 14 in <code>core/turns.py</code> are the written rules.</p>
+relies on would be wrong, so
+<a href="https://github.com/saxman/kokua/blob/main/src/kokua/core/background.py"><code>core/background.py</code></a> builds the
+worker's context from a copy of the turn's before the task exists, and its docstring is the reading: the
+worker's cards and approval decisions go to a fresh list and log handed back to the spawning turn, its
+reviewer context carries a new budget and <em>the spawning turn's</em> request (a person asked for this work),
+and the sinks a finished turn would keep growing (metrics, requests, the bus, artifacts) are <code>None</code>. It
+takes no conversation lock and no turn-gate reader, so chat never waits on it; only the lifecycle drain
+does, after <code>pending</code> has started refusing new starts. Invariants 13 and 14 in <code>core/turns.py</code> are the
+written rules.</p>
 <p>Delivery is <code>BackgroundWorkers</code>' <code>deliver</code> (<code>Assistant._deliver_background</code>), which picks one of two
-destinations. If a plain turn is running on that conversation, the outcome goes into its message bus and the
-model sees it at its next round. A workflow turn's bus refuses it, since the planner's rolled-back draft would
-take it out of the model's context, and the result is owed rather than started as a turn, since that turn would
-take the running one's place as what <code>/stop</code> reaches. Otherwise <code>Assistant._deliver_background</code> starts a completion turn whose
-input is the outcome. That turn is recorded as a background result rather than as the user's words, and is
-never used as the request auto-approval judges. A result no turn read when it closed is <strong>owed</strong>: saved in the
-conversation, and delivered as a turn of its own after the next turn that ends well, or at the next start or
-select. A result arriving while a reload or restart is pending, cancelled by a shutdown or a web disconnect,
-or whose delivery fails, is owed the same way. A reload or restart request waits for running workers (<code>/stop</code>
-during the wait cancels them); a worker is lost only when a shutdown or a web disconnect cancels it, which
-leaves an owed "stopped" outcome. Deleting a conversation cancels its workers and drops their outcomes.</p>
+destinations. If a plain turn is running on that conversation, the outcome goes into its message bus and
+the model sees it at its next round. A workflow turn's bus refuses it, since the planner's rolled-back
+draft would take it out of the model's context, and the result is owed rather than started as a turn,
+since that turn would take the running one's place as what <code>/stop</code> reaches. Otherwise
+<code>Assistant._deliver_background</code> starts a completion turn whose input is the outcome. That turn is recorded
+as a background result rather than as the user's words, and is never used as the request auto-approval
+judges. A result no turn read when it closed is <strong>owed</strong>: saved in the conversation, and delivered as a
+turn of its own after the next turn that ends well, or at the next start or select. A result arriving
+while a reload or restart is pending, cancelled by a shutdown or a web disconnect, or whose delivery
+fails, is owed the same way. A reload or restart request waits for running workers (<code>/stop</code> during the
+wait cancels them); a worker is lost only when a shutdown or a web disconnect cancels it, which leaves an
+owed "stopped" outcome. Deleting a conversation cancels its workers and drops their outcomes.</p>
 <p>The front ends draw it from the records. The card reads "Running in the background" with a Stop control and
 survives later messages and switching away and back (<code>with_running_cards</code> re-adds it to the saved
 conversation's metadata); the result is a compact marker <code>Background task "&lt;label&gt;" finished</code>, <code>failed</code>, or
@@ -4686,24 +4689,16 @@ a task when any conversation nested under it is running. Nothing about
 running state reaches the <code>tasks</code> frame, so the core still never sends one -- which matters because the
 task's table does not change when a run starts or stops, and a <code>tasks</code> frame is only ever a reply to
 something the page asked for.</p>
-<p><strong>What a firing is told, and what it can look up.</strong> A task's prompt was once all a firing sent, so the
-model could not know it was unattended, which task it was, or when it last ran. A run that ended on a
-clarifying question or an offer ("want me to also check X?") produced nothing, because nobody was there to
-answer. <code>TaskService._fire</code> now prefixes the prompt with a bracketed frame: the task's name, scheduled or
-manual, the start time, that no one is watching, and to finish without ending on a question or an offer.
-The frame is text, rendered by
-<code>toolsets/scheduling.py</code>'s <code>render_frame</code> and handed to <code>TaskService</code> as a callable, because a subsystem
-returns records and never a sentence the model reads. It sits in the <em>stored</em> user message rather than
-being added at request time, so the transcript, the catch-up record, and an export show exactly what the
-model saw; the cost is that a retried turn resends the frame with its original start time. A frame
-that fails to render is logged and the task fires unframed, since a frame helps a run and never gates it.
-Its last sentence, pointing at <code>get_task_runs</code>, follows <code>history_reach</code>, read from the entry agent's
-unattended reach (the agent a firing runs as) at each firing: left out when that agent does not hold the
-<code>scheduling</code> toolset, or when a gate entry (<code>scheduling</code>, <code>scheduling.*</code>, <code>scheduling.get_task_runs</code>)
-covers the tool, since an unattended run denies a gated call; told to load the group with <code>load_tools</code>
-first when the toolset is deferred. So the frame never names a tool the run cannot call. It says "no one is
-watching", not "no one can reply", because a message typed mid-run reaches the firing through the message
-bus. Where a run's prompt is shown rather than sent (the turn's preview) the unframed prompt is used.</p>
+<p><strong>What a firing sees, and what it can look up.</strong> A firing sends the task's prompt exactly as stored, and
+nothing else: the model is not told it is unattended, which task it is, or when it last ran. Two things go
+wrong when a prompt is written as if it were a chat message. A run that ends on a clarifying question or
+an offer ("want me to also check X?") produces nothing, because nobody is there to answer. And a fixed
+window ("the last 24 hours") repeats or misses items whenever a run is late, failed, or skipped. Both are
+addressed where the prompt is written: <code>schedule_task</code>'s docstring tells the scheduling agent to make the
+prompt the run's complete brief, saying that nobody will answer and, for a differential task, to call
+<code>get_task_runs</code> for its window. Kokua adds no preamble of its own, because one the scheduling agent cannot
+see is one it writes against, repeating or contradicting it. So what the scheduling agent writes, what the
+user reads in <code>config.toml</code>, and what the run receives are the same text.</p>
 <p><code>get_task_runs</code> is how a differential run finds its window: the start time of the last run that ended the
 way it needs. It is read-only and named in no shipped <code>confirm</code> or <code>review</code> list, which
 <code>tests/core/test_approval.py</code> pins, because a gated call in a firing is denied. <code>scheduling</code> is deferred
