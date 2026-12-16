@@ -4843,10 +4843,11 @@ lands on the same DOM. This is the one render the page still defers to a termina
 assistant's own reply renders as it streams (see <a href="#streaming-the-answer">Streaming the answer</a>), and a
 card would need the same treatment per answer block to match.</p>
 <h2 id="which-aimu-kokua-needs">Which AIMU Kokua needs<a class="headerlink" href="#which-aimu-kokua-needs" title="Permanent link">&para;</a></h2>
-<p>The floor is now <strong><code>aimu&gt;=0.47.0</code></strong>, for <code>make_async_subagent_tool(build_agent=...)</code>, which <code>core/agents.py</code>
-builds every delegated and composed worker through: AIMU makes the client from the spec's <code>model</code> and
-<code>generate_kwargs</code> and hands it to <code>build_worker</code>, which assembles the agent, so a worker's gate, inbox, tool groups,
-round cap, and compaction are not spec keys (builder mode refuses them).</p>
+<p>The floor is now <strong><code>aimu&gt;=0.48.0</code></strong>, for <code>make_async_subagent_tool(timeout=...)</code>, which <code>core/agents.py</code> passes so
+every worker's client gets <code>[assistant].request_timeout_seconds</code>. Workers are built through that factory's
+<code>build_agent</code> (0.47.0): AIMU makes the client from the spec's <code>model</code> and <code>generate_kwargs</code> and hands it to
+<code>build_worker</code>, which assembles the agent, so a worker's gate, inbox, tool groups, round cap, and compaction are not
+spec keys (builder mode refuses them).</p>
 <p><code>pyproject.toml</code>'s requirement governs an installed Kokua and nothing else. A development checkout installs the
 sibling <code>../aimu</code> as an editable path source, which uv does not check against the specifier, so <code>kokua.aimu_compat</code>
 checks at startup and prints the fix. It makes two checks: the version floor, for capabilities that are not

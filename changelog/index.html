@@ -2299,6 +2299,14 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 <h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>A model request that stops arriving now fails instead of holding its turn forever.</strong> New
+  <code>[assistant].request_timeout_seconds</code> (default <code>600</code>) is a stall timeout on every model client Kokua
+  builds or has AIMU build: each agent's, each spawned worker's, the title writer's, the approval reviewer's,
+  and the <code>/plan</code> critics'. Ollama's
+  client had no timeout, so a stalled server held the turn, and with it every reload, restart, and
+  settings save waiting for turns to drain. The OpenAI and Anthropic SDKs already defaulted to 600
+  seconds, so other providers behave as before unless you set the key.
+  (<a href="https://github.com/saxman/kokua/issues/2">#2</a>)</li>
 <li><strong>A reloaded turn no longer puts two round-details buttons on one tool card and none on the card
   before it.</strong> When two rounds in a row each only called a tool, with no reasoning or text between the
   cards, a reload could not tell the second round's call from one more call of the first, and moved the
@@ -2384,11 +2392,12 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
   in a factory tier. No behavior changes: workers keep the <code>subagent-&lt;type&gt;</code> names their cards and
   transcripts key on. New: <code>build_worker</code>, <code>aimu_spec</code>, <code>make_worker_spawn_tool</code> in <code>kokua.core.agents</code>.</p>
 </li>
-<li><strong>Requires <a href="https://github.com/saxman/aimu">AIMU</a> 0.47.0 or newer.</strong> Today the floor is <strong>0.47.0</strong>, whose
-  <code>make_async_subagent_tool(build_agent=...)</code> the above builds through. An older AIMU fails loudly (a
-  <code>TypeError</code> for the unknown argument while a conversation's agent is wired), so the preflight's probe
+<li><strong>Requires <a href="https://github.com/saxman/aimu">AIMU</a> 0.48.0 or newer.</strong> Today the floor is <strong>0.48.0</strong>, for
+  <code>make_async_subagent_tool(timeout=...)</code>, which gives every worker's client <code>[assistant].request_timeout_seconds</code>
+  (see the first entry above); 0.47.0 brought the <code>build_agent=</code> the above builds through. An older AIMU fails
+  loudly (a <code>TypeError</code> for the unknown argument while a conversation's agent is wired), so the preflight's probe
   stays on <code>SemanticMemoryStore.close</code>; <code>tests/test_aimu_compat.py</code> pins that builder mode refuses the spec
-  keys Kokua stopped sending.</li>
+  keys Kokua stopped sending, and that the timeout reaches the client a builder receives.</li>
 <li><strong>The web composer floats over the transcript, narrower than it.</strong> It used to be a full-width bar below
   the log with a hard edge, so when you had scrolled up nothing showed that more was below. Now it sits
   over the bottom of the log, inset 2rem inside the transcript column on each side, and the text scrolling
