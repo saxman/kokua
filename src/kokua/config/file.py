@@ -748,6 +748,12 @@ _STARTUP_SCHEMA: dict[tuple[str, str], tuple[str, tuple[type, ...], str, Optiona
     # The tool-loop cap every agent runs under unless its own [agents.<name>].max_iterations overrides
     # it. Startup-only for the reason the model above is: nothing rebinds a live agent's cap.
     ("assistant", "max_iterations"): ("max_iterations", (int,), "an integer >= 1", _positive_int),
+    ("assistant", "request_timeout_seconds"): (
+        "request_timeout_seconds",
+        (int, float),
+        "a positive number of seconds",
+        _positive_number,
+    ),
     # [email]: SMTP send settings. No `password` key on purpose -- the password comes from the
     # KOKUA_EMAIL_PASSWORD env var, so putting it here is a hard "unknown config key" error.
     ("email", "host"): ("email_host", (str,), "a string", None),

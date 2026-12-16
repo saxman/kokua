@@ -407,7 +407,7 @@ def test_sanitize_keeps_review_flags():
 
 def test_reviewer_agent_carries_the_thinking_it_is_given(monkeypatch):
     """A reviewer is not an [agents.*] agent, so the [assistant] default is the only tier it has."""
-    monkeypatch.setattr(aio, "client", lambda model, system=None: MockAsyncModelClient([]))
+    monkeypatch.setattr(aio, "client", lambda model, system=None, **kwargs: MockAsyncModelClient([]))
     assert critics.reviewer_agent(None, "Judge it.", thinking="high").thinking == "high"
     assert critics.reviewer_agent(None, "Judge it.", thinking=False).thinking is False
     assert critics.reviewer_agent(None, "Judge it.").thinking is None
@@ -429,7 +429,7 @@ async def test_the_configured_thinking_reaches_every_planning_reviewer(monkeypat
 
     seen: list = []
 
-    def fake_reviewer(model, system, tools=None, thinking=None, generate_kwargs=None, name=None):
+    def fake_reviewer(model, system, tools=None, thinking=None, generate_kwargs=None, name=None, **kwargs):
         seen.append(thinking)
         return _StubAgent()
 
@@ -452,9 +452,10 @@ async def test_the_configured_thinking_reaches_every_planning_reviewer(monkeypat
 
 
 def _recording_client_factory(seen: list):
-    def fake_client(model, system=None):
+    def fake_client(model, system=None, **kwargs):
         client = MockAsyncModelClient([])
         client.default_generate_kwargs = {}
+        client.request_timeout = kwargs.get("timeout")
         seen.append(client)
         return client
 
@@ -496,7 +497,7 @@ async def test_the_configured_generation_reaches_every_planning_reviewer(monkeyp
 
     seen: list = []
 
-    def fake_reviewer(model, system, tools=None, thinking=None, generate_kwargs=None, name=None):
+    def fake_reviewer(model, system, tools=None, thinking=None, generate_kwargs=None, name=None, **kwargs):
         seen.append(generate_kwargs)
         return _StubAgent()
 
@@ -514,6 +515,29 @@ async def test_the_configured_generation_reaches_every_planning_reviewer(monkeyp
     await review.stream_result_review(config.reviewer_for("result"), "req", "plan", "answer")
 
     assert seen == [parameters] * 4
+
+
+async def test_the_request_timeout_reaches_every_planning_reviewers_client(monkeypatch):
+    """All four wrappers: a stalled critic holds a /plan turn exactly as a stalled agent holds any turn."""
+    seen: list = []
+    monkeypatch.setattr(aio, "client", _recording_client_factory(seen))
+
+    async def fake_finalize(client):
+        return APPROVE
+
+    async def no_run(self, *args, **kwargs):
+        return ""
+
+    monkeypatch.setattr(critics, "finalize_verdict", fake_finalize)
+    monkeypatch.setattr(critics.aio.Agent, "run", no_run)
+
+    config = AssistantConfig(request_timeout_seconds=42.0)
+    await review.review_plan(config.reviewer_for("plan"), "req", "plan")
+    await review.review_result(config.reviewer_for("result"), "req", "plan", "answer")
+    await review.stream_plan_review(config.reviewer_for("plan"), "req", "plan")
+    await review.stream_result_review(config.reviewer_for("result"), "req", "plan", "answer")
+
+    assert [client.request_timeout for client in seen] == [42.0] * 4
 
 
 # --- reviewer persona (config-declared model, effort, standard) ------------------------------
@@ -545,11 +569,13 @@ async def test_each_wrapper_carries_its_reviewers_persona_and_falls_back_to_its_
     fallback_system = PLAN_REVIEW_SYSTEM if reviewer_name == "plan" else RESULT_REVIEW_SYSTEM
     seen = {}
 
-    async def fake_review(model, system, user_input, thinking=None, generate_kwargs=None, name="reviewer"):
+    async def fake_review(model, system, user_input, thinking=None, generate_kwargs=None, name="reviewer", **kwargs):
         seen.update(model=model, system=system, thinking=thinking)
         return review.critics.Verdict(approved=True)
 
-    async def fake_stream_review(model, system, user_input, thinking=None, generate_kwargs=None, name="reviewer"):
+    async def fake_stream_review(
+        model, system, user_input, thinking=None, generate_kwargs=None, name="reviewer", **kwargs
+    ):
         seen.update(model=model, system=system, thinking=thinking)
         return None, None  # (client, chunk_stream); nothing here consumes either half
 

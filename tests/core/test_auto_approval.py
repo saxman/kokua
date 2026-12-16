@@ -419,6 +419,18 @@ def _patch_client(monkeypatch, answer):
     return client
 
 
+def test_a_review_client_is_built_with_the_request_timeout(monkeypatch):
+    """`run_review`'s own wait bounds the verdict, but the client underneath it should not outlive that."""
+    from aimu import aio
+
+    from kokua.core.auto_approval import _build_client
+
+    timeouts: list = []
+    monkeypatch.setattr(aio, "client", lambda model, system=None, **kwargs: timeouts.append(kwargs.get("timeout")))
+    _build_client(AssistantConfig(request_timeout_seconds=42.0).reviewer_for("approval"))
+    assert timeouts == [42.0]
+
+
 def _causes(caplog) -> list[str]:
     """The log lines saying *why* a review did not happen.
 

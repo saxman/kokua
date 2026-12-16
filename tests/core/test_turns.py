@@ -2373,7 +2373,7 @@ async def test_shutdown_cancels_a_pending_title_rather_than_waiting_on_the_endpo
     """
     never = asyncio.Event()
 
-    async def never_answers(model, first_message):
+    async def never_answers(model, first_message, **kwargs):
         await never.wait()
         return "too late"
 

@@ -1884,7 +1884,7 @@ def test_ws_retitle_asks_the_model_and_repaints_the_sidebar_when_it_answers(tmp_
 
     from starlette.testclient import TestClient
 
-    async def title(model, transcript):
+    async def title(model, transcript, **kwargs):
         return "Kauai snorkelling"
 
     monkeypatch.setattr("kokua.core.titles.summarize_conversation_title", title)

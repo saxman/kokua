@@ -68,7 +68,7 @@ def build_model_client(config: AssistantConfig, system_message: str, agent_name:
     standing property of the client a caller may have built itself.
     """
     try:
-        client = aio.client(config.model_for(agent_name), system=system_message)
+        client = aio.client(config.model_for(agent_name), system=system_message, timeout=config.request_timeout_seconds)
     except (ValueError, TypeError) as e:
         raise ModelClientError(str(e)) from e
     # Only when something is declared, and only the keys that are: this is AIMU's third precedence

@@ -412,7 +412,7 @@ def _build_client(reviewer: ResolvedReviewer):
     # module-scope AIMU import would replace the preflight's actionable message with a bare ImportError.
     from aimu import aio
 
-    client = aio.client(reviewer.model, system=reviewer.system_message)
+    client = aio.client(reviewer.model, system=reviewer.system_message, timeout=reviewer.request_timeout_seconds)
     # Only when the reviewer declared something, since this tier sits above the model card's own tuned
     # profile and an empty write would shadow it.
     if reviewer.generation:

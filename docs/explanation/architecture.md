@@ -2451,10 +2451,11 @@ card would need the same treatment per answer block to match.
 
 ## Which AIMU Kokua needs
 
-The floor is now **`aimu>=0.47.0`**, for `make_async_subagent_tool(build_agent=...)`, which `core/agents.py`
-builds every delegated and composed worker through: AIMU makes the client from the spec's `model` and
-`generate_kwargs` and hands it to `build_worker`, which assembles the agent, so a worker's gate, inbox, tool groups,
-round cap, and compaction are not spec keys (builder mode refuses them).
+The floor is now **`aimu>=0.48.0`**, for `make_async_subagent_tool(timeout=...)`, which `core/agents.py` passes so
+every worker's client gets `[assistant].request_timeout_seconds`. Workers are built through that factory's
+`build_agent` (0.47.0): AIMU makes the client from the spec's `model` and `generate_kwargs` and hands it to
+`build_worker`, which assembles the agent, so a worker's gate, inbox, tool groups, round cap, and compaction are not
+spec keys (builder mode refuses them).
 
 `pyproject.toml`'s requirement governs an installed Kokua and nothing else. A development checkout installs the
 sibling `../aimu` as an editable path source, which uv does not check against the specifier, so `kokua.aimu_compat`

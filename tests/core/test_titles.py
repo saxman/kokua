@@ -90,6 +90,26 @@ async def test_the_title_call_is_context_free_and_toolless(monkeypatch):
     assert "help me plan a trip to Kauai" in client.messages[0]["content"]
 
 
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda: summarize_title("provider:model", "plan a trip", request_timeout_seconds=42.0),
+        lambda: summarize_conversation_title("provider:model", "user: plan a trip", request_timeout_seconds=42.0),
+    ],
+    ids=["opening", "whole conversation"],
+)
+async def test_a_title_client_is_built_with_the_request_timeout(monkeypatch, call):
+    timeouts: list = []
+
+    def factory(model=None, system=None, **kwargs):
+        timeouts.append(kwargs.get("timeout"))
+        return _RecordingClient("Kauai trip planning")
+
+    monkeypatch.setattr(titles.aio, "client", factory)
+    await call()
+    assert timeouts == [42.0]
+
+
 async def test_a_long_first_message_is_truncated_before_it_is_sent(monkeypatch):
     client = _RecordingClient("A long story")
     _patch_client(monkeypatch, client)

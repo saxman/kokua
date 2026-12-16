@@ -80,7 +80,9 @@ def _sanitize(answer: str) -> Optional[str]:
     return candidate or None
 
 
-async def summarize_title(model: str, first_message: str) -> Optional[str]:
+async def summarize_title(
+    model: str, first_message: str, *, request_timeout_seconds: Optional[float] = None
+) -> Optional[str]:
     """Ask *model* for a title for a conversation opening with *first_message*, or None.
 
     None covers every way this can fail to produce something worth showing, because the caller's
@@ -92,7 +94,7 @@ async def summarize_title(model: str, first_message: str) -> Optional[str]:
     it, so the cancellation has to reach the task that is being torn down.
     """
     try:
-        client = aio.client(model, system=TITLE_SYSTEM_MESSAGE)
+        client = aio.client(model, system=TITLE_SYSTEM_MESSAGE, timeout=request_timeout_seconds)
         answer = await client.chat(
             TITLE_PROMPT_PREFIX + first_message[:MAX_INPUT],
             use_tools=False,
@@ -150,7 +152,9 @@ def condense_transcript(messages: list[dict], budget: int = MAX_TRANSCRIPT_INPUT
     return "\n".join([opening, *middle, *kept])
 
 
-async def summarize_conversation_title(model: str, transcript: str) -> Optional[str]:
+async def summarize_conversation_title(
+    model: str, transcript: str, *, request_timeout_seconds: Optional[float] = None
+) -> Optional[str]:
     """Ask *model* for a title for the conversation in *transcript*, or None.
 
     None on every failure, for the reason ``summarize_title`` documents, plus one this call has that
@@ -161,7 +165,7 @@ async def summarize_conversation_title(model: str, transcript: str) -> Optional[
     if not transcript.strip():
         return None
     try:
-        client = aio.client(model, system=RETITLE_SYSTEM_MESSAGE)
+        client = aio.client(model, system=RETITLE_SYSTEM_MESSAGE, timeout=request_timeout_seconds)
         answer = await client.chat(
             RETITLE_PROMPT_PREFIX + transcript[:MAX_TRANSCRIPT_INPUT],
             use_tools=False,
@@ -265,7 +269,11 @@ class TitleWriter:
             opening = first_user_text(session.messages)
             if not placeholder or not opening:
                 return
-            title = await summarize_title(self._config.model_for(self._config.entry_agent), opening)
+            title = await summarize_title(
+                self._config.model_for(self._config.entry_agent),
+                opening,
+                request_timeout_seconds=self._config.request_timeout_seconds,
+            )
             if title and title != placeholder:
                 if await self._book.retitle(conversation_id, title, replacing=placeholder):
                     await self._push_conversations()
@@ -288,7 +296,11 @@ class TitleWriter:
                 session = self._book.get(conversation_id)
                 current = session.metadata.get("title") or ""
                 transcript = condense_transcript(session.messages)
-                title = await summarize_conversation_title(self._config.model_for(self._config.entry_agent), transcript)
+                title = await summarize_conversation_title(
+                    self._config.model_for(self._config.entry_agent),
+                    transcript,
+                    request_timeout_seconds=self._config.request_timeout_seconds,
+                )
                 if title and title != current:
                     await self._book.retitle(conversation_id, title, replacing=current)
             finally:

@@ -998,7 +998,7 @@ def _captured_client_model(monkeypatch, config, build) -> object:
 
     captured = []
 
-    def fake_client(model, system=None):
+    def fake_client(model, system=None, **kwargs):
         captured.append(model)
         return MockAsyncModelClient([])
 
@@ -1033,6 +1033,31 @@ def test_an_agent_declaring_no_model_is_built_with_the_default(tmp_path, monkeyp
     assert model == "ollama:qwen3:8b"
 
 
+def test_an_agents_client_is_built_with_the_request_timeout(tmp_path, monkeypatch):
+    """Without it Ollama's client waits forever on a stalled server, and the turn holds every drain."""
+    from aimu import aio
+
+    from kokua.core.build import build_model_client
+
+    config = _config(tmp_path, model="ollama:qwen3:8b", request_timeout_seconds=42.0)
+    seen = []
+    monkeypatch.setattr(aio, "client", lambda model, system=None, **kwargs: seen.append(kwargs))
+    build_model_client(config, "system", "assistant")
+    assert seen == [{"timeout": 42.0}]
+
+
+def test_a_workers_client_is_built_with_the_request_timeout(tmp_path, monkeypatch):
+    """AIMU builds a spawned worker's client, so the timeout reaches it only through the spawn factory."""
+    from kokua.core import agents as agents_mod
+    from kokua.core.agents import make_worker_spawn_tool
+
+    seen = {}
+    monkeypatch.setattr(agents_mod, "make_async_subagent_tool", lambda model, **kwargs: seen.update(kwargs))
+    config = _config(tmp_path, request_timeout_seconds=42.0)
+    make_worker_spawn_tool(config, _live_state(config), "ollama:qwen3:8b", {})
+    assert seen["timeout"] == 42.0
+
+
 def test_an_agent_is_wired_with_the_thinking_level_it_declares(tmp_path):
     from kokua.core.build import wire_agent
 
@@ -1049,7 +1074,7 @@ def _captured_client(monkeypatch, build):
 
     captured = []
 
-    def fake_client(model, system=None):
+    def fake_client(model, system=None, **kwargs):
         client = MockAsyncModelClient([])
         client.default_generate_kwargs = {}
         captured.append(client)
@@ -1156,7 +1181,7 @@ def test_validate_model_string_accepts_one_the_client_factory_accepts(monkeypatc
     from kokua.core.build import validate_model_string
 
     seen = []
-    monkeypatch.setattr(aio, "client", lambda model, system=None: seen.append(model))
+    monkeypatch.setattr(aio, "client", lambda model, system=None, **kwargs: seen.append(model))
     validate_model_string("ollama:qwen3.8:27b")
     assert seen == ["ollama:qwen3.8:27b"]
 
