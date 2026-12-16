@@ -153,9 +153,11 @@ The first guard is ordering.
 the unattended denial *before* it consults a reviewer, so a review happens only in a turn you asked
 for, where you would otherwise have been asked.
 
-The second is structural. The per-turn budget is a context variable opened only by a reactive turn
-(invariant 8 in [`core/turns.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/turns.py)),
-so a gated call in an unattended turn has no budget to spend and takes fail-closed path 1 above. The
+The second is structural. The per-turn budget is a context variable an unattended turn never opens
+(invariant 8 in [`core/turns.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/turns.py)).
+A reactive turn opens one, and so do a background sub-agent and the turn its result starts, both judged
+against the request of the turn you typed. So a gated call in an unattended turn has no budget to spend
+and takes fail-closed path 1 above. The
 asymmetry is the feature, and it is worth naming the edit that would remove it, because it looks like
 tidying: opening a review context on the unattended path would make those calls reviewable, and a
 reviewer may approve one, so a shell command would run in a turn nobody asked for.
