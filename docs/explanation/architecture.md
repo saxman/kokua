@@ -2259,24 +2259,16 @@ running state reaches the `tasks` frame, so the core still never sends one -- wh
 task's table does not change when a run starts or stops, and a `tasks` frame is only ever a reply to
 something the page asked for.
 
-**What a firing is told, and what it can look up.** A task's prompt was once all a firing sent, so the
-model could not know it was unattended, which task it was, or when it last ran. A run that ended on a
-clarifying question or an offer ("want me to also check X?") produced nothing, because nobody was there to
-answer. `TaskService._fire` now prefixes the prompt with a bracketed frame: the task's name, scheduled or
-manual, the start time, that no one is watching, and to finish without ending on a question or an offer.
-The frame is text, rendered by
-`toolsets/scheduling.py`'s `render_frame` and handed to `TaskService` as a callable, because a subsystem
-returns records and never a sentence the model reads. It sits in the *stored* user message rather than
-being added at request time, so the transcript, the catch-up record, and an export show exactly what the
-model saw; the cost is that a retried turn resends the frame with its original start time. A frame
-that fails to render is logged and the task fires unframed, since a frame helps a run and never gates it.
-Its last sentence, pointing at `get_task_runs`, follows `history_reach`, read from the entry agent's
-unattended reach (the agent a firing runs as) at each firing: left out when that agent does not hold the
-`scheduling` toolset, or when a gate entry (`scheduling`, `scheduling.*`, `scheduling.get_task_runs`)
-covers the tool, since an unattended run denies a gated call; told to load the group with `load_tools`
-first when the toolset is deferred. So the frame never names a tool the run cannot call. It says "no one is
-watching", not "no one can reply", because a message typed mid-run reaches the firing through the message
-bus. Where a run's prompt is shown rather than sent (the turn's preview) the unframed prompt is used.
+**What a firing sees, and what it can look up.** A firing sends the task's prompt exactly as stored, and
+nothing else: the model is not told it is unattended, which task it is, or when it last ran. Two things go
+wrong when a prompt is written as if it were a chat message. A run that ends on a clarifying question or
+an offer ("want me to also check X?") produces nothing, because nobody is there to answer. And a fixed
+window ("the last 24 hours") repeats or misses items whenever a run is late, failed, or skipped. Both are
+addressed where the prompt is written: `schedule_task`'s docstring tells the scheduling agent to make the
+prompt the run's complete brief, saying that nobody will answer and, for a differential task, to call
+`get_task_runs` for its window. Kokua adds no preamble of its own, because one the scheduling agent cannot
+see is one it writes against, repeating or contradicting it. So what the scheduling agent writes, what the
+user reads in `config.toml`, and what the run receives are the same text.
 
 `get_task_runs` is how a differential run finds its window: the start time of the last run that ended the
 way it needs. It is read-only and named in no shipped `confirm` or `review` list, which

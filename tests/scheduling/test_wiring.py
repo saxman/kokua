@@ -193,7 +193,7 @@ async def test_a_channel_without_a_task_list_is_not_told(tmp_path):
     assistant._state.close()
 
 
-async def test_a_live_firing_is_framed_and_recorded(tmp_path):
+async def test_a_live_firing_sends_the_stored_prompt_and_is_recorded(tmp_path):
     from kokua.scheduling import RunOutcome, load_runs
 
     cfg = _config(tmp_path)
@@ -217,7 +217,5 @@ async def test_a_live_firing_is_framed_and_recorded(tmp_path):
     runs = load_runs(cfg.task_runs_path, "brief")
     assert [run.outcome for run in runs] == [RunOutcome.COMPLETED]
     sent = [m for m in client.messages if m.get("role") == "user"]
-    assert sent[-1]["content"].startswith('[Scheduled task "brief"')
-    # The shipped entry agent defers scheduling, so the frame names the tool and the load it needs first.
-    assert 'call get_task_runs, after loading the "scheduling" group with load_tools.]' in sent[-1]["content"]
+    assert sent[-1]["content"] == "summarize inbox"
     assistant._state.close()

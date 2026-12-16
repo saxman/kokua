@@ -1520,7 +1520,6 @@ class Assistant:
         task_name: Optional[str] = None,
         task_id: Optional[str] = None,
         max_conversations: int = 0,
-        preview: Optional[str] = None,
     ) -> FiringResult:
         # Refused before `proactive` mints a conversation for a run the drain would cancel (invariant 11).
         pending = self._lifecycle.pending
@@ -1530,7 +1529,7 @@ class Assistant:
             return FiringResult(RunOutcome.SKIPPED, None, datetime.now().astimezone())
         try:
             result = await self._turns.proactive(
-                prompt, task_name=task_name, task_id=task_id, max_conversations=max_conversations, preview=preview
+                prompt, task_name=task_name, task_id=task_id, max_conversations=max_conversations
             )
         except asyncio.CancelledError:
             # A firing queued on the gate behind the drain is cancelled at teardown; one already running was

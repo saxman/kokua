@@ -87,15 +87,6 @@ class InvalidRetention(TaskError):
 
 
 @dataclass(frozen=True)
-class FiringContext:
-    """What a frame is told about the firing it precedes, so it can say who started it and when."""
-
-    name: str
-    started_at: datetime
-    manual: bool
-
-
-@dataclass(frozen=True)
 class EnabledResult:
     """The outcome of :meth:`TaskService.set_enabled`.
 
@@ -129,10 +120,10 @@ class TaskService:
     """Every scheduled-task operation, bound to a live ``Scheduler`` and a proactive-turn callback.
 
     ``fire`` is the assistant's proactive-turn entry point, called as
-    ``await fire(prompt, task_name=..., task_id=..., max_conversations=..., preview=...)`` when a task is
-    due. ``prompt`` is the task's prompt behind whatever ``frame`` produced, and ``preview`` is the
-    task's own prompt alone, for a display that should not show the frame. It returns a
-    :class:`FiringResult` saying how the firing ended, which is what :meth:`runs` reports afterwards.
+    ``await fire(prompt, task_name=..., task_id=..., max_conversations=...)`` when a task is due. The
+    prompt goes through exactly as stored: what the agent that scheduled the task wrote is all a run
+    sees. It returns a :class:`FiringResult` saying how the firing ended, which is what :meth:`runs`
+    reports afterwards.
     ``task_id`` is passed so the conversation the firing mints records which task minted it, which is
     both how a front end groups a task's runs and how retention knows which conversations to prune.
 
@@ -157,10 +148,6 @@ class TaskService:
     ``history_path`` is where each finished run is recorded. Left unset, nothing is recorded and
     :meth:`runs` reports none, which is the truth for a service with no store behind it.
 
-    ``frame`` returns the text placed before a task's prompt for one firing, given a
-    :class:`FiringContext`. The default frames nothing, so a service built without one fires the bare
-    prompt, and a frame that raises is logged and the firing goes ahead unframed.
-
     ``on_change`` is called after every write to a task's table, whoever asked for it: a tool, a front
     end's own control, or a one-shot retiring after its firing. It is what lets a task list a front end
     is showing redraw when the model schedules something mid-chat, a change that never passes through
@@ -177,7 +164,6 @@ class TaskService:
     rename_conversations: Optional[Callable[[str, str], int]] = None
     on_change: Callable[[], None] = lambda: None
     history_path: Optional[Path] = None
-    frame: Callable[[FiringContext], str] = lambda context: ""
 
     # -- reading ---------------------------------------------------------------------------------
 
@@ -310,29 +296,14 @@ class TaskService:
         if record is None:  # cancelled between arming and firing
             return
         started_at = datetime.now().astimezone()
-        frame = self._frame(FiringContext(name, started_at, manual=not rearm))
         try:
             result = await self.fire(
-                frame + record["prompt"],
-                task_name=name,
-                task_id=name,
-                max_conversations=self._retention(record),
-                preview=record["prompt"],
+                record["prompt"], task_name=name, task_id=name, max_conversations=self._retention(record)
             )
             self._record_run(name, started_at, result, manual=not rearm)
         finally:
             if rearm:
                 self._rearm(name, armed_schedule)
-
-    def _frame(self, context: FiringContext) -> str:
-        """The frame for one firing, or none if rendering it fails: a frame helps a run, never gates it."""
-        try:
-            return self.frame(context)
-        except Exception:
-            logger.warning(
-                "Could not frame this firing of scheduled task %r; firing it unframed.", context.name, exc_info=True
-            )
-            return ""
 
     def _record_run(self, name: str, started_at: datetime, result: FiringResult, *, manual: bool) -> None:
         """Append a finished run, unless the task was cancelled or renamed while it ran.

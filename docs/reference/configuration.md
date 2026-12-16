@@ -1379,7 +1379,7 @@ key](#who-may-change-which-key).
 
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `prompt` | string | what the assistant is asked when the task fires |
+| `prompt` | string | sent exactly as written when the task fires; it is all the run sees |
 | `schedule` | inline table | when it fires (below) |
 | `enabled` | bool | omit to leave it enabled; written as `false` when disabled or retired |
 | `max_conversations` | integer | omit to follow `[scheduling].max_task_conversations` |
