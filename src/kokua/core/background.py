@@ -1,0 +1,260 @@
+"""Sub-agents that keep working after the turn that started them has ended.
+
+Every other piece of work in Kokua lives inside a turn: the turn opens its per-turn state, runs, records
+what happened, and closes. A background worker breaks that shape on purpose. It is started from inside a
+turn, the turn ends without waiting for it, and when it finishes its outcome is handed to ``deliver``,
+which decides whether that outcome joins a running turn or becomes a turn of its own. What this module
+teaches is the bookkeeping that work outliving its turn needs, because each piece of per-turn state the
+worker inherits by default would otherwise be wrong once that turn is over.
+
+A worker runs in a context of its own, built from a copy of the spawning turn's before the task exists:
+
+- ``subagent_events`` is a fresh list, so the worker's cards are not appended to a turn that may already
+  have been recorded, where they would be lost. When it finishes the list is handed back to the spawning
+  turn (``TurnSpawns``): appended to that turn's own list if the turn has not recorded yet, so the cards
+  land in its record like a foreground spawn's, or merged into the stored conversation under the turn's
+  user-message index if it has.
+- ``current_review_context`` is a fresh ``ReviewContext`` with a new budget and the *spawning turn's*
+  request: a person asked for this work, so a reviewer may answer a gated call for it off screen, judging
+  against what that person asked rather than anything a model wrote.
+- ``current_approval_log`` is a fresh ``ApprovalLog``, and ``current_metrics``, ``current_requests``,
+  ``current_bus``, and ``current_turn_spawns`` are ``None``: a finished turn's sinks must not keep
+  growing after they were recorded, and its message bus is closed or about to be.
+- ``current_artifacts`` is ``None`` too. A sink is read once, when its turn records, and places each file
+  by the conversation's newest assistant message, so a file published into it after that would be shown
+  at the wrong place, never replayed, and would look up the conversation's agent with no pin holding it.
+  ``core.artifacts.publish`` answers ``False`` with no sink, and ``TurnRunner`` never reads the sink here.
+- ``streaming_conversation`` is left as copied: it names the spawning conversation, which is what makes
+  the channel mute the worker's frames by the same rule as any turn's, and what makes its gated calls wait
+  until that conversation is shown (invariants 3 and 12 in ``core/turns.py``).
+
+A worker takes no conversation lock and no turn-gate reader, so chat and settings saves never wait on it;
+only the lifecycle drain does (``wait_idle``), after ``pending`` has started refusing new starts.
+
+Cleanup runs in a done callback rather than in the coroutine's ``finally``, because a task cancelled
+before its first step never enters its coroutine at all: a ``finally`` there would be skipped, leaving the
+worker registered and the drain waiting on it forever.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextvars
+import functools
+import itertools
+import logging
+import time
+from contextvars import ContextVar
+from dataclasses import dataclass
+from typing import Awaitable, Callable, Literal, Optional
+
+from kokua.core.approval_log import ApprovalLog, current_approval_log
+from kokua.core.artifacts import current_artifacts
+from kokua.core.auto_approval import ReviewContext, current_review_context
+from kokua.core.errors import describe_error
+from kokua.core.messaging import current_bus
+from kokua.core.metrics import current_metrics
+from kokua.core.requests import current_requests
+from kokua.core.subagents import subagent_events
+
+logger = logging.getLogger(__name__)
+
+Outcome = Literal["answer", "failed", "stopped"]
+
+
+@dataclass(frozen=True)
+class BackgroundOutcome:
+    """How one worker ended, and the text the model reads about it.
+
+    ``body`` is the answer, or the failure's description, or ``""`` when stopped. ``request`` is the
+    spawning turn's request, which the turn that reads this outcome judges gated calls against.
+    """
+
+    conversation_id: str
+    handle: str
+    label: str
+    outcome: Outcome
+    body: str
+    request: str
+
+    def text(self) -> str:
+        """The outcome framed so it cannot be mistaken for the user's words."""
+        if self.outcome == "answer":
+            return f'[Background task {self.handle} "{self.label}" finished]\n{self.body}'
+        if self.outcome == "failed":
+            return f'[Background task {self.handle} "{self.label}" failed]\n{self.body}'
+        return f'[Background task {self.handle} "{self.label}" was stopped before finishing]'
+
+    def to_record(self) -> dict:
+        """What a message carrying this outcome stores beside its text; the body is the text, so it is left out."""
+        return {"handle": self.handle, "label": self.label, "outcome": self.outcome, "request": self.request}
+
+    @classmethod
+    def from_record(cls, conversation_id: str, record: dict, body: str) -> "BackgroundOutcome":
+        return cls(
+            conversation_id=conversation_id,
+            handle=record["handle"],
+            label=record["label"],
+            outcome=record["outcome"],
+            body=body,
+            request=record["request"],
+        )
+
+
+@dataclass
+class TurnSpawns:
+    """Where a worker's sub-agent events go when it finishes: the spawning turn's own list until that
+    turn records it, and the stored conversation under ``user_index`` after."""
+
+    events: list[dict]
+    user_index: int = -1
+    recorded: bool = False
+
+
+# The running reactive turn's TurnSpawns, set by TurnRunner; None outside one.
+current_turn_spawns: ContextVar[Optional[TurnSpawns]] = ContextVar("current_turn_spawns", default=None)
+
+
+@dataclass
+class BackgroundWorker:
+    handle: str
+    conversation_id: str
+    label: str
+    task: str
+    started: float  # time.monotonic()
+    task_handle: asyncio.Task  # named so it does not shadow `task`
+    discard: bool = False  # set by cancel_conversation: the outcome is dropped, not delivered
+
+
+class BackgroundRefused(Exception):
+    """A worker was started while a reload or restart is pending, whose drain must not gain new work."""
+
+
+class BackgroundWorkers:
+    """Every live background worker, by handle. Handles are ``bg-1``, ``bg-2``, ... per instance."""
+
+    def __init__(
+        self,
+        *,
+        deliver: Callable[[BackgroundOutcome], None],
+        pending: Callable[[], bool],
+        merge_events: Callable[[str, int, list[dict]], None],
+    ) -> None:
+        self._deliver = deliver
+        self._pending = pending
+        self._merge_events = merge_events
+        self._workers: dict[str, BackgroundWorker] = {}
+        self._numbers = itertools.count(1)
+
+    def start(
+        self,
+        conversation_id: str,
+        label: str,
+        task: str,
+        request: str,
+        run: Callable[[str], Awaitable[str]],
+    ) -> str:
+        """Start ``run(handle)`` as a worker and return its handle; see the module docstring for its context."""
+        if self._pending():
+            raise BackgroundRefused("A reload or restart is pending.")
+        handle = f"bg-{next(self._numbers)}"
+        spawns = current_turn_spawns.get()
+        worker_events: list[dict] = []
+        context = contextvars.copy_context()
+        context.run(_isolate, worker_events, request)
+        task_handle = asyncio.create_task(_work(handle, run), name=f"background {handle}", context=context)
+        self._workers[handle] = BackgroundWorker(
+            handle=handle,
+            conversation_id=conversation_id,
+            label=label,
+            task=task,
+            started=time.monotonic(),
+            task_handle=task_handle,
+        )
+        task_handle.add_done_callback(
+            functools.partial(self._finish, handle, request, spawns, worker_events), context=context
+        )
+        return handle
+
+    def running(self, conversation_id: str) -> list[BackgroundWorker]:
+        return [worker for worker in self._workers.values() if worker.conversation_id == conversation_id]
+
+    def stop(self, handle: str) -> bool:
+        """Cancel a worker, which delivers a "stopped" outcome. False when it is unknown, finished, or
+        already stopping."""
+        worker = self._workers.get(handle)
+        if worker is None or worker.task_handle.done() or worker.task_handle.cancelling():
+            return False
+        return worker.task_handle.cancel()
+
+    def stop_all(self) -> int:
+        """Stop every worker and return how many were stopped: ``/stop`` while a lifecycle request is
+        pending, so a front end with no per-worker control is never left waiting on the drain."""
+        return sum(self.stop(handle) for handle in list(self._workers))
+
+    def cancel_conversation(self, conversation_id: str) -> None:
+        """Cancel a deleted conversation's workers and deliver nothing, since there is nowhere to deliver to."""
+        for worker in self.running(conversation_id):
+            worker.discard = True
+            worker.task_handle.cancel()
+
+    async def wait_idle(self) -> None:
+        """Return once no worker is running. Loops because each ``wait`` sees only the workers of its moment."""
+        while self._workers:
+            await asyncio.wait([worker.task_handle for worker in self._workers.values()])
+
+    async def shutdown(self) -> None:
+        """Cancel every worker and wait for each to deliver its "stopped" outcome."""
+        for worker in self._workers.values():
+            worker.task_handle.cancel()
+        await self.wait_idle()
+
+    def _finish(
+        self,
+        handle: str,
+        request: str,
+        spawns: Optional[TurnSpawns],
+        worker_events: list[dict],
+        task_handle: asyncio.Task,
+    ) -> None:
+        """Drop the worker from the registry, hand its events to its turn, and deliver its outcome.
+
+        Removed before delivery, so ``deliver`` sees a registry that no longer counts this worker.
+        """
+        worker = self._workers.pop(handle)
+        if spawns is not None and not spawns.recorded:
+            spawns.events.extend(worker_events)
+        elif spawns is not None and spawns.user_index >= 0:
+            try:
+                self._merge_events(worker.conversation_id, spawns.user_index, worker_events)
+            except Exception:
+                logger.exception("Background task %s's sub-agent events could not be saved.", handle)
+        if worker.discard:
+            return
+        outcome, body = ("stopped", "") if task_handle.cancelled() else task_handle.result()
+        try:
+            self._deliver(BackgroundOutcome(worker.conversation_id, handle, worker.label, outcome, body, request))
+        except Exception:
+            logger.exception("Background task %s's outcome could not be delivered.", handle)
+
+
+def _isolate(worker_events: list[dict], request: str) -> None:
+    """Give a worker's context its own per-turn state; the module docstring says why each one."""
+    subagent_events.set(worker_events)
+    current_review_context.set(ReviewContext(request=request))
+    current_approval_log.set(ApprovalLog())
+    current_metrics.set(None)
+    current_requests.set(None)
+    current_artifacts.set(None)
+    current_bus.set(None)
+    current_turn_spawns.set(None)
+
+
+async def _work(handle: str, run: Callable[[str], Awaitable[str]]) -> tuple[Outcome, str]:
+    """Run the worker, turning a failure into an outcome so it never escapes the task. A cancellation
+    propagates, leaving the task cancelled, which ``_finish`` reads as "stopped"."""
+    try:
+        return "answer", await run(handle)
+    except Exception as exc:
+        logger.warning("Background task %s failed.", handle, exc_info=True)
+        return "failed", describe_error(exc)

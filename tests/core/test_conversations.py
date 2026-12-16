@@ -11,6 +11,7 @@ from aimu.aio.channels.base import ChannelMessage
 from aimu.models import PROVENANCE_CONTINUATION, PROVENANCE_KEY
 
 from kokua.core.assistant import Assistant
+from kokua.core.background import BackgroundOutcome
 from kokua.core.conversations import ConversationNotFound, TurnInFlight, TurnNotFound
 from kokua.core.messages import PROVENANCE_AGENT, PROVENANCE_MIXED, TITLE_MAX
 from tests.channels import FakeChannel, _ConvCapturingChannel, _config
@@ -542,6 +543,41 @@ async def test_record_undelivered_writes_nothing_without_a_turn_to_key_it_under(
     )
 
     assert "undelivered" not in assistant._store.get(assistant._active_id).metadata
+
+
+async def test_merge_subagent_events_on_a_deleted_conversation_does_not_resurrect_it(tmp_path):
+    """A background worker can finish after its conversation was deleted; ``store.get`` answers a missing
+    key with a fresh empty session, so a blind merge would re-create the row the delete removed."""
+    assistant = await Assistant.create(
+        _config(tmp_path), FakeChannel(), client_factory=lambda cid: MockAsyncModelClient(["ok"])
+    )
+    await assistant._handle(ChannelMessage(text="plan a trip", channel="fake"), conversation_id=assistant._active_id)
+    kept_id = assistant._active_id
+    assistant._book.merge_subagent_events(kept_id, 0, [{"id": "spawn-1", "type": "create"}])
+    assert assistant._store.get(kept_id).metadata["subagent"]["0"] == [{"id": "spawn-1", "type": "create"}]
+
+    await assistant.new_conversation()
+    await assistant.delete_conversation(kept_id)
+    assistant._book.merge_subagent_events(kept_id, 0, [{"id": "spawn-2", "type": "create"}])
+
+    assert kept_id not in assistant._store.list_keys()
+
+
+async def test_owed_background_outcomes_are_taken_once(tmp_path):
+    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient([]))
+    conversation_id = assistant._active_id
+    first = BackgroundOutcome(conversation_id, "bg-1", "research", "answer", "found 3 papers", "find papers")
+    second = BackgroundOutcome(conversation_id, "bg-2", "summary", "stopped", "", "summarize")
+
+    assistant._book.owe_background(conversation_id, first)
+    assistant._book.owe_background(conversation_id, second)
+
+    assert assistant._book.take_owed_background(conversation_id) == [first, second]
+    assert assistant._book.take_owed_background(conversation_id) == []
+    assert "background_owed" not in assistant._store.get(conversation_id).metadata
+    assistant._book.owe_background("no-such-conversation", first)
+    assert "no-such-conversation" not in assistant._store.list_keys()
+    assert assistant._book.take_owed_background("no-such-conversation") == []
 
 
 async def test_record_lifecycle_appends_after_current_messages(tmp_path):

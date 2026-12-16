@@ -33,6 +33,7 @@ from kokua.core.messages import (
 from kokua.core.turn_gate import TurnGate
 
 if TYPE_CHECKING:
+    from kokua.core.background import BackgroundOutcome
     from kokua.core.welcome import WelcomeNote
 
 
@@ -807,6 +808,44 @@ class ConversationBook:
         session = self._store.get(conversation_id)
         session.metadata.setdefault("undelivered", {})[str(user_index)] = list(reports)
         self._store.save(session)
+
+    def merge_subagent_events(self, conversation_id: str, user_index: int, events: list[dict]) -> None:
+        """Save sub-agent cards under a turn that has already been recorded: a background worker's, finishing late.
+
+        Checked against :meth:`exists` first, for the reason :meth:`record_undelivered` gives: no turn gate is held,
+        and the conversation may have been deleted while the worker ran. An empty list writes nothing.
+        """
+        if user_index < 0 or not events or not self.exists(conversation_id):
+            return
+        session = self._store.get(conversation_id)
+        _merge_subagent_events(session, user_index, events)
+        self._store.save(session)
+
+    def owe_background(self, conversation_id: str, outcome: BackgroundOutcome) -> None:
+        """Keep a background outcome that could not be delivered as a turn, to submit on the next start or select.
+
+        A message rather than a display-only record like :meth:`record_undelivered`, because the model has to learn
+        the work finished. Checked against :meth:`exists` first, as :meth:`record_undelivered` is.
+        """
+        if not self.exists(conversation_id):
+            return
+        session = self._store.get(conversation_id)
+        session.metadata.setdefault("background_owed", []).append({**outcome.to_record(), "body": outcome.body})
+        self._store.save(session)
+
+    def take_owed_background(self, conversation_id: str) -> list[BackgroundOutcome]:
+        """Remove and return a conversation's owed background outcomes, oldest first."""
+        # Imported here because core.background reaches core.transcripts, which imports this module.
+        from kokua.core.background import BackgroundOutcome
+
+        if not self.exists(conversation_id):
+            return []
+        session = self._store.get(conversation_id)
+        owed = session.metadata.pop("background_owed", [])
+        if not owed:
+            return []
+        self._store.save(session)
+        return [BackgroundOutcome.from_record(conversation_id, entry, entry["body"]) for entry in owed]
 
     def record_lifecycle(self, conversation_id: str, text: str) -> None:
         """Persist the outcome of a reload or restart in the conversation that asked, display-only.
