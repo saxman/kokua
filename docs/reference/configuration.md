@@ -475,8 +475,11 @@ Three things to know:
 - **`max_tokens` and `context_length` are different knobs and they interact.** `max_tokens` caps
   *generated* tokens; `context_length` sizes the whole window, which the prompt and the generated tokens
   share. With the window at 32768 and the cap at 4096, roughly 28k is left for the system prompt, the
-  tool block, and the conversation. Note also that AIMU's own fallback sets `max_tokens = 1024` on
-  Anthropic, the OpenAI-compatible family, and llama.cpp, which is low for a turn carrying tool results.
+  tool block, and the conversation. With neither set, AIMU's own fallback caps output at 16000 on the
+  cloud backends (Anthropic, OpenAI, Gemini) and 4096 on the local servers and llama.cpp. On a model
+  that thinks, thinking spends that same cap, so a turn at a high thinking level that also writes a long
+  tool argument can run out before producing anything. That surfaces as `TruncatedTurnError`, and the
+  fix is a larger `max_tokens`, not `context_length`, which a cloud backend drops.
 - **`context_length` is set per request only on Ollama's native API.** Everywhere else the window is
   fixed at model load time, at server launch (`--ctx-size`, `--max-model-len`), or by the vendor, and the
   key is dropped with a warning naming that remedy.
