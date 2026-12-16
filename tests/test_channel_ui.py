@@ -692,16 +692,17 @@ def test_an_opening_flag_reaches_a_rich_channel_only_when_set():
     assert channel.calls == [("begin_catch_up", ("c1", True)), ("begin_catch_up", ("c2", False))]
 
 
-def test_a_background_label_reaches_a_rich_channel_only_when_set():
+def test_a_background_record_reaches_a_rich_channel_only_when_set():
     class Recording(RichChannelDouble):
         def begin_catch_up(self, conversation_id, text, image_paths=None, *, token=None, background=None):
             self.calls.append(("begin_catch_up", (conversation_id, background)))
 
     channel = Recording()
     ui = ChannelUI(channel)
-    ui.begin_catch_up("c1", "hi", background="r")
+    record = {"handle": "bg-1", "label": "r", "outcome": "answer", "request": "research X"}
+    ui.begin_catch_up("c1", "hi", background=record)
     ui.begin_catch_up("c2", "hi")
-    assert channel.calls == [("begin_catch_up", ("c1", "r")), ("begin_catch_up", ("c2", None))]
+    assert channel.calls == [("begin_catch_up", ("c1", record)), ("begin_catch_up", ("c2", None))]
 
 
 _NOTE = {"text": "Welcome.", "suggestions": ["one", "two", "three"], "ts": "2026-12-01T00:00:00"}
@@ -725,3 +726,20 @@ async def test_offer_welcome_noop_with_history_frame():
     await ChannelUI(channel).offer_welcome(_NOTE)
 
     assert channel.sent == []
+
+
+async def test_a_background_result_prints_a_line_only_where_nothing_repaints():
+    """The terminal never replays the turn's catch-up record, so the bubble's label is its only sign of the turn."""
+
+    class Repainting(BareChannel):
+        async def send_history(self, messages, metadata=None) -> None:
+            pass
+
+    plain, rich = BareChannel(), Repainting()
+
+    await ChannelUI(plain).background_result("r", "failed")
+    await ChannelUI(rich).background_result("r", "failed")
+
+    assert plain.sent == ['Background task "r" failed.']
+    assert rich.sent == []
+    assert (ChannelUI(plain).repaints, ChannelUI(rich).repaints) == (False, True)

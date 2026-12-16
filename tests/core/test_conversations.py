@@ -13,7 +13,7 @@ from aimu.models import PROVENANCE_CONTINUATION, PROVENANCE_KEY
 from kokua.core.assistant import Assistant
 from kokua.core.background import BackgroundOutcome
 from kokua.core.conversations import ConversationNotFound, TurnInFlight, TurnNotFound
-from kokua.core.messages import PROVENANCE_AGENT, PROVENANCE_MIXED, TITLE_MAX
+from kokua.core.messages import PROVENANCE_AGENT, PROVENANCE_BACKGROUND, PROVENANCE_MIXED, TITLE_MAX
 from tests.channels import FakeChannel, _ConvCapturingChannel, _config
 from tests.helpers import BlockingModelClient, MockAsyncModelClient, settle_titles
 
@@ -1815,6 +1815,47 @@ async def test_retry_turn_keeps_the_opening_tag(tmp_path, monkeypatch):
     assert msg.metadata["opening"] is True
 
 
+_RESULT_TEXT = '[Background task bg-1 "r" finished]\nX is fine.'
+_RESULT_RECORD = {"handle": "bg-1", "label": "r", "outcome": "answer", "request": "research X"}
+
+
+async def test_retrying_a_completion_turn_keeps_its_background_record(tmp_path):
+    """Resent as the worker's, as an opening is resent as Kokua's: without the record the retried turn would
+    tag a model's words as the user's and judge gated calls against them (invariant 8)."""
+    from kokua.core.auto_approval import current_review_context
+
+    channel = _CatchUpRecordingChannel()
+    assistant = await Assistant.create(_config(tmp_path), channel, client=MockAsyncModelClient(["again"]))
+    parent = assistant._session
+    parent.messages = [
+        {"role": "system", "content": "you are kokua"},
+        {"role": "user", "content": _RESULT_TEXT, PROVENANCE_KEY: PROVENANCE_BACKGROUND},
+        {"role": "assistant", "content": "X checks out."},
+    ]
+    parent.metadata["background"] = {"1": dict(_RESULT_RECORD)}
+    assistant._store.save(parent)
+
+    await assistant.retry_turn(parent.key, 1, token="t-1")
+    agent = assistant._book.agent_for(parent.key)
+    run, requests = agent.run, []
+
+    async def capture(*args, **kwargs):
+        requests.append(current_review_context.get().request)
+        return await run(*args, **kwargs)
+
+    agent.run = capture
+    await asyncio.wait_for(assistant._tracker.get(parent.key).handle.task, timeout=5)
+
+    assert requests == ["research X"]
+    stored = assistant._store.get(parent.key)
+    [index] = [i for i, m in enumerate(stored.messages) if m["role"] == "user"]
+    assert stored.messages[index]["content"] == _RESULT_TEXT
+    assert stored.messages[index][PROVENANCE_KEY] == PROVENANCE_BACKGROUND
+    assert stored.metadata["background"][str(index)] == _RESULT_RECORD
+    # The repaint after a retry draws the bubble from this record, so it is labeled from the start.
+    assert channel.backgrounds[0] == _RESULT_RECORD | {"body": "X is fine."}
+
+
 async def test_retry_turn_does_not_tag_a_users_own_message_as_an_opening(tmp_path, monkeypatch):
     assistant, parent = await _assistant_with_branchable_parent(tmp_path)
     submitted = _capture_submits(assistant, monkeypatch)
@@ -2043,9 +2084,12 @@ class _CatchUpRecordingChannel(FakeChannel):
     def __init__(self):
         super().__init__()
         self.calls: list[tuple] = []
+        self.backgrounds: list[dict] = []
 
-    def begin_catch_up(self, conversation_id, text, image_paths=None, *, token=None):
+    def begin_catch_up(self, conversation_id, text, image_paths=None, *, token=None, background=None):
         self.calls.append(("begin_catch_up", conversation_id, text, image_paths, token))
+        if background is not None:
+            self.backgrounds.append(background)
 
     def end_catch_up(self, conversation_id):
         pass

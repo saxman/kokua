@@ -2331,19 +2331,68 @@ def test_a_replayed_opening_message_is_labelled_as_sent_by_kokua(page, live_serv
 
     bubble = page.locator(".bubble.user", has_text="Use the `about-you` skill to begin.")
     expect(bubble).to_be_visible()
-    expect(bubble.locator(".sent-by-kokua")).to_have_text("Sent by Kokua")
+    expect(bubble.locator(".origin-label")).to_have_text("Sent by Kokua")
 
 
 def test_an_ordinary_user_bubble_carries_no_sent_by_kokua_label(page, live_server):
     _open(page, live_server(delay=0.0, seed=_seed_kokua_opening))
-    expect(page.locator(".bubble.user .sent-by-kokua")).to_have_count(1)
+    expect(page.locator(".bubble.user .origin-label")).to_have_count(1)
 
     page.fill("#msg", "hello there")
     page.click("#send")
 
     typed = page.locator(".bubble.user", has_text="hello there")
     expect(typed).to_be_visible()
-    expect(typed.locator(".sent-by-kokua")).to_have_count(0)
+    expect(typed.locator(".origin-label")).to_have_count(0)
+
+
+def test_a_background_card_offers_stop_and_a_result_bubble_is_labeled(page, live_server, monkeypatch):
+    """A real worker on the conversation in view: its card says it runs in the background, the card's Stop
+    reaches the server, and the stopped result appears as a labeled bubble with no reload or switch, which
+    is the one way a page already showing the conversation learns of a turn the server started."""
+    from kokua.core.assistant import Assistant
+
+    captured = {}
+    create = Assistant.create.__func__
+
+    async def capture(cls, *args, **kwargs):
+        assistant = await create(cls, *args, **kwargs)
+        captured.update(assistant=assistant, loop=asyncio.get_running_loop())
+        return assistant
+
+    monkeypatch.setattr(Assistant, "create", classmethod(capture))
+    _open(page, live_server(delay=0.0))
+    assistant, loop = captured["assistant"], captured["loop"]
+
+    async def start_worker():
+        async def run(handle):
+            # The create frame `SubagentReporter` sends for a background `compose_subagent` call.
+            await assistant._ui.channel.send_frame(
+                {
+                    "type": "subagent",
+                    "id": "s1",
+                    "role": "researcher",
+                    "task": "look into X",
+                    "status": "running",
+                    "tool": "compose_subagent",
+                    "arguments": {"task": "look into X", "background": handle},
+                }
+            )
+            await asyncio.Event().wait()  # runs until stopped
+
+        return assistant._background.start(assistant.active_id, "r", "look into X", "research X", run)
+
+    asyncio.run_coroutine_threadsafe(start_worker(), loop).result(timeout=5)
+
+    card = page.locator(".bubble.subagent")
+    expect(card.locator(".sa-background")).to_contain_text("Running in the background")
+    expect(card.locator(".fold-body")).to_be_hidden()  # collapsed, and the control still shows
+    card.locator(".sa-background-stop").click()
+
+    label = page.locator(".bubble.user .origin-label")
+    expect(label).to_have_text('Background task "r" stopped', timeout=10_000)
+    expect(page.locator(".bubble.assistant", has_text=REPLY)).to_be_visible(timeout=10_000)
+    expect(page.locator(".bubble.user")).to_have_count(1)
 
 
 # --- Sidebar export button ------------------------------------------------------------------------

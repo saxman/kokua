@@ -161,6 +161,7 @@ _CONTROL_TYPES = (
     "task",
     "get_collections",
     "export",
+    "stop_background",
 )
 
 # The frame the page's Allow and Deny send. Not a control: an answer has to travel the serve loop's own
@@ -941,6 +942,12 @@ def build_app(
                         continue
                     if control["type"] == "get_collections":
                         refresh_collections()
+                        continue
+                    # A background card's Stop. Nothing is repainted: the worker's "stopped" outcome is what
+                    # reports the stop, as a turn of its own. A worker already gone has nothing to stop.
+                    if control["type"] == "stop_background":
+                        if not assistant.stop_background(str(control.get("handle", ""))):
+                            await channel.send("That background task had already ended.")
                         continue
                     if control["type"] == "task":
                         action = str(control.get("action", ""))

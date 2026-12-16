@@ -16,6 +16,7 @@ from kokua.core.background import (
     BackgroundWorkers,
     TurnSpawns,
     current_turn_spawns,
+    retry_record,
 )
 from kokua.core.messaging import MessageBus, current_bus
 from kokua.core.metrics import TurnMetrics, current_metrics
@@ -388,3 +389,23 @@ def test_the_bus_record_carries_the_body_so_an_owed_result_can_be_rebuilt():
 
     assert record == {**outcome.to_record(), "body": "found 3 papers"}
     assert BackgroundOutcome.from_record("c1", record, record["body"]) == outcome
+
+
+@pytest.mark.parametrize(
+    ("outcome", "body"), [("answer", "X is fine.\nSecond line."), ("failed", "TimeoutError: slow"), ("stopped", "")]
+)
+def test_a_retried_result_recovers_the_body_its_text_was_framed_around(outcome, body):
+    """So a retried completion turn owed again re-frames to the very text it was retried with."""
+    original = BackgroundOutcome("c1", "bg-1", 'a "quoted"\nlabel', outcome, body, "research X")
+
+    record = retry_record(original.to_record(), original.text())
+
+    assert record == original.to_bus_record()
+
+
+def test_a_retried_result_whose_text_does_not_match_its_record_keeps_the_text_whole():
+    record = {"handle": "bg-1", "label": "r", "outcome": "answer", "request": "research X"}
+
+    assert retry_record(record, "hand-edited")["body"] == "hand-edited"
+    # A record too malformed to frame is carried as it is, for `reactive` to refuse.
+    assert retry_record({}, "text") == {"body": "text"}

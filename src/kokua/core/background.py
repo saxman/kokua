@@ -46,7 +46,7 @@ import logging
 import time
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import Awaitable, Callable, Literal, Optional
+from typing import TYPE_CHECKING, Awaitable, Callable, Literal, Optional
 
 from kokua.core.approval_log import ApprovalLog, current_approval_log
 from kokua.core.artifacts import current_artifacts
@@ -56,6 +56,11 @@ from kokua.core.messaging import current_bus
 from kokua.core.metrics import current_metrics
 from kokua.core.requests import current_requests
 from kokua.core.subagents import subagent_events
+
+if TYPE_CHECKING:
+    from kokua.channels.ui import ChannelUI
+    from kokua.core.conversations import ConversationBook
+    from kokua.core.interaction import HumanGate
 
 logger = logging.getLogger(__name__)
 
@@ -106,6 +111,19 @@ class BackgroundOutcome:
         )
 
 
+def retry_record(record: dict, text: str) -> dict:
+    """The bus record a retried completion turn carries: the stored ``record`` plus the body its ``text`` was
+    framed around, so an outcome owed again re-frames to the same text. A text that does not open with its
+    record's framing (a hand edit) is kept whole as the body, and a record too malformed to frame is carried
+    as it is, for ``TurnRunner.reactive`` to refuse."""
+    try:
+        header = BackgroundOutcome.from_record("", record, "").text()
+    except KeyError:
+        return {**record, "body": text}
+    body = text[len(header) :] if text.startswith(header) else text
+    return {**record, "body": body}
+
+
 @dataclass
 class TurnSpawns:
     """Where a worker's sub-agent events go when it finishes: the spawning turn's own list until that
@@ -140,11 +158,15 @@ class UnstartedCompletion:
     coroutine, and one failing before ``reactive`` never reaches its ``finally``. So ``Assistant._handle`` sets
     ``started`` just before calling ``reactive``, and ``settle``, the turn task's done callback, owes the outcome
     when it was never set.
+
+    ``repaint`` says the turn was started mid-session rather than by a select or a start, whose own repaint
+    already draws its bubble (``CompletionView``).
     """
 
     outcome: BackgroundOutcome
     owe: Callable[[str, BackgroundOutcome], None]
     started: bool = False
+    repaint: bool = False
 
     def settle(self, task: asyncio.Task) -> None:
         if self.started:
@@ -170,6 +192,39 @@ def deliver_owed(
                 "Background task %s's owed outcome could not be delivered; still owed.", outcome.handle, exc_info=True
             )
             owe(outcome.conversation_id, outcome)
+
+
+class CompletionView:
+    """Shows a completion turn's input, which no front end drew because no front end sent it.
+
+    A channel that prints as it goes gets a line (``ChannelUI.background_result``). A repainting one is repainted
+    from the turn's catch-up record, which carries the labeled bubble, but only mid-session and only on the
+    conversation in view: a select or a start repaints on its own, and a second repaint racing that one could
+    wipe the prompts it asked. The prompts come down before the repaint and are asked again after it, as on a
+    move of the view (invariant 12 in ``core/turns.py``): the history frame wipes a prompt drawn before it, and a
+    prompt already asked is not asked again, so a worker's call waiting on screen would be left with none.
+    """
+
+    def __init__(
+        self, ui: "ChannelUI", human: "HumanGate", book: "ConversationBook", elapsed: Callable[[str], Optional[float]]
+    ) -> None:
+        self._ui, self._human, self._book, self._elapsed = ui, human, book, elapsed
+
+    async def show(self, conversation_id: str, claim: UnstartedCompletion) -> None:
+        """Called by the turn's task before the turn runs; never raises, since a channel failing to show the input
+        must not cost the user the result."""
+        outcome = claim.outcome
+        try:
+            await self._ui.background_result(outcome.label, outcome.outcome)
+            if not (claim.repaint and self._ui.repaints and conversation_id == self._book.active_id):
+                return
+            self._human.leave(conversation_id)
+            session = self._book.session
+            await self._ui.show_history(session.messages, session.metadata)
+            await self._ui.show_working(self._elapsed(conversation_id))
+            await self._human.show_waiting(conversation_id)
+        except Exception:
+            logger.warning("Could not show background task %s's result.", outcome.handle, exc_info=True)
 
 
 class BackgroundRefused(Exception):

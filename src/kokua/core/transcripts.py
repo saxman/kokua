@@ -31,6 +31,7 @@ from kokua.core.messages import (
     INJECTED_USER_PROVENANCE,
     LOOP_INJECTED_PROVENANCE,
     PROVENANCE_AGENT,
+    PROVENANCE_BACKGROUND,
     PROVENANCE_MIXED,
     PROVENANCE_OPENING,
     message_text,
@@ -363,6 +364,7 @@ def replay_items(
     lifecycle: Optional[list[dict]] = None,
     welcome: Optional[dict] = None,
     approvals: Optional[dict] = None,
+    background: Optional[dict] = None,
 ) -> list[dict]:
     """Flatten stored conversation messages into ordered display items the page replays on reload.
 
@@ -477,6 +479,12 @@ def replay_items(
     behind, is clamped to the end rather than dropped: the outcome still happened, and the end is the
     nearest place a reader can still see it.
 
+    ``background`` is keyed the same way and holds a completion turn's outcome record (``core/background.py``):
+    a turn whose opening message is a background worker's result rather than anything the user typed. Its user
+    item carries ``from: "background"`` and, from the record, the worker's ``label`` and ``outcome``, so a
+    renderer can say whose words these are and how the task ended. A message tagged as a result whose record is
+    missing still carries the ``from``: the tag rides the message, and it alone says the words are not the user's.
+
     ``welcome`` is the first-run note (``metadata["welcome"]``: ``text``, ``suggestions``, ``ts``), which is
     display-only like ``lifecycle`` and emitted first as a ``welcome`` item. Its ``suggestions`` are dropped
     once the conversation holds a user message: they are offers to a user who has not yet said anything, and
@@ -508,6 +516,7 @@ def replay_items(
     failure = failure or {}
     undelivered = undelivered or {}
     requests = requests or {}
+    background = background or {}
     lifecycle_by_position: dict[int, list[dict]] = {}
     for record in lifecycle or []:
         # A record is display-only, so one malformed by a hand edit or an older writer is skipped rather than
@@ -757,6 +766,10 @@ def replay_items(
                     # Kokua wrote these words, so a renderer must not present them as the user's. Still a
                     # turn-opening user item: the tag is for attribution, not for dropping the turn.
                     item["from"] = "kokua"
+                elif provenance == PROVENANCE_BACKGROUND:
+                    item["from"] = "background"
+                    result = background.get(str(index)) or {}
+                    item.update({key: result[key] for key in ("label", "outcome") if key in result})
                 add(item, ts)
             for document in documents:  # attached documents, a chip each under the bubble, never their text
                 # Opens the turn when the message carried no typed words, as an uploaded image does below.

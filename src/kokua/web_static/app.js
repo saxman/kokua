@@ -939,6 +939,8 @@ function renderSubagent(frame, ts) {
     card.tool = frame.tool || SPAWN_TOOL_NAME;  // only the create frame says, so it is kept on the card
     card.answers = [];  // every generated-text block, re-rendered as markdown when the spawn ends
     if (spawn) card.body.appendChild(spawnArgsLine(frame));
+    const handle = spawn && frame.arguments ? frame.arguments.background : undefined;
+    if (typeof handle === "string") card.background = addBackgroundControls(card, handle);
     // An `append` frame carries no role or status, so a card first created by one has no identity to
     // put on its header. Label it anyway: an empty header reads as a broken block rather than as the
     // sub-agent output it holds. Overwritten below by the first frame that does carry identity.
@@ -977,6 +979,30 @@ function renderSubagent(frame, ts) {
 function subagentStatusLabel(status, isSpawn) {
   if (status === "running") return isSpawn ? "working…" : "reviewing…";
   return status || "done";
+}
+
+// A background worker outlives the turn that started it, and the composer's Stop reaches only that turn, so
+// its card says so and carries a Stop of its own, naming the worker by the handle the server knows it by.
+// Between the header and the body, so it shows while the card is collapsed; the header is itself a button,
+// which cannot hold another. The worker's "stopped" result arrives as a turn of its own, which is the reply.
+function addBackgroundControls(card, handle) {
+  const row = document.createElement("div");
+  row.className = "sa-background";
+  const marker = document.createElement("span");
+  marker.textContent = "Running in the background";
+  const stop = document.createElement("button");
+  stop.type = "button";
+  stop.className = "sa-background-stop";
+  stop.textContent = "Stop";
+  stop.title = `Stop background task ${handle}`;
+  stop.addEventListener("click", () => {
+    if (ws.readyState !== WebSocket.OPEN) return;
+    stop.disabled = true;  // once: a second click would only be told the task had already ended
+    ws.send(JSON.stringify({ type: "stop_background", handle }));
+  });
+  row.append(marker, stop);
+  card.outer.insertBefore(row, card.body);
+  return row;
 }
 
 // The tool whose block the server suppresses in favour of the card (see SPAWN_TOOL_NAMES in
@@ -1099,6 +1125,10 @@ function appendSubagentEntry(card, entry) {
 // spawn's terminal status, which a replayed card also ends with, so live and replayed cards end
 // up with the same DOM.
 function finalizeSubagentCard(card) {
+  if (card.background) {
+    card.background.remove();  // the worker has ended, so there is nothing left running to stop
+    card.background = null;
+  }
   card.reasoning = null;
   card.answer = null;
   if (card.pendingTools) settlePendingTools(card.pendingTools);
@@ -1338,11 +1368,20 @@ function addBubble(cls, text, ts) {
   return el;
 }
 
-function addSentByKokuaLabel(bubble) {
+// Who wrote a turn-opening message the user did not type: Kokua opening a conversation, or a background
+// task's result. Above the text, so the bubble cannot pass as the user's words.
+function addOriginLabel(bubble, text) {
   const label = document.createElement("span");
-  label.className = "sent-by-kokua";
-  label.textContent = "Sent by Kokua";
+  label.className = "origin-label";
+  label.textContent = text;
   bubbleBody(bubble).prepend(label);
+}
+// A background task's result names the task and how it ended, from the item's `label` and `outcome`. An item
+// missing either (a record lost to a hand edit) still says whose words these are.
+function backgroundOrigin(item) {
+  const verb = { answer: "finished", failed: "failed", stopped: "stopped" }[item.outcome];
+  if (typeof item.label !== "string" || !verb) return "Background task";
+  return `Background task "${item.label}" ${verb}`;
 }
 
 // The welcome note, rendered through the same sanitizing path as any assistant answer. A chip puts its
@@ -2686,8 +2725,9 @@ function handleFrame(event) {
       }
       if (item.type === "user") {
         const bubble = addBubble("user", item.text, item.ts);
-        // Kokua wrote this message, so the bubble says so instead of passing as the user's.
-        if (item.from === "kokua") addSentByKokuaLabel(bubble);
+        // Kokua or a background task wrote this message, so the bubble says so instead of passing as the user's.
+        if (item.from === "kokua") addOriginLabel(bubble, "Sent by Kokua");
+        else if (item.from === "background") addOriginLabel(bubble, backgroundOrigin(item));
         addTurnBadge(bubble, item.turn);
         stampTurnStart(bubble);
         registerReplayedBubble(bubble, item);

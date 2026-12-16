@@ -8,7 +8,7 @@ from aimu.models import PROVENANCE_CONTINUATION, PROVENANCE_KEY, PROVENANCE_PROA
 
 from aimu.sessions import Session
 
-from kokua.core.messages import PROVENANCE_AGENT, PROVENANCE_MIXED, PROVENANCE_OPENING
+from kokua.core.messages import PROVENANCE_AGENT, PROVENANCE_BACKGROUND, PROVENANCE_MIXED, PROVENANCE_OPENING
 from kokua.core.transcripts import MAX_MESSAGE_CHARS, flatten_transcript, replay_items, search, truncate_lines
 
 
@@ -551,6 +551,29 @@ def test_replay_marks_opening_from_kokua():
     assert user["from"] == "kokua"
     assert user["message_index"] == 0
     assert user["turn"] == 1
+
+
+def test_a_background_result_replays_labeled_not_as_the_user():
+    """A worker's words, and a turn of their own: the label and outcome come from the stored record."""
+    messages = [
+        {"role": "user", "content": '[Background task bg-1 "r" failed]\nboom', PROVENANCE_KEY: PROVENANCE_BACKGROUND},
+        {"role": "assistant", "content": "The research failed."},
+    ]
+    record = {"handle": "bg-1", "label": "r", "outcome": "failed", "request": "research X"}
+
+    [user] = [item for item in replay_items(messages, background={"0": record}) if item["type"] == "user"]
+
+    assert (user["from"], user["label"], user["outcome"]) == ("background", "r", "failed")
+    assert (user["message_index"], user["turn"]) == (0, 1)
+
+
+def test_a_background_result_with_no_record_still_replays_as_the_workers():
+    messages = [{"role": "user", "content": "[Background task bg-1 ...]", PROVENANCE_KEY: PROVENANCE_BACKGROUND}]
+
+    [user] = [item for item in replay_items(messages) if item["type"] == "user"]
+
+    assert user["from"] == "background"
+    assert "label" not in user
 
 
 def test_replay_leaves_a_users_own_message_unmarked():

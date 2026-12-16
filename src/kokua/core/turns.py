@@ -701,7 +701,7 @@ class TurnRunner:
             msg.images,
             token=bubble_token,
             opening=opening,
-            background=background["label"] if background else None,
+            background=background,
         )
         succeeded = False
         # Belt-and-braces: the cancelled branch returns before the re-submit, but this flag keeps a stopped

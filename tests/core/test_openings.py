@@ -659,3 +659,38 @@ async def test_a_result_owed_while_a_lifecycle_action_is_pending_waits_for_a_lat
     await assistant.select_conversation(owing)
     await settle_background(assistant)
     assert outcome.text() in [m["content"] for m in clients[owing].messages]
+
+
+# --- what a completion turn shows ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("outcome", "line"), [("answer", "finished"), ("failed", "failed"), ("stopped", "stopped")])
+async def test_a_completion_turn_prints_a_line_on_a_channel_that_prints_as_it_goes(tmp_path, outcome, line):
+    """The terminal draws no bubble for a message it did not send, so without the line the reply would arrive
+    from nowhere."""
+    channel = FakeChannel()
+    assistant = await Assistant.create(_config(tmp_path), channel, client=MockAsyncModelClient(["Noted."]))
+    viewed = assistant._active_id
+
+    assistant._deliver_background(BackgroundOutcome(viewed, "bg-1", "r", outcome, "body", "research X"))
+    await settle_background(assistant)
+
+    assert channel.sent == [f'Background task "r" {line}.', "Noted."]
+
+
+async def test_a_completion_turn_off_screen_still_prints_its_line_on_the_terminal(tmp_path):
+    """The terminal prints every turn's reply wherever the user has moved, so the line goes with it."""
+    channel = FakeChannel()
+    clients: dict = {}
+    assistant = await Assistant.create(
+        _config(tmp_path),
+        channel,
+        client_factory=lambda cid: clients.setdefault(cid, MockAsyncModelClient(["Noted."])),
+    )
+    owning = assistant._active_id
+    await assistant.new_conversation()
+
+    assistant._deliver_background(BackgroundOutcome(owning, "bg-1", "r", "answer", "X is fine.", "research X"))
+    await settle_background(assistant)
+
+    assert channel.sent[0] == 'Background task "r" finished.'

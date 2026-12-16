@@ -5,7 +5,7 @@ frame in :class:`kokua.channels.protocol.RichChannel` has exactly one documented
 plain ``send()`` line, or a no-op), decided once at construction rather than at each of the seventeen
 call sites that used to ask ``getattr(channel, "send_x", None)`` for themselves.
 
-Five capabilities are exposed as named booleans rather than hidden behind a fallback, because they
+Six capabilities are exposed as named booleans rather than hidden behind a fallback, because they
 are not "call it if present" -- they change what the core *does*:
 
 ``supports_conversations``
@@ -23,6 +23,9 @@ are not "call it if present" -- they change what the core *does*:
 ``replays_decisions``
     Whether a conversation's repaint draws the approval decisions recorded while its turn ran. The
     approval gate leaves an escalation made off screen to that repaint rather than drawing it twice.
+``repaints``
+    Whether the channel redraws a conversation whole. A redraw wipes the prompts on screen, so the core
+    takes them down before one it starts itself and asks them again after.
 """
 
 from __future__ import annotations
@@ -195,6 +198,22 @@ class ChannelUI:
         """
         if self._history is not None:
             await self._history(messages, metadata)
+
+    @property
+    def repaints(self) -> bool:
+        """Whether :meth:`show_history` redraws anything; the terminal prints as it goes and has no view to replace."""
+        return self._history is not None
+
+    async def background_result(self, label: str, outcome: str) -> None:
+        """Say that a background task's result is starting a turn, where nothing else shows that turn's input.
+
+        A repainting channel draws the input as a labeled bubble from the turn's catch-up record, so this is a
+        no-op there. The terminal never replays that record, so it prints the bubble's label as a line, or the
+        reply that follows would arrive from nowhere.
+        """
+        if self._history is None:
+            verb = {"answer": "finished", "failed": "failed"}.get(outcome, "stopped")
+            await self.send(f'Background task "{label}" {verb}.')
 
     async def offer_welcome(self, note: dict) -> None:
         """Say the first-run welcome in words, then list its suggestions as lines to type.
@@ -557,7 +576,7 @@ class ChannelUI:
         *,
         token: Optional[str] = None,
         opening: bool = False,
-        background: Optional[str] = None,
+        background: Optional[dict] = None,
     ) -> None:
         """Tell a channel that can replay a conversation that a turn is starting on this one, so it can
         record the turn's output for a user who switches in mid-turn.
@@ -569,7 +588,7 @@ class ChannelUI:
         ``token`` (the front end's id for the turn's opening bubble) is passed only when there is one, so
         a channel whose ``begin_catch_up`` predates the keyword still works for every turn no page is
         waiting on. ``opening`` is passed on the same terms, only for a turn whose first message Kokua wrote, and
-        ``background`` (a worker's label) only for a completion turn.
+        ``background`` (a worker's outcome record) only for a completion turn.
         """
         if self._begin_catch_up is None:
             return

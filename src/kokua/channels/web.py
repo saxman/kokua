@@ -172,7 +172,7 @@ class _CatchUpRecord:
         token: Optional[str] = None,
         opening: bool = False,
         documents: Optional[list[DocumentRef]] = None,
-        background: Optional[str] = None,
+        background: Optional[dict] = None,
     ) -> None:
         """Open the record with the turn's own user bubble, which the page renders locally on send and
         so is the one item no frame ever carries.
@@ -184,14 +184,15 @@ class _CatchUpRecord:
 
         ``opening`` marks words Kokua wrote (a conversation it opened), so the page labels the bubble the
         way a stored replay does; this record is the only bubble such a turn has while it runs. ``background``
-        (a worker's label) marks a background worker's outcome the same way."""
+        (a worker's outcome record) marks a background worker's result the same way, carrying its ``label`` and
+        ``outcome`` as a stored replay's item does."""
         if text:
             item = {"type": "user", "text": text, "ts": ts}
             if opening:
                 item["from"] = "kokua"
             if background is not None:
                 item["from"] = "background"
-                item["label"] = background
+                item.update({key: background[key] for key in ("label", "outcome") if key in background})
             self._items.append(item)
         for document in documents or []:
             self._items.append(
@@ -305,7 +306,7 @@ class WebChannel(BaseWebChannel):
         *,
         token: Optional[str] = None,
         opening: bool = False,
-        background: Optional[str] = None,
+        background: Optional[dict] = None,
     ) -> None:
         """Start recording a turn's output, so switching into its conversation mid-turn shows the turn.
 
@@ -685,6 +686,7 @@ class WebChannel(BaseWebChannel):
             lifecycle=meta.get("lifecycle"),
             welcome=meta.get("welcome"),
             approvals=meta.get("approvals"),
+            background=meta.get("background"),
         )
         record = self._catch_up.get(self.active_conversation_id)
         if record is not None:

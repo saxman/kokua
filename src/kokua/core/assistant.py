@@ -49,6 +49,7 @@ from kokua.config.schema import BUILTIN_COLLECTION
 from kokua.core import conversation_commands, lifecycle_commands, welcome
 from kokua.core.auto_approval import resolve_auto_approval
 from kokua.core.background import BackgroundOutcome, BackgroundWorkers, UnstartedCompletion, deliver_owed
+from kokua.core.background import CompletionView, retry_record
 from kokua.core.conversations import UNTITLED, ConversationBook, TurnInFlight
 from kokua.core.diagnostics import diag_report
 from kokua.core.interaction import DecisionWaiting, HumanGate
@@ -56,6 +57,7 @@ from kokua.core.frames import FrameSender, collection_records
 from kokua.core.lifecycle import Action, Answer, LifecycleHost, LifecyclePending, Prepared, prepare
 from kokua.core.lifecycle_runner import LifecycleRunner
 from kokua.core.messages import (
+    PROVENANCE_BACKGROUND,
     PROVENANCE_OPENING,
     OpeningRefused,
     message_text,
@@ -282,6 +284,8 @@ class Assistant:
             pending=lambda: self._lifecycle.pending is not None,
             merge_events=self._book.merge_subagent_events,
         )
+        # A completion turn's input, which no front end drew (`_handle`); on the web, a repaint mid-session.
+        self._completions = CompletionView(self._ui, self._human, self._book, self.turn_elapsed)
         # Conversations a delete is under way on, so a result owed there starts no turn (`_deliver_background`).
         self._deleting: set[str] = set()
         self._lifecycle = LifecycleRunner(
@@ -314,17 +318,15 @@ class Assistant:
     ) -> "Assistant":
         """Build the assistant from local state: the registry validated, no agent built, no server reached.
 
-        The registry and command map are validated before the session store is opened (which persists an
-        empty session), so an unknown toolset, a missing entry agent, a delegation cycle, or a command
-        collision fails naming the value before boot writes or connects anything. The remote half (MCP
-        servers, the entry agent's model) is :meth:`start`, so a front end can paint a conversation list
-        before paying for it.
+        The registry and command map are validated before the session store is opened (which persists an empty session),
+        so an unknown toolset, a missing entry agent, a delegation cycle, or a command collision fails naming the value
+        before boot writes or connects anything. The remote half (MCP servers, the entry agent's model) is
+        :meth:`start`, so a front end can paint a conversation list before paying for it.
 
-        ``lifecycle`` is the front end's seam for a reload or restart; without one, both are unsupported.
-        A front end supplying it also supplies what checking config.toml takes (see ``lifecycle.prepare``):
-        ``resolve``, its path from file to config; ``startup_text``, the file as last read; ``flag_keys``,
-        the keys its command-line flags override; and, for one that reloads in place, ``process_text``,
-        the file as the process first read it.
+        ``lifecycle`` is the front end's seam for a reload or restart; without one, both are unsupported. A front end
+        supplying it also supplies what checking config.toml takes (see ``lifecycle.prepare``): ``resolve``, its path
+        from file to config; ``startup_text``, the file as last read; ``flag_keys``, the keys its command-line flags
+        override; and, for one that reloads in place, ``process_text``, the file as the process first read it.
         """
         if lifecycle is not None and resolve is None:
             raise ValueError("A lifecycle host needs a resolve callable to check config.toml before acting.")
@@ -709,15 +711,13 @@ class Assistant:
     async def truncate_conversation(self, conversation_id: str, message_index: int) -> int:
         """Delete a turn and everything after it from a conversation; returns messages removed.
 
-        Refuses (``TurnInFlight``) while that conversation has a turn or a background worker in flight (a cut could
-        take the turn that started it), rather than waiting for it.
-        The refusal is not what protects the cut from a turn's save: ``ConversationBook.truncate`` takes
-        the turn slot a turn holds across its ``persist``, so the two never interleave either way. It exists
-        because waiting would queue every web control behind it, ``/stop`` included, for the length of a
-        model turn; because a cut applied minutes later would take a turn the user never saw with it; and
-        because ``TurnRunner.reactive`` fetches its agent before taking the gate, so a turn queued behind
-        the cut would run on the agent the cut drops and stream an answer ``persist`` then discards (GitHub
-        issue #1 tracks the fix in the turn runner).
+        Refuses (``TurnInFlight``) while that conversation has a turn or a background worker in flight (a cut could take
+        the turn that started it), rather than waiting for it. The refusal is not what protects the cut from a turn's
+        save: ``ConversationBook.truncate`` takes the turn slot a turn holds across its ``persist``, so the two never
+        interleave either way. It exists because waiting would queue every web control behind it, ``/stop`` included,
+        for the length of a model turn; because a cut applied minutes later would take a turn the user never saw with
+        it; and because ``TurnRunner.reactive`` fetches its agent before taking the gate, so a turn queued behind the
+        cut would run on the agent the cut drops and stream an answer ``persist`` then discards.
 
         ``turn_running`` is handed to the book so the question is asked again inside the hold, closing the
         window between this check and the ``await``. No prompt is withdrawn: a waiting prompt belongs to a
@@ -740,25 +740,24 @@ class Assistant:
         server that was down, say), so it is rerun rather than patched. The request is rebuilt from the
         store, because the page keeps neither a turn's images nor its workflow once drawn.
 
-        Everything is read before anything is cut, so every refusal deletes nothing: ``LifecyclePending``
-        first (this starts a turn from outside the serve loop, so it needs the serve loop's refusal,
-        invariant 11), then ``TurnInFlight``, ``TurnNotFound``, and ``ConversationNotFound`` as
-        ``truncate_conversation`` raises them, ``WorkflowUnavailable``, and ``ImagesUnavailable``. A turn
-        with no recorded workflow reruns as a plain turn. The truncation re-validates inside its hold, which
-        covers the window between the read and the cut.
+        Everything is read before anything is cut, so every refusal deletes nothing: ``LifecyclePending`` first (this
+        starts a turn from outside the serve loop, so it needs the serve loop's refusal, invariant 11), then
+        ``TurnInFlight``, ``TurnNotFound``, and ``ConversationNotFound`` as ``truncate_conversation`` raises them,
+        ``WorkflowUnavailable``, and ``ImagesUnavailable``. A turn with no recorded workflow reruns as a plain turn. The
+        truncation re-validates inside its hold, which covers the window between the read and the cut.
 
-        Only the opening message is resent; messages typed into the turn steered a run being discarded. Its
-        attached images are resolved back to files, and one whose file is gone is dropped with an alert
-        rather than failing the retry. Its recorded reasoning effort is reused in request form
-        (``config.file.thinking_request``): a level as itself, ``False`` as ``"off"``, and ``True`` left
-        out, since it meant the configured effort, which applies on its own.
+        Only the opening message is resent; messages typed into the turn steered a run being discarded. Its attached
+        images are resolved back to files, and one whose file is gone is dropped with an alert rather than failing the
+        retry. Its recorded reasoning effort is reused in request form (``config.file.thinking_request``): a level as
+        itself, ``False`` as ``"off"``, and ``True`` left out, since it meant the configured effort, which applies on
+        its own. A background worker's result is resent with its stored record (``core.background.retry_record``), as an
+        opening is resent as Kokua's, so it is still judged against the spawning request and its bubble keeps its label.
 
-        The agent is rebuilt here, after the cut drops it, so a ``ModelClientError`` reaches the caller. A
-        build failing inside the turn's task would leave the catch-up record below showing a bubble the
-        store does not hold, with nothing sent. That record is opened before the submit because the front
-        end repaints from it as soon as this returns, possibly before the turn's task first runs; it is
-        the only way a server-started turn's user bubble reaches the page, and ``token`` rides it so
-        ``turn_saved`` can stamp the turn's controls on that bubble.
+        The agent is rebuilt here, after the cut drops it, so a ``ModelClientError`` reaches the caller. A build failing
+        inside the turn's task would leave the catch-up record below showing a bubble the store does not hold, with
+        nothing sent. That record is opened before the submit because the front end repaints from it as soon as this
+        returns, possibly before the turn's task first runs; it is the only way a server-started turn's user bubble
+        reaches the page, and ``token`` rides it so ``turn_saved`` can stamp the turn's controls on that bubble.
         """
         self._lifecycle.refuse_while_pending()
         if self._busy(conversation_id):
@@ -789,6 +788,8 @@ class Assistant:
         if message.get(PROVENANCE_KEY) == PROVENANCE_OPENING:
             # Kokua's words, resent as Kokua's: without the key the turn would tag them as the user's.
             request["opening"] = True
+        elif message.get(PROVENANCE_KEY) == PROVENANCE_BACKGROUND:  # a worker's, judged against its request (8)
+            request["background"] = retry_record(metadata.get("background", {}).get(key) or {}, text)
         recorded_effort = metadata.get("thinking", {}).get(key)
         if workflow is None and isinstance(recorded_effort, str):
             request["thinking"] = recorded_effort
@@ -797,7 +798,8 @@ class Assistant:
         msg = ChannelMessage(text=text, images=image_paths or None, metadata=request)
         await self.truncate_conversation(conversation_id, message_index)
         self._book.agent_for(conversation_id)
-        self._ui.begin_catch_up(conversation_id, text, image_paths, token=token, opening=bool(request.get("opening")))
+        opening, background = bool(request.get("opening")), request.get("background")
+        self._ui.begin_catch_up(conversation_id, text, image_paths, token=token, opening=opening, background=background)
         self._submit_turn(msg, conversation_id, workflow)
         dropped = attached - len(image_paths)
         if dropped:
@@ -861,10 +863,9 @@ class Assistant:
     def schedule_opening(self, calling_id: str, title: str, skill: str) -> bool:
         """Ask for a conversation titled ``title`` to be opened once the calling turn has ended.
 
-        What the ``start_conversation`` tool calls. Opening mid-turn would move the user off the reply they
-        are reading and overlap the asking turn, so the request waits in the turn's `_OpeningSlot` and
-        `_handle` acts on it once ``reactive`` returns. A second call in the same turn replaces the first;
-        the return value says whether it did.
+        What the ``start_conversation`` tool calls. Opening mid-turn would move the user off the reply they are reading
+        and overlap the asking turn, so the request waits in the turn's `_OpeningSlot` and `_handle` acts on it once
+        ``reactive`` returns. A second call in the same turn replaces the first; the return value says whether it did.
 
         ``skill`` names the skill the opening turn begins with; an empty string opens with no turn. Raises
         ``OpeningRefused`` outside a reactive turn on ``calling_id``: a scheduled firing never moves the view
@@ -886,9 +887,8 @@ class Assistant:
     async def _open_pending(self, calling_id: str, opening: PendingOpening) -> None:
         """Create the conversation a finished turn asked for, and move the user into it if they stayed.
 
-        Runs as its own task, started by `_handle`, so the calling turn's task is done by then and the
-        sidebar reports that conversation as idle. It takes no gate hold; the opening turn it submits takes
-        its own (invariant 1).
+        Runs as its own task, started by `_handle`, so the calling turn's task is done by then and the sidebar reports
+        that conversation as idle. It takes no gate hold; the opening turn it submits takes its own (invariant 1).
 
         A user still on the calling conversation, with no other turn running there, is switched to the new
         one and the opening turn starts. Otherwise they are told it is ready, and the opening turn waits for
@@ -1290,9 +1290,8 @@ class Assistant:
         an image or a document, which have no defined place inside a loop. Blank text is refused because
         AIMU discards whitespace at the drain, so it would come back from ``close`` as an empty follow-up turn.
 
-        The ``bus is None`` check is load-bearing: a burst delivered in one loop step, or a message typed
-        just after ``retry_turn`` submits from a control task, can find a live entry whose turn has not yet
-        published its bus.
+        The ``bus is None`` check is load-bearing: a burst delivered in one loop step, or a message typed just after
+        ``retry_turn`` submits from a control task, can find a live entry whose turn has not yet published its bus.
         """
         if msg.images or (msg.metadata or {}).get("documents") or not (msg.text or "").strip():
             return False
@@ -1308,7 +1307,7 @@ class Assistant:
         """Stop one worker, which delivers a "stopped" outcome; False when unknown, finished, or already stopping."""
         return self._background.stop(handle)
 
-    def _deliver_background(self, outcome: BackgroundOutcome) -> None:
+    def _deliver_background(self, outcome: BackgroundOutcome, *, repaint: bool = True) -> None:
         """Hand a finished worker's outcome to the running turn, or start a turn of its own (invariant 14).
 
         Synchronous, so nothing changes between a check and its act. Dropped for a conversation deleted or being
@@ -1327,18 +1326,19 @@ class Assistant:
             if info.bus.send(text, sender=BACKGROUND, to=self._config.entry_agent, background=outcome.to_bus_record()):
                 return
         # Opened before the submit, as `_start_opening` does, so a repaint before the turn's first step draws it.
-        self._ui.begin_catch_up(conversation_id, text, background=outcome.label)
+        self._ui.begin_catch_up(conversation_id, text, background=outcome.to_record())
         # With the body, so the turn can owe it again if it ends before committing it (invariant 14).
         msg = ChannelMessage(text=text, metadata={"background": outcome.to_bus_record()})
-        self._submit_turn(msg, conversation_id, claim=UnstartedCompletion(outcome, self._book.owe_background))
+        claim = UnstartedCompletion(outcome, self._book.owe_background, repaint=repaint)
+        self._submit_turn(msg, conversation_id, claim=claim)
 
-    def _start_owed_background(self, conversation_id: str) -> bool:
+    def _start_owed_background(self, conversation_id: str, *, repaint: bool = False) -> bool:
         """Deliver the outcomes ``conversation_id`` is owed, and say whether there were any. Left owed while a
         reload or restart is pending or the assistant is closing, for the next start or select."""
         if self._closing or self._lifecycle.pending is not None or conversation_id in self._deleting:
             return False
         owed = self._book.take_owed_background(conversation_id)
-        deliver_owed(owed, self._deliver_background, self._book.owe_background)
+        deliver_owed(owed, functools.partial(self._deliver_background, repaint=repaint), self._book.owe_background)
         return bool(owed)
 
     async def _run_conversation_command(self, word: str, argument: str) -> None:
@@ -1477,6 +1477,7 @@ class Assistant:
         nothing, since the request was part of a turn that did not happen.
         """
         if claim is not None:
+            await self._completions.show(conversation_id, claim)
             # The step that can fail before `reactive` owns the outcome; cached now, so `reactive`'s own cannot.
             self._book.agent_for(conversation_id)
             claim.started = True
@@ -1488,7 +1489,7 @@ class Assistant:
             _opening_slot.reset(slot_token)
         # `reactive` only owes a result its turn left unread; it starts here once a turn ends well (invariant 14).
         if succeeded:
-            self._start_owed_background(conversation_id)
+            self._start_owed_background(conversation_id, repaint=True)
         if slot.opening is None:
             return
         if not succeeded:
@@ -1535,7 +1536,7 @@ class Assistant:
                 await self._report_skipped_firing(pending.action, task_name, task_id)
             raise
         if conversation_id is not None:  # the firing finished; start a result it left unread
-            self._start_owed_background(conversation_id)
+            self._start_owed_background(conversation_id, repaint=True)
 
     async def _report_skipped_firing(self, action: Action, task_name: Optional[str], task_id: Optional[str]) -> None:
         """Say that a scheduled task came due during a reload or restart and did not run.
