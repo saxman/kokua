@@ -224,7 +224,7 @@ def test_the_toolset_is_cross_cutting_and_not_entry_point_only():
 def test_the_toolset_declares_a_hot_max_depth_setting():
     settings = {setting.key: setting for setting in TOOLSET.settings}
     assert settings["max_depth"].kind is int
-    assert settings["max_depth"].default == 3
+    assert settings["max_depth"].default == 1
     assert settings["max_depth"].hot
 
 

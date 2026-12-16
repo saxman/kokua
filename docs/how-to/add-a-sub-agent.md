@@ -196,7 +196,7 @@ composed worker runs under the default `[assistant.tools]` approval policy as `c
   removing the toolset when you mean "never".
 - **More or less eager:** edit the delegation sentence in `[agents.assistant].system_message`.
   `capabilities`' own pre-load note stays as it is.
-- **How deep:** `[capabilities] max_depth` (default 3) bounds how many levels of composed workers may
+- **How deep:** `[capabilities] max_depth` (default 1) bounds how many levels of composed workers may
   nest.
 
 ## Making the change

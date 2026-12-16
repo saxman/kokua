@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 #: `_compose_spec` that refuses to hand a composed sub-agent this name cannot drift apart.
 TOOLSET_NAME = "capabilities"
 
-DEFAULT_MAX_DEPTH = 3
+DEFAULT_MAX_DEPTH = 1
 
 #: The ``[capabilities]`` section of config.toml, owned here rather than by ``AssistantConfig``. Hot
 #: because a runaway composition is something a user wants to rein in mid-session, without a restart.

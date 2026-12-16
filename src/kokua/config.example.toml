@@ -228,7 +228,7 @@ level = "INFO"                 # DEBUG, INFO, WARNING, or ERROR, for <data_dir>/
 # show_reasoning = false       # stream every call in a planned turn; applies live
 
 [capabilities]
-# max_depth = 3                # how far compose_subagent may nest; 0 turns it off; applies live
+# max_depth = 1                # how far compose_subagent may nest; 0 turns it off; applies live
 
 # Header commented with its keys: no agent above declares the "github_backup" toolset, and a section
 # nothing reads is what `kokua config check` reports. Declare the toolset, then uncomment both.
