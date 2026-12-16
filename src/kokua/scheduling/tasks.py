@@ -24,6 +24,15 @@ from typing import Awaitable, Callable, Optional
 from kokua.config import store
 from kokua.config.file import ConfigError
 
+from .history import (
+    FiringResult,
+    TaskRun,
+    append_run,
+    load_runs,
+    remove_runs,
+    rename_runs,
+    retain_runs,
+)
 from .recurrence import next_fire
 
 logger = logging.getLogger(__name__)
@@ -77,6 +86,15 @@ class InvalidRetention(TaskError):
 
 
 @dataclass(frozen=True)
+class FiringContext:
+    """What a frame is told about the firing it precedes, so it can say who started it and when."""
+
+    name: str
+    started_at: datetime
+    manual: bool
+
+
+@dataclass(frozen=True)
 class EnabledResult:
     """The outcome of :meth:`TaskService.set_enabled`.
 
@@ -110,7 +128,10 @@ class TaskService:
     """Every scheduled-task operation, bound to a live ``Scheduler`` and a proactive-turn callback.
 
     ``fire`` is the assistant's proactive-turn entry point, called as
-    ``await fire(prompt, task_name=..., task_id=..., max_conversations=...)`` when a task is due.
+    ``await fire(prompt, task_name=..., task_id=..., max_conversations=..., preview=...)`` when a task is
+    due. ``prompt`` is the task's prompt behind whatever ``frame`` produced, and ``preview`` is the
+    task's own prompt alone, for a display that should not show the frame. It returns a
+    :class:`FiringResult` saying how the firing ended, which is what :meth:`runs` reports afterwards.
     ``task_id`` is passed so the conversation the firing mints records which task minted it, which is
     both how a front end groups a task's runs and how retention knows which conversations to prune.
 
@@ -132,6 +153,13 @@ class TaskService:
     conversations exist is the assistant's bookkeeping, not the store's. Left unset, a rename moves the
     task and orphans its history, which is the truth for a service with no conversations behind it.
 
+    ``history_path`` is where each finished run is recorded. Left unset, nothing is recorded and
+    :meth:`runs` reports none, which is the truth for a service with no store behind it.
+
+    ``frame`` returns the text placed before a task's prompt for one firing, given a
+    :class:`FiringContext`. The default frames nothing, so a service built without one fires the bare
+    prompt.
+
     ``on_change`` is called after every write to a task's table, whoever asked for it: a tool, a front
     end's own control, or a one-shot retiring after its firing. It is what lets a task list a front end
     is showing redraw when the model schedules something mid-chat, a change that never passes through
@@ -141,12 +169,14 @@ class TaskService:
 
     scheduler: object
     config_path: Path
-    fire: Callable[..., Awaitable[None]]
+    fire: Callable[..., Awaitable[FiringResult]]
     default_max_conversations: Callable[[], int] = lambda: 0
     stop_run: Optional[Callable[[str], tuple[int, bool]]] = None
     run_refused: Callable[[], bool] = lambda: False
     rename_conversations: Optional[Callable[[str, str], int]] = None
     on_change: Callable[[], None] = lambda: None
+    history_path: Optional[Path] = None
+    frame: Callable[[FiringContext], str] = lambda context: ""
 
     # -- reading ---------------------------------------------------------------------------------
 
@@ -186,6 +216,11 @@ class TaskService:
         except ValueError:
             return STATUS_INVALID, None
         return (STATUS_PAST, None) if delay is None else (STATUS_PENDING, delay)
+
+    def runs(self, name: str) -> list[TaskRun]:
+        """A task's recorded runs, oldest first. Raises :class:`TaskNotFound`."""
+        self._require(name)
+        return [] if self.history_path is None else load_runs(self.history_path, name)
 
     def list(self) -> list[dict]:
         """Every task as fields, with its ``status`` and ``next_fire_seconds`` derived once.
@@ -265,16 +300,47 @@ class TaskService:
             return
         if record is None:  # cancelled between arming and firing
             return
+        started_at = datetime.now().astimezone()
+        context = FiringContext(name, started_at, manual=not rearm)
         try:
-            await self.fire(
-                record["prompt"],
+            result = await self.fire(
+                self.frame(context) + record["prompt"],
                 task_name=name,
                 task_id=name,
                 max_conversations=self._retention(record),
+                preview=record["prompt"],
             )
+            self._record_run(name, started_at, result, manual=not rearm)
         finally:
             if rearm:
                 self._rearm(name, armed_schedule)
+
+    def _record_run(self, name: str, started_at: datetime, result: FiringResult, *, manual: bool) -> None:
+        """Append a finished run, unless the task was cancelled or renamed while it ran.
+
+        The task is looked up again because a cancel or rename deletes or moves the history, and
+        appending afterwards would resurrect a deleted task's entry or strand one under the old name.
+        A failure here is logged and swallowed: losing a history line must not fail the firing or stop
+        the task re-arming.
+        """
+        if self.history_path is None:
+            return
+        try:
+            if self._lookup(name) is None:
+                return
+            run = TaskRun(started_at, result.finished_at, result.outcome, manual, result.conversation_id)
+            append_run(self.history_path, name, run)
+        except ConfigError, OSError:
+            logger.warning("Could not record the run history of scheduled task %r.", name, exc_info=True)
+
+    def _update_history(self, mutate: Callable[..., None], *args) -> None:
+        """Run a history mutation, logging rather than raising: history never fails a task operation."""
+        if self.history_path is None:
+            return
+        try:
+            mutate(self.history_path, *args)
+        except OSError:
+            logger.warning("Could not update the run history in %s.", self.history_path, exc_info=True)
 
     def _rearm(self, name: str, armed_schedule: dict) -> None:
         """Decide what happens to a task after one of its firings finishes.
@@ -303,7 +369,9 @@ class TaskService:
 
     def arm_all(self) -> None:
         """Schedule every enabled task declared in config.toml. Called once at boot, before any agent exists."""
-        for record in store.load_tasks(self.config_path):
+        records = store.load_tasks(self.config_path)
+        self._update_history(retain_runs, {record["name"] for record in records})
+        for record in records:
             if not record.get("enabled", True):
                 continue
             if self._arm(record) is None and record["schedule"].get("type") == "once":
@@ -433,6 +501,7 @@ class TaskService:
             store.rename_task(self.config_path, old_name, record["name"])
             if self.rename_conversations:
                 self.rename_conversations(old_name, record["name"])
+            self._update_history(rename_runs, old_name, record["name"])
             # The scheduler keys a job by the task's name, so a rename must cancel the old job even
             # when the schedule itself is unchanged, or the task fires under a name nothing can stop.
             self.scheduler.cancel(old_name)
@@ -463,6 +532,7 @@ class TaskService:
                 name,
                 self.config_path,
             )
+        self._update_history(remove_runs, name)
         self.on_change()
         return record
 

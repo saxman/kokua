@@ -19,6 +19,7 @@ from .recurrence import WEEKDAYS, next_fire
 from .tasks import (
     DuplicateName,
     EnabledResult,
+    FiringContext,
     InvalidRetention,
     RunRefused,
     ScheduleInvalid,
@@ -44,6 +45,7 @@ __all__ = [
     "WEEKDAYS",
     "TaskService",
     "EnabledResult",
+    "FiringContext",
     "StopResult",
     "TaskError",
     "TaskNotFound",
