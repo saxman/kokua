@@ -321,8 +321,9 @@ async def test_proactive_reports_a_turn_the_model_had_no_room_to_finish(tmp_path
     of continuation prompts and no work: the agent loop read each cut-off turn as a model that failed
     to answer and nudged it, which only left less room. AIMU raises instead, and the task's failure
     report is where the user finds out, so it has to carry the reason and not just a class name: that the
-    output was cut off, and the token counts that tell a full window from a spent output cap. The remedies
-    AIMU names after those are its wording to change, and fall past ``describe_error``'s cut anyway."""
+    output was cut off, the token counts that tell a full window from a spent output cap, and every remedy
+    AIMU names after them, uncut. The remedies are AIMU's wording, so this checks that nothing was cut
+    rather than quoting them."""
     channel = FakeChannel()
     client = MockAsyncModelClient([""])
     client.last_output_truncated = True
@@ -335,6 +336,7 @@ async def test_proactive_reports_a_turn_the_model_had_no_room_to_finish(tmp_path
     assert "scheduled task failed" in report
     assert "cut off" in report
     assert "32693 input" in report and "75 output" in report
+    assert "…" not in report
 
 
 async def test_proactive_auto_denies_gated_tool_on_viewed_conversation(tmp_path):

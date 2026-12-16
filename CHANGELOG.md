@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **An error report keeps up to 600 characters, not 300.** A scheduled task's failure alert and a turn's
+  "the request failed" message cut the error at 300 characters, which dropped the second of the two fixes
+  AIMU's `TruncatedTurnError` now names (shorten the conversation, advertise fewer tools, or raise
+  `context_length`), usually the one that applies to a local model. Its whole message, about 520
+  characters, now arrives uncut; every report is still bounded.
 - **Configuration reference: the `max_tokens` fallback is 16000 on cloud backends, not 1024.** The note under
   `[assistant.generation]` predated AIMU raising its defaults (16000 cloud, 4096 local). It now also says that
   thinking spends the same cap, and that a turn cut off before answering (`TruncatedTurnError`) on a cloud model

@@ -42,6 +42,13 @@ def test_describe_error_single_link():
     assert describe_error(RuntimeError("boom")) == "RuntimeError: boom"
 
 
+def test_describe_error_keeps_a_remedy_sized_message_whole():
+    """An error whose message is its fix (AIMU's TruncatedTurnError runs to about 520 characters) must
+    reach the user uncut by default."""
+    message = "y" * 520
+    assert describe_error(RuntimeError(message)) == f"RuntimeError: {message}"
+
+
 def test_describe_error_truncates():
     text = describe_error(RuntimeError("x" * 500), max_length=40)
     assert len(text) == 40
