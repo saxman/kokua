@@ -19,11 +19,13 @@ from typing import TYPE_CHECKING, Callable, Literal, Optional
 from aimu.tools import tool
 
 from kokua.config.store import disambiguate_name
+from kokua.scheduling.history import RUNS_KEPT, current_task
 from kokua.scheduling.tasks import (
     STATUS_DISABLED,
     STATUS_INVALID,
     STATUS_PAST,
     DuplicateName,
+    FiringContext,
     InvalidRetention,
     RunRefused,
     ScheduleInvalid,
@@ -122,6 +124,24 @@ def _derive_name(prompt: str, used: set[str]) -> str:
 def _handle(record: dict) -> str:
     """How a task is named back to the model and the user. The name is the task's identity."""
     return record["name"]
+
+
+def render_frame(context: FiringContext, offers_history: bool) -> str:
+    """The bracketed note that opens a firing's prompt, set apart so it does not read as the user's words.
+
+    It exists because a scheduled run has nobody to answer a question, which a model cannot otherwise
+    know. The history sentence is only added when the firing agent can reach ``get_task_runs``, so the
+    frame never names a tool the run cannot call.
+    """
+    kind = "a manual run" if context.manual else "a scheduled run"
+    when = context.started_at.isoformat(timespec="minutes")
+    text = (
+        f'[Scheduled task "{context.name}": {kind} started {when}. No one is watching this run, so a '
+        "question you ask will not be answered before it ends."
+    )
+    if offers_history:
+        text += " To see when this task ran before and how each run ended, call get_task_runs."
+    return text + "]\n\n"
 
 
 def _unknown(name: str) -> str:
@@ -441,6 +461,36 @@ def make_scheduling_tools(tasks: TaskService, reach: Optional[Callable[[], Unatt
             )
         return f"Scheduled task {handle} is not running right now, so there was nothing to stop."
 
+    @tool
+    async def get_task_runs(name: str = "", limit: int = 5) -> str:
+        """List a scheduled task's previous runs, newest first, with when each started and finished and how it ended.
+
+        With no name it means the task running this very turn. The current run is not listed, since it has
+        no record until it ends. A task that reports "since last time" should take the *start* of the most
+        recent run that ended the way it needs (usually completed) as the start of its window: start, not
+        finish, so anything that arrived during that run is covered. A run's output is in its conversation,
+        which ``read_conversation`` reads, though retention may have pruned it.
+        """
+        handle = name or current_task.get()
+        if not handle:
+            return "No task is running this turn, so pass the task's name."
+        try:
+            runs = tasks.runs(handle)
+        except TaskNotFound:
+            return _unknown(handle)
+        if not runs:
+            return f"Scheduled task {handle} has no recorded runs."
+        newest_first = sorted(runs, key=lambda run: run.started_at, reverse=True)
+        lines = []
+        for run in newest_first[: max(1, min(limit, RUNS_KEPT))]:
+            started = run.started_at.isoformat(timespec="minutes")
+            finished = run.finished_at.isoformat(timespec="minutes")
+            line = f"- started {started}, finished {finished}: {run.outcome.value} ({'manual' if run.manual else 'scheduled'})"
+            if run.conversation_id:
+                line += f", conversation {run.conversation_id}"
+            lines.append(line)
+        return "\n".join(lines)
+
     return [
         schedule_task,
         list_scheduled_tasks,
@@ -451,6 +501,7 @@ def make_scheduling_tools(tasks: TaskService, reach: Optional[Callable[[], Unatt
         enable_scheduled_task,
         run_scheduled_task,
         stop_scheduled_task,
+        get_task_runs,
     ]
 
 
