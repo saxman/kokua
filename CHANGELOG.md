@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- **A composed sub-agent can run in the background** (#67). `compose_subagent(..., background=True)` returns
+  a handle (`bg-1`) at once and the turn carries on; `list_background_tasks` and `stop_background_task`
+  manage what is running. The result joins a running turn at its next round (a `/plan` turn excepted, whose
+  rolled-back draft could lose it), or becomes a turn Kokua starts, recorded as a background result and
+  never as the user's words or the request auto-approval judges. The worker and that turn are reviewed
+  against the spawning turn's request, each with its own budget, and the worker's approval decisions are
+  saved with the spawning turn. A result no turn read, or whose delivery failed, is owed: saved in the
+  conversation and delivered after the next turn that ends well, or at the next start or select. The web
+  card shows "Running in the background" with a Stop control and the result as a compact marker; the CLI
+  prints one line; export labels it. Only the entry agent can start one: it is refused to nested composers
+  and declared workers, in scheduled turns, in a turn reporting another result, and while a reload or
+  restart is pending. A reload or restart waits for running workers and names their conversations;
+  deleting a conversation cancels its workers and drops their outcomes. Known limits: a shutdown or web
+  disconnect cancels a running worker, leaving an owed "stopped" outcome (#62); the round cap is the
+  global `[assistant].max_iterations` (#66); a worker's model cost is counted in no turn's metrics.
+
+- **`generate_image` no longer claims an image was shown when no turn took it.** A background sub-agent has
+  no turn to publish into, so the tool now says the image was saved but not shown, and to tell the user
+  where it is.
+
 - **A composed sub-agent can no longer compose sub-agents of its own by default.**
   `[capabilities].max_depth` now defaults to `1` instead of `3`: the agent holding `compose_subagent`
   still composes workers, but they get neither `compose_subagent` nor `list_capabilities`, and a worker

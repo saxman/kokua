@@ -9,6 +9,7 @@ from aimu.models import PROVENANCE_CONTINUATION, PROVENANCE_KEY, PROVENANCE_PROA
 
 from kokua.core.messages import (
     PROVENANCE_AGENT,
+    PROVENANCE_BACKGROUND,
     answer_stranded_tool_calls,
     derive_title,
     first_user_text,
@@ -98,6 +99,14 @@ def test_is_user_turn_rejects_other_roles():
 def test_is_user_turn_accepts_a_user_message_with_unrelated_provenance():
     # PROVENANCE_PROACTIVE tags an unattended run's own messages, not a loop injection.
     assert is_user_turn({"role": "user", "content": "brief me", PROVENANCE_KEY: PROVENANCE_PROACTIVE})
+
+
+def test_a_background_result_still_counts_as_a_turn():
+    """A completion turn's records (provenance, cards, the background record) key on its user message, so
+    the tag says who wrote it without taking the turn away (as ``PROVENANCE_OPENING`` does)."""
+    assert is_user_turn(
+        {"role": "user", "content": "[Background task bg-1 ...]", PROVENANCE_KEY: PROVENANCE_BACKGROUND}
+    )
 
 
 def test_resolve_message_indices_finds_a_message_sent_into_the_running_turn():

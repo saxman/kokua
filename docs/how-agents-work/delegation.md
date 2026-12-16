@@ -199,6 +199,48 @@ read, no `wire_agent` call, and no entry in `[agents.*]`: its label is even pref
 can never collide with an agent name, and every per-agent setting it asks for answers with the
 `[assistant]` defaults, because it names no table to answer from.
 
+### Work that outlives its turn
+
+Everything above is synchronous: the caller waits for the worker, because the answer is the tool result.
+`compose_subagent(..., background=True)` breaks that on purpose. It starts the worker, returns a handle
+(`bg-1`) at once, and the turn carries on and ends without it. The worker keeps running on a task of its
+own; `list_background_tasks` shows what is still going and `stop_background_task` cancels one. The trade is
+the same one as before, bought differently: the user's turn is not held for a long task, and in return
+the result arrives somewhere nobody is waiting for it.
+
+That second half is the lesson. A result with no waiting caller needs a destination, and Kokua has two.
+If a turn is running when the worker finishes, the outcome joins it at its next round, through the same
+message bus a message typed mid-turn uses. A `/plan` turn is the exception: its planner's draft is rolled
+back once the plan is made, which would take a result it read out of the model's context, so the result
+waits and runs as its own turn after it. If no turn is running, Kokua **starts a turn nobody typed**, whose input
+is the outcome, so the model can tell the user what came back. A result that no turn read when it closed is
+*owed*: saved in the conversation, and delivered as its own turn after the next turn that ends well, or
+when Kokua next starts or the conversation is selected. A result can be late, but a turn that ends badly or a
+reload in the way does not lose it.
+
+Two decisions keep that turn honest. The outcome is **the worker's words, never the user's**: the
+completion turn is recorded as a background result, not as something the user said, so the page shows a
+compact marker (`Background task "<label>" finished`) with the body folded away, and an export labels it.
+And it is **never the request a reviewer judges**. [Auto-approval](../explanation/auto-approval.md)
+decides a gated call by comparing it with what the user asked, and text a model wrote is the one thing
+that comparison must not be built from. So gated calls made by the worker, and by the completion turn that reports
+its result, are judged against the request of the turn that spawned it, never against the outcome text.
+
+What it refuses, and what it does not do. Only the agent the user talks to can background: a nested
+composer and a declared worker holding `capabilities` cannot, and only the entry agent holds
+`list_background_tasks` and `stop_background_task`. An unattended scheduled turn cannot (nobody is there
+to read the result), nor can a completion turn, so work nobody typed never starts more of it. Nothing
+starts while a `/reload` or `/restart` is pending, because the drain would wait on it. A reload or restart
+request already pending waits for running workers (and `/stop` during that wait cancels them). A worker is
+lost only when a shutdown or a web disconnect cancels it, and that leaves an owed "stopped" outcome.
+Deleting a conversation cancels its workers and drops their outcomes.
+The limits are real. A web disconnect cancels workers
+([#62](https://github.com/saxman/kokua/issues/62)); a background worker's model cost is not counted in any
+turn's metrics; images it generates are saved but not shown, since no turn publishes them. The
+bookkeeping lives in
+[`core/background.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/background.py), whose
+docstring says which per-turn state a worker must not inherit, and why.
+
 ## What it costs
 
 **A vague delegation buys a confident answer, grounded or not.** The worker cannot see what the caller
@@ -248,6 +290,8 @@ again, one level down, where you are two removes from the transcript. That is wh
 - [The turn loop](the-turn-loop.md): the loop the worker runs, and the cap it runs under.
 - [Capability is declared](capability-is-declared.md): what `delegates_to` and `tools` each grant, and
   the exception `compose_subagent` is.
+- [Architecture: background sub-agents](../explanation/architecture.md#background-sub-agents): the registry,
+  delivery, and what a restart owes.
 - [Architecture: agents and delegation](../explanation/architecture.md#agents-and-delegation): the
   build path, the recursion, and why a runtime MCP change rebuilds the delegate.
 - [Configuration reference](../reference/configuration.md): `[agents.*]`, `delegates_to`, and

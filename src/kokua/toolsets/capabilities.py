@@ -14,6 +14,7 @@ anyway, exactly as it picks a skill from its catalogue.
 
 from __future__ import annotations
 
+import time
 from typing import TYPE_CHECKING, Callable, Mapping, Optional
 
 from aimu.tools import tool
@@ -221,12 +222,17 @@ def _make_list_tool(state: "LiveState") -> Callable:
     return list_capabilities
 
 
-def _make_compose_tool(state: "LiveState", *, remaining_depth: int | None, model: str | None) -> Callable:
+def _make_compose_tool(
+    state: "LiveState", *, remaining_depth: int | None, model: str | None, backgrounds: bool = False
+) -> Callable:
     """``compose_subagent`` with ``remaining_depth`` compositions left to the agent holding it.
 
     ``None`` means "read the cap when called", which is what the tool given to a real agent is built
     with. A nested tool carries a concrete count instead, so lowering the cap mid-turn cannot extend a
     chain that is already running.
+
+    ``backgrounds`` is true only for the entry agent's tool: a declared worker holding ``capabilities`` gets the
+    same unspent depth, but neither it nor a nested composer has a conversation of its own to report back into.
 
     The recursion lives here and only here. Since a composed sub-agent refers to no declared agent, there
     is no graph for ``validate_agents`` to prove acyclic, so this decrement is the whole termination
@@ -239,7 +245,12 @@ def _make_compose_tool(state: "LiveState", *, remaining_depth: int | None, model
 
     @tool
     async def compose_subagent(
-        name: str, task: str, tools: list[str], instructions: str, ctx: Optional[ToolContext] = None
+        name: str,
+        task: str,
+        tools: list[str],
+        instructions: str,
+        background: bool = False,
+        ctx: Optional[ToolContext] = None,
     ) -> str:
         """Build a sub-agent with exactly the capabilities a task needs, run one task on it, and return
         its answer.
@@ -256,8 +267,37 @@ def _make_compose_tool(state: "LiveState", *, remaining_depth: int | None, model
             tools: The capability names to give it, from list_capabilities, e.g. ["web", "compute"].
                 A part listed beneath a capability grants only that part of it.
             instructions: Its standing instructions: its role, and how to report back.
+            background: Set true to start the sub-agent and return at once, without waiting for its answer.
+                It keeps working after this reply ends, and its result arrives later as a message beginning
+                "[Background task ...". Use it for work that takes many rounds and that your current reply
+                does not depend on, such as researching a topic while you carry on with the user. Leave it
+                false when you need the answer to reply, or for a short task. After starting one, tell the
+                user it is running and carry on; do not wait for it or poll it. The user can stop it, and
+                so can you with stop_background_task.
         """
         label = name.strip() or DEFAULT_SUBAGENT_NAME
+        review_context = None
+        if background:
+            # Imported here for the cycle the other function-scope imports in this module dodge.
+            from kokua.core.auto_approval import current_review_context
+
+            # Sub-agents first: the worker inherits this call's spawn contextvars, which is safe only because
+            # a worker that could itself start background work is never built.
+            if not backgrounds:
+                return "Background work can only be started by the agent the user talks to, not by a sub-agent."
+            review_context = current_review_context.get()
+            if review_context is None:
+                return (
+                    "This is an unattended run, so a background sub-agent is refused: nobody could approve its "
+                    "tool calls or hear its result. Run it in the foreground instead."
+                )
+            if review_context.completion:
+                return (
+                    "This turn reports a background task's result, and background work starts only from a turn "
+                    "the user typed. Run it in the foreground, or tell the user and let them ask for it."
+                )
+            if state.background is None:
+                return "Background sub-agents are not available in this session. Run it in the foreground instead."
         if not tools:
             return (
                 f"No capabilities named for {label!r}. Call list_capabilities to see what is installed, "
@@ -293,6 +333,31 @@ def _make_compose_tool(state: "LiveState", *, remaining_depth: int | None, model
         # The worker's card stands in for this call's own tool block, so it carries what the call
         # was given, the capability names above all, which nothing else on the card would show.
         arguments = {"name": name, "tools": tools, "instructions": instructions, "task": task}
+        if review_context is not None:
+            from kokua.channels.web import streaming_conversation
+            from kokua.core.background import BackgroundRefused
+
+            async def run(handle: str) -> str:
+                # Set inside the worker's own context, which is a copy of this call's, so the card learns
+                # which handle to offer a stop control for.
+                background_token = spawn_call.set(
+                    {"tool": COMPOSE_SUBAGENT_TOOL_NAME, "arguments": {**arguments, "background": handle}}
+                )
+                try:
+                    return await spawn(label, task, ctx=ctx)
+                finally:
+                    spawn_call.reset(background_token)
+
+            try:
+                handle = state.background.start(
+                    streaming_conversation.get(), label, task, request=review_context.request, run=run
+                )
+            except BackgroundRefused as refused:
+                return f"Not started: {refused} Run it in the foreground or try again afterwards."
+            return (
+                f"Started background task {handle} ({label}). Its result will arrive later as a message; tell the "
+                "user it is running and carry on. Do not wait for it or poll for it."
+            )
         token = spawn_call.set({"tool": COMPOSE_SUBAGENT_TOOL_NAME, "arguments": arguments})
         try:
             # `ctx` is the run that called this tool, injected by the loop and invisible to the model.
@@ -306,6 +371,46 @@ def _make_compose_tool(state: "LiveState", *, remaining_depth: int | None, model
     return compose_subagent
 
 
+def _make_background_tools(state: "LiveState") -> list[Callable]:
+    """``list_background_tasks`` and ``stop_background_task``, scoped to the conversation being served."""
+    from kokua.channels.web import streaming_conversation
+
+    @tool
+    async def list_background_tasks() -> str:
+        """List the background sub-agents still running in this conversation: handle, name, how long each
+        has run, and its task. Finished ones are not listed; their results arrive as messages."""
+        if state.background is None:
+            return "There are no background tasks."
+        workers = state.background.running(streaming_conversation.get())
+        if not workers:
+            return "There are no background tasks running in this conversation."
+        now = time.monotonic()
+        lines = []
+        for worker in workers:
+            seconds = int(now - worker.started)
+            elapsed = f"{seconds // 60}m {seconds % 60}s" if seconds >= 60 else f"{seconds}s"
+            lines.append(f"{worker.handle} ({worker.label}, running {elapsed}): {worker.task[:120]}")
+        return "\n".join(lines)
+
+    @tool
+    async def stop_background_task(handle: str) -> str:
+        """Stop a background sub-agent started with compose_subagent(background=True). Its work so far is
+        lost, and you will receive a message saying it was stopped.
+
+        Args:
+            handle: The handle compose_subagent returned, e.g. "bg-1".
+        """
+        unknown = f"There is no running background task {handle!r} in this conversation."
+        if state.background is None:
+            return unknown
+        mine = {worker.handle for worker in state.background.running(streaming_conversation.get())}
+        if handle not in mine or not state.background.stop(handle):
+            return unknown
+        return f"Stopping background task {handle}. You will receive a message when it has stopped."
+
+    return [list_background_tasks, stop_background_task]
+
+
 def make_capability_tools(ctx: "ToolsetContext") -> list:
     state = ctx.state
     # The one default the process resolved, which is also what `make_delegation_tool` builds its spawn
@@ -313,7 +418,10 @@ def make_capability_tools(ctx: "ToolsetContext") -> list:
     # not from `ctx.agent`'s client, which answers with a resolved enum and so cannot report the
     # endpoint a default may carry. See `AssistantConfig.default_model`.
     model = state.config.default_model
-    return [_make_list_tool(state), _make_compose_tool(state, remaining_depth=None, model=model)]
+    # Background work is the entry agent's alone, so a declared worker holding this toolset gets no controls for it.
+    entry = ctx.agent_name == state.config.entry_agent
+    tools = [_make_list_tool(state), _make_compose_tool(state, remaining_depth=None, model=model, backgrounds=entry)]
+    return tools + (_make_background_tools(state) if entry else [])
 
 
 # Ranked deliberately. `spawn_subagent`'s roles and `compose_subagent` are two routes to the same place,

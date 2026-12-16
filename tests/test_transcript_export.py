@@ -5,7 +5,7 @@ import re
 from aimu.models import PROVENANCE_KEY
 from aimu.sessions import Session
 
-from kokua.core.messages import PROVENANCE_AGENT, PROVENANCE_MIXED, PROVENANCE_OPENING
+from kokua.core.messages import PROVENANCE_AGENT, PROVENANCE_BACKGROUND, PROVENANCE_MIXED, PROVENANCE_OPENING
 from kokua.transcript_export import (
     _approval_line,
     _render_item,
@@ -1338,6 +1338,32 @@ def test_a_single_turn_export_heads_an_opening_as_kokua(tmp_path):
     out = render_turn_markdown(session, 1, payloads_path=tmp_path)
 
     assert "**Kokua (opening):** Use the `about-you` skill to begin." in out
+
+
+_BACKGROUND_SESSION = (
+    [
+        {
+            "role": "user",
+            "content": '[Background task bg-1 "r" finished]\nX is fine.',
+            PROVENANCE_KEY: PROVENANCE_BACKGROUND,
+        },
+        {"role": "assistant", "content": "X checks out."},
+    ],
+    {"background": {"0": {"handle": "bg-1", "label": "r", "outcome": "answer", "request": "research X"}}},
+)
+
+
+def test_export_names_a_background_result_by_its_task():
+    out = render_markdown(_session(*_BACKGROUND_SESSION))
+
+    assert '**Background task bg-1 (r):** [Background task bg-1 "r" finished]' in out
+    assert "**User:**" not in out
+
+
+def test_a_single_turn_export_names_a_background_result_by_its_task(tmp_path):
+    out = render_turn_markdown(_session(*_BACKGROUND_SESSION), 1, payloads_path=tmp_path)
+
+    assert '**Background task bg-1 (r):** [Background task bg-1 "r" finished]' in out
 
 
 def test_export_renders_a_welcome_note_as_kokuas_with_no_messages():

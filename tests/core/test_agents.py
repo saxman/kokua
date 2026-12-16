@@ -186,6 +186,15 @@ def test_an_agent_named_for_a_bus_address_is_rejected():
         assert reserved in str(excinfo.value)
 
 
+def test_background_is_refused_as_an_agent_name():
+    agents = _valid()
+    agents["background"] = AgentConfig(available=["time"])
+    config = _config(agents)
+    with pytest.raises(ConfigError, match="reserved") as excinfo:
+        validate_agents(config, build_registry(config))
+    assert "'background'" in str(excinfo.value)
+
+
 def test_an_agent_name_cannot_collide_with_a_gate_name():
     """A composed worker is gated as 'composed:<label>' and the default tier as '[assistant.tools]'; a
     hand-written quoted table with either shape would share that name, so both characters are refused."""

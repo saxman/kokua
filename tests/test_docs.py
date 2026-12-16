@@ -290,8 +290,8 @@ def test_the_quoted_deferred_line_is_what_the_shipped_entry_agent_is_sent():
 # file's size when the cap was set. A file listed there without a cap fails, as does a cap for a file no longer
 # listed, so the table and this map cannot drift.
 READING_PATH_BUDGET = {
-    "core/assistant.py": 1550,
-    "core/turns.py": 1525,
+    "core/assistant.py": 1555,
+    "core/turns.py": 1535,
     "channels/ui.py": 650,
     "workflows/planning/runner.py": 450,
     "registry/registry.py": 440,

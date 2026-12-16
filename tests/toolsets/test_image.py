@@ -87,6 +87,28 @@ def test_generate_image_publishes_the_image_and_tells_the_model(tmp_path, monkey
     assert result.images == ("data:image/png;base64," + base64.b64encode(b"png").decode("ascii"),)
 
 
+def test_generate_image_says_so_when_nothing_published_the_image(tmp_path, monkeypatch):
+    monkeypatch.setenv("AIMU_IMAGE_MODEL", "gemini:nano-banana")
+    config = _config(tmp_path)
+    written = config.images_path / "20261008-143424-874c499c.png"
+
+    def generate(prompt, *, format, output_dir, stream):
+        written.parent.mkdir(parents=True, exist_ok=True)
+        written.write_bytes(b"png")
+        yield _Chunk({"final": True, "result": str(written)})
+
+    async def no_turn(url, *, filename, mime, path):
+        return False
+
+    _install_fake_aimu(monkeypatch, generate)
+    monkeypatch.setattr("kokua.core.artifacts.publish", no_turn)
+    (generate_image,) = build(config)
+
+    text = str(_drain(generate_image("a cat"))[-1]["result"])
+    assert "saved but not shown to the user" in text
+    assert "Generated image, shown to the user" not in text
+
+
 def test_generate_image_reports_no_output(tmp_path, monkeypatch):
     monkeypatch.setenv("AIMU_IMAGE_MODEL", "gemini:nano-banana")
 

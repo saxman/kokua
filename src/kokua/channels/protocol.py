@@ -199,13 +199,19 @@ class RichChannel(Protocol):
         *,
         token: Optional[str] = None,
         opening: bool = False,
+        background: Optional[dict] = None,
     ) -> None:
         """Start recording a turn's output, so switching into its conversation mid-turn shows the turn.
 
         Synchronous, and paired with ``end_catch_up``: both are bookkeeping calls from the core rather
         than frames. Only a channel that can replay a conversation has any use for them. ``token`` is the
         front end's id for the turn's opening bubble, passed only when the turn has one. ``opening`` is
-        passed only for a turn whose first message Kokua wrote."""
+        passed only for a turn whose first message Kokua wrote, and ``background`` (the worker's outcome record,
+        whose ``label`` and ``outcome`` a page shows) only for a turn whose input is a background worker's result."""
+
+    async def send_background_result(self, conversation_id: str, text: str, record: dict, *, token: str) -> None:
+        """Append a marker for a completion turn's input (a background task's result) to ``conversation_id`` if it is
+        the conversation in view: the item its catch-up record replays, so a live marker and a replayed one match."""
 
     def end_catch_up(self, conversation_id: str) -> None:
         """Stop recording: the turn's output is in the store, or the turn ended without getting there."""

@@ -27,7 +27,7 @@ from kokua.core.lifecycle import (
 )
 from tests.channels import FakeChannel, _config
 from tests.fakes import _StreamsToolRequestOnce
-from tests.helpers import BlockingModelClient, MockAsyncModelClient
+from tests.helpers import BlockingModelClient, MockAsyncModelClient, settle_background
 
 STARTUP = "[assistant]\ngenerate_titles = true\n"
 
@@ -939,3 +939,123 @@ async def test_aclose_releases_an_assistant_that_never_started_and_is_safe_twice
     await assistant.aclose()
     await assistant.aclose()
     assert assistant._store._db._opened is False
+
+
+# --- background workers and the drain (invariant 11) -------------------------------------------------
+
+
+def start_worker(assistant, run) -> str:
+    return assistant._background.start(assistant.active_id, "r", "research X", "research X", run)
+
+
+async def test_a_restart_waits_for_background_workers(tmp_path):
+    """A worker holds no gate reader, so the exclusive hold alone would not wait for it; the restart would
+    cancel work the user asked for."""
+    host = FakeHost()
+    channel = QueueChannel()
+    assistant, _ = await lifecycle_assistant(tmp_path, channel, host=host, client=MockAsyncModelClient([]))
+    run = asyncio.create_task(assistant.run())
+    await assistant.start()
+    release = asyncio.Event()
+
+    async def research(handle):
+        await release.wait()
+        return "X is fine."
+
+    start_worker(assistant, research)
+    await assistant.request_lifecycle(Action.RESTART, source="command", conversation_id=assistant.active_id)
+
+    # Still serving while it waits: a message gets the pending reply.
+    channel.inbox.put_nowait("anything")
+    assert "restart" in await asyncio.wait_for(channel.outbox.get(), timeout=2)
+    assert not run.done() and not assistant.ending
+
+    release.set()
+    await asyncio.wait_for(run, timeout=5)
+    assert host.held is not None
+
+
+async def test_stop_while_pending_reaches_background_workers(tmp_path):
+    """The terminal has no per-worker stop control, so without this a drain on a long worker could not be ended."""
+    host = FakeHost()
+    channel = QueueChannel()
+    assistant, _ = await lifecycle_assistant(tmp_path, channel, host=host, client=MockAsyncModelClient([]))
+    conversation_id = assistant.active_id
+    run = asyncio.create_task(assistant.run())
+    await assistant.start()
+
+    async def forever(handle):
+        await asyncio.Event().wait()
+
+    start_worker(assistant, forever)
+    await assistant.request_lifecycle(Action.RELOAD, source="command", conversation_id=conversation_id)
+    channel.inbox.put_nowait("/stop")
+
+    await asyncio.wait_for(run, timeout=5)
+    assert host.held is not None
+    owed = stored_session(assistant._config, conversation_id).metadata["background_owed"]
+    assert [(entry["handle"], entry["outcome"]) for entry in owed] == [("bg-1", "stopped")]
+
+
+async def test_a_result_arriving_while_pending_is_owed_and_runs_after_start(tmp_path):
+    """No turn may start while a request is pending, and a restart would lose a queued one, so the result is
+    kept in the conversation and becomes a turn on the next start."""
+    host = FakeHost()
+    channel = QueueChannel()
+    assistant, _ = await lifecycle_assistant(tmp_path, channel, host=host, client=MockAsyncModelClient([]))
+    conversation_id = assistant.active_id
+    run = asyncio.create_task(assistant.run())
+    await assistant.start()
+    release = asyncio.Event()
+
+    async def research(handle):
+        await release.wait()
+        return "X is fine."
+
+    start_worker(assistant, research)
+    await assistant.request_lifecycle(Action.RESTART, source="command", conversation_id=conversation_id)
+    release.set()
+    await asyncio.wait_for(run, timeout=5)
+
+    owed = stored_session(assistant._config, conversation_id).metadata["background_owed"]
+    assert [(entry["handle"], entry["outcome"], entry["body"]) for entry in owed] == [("bg-1", "answer", "X is fine.")]
+
+    client = MockAsyncModelClient(["Noted."])
+    after = await Assistant.create(assistant._config, FakeChannel(), client=client)
+    assert after.active_id == conversation_id
+    await after._serve_channel()
+    await settle_background(after)
+
+    assert '[Background task bg-1 "r" finished]\nX is fine.' in [m["content"] for m in client.messages]
+    assert "background_owed" not in after._book.get(conversation_id).metadata
+    await after.aclose()
+
+
+async def test_a_request_names_conversations_whose_background_workers_it_waits_on(tmp_path):
+    """The drain waits on workers too, so a reply naming only turns would leave the user with nothing to /stop and
+    no idea why the restart has not happened. From a tool too: the asking turn is waited on by design, its worker
+    is not."""
+    from kokua.core.lifecycle_commands import describe
+    from kokua.toolsets.lifecycle import _tell
+
+    host = FakeHost()
+    channel = QueueChannel()
+    assistant, _ = await lifecycle_assistant(tmp_path, channel, host=host, client=MockAsyncModelClient([]))
+    run = asyncio.create_task(assistant.run())
+    await assistant.start()
+    conversation_id = assistant.active_id
+
+    async def forever(handle):
+        await asyncio.Event().wait()
+
+    start_worker(assistant, forever)
+    typed = await assistant.request_lifecycle(Action.RESTART, source="command", conversation_id=conversation_id)
+    assistant.withdraw_lifecycle()
+    from_tool = await assistant.request_lifecycle(Action.RESTART, source="tool", conversation_id=conversation_id)
+
+    assert typed.waiting == (conversation_id,)
+    assert from_tool.waiting == (conversation_id,)
+    assert "turns or background tasks" in describe(typed) and "/stop ends them" in describe(typed)
+    assert "turns or background tasks" in _tell(Action.RESTART, from_tool)
+    channel.inbox.put_nowait("/stop")
+    await asyncio.wait_for(run, timeout=5)

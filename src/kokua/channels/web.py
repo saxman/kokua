@@ -172,6 +172,7 @@ class _CatchUpRecord:
         token: Optional[str] = None,
         opening: bool = False,
         documents: Optional[list[DocumentRef]] = None,
+        background: Optional[dict] = None,
     ) -> None:
         """Open the record with the turn's own user bubble, which the page renders locally on send and
         so is the one item no frame ever carries.
@@ -182,11 +183,19 @@ class _CatchUpRecord:
         starts it, so this replayed bubble is the only one it has.
 
         ``opening`` marks words Kokua wrote (a conversation it opened), so the page labels the bubble the
-        way a stored replay does; this record is the only bubble such a turn has while it runs."""
+        way a stored replay does; this record is the only bubble such a turn has while it runs. ``background``
+        (a worker's outcome record) marks a background worker's result the same way, carrying its ``label`` and
+        ``outcome`` as a stored replay's item does."""
         if text:
             item = {"type": "user", "text": text, "ts": ts}
             if opening:
                 item["from"] = "kokua"
+            if background is not None:
+                # Imported here for send_frame's reason: a module-level import of kokua.core runs its
+                # __init__, which imports assistant.py, which imports this module before it has loaded.
+                from kokua.core.messages import background_attribution
+
+                item.update(background_attribution(background))
             self._items.append(item)
         for document in documents or []:
             self._items.append(
@@ -300,6 +309,7 @@ class WebChannel(BaseWebChannel):
         *,
         token: Optional[str] = None,
         opening: bool = False,
+        background: Optional[dict] = None,
     ) -> None:
         """Start recording a turn's output, so switching into its conversation mid-turn shows the turn.
 
@@ -311,7 +321,13 @@ class WebChannel(BaseWebChannel):
         # and only the typed words and a chip per document belong on screen.
         typed, documents = split(text)
         record.record_user(
-            typed, [ROUTE_PREFIX + Path(path).name for path in image_paths or []], _now(), token, opening, documents
+            typed,
+            [ROUTE_PREFIX + Path(path).name for path in image_paths or []],
+            _now(),
+            token,
+            opening,
+            documents,
+            background,
         )
         self._catch_up[conversation_id] = record
 
@@ -673,11 +689,27 @@ class WebChannel(BaseWebChannel):
             lifecycle=meta.get("lifecycle"),
             welcome=meta.get("welcome"),
             approvals=meta.get("approvals"),
+            background=meta.get("background"),
         )
         record = self._catch_up.get(self.active_conversation_id)
         if record is not None:
             items.extend(record.items())
         await self.send_frame({"type": "history", "items": items})
+
+    async def send_background_result(self, conversation_id: str, text: str, record: dict, *, token: str) -> None:
+        """Append a completion turn's marker to the page, if its conversation is the one in view.
+
+        The item its catch-up record replays, token included, so a repaint landing either side of this frame draws
+        one marker, not two: the page skips a marker whose token it already holds. Appended rather than repainted,
+        because a repaint wipes what the page holds that no record does (a bubble just typed, a prompt on screen). A
+        conversation out of view gets nothing; its catch-up record is what a switch into it draws.
+        """
+        if self.active_conversation_id is not None and conversation_id != self.active_conversation_id:
+            return
+        from kokua.core.messages import background_attribution  # at call time, for the cycle in record_user
+
+        item = {"text": text, "ts": _now(), "token": token, **background_attribution(record)}
+        await self.send_frame({"type": "background_result", "item": item})
 
     async def send_notice(self, text: str) -> None:
         """Tell the user something about what they just sent, as a notice rather than as a message.

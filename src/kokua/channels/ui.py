@@ -93,6 +93,7 @@ class ChannelUI:
         self._history = getattr(channel, "send_history", None)
         self._working = getattr(channel, "send_working", None)
         self._turn_saved = getattr(channel, "send_turn_saved", None)
+        self._background_result = getattr(channel, "send_background_result", None)
         self._turn = getattr(channel, "send_turn", None)
         self._message_frame = getattr(channel, "send_message_frame", None)
 
@@ -195,6 +196,20 @@ class ChannelUI:
         """
         if self._history is not None:
             await self._history(messages, metadata)
+
+    async def background_result(self, conversation_id: str, text: str, record: dict, *, token: str) -> None:
+        """Show a completion turn's input as it starts: a background task's result, which no front end drew.
+
+        A channel with the frame appends a marker for it (``record`` names the task and how it ended; ``token``
+        lets the turn's ``turn_saved`` find the marker) to the conversation, if it is the one in view. Appended
+        rather than repainted, since a repaint wipes what the page holds that no record does. Any other channel
+        prints the marker's words as a line, or the reply that follows would arrive from nowhere.
+        """
+        if self._background_result is not None:
+            await self._background_result(conversation_id, text, record, token=token)
+            return
+        verb = {"answer": "finished", "failed": "failed"}.get(record.get("outcome"), "stopped")
+        await self.send(f'Background task "{record.get("label")}" {verb}.')
 
     async def offer_welcome(self, note: dict) -> None:
         """Say the first-run welcome in words, then list its suggestions as lines to type.
@@ -557,6 +572,7 @@ class ChannelUI:
         *,
         token: Optional[str] = None,
         opening: bool = False,
+        background: Optional[dict] = None,
     ) -> None:
         """Tell a channel that can replay a conversation that a turn is starting on this one, so it can
         record the turn's output for a user who switches in mid-turn.
@@ -567,7 +583,8 @@ class ChannelUI:
 
         ``token`` (the front end's id for the turn's opening bubble) is passed only when there is one, so
         a channel whose ``begin_catch_up`` predates the keyword still works for every turn no page is
-        waiting on. ``opening`` is passed on the same terms, only for a turn whose first message Kokua wrote.
+        waiting on. ``opening`` is passed on the same terms, only for a turn whose first message Kokua wrote, and
+        ``background`` (a worker's outcome record) only for a completion turn.
         """
         if self._begin_catch_up is None:
             return
@@ -576,6 +593,8 @@ class ChannelUI:
             extra["token"] = token
         if opening:
             extra["opening"] = True
+        if background is not None:
+            extra["background"] = background
         self._begin_catch_up(conversation_id, text, image_paths, **extra)
 
     def end_catch_up(self, conversation_id: str) -> None:

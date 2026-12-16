@@ -63,6 +63,8 @@ src/kokua/
                          prompts one declared agent, and builds its delegation tool
     subagents.py         SubagentReporter: sub-agent activity as display frames + recorded events
     agent_registry.py    per-conversation agent cache with LRU eviction and pinning
+    background.py        BackgroundWorkers: sub-agents that outlive their turn, the outcome each hands back,
+                         and what is owed when no turn read it
     turn_gate.py         writer-preferring readers-writer gate
     turn_registry.py     in-flight turn bookkeeping
     messages.py          transcript helpers: text extraction, the placeholder title, image compaction
@@ -116,7 +118,7 @@ serve loop, and little else. It owns:
 - **`ConversationBook`** -- the session store, the per-conversation agent cache, and which
   conversation is being viewed. These move together on a switch, which is why they are one object.
 - **`TurnRunner`** -- reactive turns (the user sent something) and proactive turns (a scheduled task
-  fired). The twelve concurrency invariants are documented at the top of that module.
+  fired). The fourteen concurrency invariants are documented at the top of that module.
 - **`HumanGate`** -- tool approval and a workflow's own decision, which the serve loop resolves with the
   user's reply. Every waiting gated call is asked at once under its own prompt id (`PendingApprovals`);
   a workflow decision is a lock-guarded single slot, since one turn never asks two. With
@@ -592,6 +594,41 @@ nothing to hook. `lifecycle` is the entry agent's alone because a worker has no 
 is a policy: a worker's write would never reach the entry agent's system message, so the toolset names that
 reason itself.
 
+### Background sub-agents
+
+`compose_subagent(..., background=True)` starts the worker and returns a handle (`bg-1`), and the spawning
+turn ends without it. Work that outlives its turn is the one place the per-turn state the rest of the core
+relies on would be wrong, so [`core/background.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/background.py)
+builds the worker's context from a copy of the turn's before the task exists, and its docstring is the
+reading: the worker's cards and approval decisions go to a fresh list and log handed back to the spawning
+turn, its reviewer context carries a new budget and *the spawning turn's* request (a person asked for this
+work), and the sinks a finished turn would keep growing (metrics, requests, the bus, artifacts) are `None`. It takes no
+conversation lock and no turn-gate reader, so chat never waits on it; only the lifecycle drain does, after
+`pending` has started refusing new starts. Invariants 13 and 14 in `core/turns.py` are the written rules.
+
+Delivery is `BackgroundWorkers`' `deliver` (`Assistant._deliver_background`), which picks one of two
+destinations. If a plain turn is running on that conversation, the outcome goes into its message bus and the
+model sees it at its next round; a workflow turn's bus refuses it, since the planner's rolled-back draft would
+take it out of the model's context. Otherwise `Assistant._deliver_background` starts a completion turn whose
+input is the outcome. That turn is recorded as a background result rather than as the user's words, and is
+never used as the request auto-approval judges. A result no turn read when it closed is **owed**: saved in the
+conversation, and delivered as a turn of its own after the next turn that ends well, or at the next start or
+select. A result arriving while a reload or restart is pending, cancelled by a shutdown or a web disconnect,
+or whose delivery fails, is owed the same way. A reload or restart request waits for running workers (`/stop`
+during the wait cancels them); a worker is lost only when a shutdown or a web disconnect cancels it, which
+leaves an owed "stopped" outcome. Deleting a conversation cancels its workers and drops their outcomes.
+
+The front ends draw it from the records. The card reads "Running in the background" with a Stop control and
+survives later messages and switching away and back (`with_running_cards` re-adds it to the saved
+conversation's metadata); the result is a compact marker `Background task "<label>" finished`, `failed`, or
+`stopped` with the body folded; the CLI prints one line; an export labels it `Background task bg-N
+(<label>)`; retrying a completion turn keeps its record. Known limits: a web disconnect cancels workers
+([#62](https://github.com/saxman/kokua/issues/62)); a composed worker's round cap is the global
+`[assistant].max_iterations` ([#66](https://github.com/saxman/kokua/issues/66)); the worker's model cost is
+counted in no turn's metrics; images it generates are saved but not shown. Only the entry agent can start
+one: a nested composer and a declared worker holding `capabilities` are refused, as are an unattended turn,
+a completion turn, and anything while a reload or restart is pending.
+
 ### How an agent's tools resolve
 
 Six steps. The first two run once at startup, before Kokua opens or connects to anything; the next
@@ -822,9 +859,9 @@ unconfigured, which is what `email-report` did on the entry agent until the seco
 
 #### The shipped entry agent's inventory
 
-All 58 tools the shipped `[agents.assistant]` table resolves to, and where each comes from. This is what
+All 60 tools the shipped `[agents.assistant]` table resolves to, and where each comes from. This is what
 `config.example.toml` declares, not a fixed list: a different `available` list produces a different set.
-Twenty-eight of the 58 come from AIMU, nearly half, and so are not greppable in this repository (more
+Twenty-eight of the 60 come from AIMU, nearly half, and so are not greppable in this repository (more
 once skills are installed, since AIMU injects a tool per skill script on top of this set), which is why
 this table exists rather than a naming convention alone. The table declares a `resident` list too, so
 only part of the inventory is in the agent's tools from its first turn; the rest arrives when the model
@@ -838,7 +875,7 @@ loads it:
 | `list_conversations`, `read_conversation`, `search_conversations`, `rename_conversation`, `export_conversation`, `start_conversation` | `toolsets/conversations.py` | `conversations` | resident |
 | `get_current_date_and_time`, `convert_time` | AIMU `builtin.time` | `time` | resident |
 | `web_search`, `get_web_content`, `get_webpage_html`, `wikipedia`, `get_weather`, `fetch_page`, `read_page`, `find_in_page` | AIMU `builtin.web` and `make_page_tools` | `web` | resident |
-| `list_capabilities`, `compose_subagent` | `toolsets/capabilities.py` | `capabilities` | deferred, with a pre-load note |
+| `list_capabilities`, `compose_subagent`, `list_background_tasks`, `stop_background_task` | `toolsets/capabilities.py` | `capabilities` | deferred, with a pre-load note |
 | `send_message`, `list_agents` | `toolsets/messaging.py` | `messaging` | deferred |
 | `list_directory`, `read_file` | AIMU `builtin.fs`, its read half | `fs` | deferred |
 | `write_file`, `edit_file` | AIMU `builtin.fs`, its `unscoped` half | `fs_write` | deferred |
@@ -854,8 +891,8 @@ loads it:
 `planning` is resident too and contributes no tools, only its `/plan` workflow and its guidance. Holding
 anything deferred adds AIMU's `available_tools` and `load_tools`, which no toolset provides (a gate names
 them `core.available_tools` and `core.load_tools`). So the agent starts each conversation with twenty-three
-of the 58 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
-19,516 bytes, against 51,154 bytes once every deferred toolset is loaded: 61.8% smaller, on every round of
+of the 60 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
+19,578 bytes, against 54,720 bytes once every deferred toolset is loaded: 64.2% smaller, on every round of
 every turn that loads nothing. It declares no `delegates_to`, so it holds no `spawn_subagent`; an agent
 that does gets one, built by AIMU's `make_async_subagent_tool` and gated as `core.spawn_subagent`.
 

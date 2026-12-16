@@ -33,6 +33,7 @@ from kokua.core.messages import (
 from kokua.core.turn_gate import TurnGate
 
 if TYPE_CHECKING:
+    from kokua.core.background import BackgroundOutcome
     from kokua.core.welcome import WelcomeNote
 
 
@@ -73,6 +74,7 @@ TURN_KEYED_METADATA = (
     "artifacts",
     "workflow",
     "approvals",
+    "background",
 )
 
 
@@ -708,6 +710,7 @@ class ConversationBook:
         toolsets: Optional[dict[str, str]] = None,
         artifacts: Optional[list[dict]] = None,
         approvals: Optional[dict[str, list[dict]]] = None,
+        background: Optional[dict] = None,
     ) -> None:
         """Persist what produced a turn's output, each record keyed by the turn's user-message index.
 
@@ -741,6 +744,8 @@ class ConversationBook:
         - ``approvals``: the gate's decisions on the turn's gated calls, the entry agent's and its workers' alike,
           keyed by tool call id, in order (``core/approval_log.py``). Copied and written whole rather than merged,
           because the source log is cumulative for the turn and still open across its record calls.
+        - ``background``: a completion turn's outcome record (``BackgroundOutcome.to_record``), which a replay
+          labels the turn's input by and a retry re-sends.
         """
         if user_index < 0 or not (
             events
@@ -754,6 +759,7 @@ class ConversationBook:
             or toolsets
             or artifacts is not None
             or approvals
+            or background
         ):
             return
         session = self._store.get(conversation_id)
@@ -781,6 +787,10 @@ class ConversationBook:
             session.metadata.setdefault("approvals", {})[str(user_index)] = {
                 call_id: [dict(event) for event in events] for call_id, events in approvals.items()
             }
+        if background:
+            # The body is the message's own text, so it is not stored twice.
+            record = {key: value for key, value in background.items() if key != "body"}
+            session.metadata.setdefault("background", {})[str(user_index)] = record
         self._store.save(session)
 
     def record_undelivered(self, conversation_id: str, user_index: int, reports: list[dict]) -> None:
@@ -807,6 +817,53 @@ class ConversationBook:
         session = self._store.get(conversation_id)
         session.metadata.setdefault("undelivered", {})[str(user_index)] = list(reports)
         self._store.save(session)
+
+    def merge_worker_record(
+        self, conversation_id: str, user_index: int, events: list[dict], approvals: dict[str, list[dict]]
+    ) -> None:
+        """Save a background worker's sub-agent cards and approval decisions under a turn that has already recorded.
+
+        Merged rather than written whole, as :meth:`record_turn_provenance` writes ``approvals``, because the turn's
+        own decisions are already there. Checked against :meth:`exists` first, for the reason
+        :meth:`record_undelivered` gives: no turn gate is held, and the conversation may have been deleted while the
+        worker ran. Nothing to save writes nothing.
+        """
+        if user_index < 0 or not (events or approvals) or not self.exists(conversation_id):
+            return
+        session = self._store.get(conversation_id)
+        if events:
+            _merge_subagent_events(session, user_index, events)
+        if approvals:
+            stored = session.metadata.setdefault("approvals", {}).setdefault(str(user_index), {})
+            for call_id, decisions in approvals.items():
+                stored.setdefault(call_id, []).extend(dict(event) for event in decisions)
+        self._store.save(session)
+
+    def owe_background(self, conversation_id: str, outcome: BackgroundOutcome) -> None:
+        """Keep a background outcome that could not be delivered as a turn, to submit on the next start or select.
+
+        A message rather than a display-only record like :meth:`record_undelivered`, because the model has to learn
+        the work finished. Checked against :meth:`exists` first, as :meth:`record_undelivered` is.
+        """
+        if not self.exists(conversation_id):
+            return
+        session = self._store.get(conversation_id)
+        session.metadata.setdefault("background_owed", []).append({**outcome.to_record(), "body": outcome.body})
+        self._store.save(session)
+
+    def take_owed_background(self, conversation_id: str) -> list[BackgroundOutcome]:
+        """Remove and return a conversation's owed background outcomes, oldest first."""
+        # Imported here because core.background reaches core.transcripts, which imports this module.
+        from kokua.core.background import BackgroundOutcome
+
+        if not self.exists(conversation_id):
+            return []
+        session = self._store.get(conversation_id)
+        owed = session.metadata.pop("background_owed", [])
+        if not owed:
+            return []
+        self._store.save(session)
+        return [BackgroundOutcome.from_record(conversation_id, entry, entry["body"]) for entry in owed]
 
     def record_lifecycle(self, conversation_id: str, text: str) -> None:
         """Persist the outcome of a reload or restart in the conversation that asked, display-only.

@@ -939,6 +939,8 @@ function renderSubagent(frame, ts) {
     card.tool = frame.tool || SPAWN_TOOL_NAME;  // only the create frame says, so it is kept on the card
     card.answers = [];  // every generated-text block, re-rendered as markdown when the spawn ends
     if (spawn) card.body.appendChild(spawnArgsLine(frame));
+    const handle = spawn && frame.arguments ? frame.arguments.background : undefined;
+    if (typeof handle === "string") card.background = addBackgroundControls(card, handle);
     // An `append` frame carries no role or status, so a card first created by one has no identity to
     // put on its header. Label it anyway: an empty header reads as a broken block rather than as the
     // sub-agent output it holds. Overwritten below by the first frame that does carry identity.
@@ -977,6 +979,32 @@ function renderSubagent(frame, ts) {
 function subagentStatusLabel(status, isSpawn) {
   if (status === "running") return isSpawn ? "working…" : "reviewing…";
   return status || "done";
+}
+
+// A background worker outlives the turn that started it, and the composer's Stop reaches only that turn, so
+// its card says so and carries a Stop of its own, naming the worker by the handle the server knows it by.
+// Between the header and the body, so it shows while the card is collapsed; the header is itself a button,
+// which cannot hold another. The worker's "stopped" result arrives as a turn of its own, which is the reply.
+function addBackgroundControls(card, handle) {
+  const row = document.createElement("div");
+  row.className = "sa-background";
+  const marker = document.createElement("span");
+  marker.textContent = "Running in the background";
+  const stop = document.createElement("button");
+  stop.type = "button";
+  stop.className = "sa-background-stop";
+  stop.textContent = "Stop";
+  stop.title = `Stop background task ${handle}`;
+  stop.addEventListener("click", () => {
+    if (ws.readyState !== WebSocket.OPEN) return;
+    stop.disabled = true;  // once: a second click would only be told the task had already ended
+    // The conversation in view is the card's: a switch repaints, which redraws every card it shows.
+    const id = (lastConversations.find((conversation) => conversation.active) || {}).id;
+    ws.send(JSON.stringify({ type: "stop_background", handle, id }));
+  });
+  row.append(marker, stop);
+  card.outer.insertBefore(row, card.body);
+  return row;
 }
 
 // The tool whose block the server suppresses in favour of the card (see SPAWN_TOOL_NAMES in
@@ -1099,6 +1127,10 @@ function appendSubagentEntry(card, entry) {
 // spawn's terminal status, which a replayed card also ends with, so live and replayed cards end
 // up with the same DOM.
 function finalizeSubagentCard(card) {
+  if (card.background) {
+    card.background.remove();  // the worker has ended, so there is nothing left running to stop
+    card.background = null;
+  }
   card.reasoning = null;
   card.answer = null;
   if (card.pendingTools) settlePendingTools(card.pendingTools);
@@ -1338,11 +1370,44 @@ function addBubble(cls, text, ts) {
   return el;
 }
 
-function addSentByKokuaLabel(bubble) {
+// Who wrote a turn-opening message the user did not type: Kokua opening a conversation, or a background
+// task's result. Above the text, so the bubble cannot pass as the user's words.
+function addOriginLabel(bubble, text) {
   const label = document.createElement("span");
-  label.className = "sent-by-kokua";
-  label.textContent = "Sent by Kokua";
+  label.className = "origin-label";
+  label.textContent = text;
   bubbleBody(bubble).prepend(label);
+}
+// A background task's result names the task and how it ended, from the item's `label` and `outcome`. An item
+// missing either (a record lost to a hand edit) still says whose words these are.
+function backgroundOrigin(item) {
+  const verb = { answer: "finished", failed: "failed", stopped: "stopped" }[item.outcome];
+  if (typeof item.label !== "string" || !verb) return "Background task";
+  return `Background task "${item.label}" ${verb}`;
+}
+// A background task's result opening a turn: a compact marker naming the task and how it ended, with the result
+// (the text the model read) folded behind a disclosure. Not a user row: no `>` marker and none of the user's
+// styling, since these are a worker's words. It still opens the turn, so its meta row takes the turn's badge and
+// controls like any opening bubble. One renderer for the replayed item and the live `background_result` frame,
+// so a marker reads the same whether it was watched or reloaded.
+function addBackgroundResult(item) {
+  const el = document.createElement("div");
+  el.className = "bubble background-result";
+  const details = document.createElement("details");
+  const summary = document.createElement("summary");
+  const label = document.createElement("span");
+  label.className = "origin-label";
+  label.textContent = backgroundOrigin(item);
+  summary.appendChild(label);
+  const text = document.createElement("div");
+  text.className = "background-result-text";
+  text.textContent = item.text || "";
+  details.append(summary, text);
+  bubbleBody(el).appendChild(details);
+  stampBubble(el, item.ts);
+  appendToLog(el);
+  autoscroll();
+  return el;
 }
 
 // The welcome note, rendered through the same sanitizing path as any assistant answer. A chip puts its
@@ -2589,6 +2654,19 @@ function handleFrame(event) {
     document.body.appendChild(a);
     a.click();
     a.remove();
+  } else if (frame.type === "background_result") {
+    // A turn the server started on this conversation from a background task's result. Appended, never a
+    // repaint, which would wipe what the page holds that no record does. Its token is what the turn's
+    // `turn_saved` stamps the controls by; a marker whose token this page already holds was drawn by a repaint
+    // that landed first, from the same catch-up item, so it is not drawn twice.
+    const item = frame.item || {};
+    if (!pendingBubbles.has(item.token)) {
+      const marker = addBackgroundResult(item);
+      if (typeof item.token === "string") pendingBubbles.set(item.token, marker);
+    }
+    // The page started nothing, so nothing else says a turn is now running here.
+    setProcessing(true);
+    setWorking(0);
   } else if (frame.type === "turn_saved") {
     // A turn reached the store. Only the transcript on screen can take the control, and only if this
     // is the conversation it belongs to: a background turn's completion must not stamp a branch point
@@ -2685,9 +2763,9 @@ function handleFrame(event) {
         replayTurnStamped = false;
       }
       if (item.type === "user") {
-        const bubble = addBubble("user", item.text, item.ts);
-        // Kokua wrote this message, so the bubble says so instead of passing as the user's.
-        if (item.from === "kokua") addSentByKokuaLabel(bubble);
+        // Kokua or a background task wrote this message, so it says so instead of passing as the user's.
+        const bubble = item.from === "background" ? addBackgroundResult(item) : addBubble("user", item.text, item.ts);
+        if (item.from === "kokua") addOriginLabel(bubble, "Sent by Kokua");
         addTurnBadge(bubble, item.turn);
         stampTurnStart(bubble);
         registerReplayedBubble(bubble, item);
@@ -3321,7 +3399,9 @@ form.addEventListener("submit", (e) => {
   const text = input.value.trim();
   if ((!text && attached.length === 0 && attachedDocuments.length === 0) || ws.readyState !== WebSocket.OPEN) return;
   stickToBottom = true;  // sending snaps back to the bottom to follow the reply
-  subagentCards = {};  // new turn: card ids (reviewer's plan-review-0, ... or a spawn's id) start fresh
+  // New turn: card ids (reviewer's plan-review-0, ... or a spawn's id) start fresh, except a running background
+  // worker's, which outlives the turn that started it and must keep updating the card it opened.
+  subagentCards = Object.fromEntries(Object.entries(subagentCards).filter(([, card]) => card.background));
   const now = new Date();
   // The first bubble this message draws is the turn's opening bubble, whichever it is: an image-only
   // message has no text bubble, so its control has to land on the image instead.

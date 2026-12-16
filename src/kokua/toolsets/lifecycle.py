@@ -43,7 +43,7 @@ def _tell(action: Action, answer: Answer) -> str:
             ]
             if waiting:
                 named = ", ".join(short_id(conversation_id) for conversation_id in waiting)
-                lines.append(f"Still waiting on turns in: {named}.")
+                lines.append(f"Still waiting on turns or background tasks in: {named}.")
             lines.append(f"Tell the user it is pending: they can call it off by typing /{action} cancel.")
             return "\n".join(lines)
         case Refused(errors=errors):

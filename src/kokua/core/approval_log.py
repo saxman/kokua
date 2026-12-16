@@ -13,7 +13,9 @@ the call already, and replay reads them from there.
 
 Per turn and reached through a ContextVar, for the reason ``current_artifacts`` is
 (``core/artifacts.py``): turns on different conversations run concurrently, and a spawned worker's
-task copies the context, so a worker's gated calls land in the log of the turn that spawned it.
+task copies the context, so a worker's gated calls land in the log of the turn that spawned it. A
+background worker, which outlives that turn, keeps a log of its own and hands it back when it finishes
+(``core/background.py``).
 """
 
 from __future__ import annotations
@@ -76,6 +78,11 @@ class ApprovalLog:
         event["ts"] = timestamp()
         self.decisions.setdefault(call_id, []).append(event)
         return event
+
+    def extend(self, decisions: dict[str, list[dict]]) -> None:
+        """Add another log's decisions after this one's, each call's in order: a background worker's, handed back."""
+        for call_id, events in decisions.items():
+            self.decisions.setdefault(call_id, []).extend(events)
 
 
 # The running turn's log, set by TurnRunner for the turn's duration and None outside one.

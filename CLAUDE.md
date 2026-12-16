@@ -166,7 +166,7 @@ change. Full rationale, with the code that backs each claim, is in
    not Kokua's state, so the index lives here and never inside one.
    Declared scheduled tasks are the one stated exception, living in `config.toml` rather than under
    `data/`, because a task is a declaration a user should be able to write and comment.
-5. **A single user, one process, with concurrency rules written down.** The twelve turn invariants live
+5. **A single user, one process, with concurrency rules written down.** The fourteen turn invariants live
    at the top of `core/turns.py`, each naming the bug it prevents. Update them in the same commit as
    any change to turn concurrency.
 6. **Security is explicit and user controlled.** Capability stays real; a control is added beside it
@@ -241,6 +241,7 @@ src/kokua/
                 cost, accumulated from AIMU's run events), lifecycle (/reload and /restart: the check, the
                 change report, the front-end seam), lifecycle_runner (the pending request and the drain),
                 lifecycle_commands (what those two commands accept and print),
+                background (sub-agents that outlive their turn, the outcome each hands back, and what is owed),
                 messaging (the per-turn message bus a message typed mid-turn reaches, its two sources,
                 and the addresses an agent can send to)
   config/       schema, paths, file, store (writes + write policy), table, settings_sources (joins a
@@ -340,7 +341,7 @@ and does so inside the function that needs it rather than at module scope, becau
 imports `settings_sources` at module level to build its cold-key schema -- hoisting the upward import
 would close that loop and break `import kokua.toolsets.core` on a partially-initialized module.
 
-Note the convention is only part of the answer: twenty-eight of the 58 tools the shipped entry agent can
+Note the convention is only part of the answer: twenty-eight of the 60 tools the shipped entry agent can
 reach come from AIMU and are not in this repo at all, and so do the `available_tools` / `load_tools` pair
 it holds because its `resident` list defers eleven of its toolsets. That is why
 [docs/explanation/architecture.md](docs/explanation/architecture.md#how-an-agents-tools-resolve) carries

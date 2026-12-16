@@ -11,8 +11,9 @@ from aimu.aio.channels.base import ChannelMessage
 from aimu.models import PROVENANCE_CONTINUATION, PROVENANCE_KEY
 
 from kokua.core.assistant import Assistant
+from kokua.core.background import BackgroundOutcome
 from kokua.core.conversations import ConversationNotFound, TurnInFlight, TurnNotFound
-from kokua.core.messages import PROVENANCE_AGENT, PROVENANCE_MIXED, TITLE_MAX
+from kokua.core.messages import PROVENANCE_AGENT, PROVENANCE_BACKGROUND, PROVENANCE_MIXED, TITLE_MAX
 from tests.channels import FakeChannel, _ConvCapturingChannel, _config
 from tests.helpers import BlockingModelClient, MockAsyncModelClient, settle_titles
 
@@ -542,6 +543,64 @@ async def test_record_undelivered_writes_nothing_without_a_turn_to_key_it_under(
     )
 
     assert "undelivered" not in assistant._store.get(assistant._active_id).metadata
+
+
+async def test_merge_worker_record_on_a_deleted_conversation_does_not_resurrect_it(tmp_path):
+    """A background worker can finish after its conversation was deleted; ``store.get`` answers a missing
+    key with a fresh empty session, so a blind merge would re-create the row the delete removed."""
+    assistant = await Assistant.create(
+        _config(tmp_path), FakeChannel(), client_factory=lambda cid: MockAsyncModelClient(["ok"])
+    )
+    await assistant._handle(ChannelMessage(text="plan a trip", channel="fake"), conversation_id=assistant._active_id)
+    kept_id = assistant._active_id
+    assistant._book.merge_worker_record(kept_id, 0, [{"id": "spawn-1", "type": "create"}], {})
+    assert assistant._store.get(kept_id).metadata["subagent"]["0"] == [{"id": "spawn-1", "type": "create"}]
+
+    await assistant.new_conversation()
+    await assistant.delete_conversation(kept_id)
+    assistant._book.merge_worker_record(kept_id, 0, [{"id": "spawn-2", "type": "create"}], {"c": [{"by": "user"}]})
+
+    assert kept_id not in assistant._store.list_keys()
+
+
+async def test_a_workers_approval_decisions_merge_beside_the_turns_own(tmp_path):
+    """The turn wrote its own decisions whole when it recorded; a worker finishing later adds its calls beside them,
+    and a call both decided keeps every event in order."""
+    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient(["ok"]))
+    conversation_id = assistant._active_id
+    await assistant._handle(ChannelMessage(text="hello", channel="fake"), conversation_id=conversation_id)
+    session = assistant._store.get(conversation_id)
+    session.metadata["approvals"] = {"0": {"turn-call": [{"by": "user", "outcome": "allowed"}]}}
+    assistant._store.save(session)
+
+    assistant._book.merge_worker_record(
+        conversation_id,
+        0,
+        [],
+        {"worker-call": [{"by": "reviewer", "outcome": "allowed"}], "turn-call": [{"by": "stopped"}]},
+    )
+
+    assert assistant._store.get(conversation_id).metadata["approvals"]["0"] == {
+        "turn-call": [{"by": "user", "outcome": "allowed"}, {"by": "stopped"}],
+        "worker-call": [{"by": "reviewer", "outcome": "allowed"}],
+    }
+
+
+async def test_owed_background_outcomes_are_taken_once(tmp_path):
+    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient([]))
+    conversation_id = assistant._active_id
+    first = BackgroundOutcome(conversation_id, "bg-1", "research", "answer", "found 3 papers", "find papers")
+    second = BackgroundOutcome(conversation_id, "bg-2", "summary", "stopped", "", "summarize")
+
+    assistant._book.owe_background(conversation_id, first)
+    assistant._book.owe_background(conversation_id, second)
+
+    assert assistant._book.take_owed_background(conversation_id) == [first, second]
+    assert assistant._book.take_owed_background(conversation_id) == []
+    assert "background_owed" not in assistant._store.get(conversation_id).metadata
+    assistant._book.owe_background("no-such-conversation", first)
+    assert "no-such-conversation" not in assistant._store.list_keys()
+    assert assistant._book.take_owed_background("no-such-conversation") == []
 
 
 async def test_record_lifecycle_appends_after_current_messages(tmp_path):
@@ -1779,6 +1838,69 @@ async def test_retry_turn_keeps_the_opening_tag(tmp_path, monkeypatch):
     assert msg.metadata["opening"] is True
 
 
+_RESULT_TEXT = '[Background task bg-1 "r" finished]\nX is fine.'
+_RESULT_RECORD = {"handle": "bg-1", "label": "r", "outcome": "answer", "request": "research X"}
+
+
+async def test_retrying_a_completion_turn_keeps_its_background_record(tmp_path):
+    """Resent as the worker's, as an opening is resent as Kokua's: without the record the retried turn would
+    tag a model's words as the user's and judge gated calls against them (invariant 8)."""
+    from kokua.core.auto_approval import current_review_context
+
+    channel = _CatchUpRecordingChannel()
+    assistant = await Assistant.create(_config(tmp_path), channel, client=MockAsyncModelClient(["again"]))
+    parent = assistant._session
+    parent.messages = [
+        {"role": "system", "content": "you are kokua"},
+        {"role": "user", "content": _RESULT_TEXT, PROVENANCE_KEY: PROVENANCE_BACKGROUND},
+        {"role": "assistant", "content": "X checks out."},
+    ]
+    parent.metadata["background"] = {"1": dict(_RESULT_RECORD)}
+    assistant._store.save(parent)
+
+    await assistant.retry_turn(parent.key, 1, token="t-1")
+    agent = assistant._book.agent_for(parent.key)
+    run, requests = agent.run, []
+
+    async def capture(*args, **kwargs):
+        requests.append(current_review_context.get().request)
+        return await run(*args, **kwargs)
+
+    agent.run = capture
+    await asyncio.wait_for(assistant._tracker.get(parent.key).handle.task, timeout=5)
+
+    assert requests == ["research X"]
+    stored = assistant._store.get(parent.key)
+    [index] = [i for i, m in enumerate(stored.messages) if m["role"] == "user"]
+    assert stored.messages[index]["content"] == _RESULT_TEXT
+    assert stored.messages[index][PROVENANCE_KEY] == PROVENANCE_BACKGROUND
+    assert stored.metadata["background"][str(index)] == _RESULT_RECORD
+    # The repaint after a retry draws the bubble from this record, so it is labeled from the start.
+    assert channel.backgrounds[0] == _RESULT_RECORD | {"body": "X is fine."}
+
+
+@pytest.mark.parametrize("record", [None, {"handle": "bg-1"}], ids=["missing", "malformed"])
+async def test_retrying_a_completion_turn_whose_record_is_unusable_is_refused_before_the_cut(tmp_path, record):
+    """Without a request to judge against, ``reactive`` would refuse the turn silently after the cut had already
+    taken the old one; refusing here deletes nothing and says so through a refusal the front ends handle."""
+    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient(["again"]))
+    parent = assistant._session
+    parent.messages = [
+        {"role": "system", "content": "you are kokua"},
+        {"role": "user", "content": _RESULT_TEXT, PROVENANCE_KEY: PROVENANCE_BACKGROUND},
+        {"role": "assistant", "content": "X checks out."},
+    ]
+    if record is not None:
+        parent.metadata["background"] = {"1": record}
+    assistant._store.save(parent)
+
+    with pytest.raises(TurnNotFound):
+        await assistant.retry_turn(parent.key, 1)
+
+    assert len(assistant._store.get(parent.key).messages) == 3
+    assert assistant._tracker.get(parent.key) is None
+
+
 async def test_retry_turn_does_not_tag_a_users_own_message_as_an_opening(tmp_path, monkeypatch):
     assistant, parent = await _assistant_with_branchable_parent(tmp_path)
     submitted = _capture_submits(assistant, monkeypatch)
@@ -2007,9 +2129,12 @@ class _CatchUpRecordingChannel(FakeChannel):
     def __init__(self):
         super().__init__()
         self.calls: list[tuple] = []
+        self.backgrounds: list[dict] = []
 
-    def begin_catch_up(self, conversation_id, text, image_paths=None, *, token=None):
+    def begin_catch_up(self, conversation_id, text, image_paths=None, *, token=None, background=None):
         self.calls.append(("begin_catch_up", conversation_id, text, image_paths, token))
+        if background is not None:
+            self.backgrounds.append(background)
 
     def end_catch_up(self, conversation_id):
         pass

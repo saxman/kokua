@@ -24,7 +24,7 @@ from aimu.tools.groups import CORE_TOOL_NAMES
 from kokua.config.file import ConfigError, check_resident_within_available
 from kokua.config.schema import ALL_TOOLSETS, DEFAULT_SYSTEM_MESSAGE, AssistantConfig, MCPServerConfig
 from kokua.core import conversation_commands, lifecycle_commands
-from kokua.core.messaging import EVERYONE, USER, WORKER_SOURCE
+from kokua.core.messaging import BACKGROUND, EVERYONE, USER, WORKER_SOURCE
 from kokua.core.metrics import record_event
 from kokua.core.transcripts import SPAWN_SUBAGENT_TOOL_NAME
 from kokua.mcp.servers import connection_for
@@ -434,13 +434,14 @@ def _check_collection_names(config: AssistantConfig, registry: ToolsetRegistry) 
 
 
 #: Agent names the message bus has already spent. An agent's declared name becomes the address a
-#: mid-turn message is sent to (``core/messaging.py``'s ``_register``), so these two collide rather
-#: than merely confuse: an entry agent named ``user`` mints the user's own address, and ``close``
-#: would re-run that agent's messages as the user's own words; one named ``everyone`` can never be
-#: addressed alone, since ``matches`` answers the broadcast before it looks at an address. Refused at
-#: startup rather than at reader-open time, because the collision is in the config and is silent
-#: everywhere else.
-RESERVED_AGENT_NAMES = frozenset({USER, EVERYONE})
+#: mid-turn message is sent to (``core/messaging.py``'s ``_register``), so these collide rather than
+#: merely confuse. An entry agent named ``user`` mints the user's own address, and ``close`` would
+#: re-run that agent's messages as the user's own words. One named ``background`` collides the same
+#: way: ``close`` re-runs a background sender's messages as turns, so a same-named agent's notes would
+#: become turns. One named ``everyone`` can never be addressed alone, since ``matches`` answers the
+#: broadcast before it looks at an address. Refused at startup rather than at reader-open time,
+#: because the collision is in the config and is silent everywhere else.
+RESERVED_AGENT_NAMES = frozenset({USER, EVERYONE, BACKGROUND})
 #: Characters no declared agent name may contain: the approval gate binds composed workers and the default
 #: tier under names built from them, and a declared agent must never be able to equal one.
 RESERVED_GATE_NAME_CHARACTERS = (":", "[")
@@ -478,7 +479,8 @@ def validate_agents(config: AssistantConfig, registry: ToolsetRegistry) -> None:
             raise ConfigError(
                 f"[agents.{name}] uses a name reserved by the message bus. An agent's declared name is "
                 f"the address a message is sent to, and {name!r} already means something there: "
-                f"{USER!r} is the user's own address and {EVERYONE!r} reaches every run. Rename the agent."
+                f"{USER!r} is the user's own address, {EVERYONE!r} reaches every run, and {BACKGROUND!r} "
+                "sends a background worker's result, which the bus re-runs as a turn. Rename the agent."
             )
         if agent.available is ALL_TOOLSETS:
             _check_resident_within_all(config, registry, name)

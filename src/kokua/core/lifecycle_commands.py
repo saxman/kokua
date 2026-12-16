@@ -101,7 +101,7 @@ def describe(answer: Answer) -> str:
             lines = [describe_report(report)]
             if waiting:
                 named = ", ".join(short_id(conversation_id) for conversation_id in waiting)
-                lines.append(f"Waiting for turns still running in: {named}. /stop ends them.")
+                lines.append(f"Waiting for turns or background tasks still running in: {named}. /stop ends them.")
             return "\n".join(lines)
         case Refused(errors=errors):
             return "config.toml would not load, so nothing was scheduled:\n" + "\n".join(errors)

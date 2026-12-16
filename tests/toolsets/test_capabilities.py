@@ -790,3 +790,229 @@ def test_the_catalogue_filter_matches_a_part_name():
         "shelf [plugin]: Shelves.",
         "  parts: a, b (name one instead of 'shelf' to grant only that part)",
     ]
+
+
+# Background composition
+
+
+def _background_state(tmp_path, *, pending=lambda: False):
+    from kokua.core.background import BackgroundWorkers
+
+    delivered: list = []
+    state = _state(tmp_path)
+    state.background = BackgroundWorkers(
+        deliver=delivered.append, pending=pending, merge_record=lambda *a: None, owe=lambda *a: None
+    )
+    return state, delivered
+
+
+def _spawn_factory(monkeypatch, behaviour):
+    def factory(model, **kwargs):
+        async def spawn_subagent(agent_type: str, task: str, ctx=None) -> str:
+            return await behaviour()
+
+        return spawn_subagent
+
+    monkeypatch.setattr("kokua.core.agents.make_async_subagent_tool", factory)
+
+
+@pytest.fixture
+def attended():
+    """A reactive turn's context: a conversation on screen and a review context holding the request."""
+    from kokua.channels.web import streaming_conversation
+    from kokua.core.auto_approval import ReviewContext, current_review_context
+
+    tokens = (streaming_conversation.set("c1"), current_review_context.set(ReviewContext(request="research X")))
+    yield
+    current_review_context.reset(tokens[1])
+    streaming_conversation.reset(tokens[0])
+
+
+async def test_background_compose_returns_a_handle_at_once_and_delivers_later(tmp_path, monkeypatch, attended):
+    import asyncio
+
+    release = asyncio.Event()
+
+    async def behaviour():
+        await release.wait()
+        return "the findings"
+
+    _spawn_factory(monkeypatch, behaviour)
+    state, delivered = _background_state(tmp_path)
+    compose = _tools_by_name(state)["compose_subagent"]
+
+    reply = await compose("researcher", "Research X.", ["web"], "Research.", background=True)
+
+    assert "bg-1" in reply and "researcher" in reply
+    assert delivered == []
+    release.set()
+    await state.background.wait_idle()
+    assert [(o.handle, o.outcome, o.body) for o in delivered] == [("bg-1", "answer", "the findings")]
+
+
+async def test_background_compose_carries_the_handle_to_the_card(tmp_path, monkeypatch, attended):
+    from kokua.core.subagents import spawn_call
+
+    seen = []
+
+    async def behaviour():
+        seen.append(spawn_call.get())
+        return "ok"
+
+    _spawn_factory(monkeypatch, behaviour)
+    state, _ = _background_state(tmp_path)
+    await _tools_by_name(state)["compose_subagent"]("r", "t", ["web"], "i", background=True)
+    await state.background.wait_idle()
+
+    assert seen[0]["arguments"]["background"] == "bg-1"
+    assert seen[0]["tool"] == "compose_subagent"
+    assert spawn_call.get() is None
+
+
+async def test_background_compose_inherits_the_spawning_request(tmp_path, monkeypatch, attended):
+    from kokua.core.auto_approval import current_review_context
+
+    seen = []
+
+    async def behaviour():
+        seen.append(current_review_context.get().request)
+        return "ok"
+
+    _spawn_factory(monkeypatch, behaviour)
+    state, _ = _background_state(tmp_path)
+    await _tools_by_name(state)["compose_subagent"]("r", "t", ["web"], "i", background=True)
+    await state.background.wait_idle()
+
+    assert seen == ["research X"]
+
+
+async def test_background_is_refused_in_an_unattended_turn(tmp_path, monkeypatch):
+    _spawn_factory(monkeypatch, lambda: None)
+    state, _ = _background_state(tmp_path)
+    reply = await _tools_by_name(state)["compose_subagent"]("r", "t", ["web"], "i", background=True)
+
+    assert "unattended" in reply
+    assert state.background.running("c1") == []
+
+
+async def test_background_is_refused_to_a_nested_composer(tmp_path, monkeypatch, attended):
+    from kokua.toolsets.capabilities import _make_compose_tool
+
+    _spawn_factory(monkeypatch, lambda: None)
+    state, _ = _background_state(tmp_path)
+    nested = _make_compose_tool(state, remaining_depth=1, model="ollama:test")
+    reply = await nested("r", "t", ["web"], "i", background=True)
+
+    assert "can only be started by the agent the user talks to" in reply
+    assert state.background.running("c1") == []
+
+
+async def test_background_is_refused_while_a_lifecycle_request_is_pending(tmp_path, monkeypatch, attended):
+    _spawn_factory(monkeypatch, lambda: None)
+    state, _ = _background_state(tmp_path, pending=lambda: True)
+    reply = await _tools_by_name(state)["compose_subagent"]("r", "t", ["web"], "i", background=True)
+
+    assert reply.count("reload or restart is pending") == 1
+    assert state.background.running("c1") == []
+
+
+async def test_background_is_refused_when_not_wired(tmp_path, monkeypatch, attended):
+    _spawn_factory(monkeypatch, lambda: None)
+    reply = await _tools_by_name(_state(tmp_path))["compose_subagent"]("r", "t", ["web"], "i", background=True)
+
+    assert "not available" in reply
+
+
+async def test_a_bad_capability_name_still_fails_inside_the_turn_in_background(tmp_path, monkeypatch, attended):
+    _spawn_factory(monkeypatch, lambda: None)
+    state, _ = _background_state(tmp_path)
+    reply = await _tools_by_name(state)["compose_subagent"]("r", "t", ["nonesuch"], "i", background=True)
+
+    assert reply.startswith("Could not compose 'r'")
+    assert state.background.running("c1") == []
+
+
+async def test_list_background_tasks_shows_this_conversations_workers_only(tmp_path, monkeypatch):
+    import asyncio
+
+    from kokua.channels.web import streaming_conversation
+    from kokua.core.auto_approval import ReviewContext, current_review_context
+
+    async def behaviour():
+        await asyncio.Event().wait()
+
+    _spawn_factory(monkeypatch, behaviour)
+    state, _ = _background_state(tmp_path)
+    tools = _tools_by_name(state)
+    assert "no background tasks" in await tools["list_background_tasks"]()
+
+    current_review_context.set(ReviewContext(request="q"))
+    streaming_conversation.set("c1")
+    await tools["compose_subagent"]("mine", "x" * 200, ["web"], "i", background=True)
+    streaming_conversation.set("c2")
+    await tools["compose_subagent"]("theirs", "t", ["web"], "i", background=True)
+    streaming_conversation.set("c1")
+
+    listing = await tools["list_background_tasks"]()
+    assert "bg-1" in listing and "mine" in listing and "theirs" not in listing
+    assert "x" * 120 in listing and "x" * 121 not in listing
+    await state.background.shutdown()
+
+
+async def test_stop_background_task_stops_one_and_answers_for_unknown_handles(tmp_path, monkeypatch, attended):
+    import asyncio
+
+    from kokua.channels.web import streaming_conversation
+
+    async def behaviour():
+        await asyncio.Event().wait()
+
+    _spawn_factory(monkeypatch, behaviour)
+    state, delivered = _background_state(tmp_path)
+    tools = _tools_by_name(state)
+    await tools["compose_subagent"]("r", "t", ["web"], "i", background=True)
+
+    assert "bg-1" in await tools["stop_background_task"]("bg-1")
+    await state.background.wait_idle()
+    assert [o.outcome for o in delivered] == ["stopped"]
+    assert "no running background task" in await tools["stop_background_task"]("bg-1")
+    assert "no running background task" in await tools["stop_background_task"]("bg-99")
+
+    await tools["compose_subagent"]("r2", "t", ["web"], "i", background=True)
+    streaming_conversation.set("other")
+    assert "no running background task" in await tools["stop_background_task"]("bg-2")
+    await state.background.shutdown()
+
+
+async def test_a_declared_worker_holding_capabilities_cannot_start_background_work(tmp_path, monkeypatch, attended):
+    """Only the entry agent may background: a declared worker's turn has no conversation of its own to report into,
+    and its compose_subagent is built with the same unspent depth as the entry agent's."""
+    _spawn_factory(monkeypatch, lambda: None)
+    state, _ = _background_state(tmp_path)
+    tools = {
+        fn.__name__: fn
+        for fn in make_capability_tools(ToolsetContext(state=state, agent=None, agent_name="researcher"))
+    }
+
+    reply = await tools["compose_subagent"]("r", "t", ["web"], "i", background=True)
+
+    assert "can only be started by the agent the user talks to" in reply
+    assert state.background.running("c1") == []
+    assert "list_background_tasks" not in tools and "stop_background_task" not in tools
+
+
+async def test_background_is_refused_inside_a_completion_turn(tmp_path, monkeypatch):
+    """Work nobody typed must not start more work nobody typed: a chain of results each spawning another worker
+    would run with no one asking."""
+    from kokua.channels.web import streaming_conversation
+    from kokua.core.auto_approval import ReviewContext, current_review_context
+
+    _spawn_factory(monkeypatch, lambda: None)
+    state, _ = _background_state(tmp_path)
+    streaming_conversation.set("c1")
+    current_review_context.set(ReviewContext(request="research X", completion=True))
+
+    reply = await _tools_by_name(state)["compose_subagent"]("r", "t", ["web"], "i", background=True)
+
+    assert "only from a turn the user typed" in reply
+    assert state.background.running("c1") == []

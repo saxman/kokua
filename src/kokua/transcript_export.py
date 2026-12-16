@@ -54,7 +54,13 @@ from aimu.sessions import Session
 
 from kokua import attachments, payloads
 from kokua.core.conversations import turn_numbers
-from kokua.core.messages import PROVENANCE_OPENING, derive_title, message_text
+from kokua.core.messages import (
+    PROVENANCE_BACKGROUND,
+    PROVENANCE_OPENING,
+    background_attribution,
+    derive_title,
+    message_text,
+)
 from kokua.core.transcripts import replay_items, short_time
 
 # The rendered size of a tool call's arguments or result, a sub-agent's own text, or a failure
@@ -202,6 +208,7 @@ def render_markdown(
         lifecycle=metadata.get("lifecycle"),
         welcome=metadata.get("welcome"),
         approvals=metadata.get("approvals"),
+        background=metadata.get("background"),
     )
     lines.extend(_render_body(items, metadata, max_payload_chars, payloads_path))
     return "\n".join(lines) + "\n"
@@ -776,12 +783,22 @@ def _render_body(
                     lines.extend(block)
             lines.append("")
         if item["type"] == "user":
-            speaker = "Kokua (opening)" if item.get("from") == "kokua" else "User"
-            lines.append(f"**{speaker}:** {item['text']}")
+            lines.append(f"**{_speaker(item)}:** {item['text']}")
         else:
             lines.extend(_render_item(item, max_payload_chars, payloads_path))
         index += 1
     return lines
+
+
+def _speaker(item: dict) -> str:
+    """Who wrote a turn's opening message, from its replay item: the user, Kokua opening a conversation, or a
+    background task's result, named by its handle and label so two tasks' results read apart."""
+    if item.get("from") == "kokua":
+        return "Kokua (opening)"
+    if item.get("from") == "background":
+        parts = ["Background task", item.get("handle"), f"({item['label']})" if item.get("label") else None]
+        return " ".join(part for part in parts if part)
+    return "User"
 
 
 def system_prompt_of(payload: Any) -> Optional[str]:
@@ -918,8 +935,13 @@ def render_turn_markdown(session: Session, turn: int, *, payloads_path: Path) ->
         raise ValueError(f"turn {turn} is out of range; this conversation has turns 1 to {len(index_of_turn)}")
     user_index = index_of_turn[turn]
     title = session.metadata.get("title") or derive_title(session.messages) or "Untitled conversation"
-    opening = session.messages[user_index].get(PROVENANCE_KEY) == PROVENANCE_OPENING
-    speaker = "Kokua (opening)" if opening else "User"
+    provenance = session.messages[user_index].get(PROVENANCE_KEY)
+    if provenance == PROVENANCE_BACKGROUND:
+        speaker = _speaker(
+            background_attribution((session.metadata.get("background") or {}).get(str(user_index)) or {})
+        )
+    else:
+        speaker = _speaker({"from": "kokua" if provenance == PROVENANCE_OPENING else None})
     lines = [
         f"# {title}: turn {turn}",
         "",

@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from kokua.channels.ui import ChannelUI
+    from kokua.core.background import BackgroundWorkers
     from kokua.core.conversations import ConversationBook
     from kokua.core.turn_gate import TurnGate
     from kokua.core.turn_registry import TurnTracker
@@ -47,7 +48,8 @@ class LifecycleRunner:
     ``host`` is the front end's seam; without one, both actions are unsupported. ``check`` answers "would
     config.toml as it is now load?" (``lifecycle.prepare`` bound to what the process started with).
     ``stop_serving`` ends the serve loop once the drain succeeds, so ``Assistant.run`` returns through its
-    usual teardown and the front end carries the request out.
+    usual teardown and the front end carries the request out. ``background`` is waited on separately
+    (``wait_idle``): a worker holds no gate reader, so the exclusive hold alone would not wait for it.
     """
 
     def __init__(
@@ -61,6 +63,7 @@ class LifecycleRunner:
         tracker: TurnTracker,
         note_path: Path,
         stop_serving: Callable[[], None],
+        background: BackgroundWorkers,
     ):
         self._host = host
         self._check = check
@@ -70,6 +73,7 @@ class LifecycleRunner:
         self._tracker = tracker
         self._note_path = note_path
         self._stop_serving = stop_serving
+        self._background = background
         self._pending: Optional[Request] = None
         self._carry_out_task: Optional[asyncio.Task] = None
         self._ending = False
@@ -114,7 +118,8 @@ class LifecycleRunner:
         config.toml is checked now (unless ``force``), so a broken file is refused while the asker can be
         told why, and again after the drain, since the file can change meanwhile. No ``await`` comes between
         the pending check and setting ``_pending``, so two requests cannot both pass it.
-        ``Scheduled.waiting`` leaves out the asking conversation only when ``source`` is ``"tool"``.
+        ``Scheduled.waiting`` leaves out the asking conversation only when ``source`` is ``"tool"``, and only for its
+        turn: a background worker running there is waited on like any other.
         """
         if self._host is None or action not in self._host.supports:
             return Unsupported(action)
@@ -131,8 +136,9 @@ class LifecycleRunner:
         self._pending = request
         self._carry_out_task = asyncio.create_task(self._carry_out(request))
         # A tool's own turn is waited on by design, so naming it says nothing. A typed command names every
-        # conversation with a turn in flight, the one in view included.
-        waiting = tuple(cid for cid in self._tracker.live_conversations() if source != "tool" or cid != conversation_id)
+        # conversation with a turn in flight, the one in view included, and both name every one with a worker.
+        turns = [cid for cid in self._tracker.live_conversations() if source != "tool" or cid != conversation_id]
+        waiting = tuple(dict.fromkeys([*turns, *self._background.live_conversations()]))
         return Scheduled(report=report, waiting=waiting)
 
     def withdraw(self) -> bool:
@@ -187,6 +193,8 @@ class LifecycleRunner:
         place left to: the asker was already told the request was scheduled.
         """
         async with self._gate.exclusive():
+            # Inside the hold, so no turn can start a new worker meanwhile; ``start`` refuses while pending too.
+            await self._background.wait_idle()
             if request.force:
                 errors: tuple[str, ...] = ()
             else:

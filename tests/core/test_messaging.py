@@ -7,12 +7,14 @@ import asyncio
 from kokua.core.auto_approval import ReviewContext, current_review_context
 from kokua.core.messages import PROVENANCE_AGENT
 from kokua.core.messaging import (
+    BACKGROUND,
     ENTRY_SOURCE,
     EVERYONE,
     USER,
     WORKER_SOURCE,
     Message,
     MessageBus,
+    _for_model,
     current_address,
     current_bus,
     matches,
@@ -706,3 +708,54 @@ def test_an_unnamed_reader_does_not_receive_a_direct_or_group_message():
     bus.send("not for you", sender="assistant", to="researcher#1")
 
     assert drain() == []
+
+
+def test_a_background_result_nobody_read_is_resubmitted_not_reported():
+    bus = MessageBus()
+    bus.send("[Background task bg-1 ...]", sender=BACKGROUND, to="assistant", background={"handle": "bg-1"})
+
+    resubmit, report = bus.close()
+
+    assert [m.text for m in resubmit] == ["[Background task bg-1 ...]"]
+    assert resubmit[0].background == {"handle": "bg-1"}
+    assert report == []
+
+
+def test_a_background_result_past_the_entry_cursor_is_resubmitted():
+    bus = MessageBus()
+    entry = bus.entry_reader("assistant")
+    entry()
+    bus.send("[Background task bg-1 ...]", sender=BACKGROUND, to="assistant", background={"handle": "bg-1"})
+
+    resubmit, report = bus.close()
+
+    assert [m.sender for m in resubmit] == [BACKGROUND]
+    assert report == []
+
+
+def test_a_background_result_does_not_amend_the_review_context():
+    context = ReviewContext(request="find papers")
+    bus = MessageBus(review_context=context)
+
+    bus.send("[Background task bg-1 ...]", sender=BACKGROUND, to="assistant", background={"handle": "bg-1"})
+
+    assert context.request == "find papers"
+
+
+def test_a_background_result_reaches_the_model_as_written():
+    text = '[Background task bg-1 "r" finished]\nbody'
+
+    assert _for_model(Message(text=text, sender=BACKGROUND, to="assistant")) == text
+
+
+def test_a_bus_that_takes_no_background_results_refuses_one_and_still_takes_the_users():
+    """A workflow turn's bus: its planner may drain a result and then roll the draft back, losing it, so the
+    result is refused here and runs as a completion turn instead (invariant 14)."""
+    bus = MessageBus(takes_background=False)
+
+    taken = bus.send("[Background task bg-1 ...]", sender=BACKGROUND, to="assistant", background={"handle": "bg-1"})
+
+    assert taken is False
+    assert bus.send("hello", sender=USER, to=EVERYONE) is True
+    resubmit, _ = bus.close()
+    assert [m.sender for m in resubmit] == [USER]

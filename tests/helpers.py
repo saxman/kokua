@@ -171,6 +171,20 @@ async def settle_titles(assistant) -> None:
         await asyncio.gather(*pending)
 
 
+async def settle_background(assistant, timeout: float = 5.0) -> None:
+    """Wait out every background worker and every turn, including the turns a delivered outcome starts.
+
+    Loops because a worker finishing starts a turn, and a turn finishing can start one for a result it owed.
+    """
+    async with asyncio.timeout(timeout):
+        while True:
+            await assistant._background.wait_idle()
+            turns = assistant._tracker.live()
+            if not turns:
+                return
+            await asyncio.gather(*(handle.task for handle in turns), return_exceptions=True)
+
+
 def minimal_pdf(text: str) -> bytes:
     """A one-page PDF with one line of Helvetica text, built literally so the fixture stays readable."""
     stream = f"BT /F1 12 Tf 20 100 Td ({text}) Tj ET".encode()

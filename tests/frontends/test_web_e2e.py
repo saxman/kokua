@@ -2331,19 +2331,135 @@ def test_a_replayed_opening_message_is_labelled_as_sent_by_kokua(page, live_serv
 
     bubble = page.locator(".bubble.user", has_text="Use the `about-you` skill to begin.")
     expect(bubble).to_be_visible()
-    expect(bubble.locator(".sent-by-kokua")).to_have_text("Sent by Kokua")
+    expect(bubble.locator(".origin-label")).to_have_text("Sent by Kokua")
 
 
 def test_an_ordinary_user_bubble_carries_no_sent_by_kokua_label(page, live_server):
     _open(page, live_server(delay=0.0, seed=_seed_kokua_opening))
-    expect(page.locator(".bubble.user .sent-by-kokua")).to_have_count(1)
+    expect(page.locator(".bubble.user .origin-label")).to_have_count(1)
 
     page.fill("#msg", "hello there")
     page.click("#send")
 
     typed = page.locator(".bubble.user", has_text="hello there")
     expect(typed).to_be_visible()
-    expect(typed.locator(".sent-by-kokua")).to_have_count(0)
+    expect(typed.locator(".origin-label")).to_have_count(0)
+
+
+def _capture_assistant(monkeypatch) -> dict:
+    """Patch `Assistant.create` so a test can reach the connection's assistant and the loop it runs on."""
+    from kokua.core.assistant import Assistant
+
+    captured: dict = {}
+    create = Assistant.create.__func__
+
+    async def capture(cls, *args, **kwargs):
+        assistant = await create(cls, *args, **kwargs)
+        captured.update(assistant=assistant, loop=asyncio.get_running_loop())
+        return assistant
+
+    monkeypatch.setattr(Assistant, "create", classmethod(capture))
+    return captured
+
+
+def _start_background_worker(captured: dict, release=None, spawned_at=None) -> str:
+    """Start a real worker on the conversation in view whose run sends the create frame `SubagentReporter` sends
+    for a background `compose_subagent` call (and records it, as the reporter does), then an `append` frame each
+    time `release` is set, until stopped. `spawned_at` is the index of the turn that started it, recorded."""
+    from kokua.core.background import TurnSpawns, current_turn_spawns
+    from kokua.core.subagents import subagent_events
+
+    assistant, loop = captured["assistant"], captured["loop"]
+
+    async def run(handle):
+        channel = assistant._ui.channel
+        create = {"id": "s1", "role": "researcher", "task": "look into X", "status": "running"}
+        create.update(tool="compose_subagent", arguments={"task": "look into X", "background": handle})
+        subagent_events.get().append(create)
+        await channel.send_frame({"type": "subagent", **create})
+        while True:
+            if release is None:
+                await asyncio.Event().wait()
+            while not release.is_set():  # polled, so a stop at shutdown leaves no thread blocked on it
+                await asyncio.sleep(0.05)
+            release.clear()
+            await channel.send_frame({"type": "subagent", "id": "s1", "append": {"kind": "text", "text": "later"}})
+
+    async def start():
+        if spawned_at is not None:
+            current_turn_spawns.set(TurnSpawns(events=[], user_index=spawned_at, recorded=True))
+        return assistant._background.start(assistant.active_id, "r", "look into X", "research X", run)
+
+    return asyncio.run_coroutine_threadsafe(start(), loop).result(timeout=5)
+
+
+def test_a_background_card_offers_stop_and_a_result_bubble_is_labeled(page, live_server, monkeypatch):
+    """A real worker on the conversation in view: its card says it runs in the background, the card's Stop
+    reaches the server, and the stopped result is appended live as a compact marker, not a user bubble, with
+    no reload or switch, which is the one way a page already showing the conversation learns of the turn."""
+    captured = _capture_assistant(monkeypatch)
+    _open(page, live_server(delay=0.0))
+    _start_background_worker(captured)
+
+    card = page.locator(".bubble.subagent")
+    expect(card.locator(".sa-background")).to_contain_text("Running in the background")
+    expect(card.locator("> .fold-body")).to_be_hidden()  # collapsed, and the control still shows
+    card.locator(".sa-background-stop").click()
+
+    marker = page.locator(".bubble.background-result")
+    expect(marker.locator(".origin-label")).to_have_text('Background task "r" stopped', timeout=10_000)
+    expect(page.locator(".bubble.assistant", has_text=REPLY)).to_be_visible(timeout=10_000)
+    expect(page.locator(".bubble.user")).to_have_count(0)
+    # The result is folded behind the marker, and the turn it opened stamps its controls on it.
+    expect(marker.locator(".background-result-text")).to_be_hidden()
+    marker.locator("summary").click()
+    expect(marker.locator(".background-result-text")).to_contain_text("was stopped before finishing")
+    expect(marker.locator(".turn-badge")).to_have_text("turn 1", timeout=10_000)
+    expect(marker.locator(".bubble-retry")).to_have_count(1)
+    # Not appended twice by the repaint a reload draws from the store.
+    page.reload()
+    page.wait_for_selector("body:not(.booting)")
+    expect(page.locator(".bubble.background-result .origin-label")).to_have_text('Background task "r" stopped')
+
+
+def test_a_background_card_keeps_updating_after_the_user_sends_a_message(page, live_server, monkeypatch):
+    """A message starts a new turn, which starts card ids afresh; a running worker's card is kept, so its next
+    frame lands in it rather than opening a generic card at the bottom beside an orphaned Stop."""
+    captured = _capture_assistant(monkeypatch)
+    _open(page, live_server(delay=0.0))
+    release = threading.Event()
+    _start_background_worker(captured, release)
+    card = page.locator(".bubble.subagent")
+    expect(card.locator(".sa-background")).to_be_visible()
+
+    page.fill("#msg", "meanwhile")
+    page.click("#send")
+    expect(page.locator(".bubble.assistant", has_text=REPLY)).to_be_visible(timeout=10_000)
+    release.set()
+
+    expect(card).to_have_count(1)
+    card.locator("> .fold-header").click()
+    expect(card.locator("> .fold-body")).to_contain_text("later", timeout=10_000)
+    expect(card.locator(".sa-background-stop")).to_have_count(1)
+
+
+def test_switching_away_and_back_keeps_a_running_background_card_and_its_stop(page, live_server, monkeypatch):
+    """The card's events are in no record until the worker finishes; the repaint a switch back draws adds them at
+    the turn that started it, so the card and its Stop survive the round trip."""
+    captured = _capture_assistant(monkeypatch)
+    _open(page, live_server(delay=0.0))
+    page.fill("#msg", "research X in the background")
+    page.click("#send")
+    expect(page.locator(".bubble.user .bubble-retry")).to_have_count(1, timeout=10_000)  # the turn has recorded
+    _start_background_worker(captured, spawned_at=0)
+    expect(page.locator(".bubble.subagent .sa-background")).to_be_visible()
+
+    page.click("#new-conv")
+    expect(page.locator(".bubble.subagent")).to_have_count(0)
+    page.locator("#conv-list li").nth(1).locator(".conv-title").click()
+
+    expect(page.locator(".bubble.subagent .sa-background")).to_contain_text("Running in the background")
+    expect(page.locator(".bubble.subagent .sa-background-stop")).to_have_count(1)
 
 
 # --- Sidebar export button ------------------------------------------------------------------------

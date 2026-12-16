@@ -2171,6 +2171,42 @@ def test_ws_retry_reports_the_other_refusals(tmp_path, monkeypatch, error, reply
     assert refusal["text"] == reply
 
 
+@pytest.mark.parametrize(("stopped", "replies"), [(True, []), (False, ["That background task had already ended."])])
+def test_the_web_front_end_routes_a_stop_background_control(tmp_path, monkeypatch, stopped, replies):
+    """The card's Stop control names its worker by handle; nothing is repainted, since the worker's own outcome
+    is what reports the stop."""
+    import json
+
+    from starlette.testclient import TestClient
+
+    from kokua.core.assistant import Assistant
+
+    asked = []
+
+    def stop_background(self, handle, conversation_id=None):
+        asked.append((handle, conversation_id))
+        return stopped
+
+    monkeypatch.setattr(Assistant, "stop_background", stop_background)
+    app = build_app(_config(tmp_path), client_factory=lambda cid: MockAsyncModelClient([]))
+    with TestClient(app).websocket_connect("/ws") as ws:
+        _drain_until_limit(ws, "collections")
+        ws.send_text(json.dumps({"type": "stop_background", "handle": "bg-3", "id": "c1"}))
+        # A second control whose reply is known, so everything the first one sent is collected before it.
+        ws.send_text(json.dumps({"type": "retry", "id": "nope", "message_index": 42}))
+        seen = []
+        while True:
+            frame = ws.receive_json()
+            seen.append(frame)
+            if frame["type"] == "message" and "retry" in frame["text"]:
+                break
+
+    # The card's conversation rides along, so a Stop can never reach another conversation's worker.
+    assert asked == [("bg-3", "c1")]
+    assert [frame["text"] for frame in seen[:-1] if frame["type"] == "message"] == replies
+    assert "history" not in [frame["type"] for frame in seen]
+
+
 @pytest.mark.parametrize(
     ("control", "outcome"),
     [
@@ -4512,7 +4548,7 @@ async def test_web_pending_request_survives_disconnect(monkeypatch):
         asker = assistants[0].active_id
         _edit_shipped_config("agent_cache_cap = 8", "agent_cache_cap = 3")
         first.type("/reload")
-        await first.until(_says("Waiting for turns still running in"))
+        await first.until(_says("Waiting for turns or background tasks still running in"))
 
         first.disconnect()
         await _ended(serving)
@@ -4952,6 +4988,130 @@ async def test_an_opening_catch_up_user_item_is_marked_as_kokuas():
 
     [item] = ws.frames[-1]["items"]
     assert (item["type"], item["from"]) == ("user", "kokua")
+
+
+async def test_a_completion_turns_catch_up_item_is_labeled_as_the_workers():
+    ws = _FakeWS()
+    channel = WebChannel(ws)
+    channel.active_conversation_id = "viewed"
+    record = {"handle": "bg-1", "label": "r", "outcome": "answer", "request": "research X"}
+    channel.begin_catch_up("viewed", '[Background task bg-1 "r" finished]\nX.', background=record)
+
+    await channel.send_history([], {})
+
+    [item] = ws.frames[-1]["items"]
+    # The outcome too, so the page can say how the task ended; the request is the reviewer's, not the page's.
+    assert item == {
+        "type": "user",
+        "text": '[Background task bg-1 "r" finished]\nX.',
+        "ts": item["ts"],
+        "from": "background",
+        "handle": "bg-1",
+        "label": "r",
+        "outcome": "answer",
+    }
+
+
+async def _web_assistant(tmp_path):
+    from kokua.core.assistant import Assistant
+
+    ws = _FakeWS()
+    channel = WebChannel(ws)
+    clients: dict = {}
+    assistant = await Assistant.create(
+        _config(tmp_path),
+        channel,
+        client_factory=lambda cid: clients.setdefault(cid, MockAsyncModelClient(["Noted."])),
+    )
+    channel.active_conversation_id = assistant.active_id
+    return assistant, ws
+
+
+async def test_a_completion_turn_on_the_viewed_conversation_appends_its_marker_without_repainting(tmp_path):
+    """Nothing else draws the input of a turn the server started, and a repaint would wipe what the page holds that
+    no record does (a running worker's latest frames, a bubble just typed), so the marker is appended live."""
+    from kokua.core.background import BackgroundOutcome
+    from tests.helpers import settle_background
+
+    assistant, ws = await _web_assistant(tmp_path)
+    viewed = assistant.active_id
+    outcome = BackgroundOutcome(viewed, "bg-1", "r", "answer", "X is fine.", "research X")
+
+    assistant._deliver_background(outcome)
+    await settle_background(assistant)
+
+    types = [frame["type"] for frame in ws.frames]
+    assert "history" not in types
+    marker = ws.frames[types.index("background_result")]["item"]
+    assert marker == {
+        "text": outcome.text(),
+        "ts": marker["ts"],
+        "token": outcome.token,
+        "from": "background",
+        "handle": "bg-1",
+        "label": "r",
+        "outcome": "answer",
+    }
+    # Before the reply, which streams below it; the turn's save names the marker, so its controls land on it.
+    assert types.index("background_result") < types.index("done")
+    assert ws.frames[types.index("turn_saved")]["token"] == outcome.token
+
+
+async def test_a_completion_turn_off_screen_sends_no_marker(tmp_path):
+    """Its catch-up record is what a switch into the conversation draws."""
+    from kokua.core.background import BackgroundOutcome
+    from tests.helpers import settle_background
+
+    assistant, ws = await _web_assistant(tmp_path)
+    first = assistant.active_id
+    await assistant.new_conversation()
+
+    assistant._deliver_background(BackgroundOutcome(first, "bg-1", "r", "answer", "X is fine.", "research X"))
+    await settle_background(assistant)
+
+    assert not [frame for frame in ws.frames if frame["type"] in ("background_result", "history")]
+
+
+async def test_a_repaint_draws_a_running_background_workers_card_at_its_spawning_turn(tmp_path):
+    """A running worker's events are in no record until it finishes, so a switch back would otherwise draw nothing
+    of its card, and with the card its Stop."""
+    from kokua.core.background import TurnSpawns, current_turn_spawns
+    from kokua.core.subagents import subagent_events
+    from tests.helpers import settle_background
+
+    assistant, ws = await _web_assistant(tmp_path)
+    viewed = assistant.active_id
+    session = assistant._book.get(viewed)
+    session.messages = [
+        {"role": "user", "content": "research X in the background"},
+        {"role": "assistant", "content": "Started bg-1."},
+    ]
+    assistant._book.save(session)
+    release = asyncio.Event()
+
+    async def run(handle):
+        create = {"id": "s1", "role": "researcher", "task": "look into X", "status": "running"}
+        subagent_events.get().append({**create, "arguments": {"task": "look into X", "background": handle}})
+        await release.wait()
+        return "X is fine."
+
+    # As if started by the turn at index 0, which has since recorded.
+    token = current_turn_spawns.set(TurnSpawns(events=[], user_index=0, recorded=True))
+    try:
+        assistant._background.start(viewed, "r", "look into X", "research X", run)
+    finally:
+        current_turn_spawns.reset(token)
+    await asyncio.sleep(0)
+
+    await assistant._ui.show_history(*assistant.history_view())
+    history = ws.frames[-1]
+    stored = assistant._book.get(viewed).metadata.get("subagent")
+    release.set()
+    await settle_background(assistant)
+
+    [card] = [item for item in history["items"] if item["type"] == "subagent"]
+    assert (card["id"], card["status"], card["arguments"]["background"]) == ("s1", "running", "bg-1")
+    assert stored is None  # added to the view only; the store gets the card when the worker finishes
 
 
 async def test_an_ordinary_catch_up_user_item_has_no_sender():

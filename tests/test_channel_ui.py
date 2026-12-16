@@ -692,6 +692,19 @@ def test_an_opening_flag_reaches_a_rich_channel_only_when_set():
     assert channel.calls == [("begin_catch_up", ("c1", True)), ("begin_catch_up", ("c2", False))]
 
 
+def test_a_background_record_reaches_a_rich_channel_only_when_set():
+    class Recording(RichChannelDouble):
+        def begin_catch_up(self, conversation_id, text, image_paths=None, *, token=None, background=None):
+            self.calls.append(("begin_catch_up", (conversation_id, background)))
+
+    channel = Recording()
+    ui = ChannelUI(channel)
+    record = {"handle": "bg-1", "label": "r", "outcome": "answer", "request": "research X"}
+    ui.begin_catch_up("c1", "hi", background=record)
+    ui.begin_catch_up("c2", "hi")
+    assert channel.calls == [("begin_catch_up", ("c1", record)), ("begin_catch_up", ("c2", None))]
+
+
 _NOTE = {"text": "Welcome.", "suggestions": ["one", "two", "three"], "ts": "2026-12-01T00:00:00"}
 
 
@@ -713,3 +726,24 @@ async def test_offer_welcome_noop_with_history_frame():
     await ChannelUI(channel).offer_welcome(_NOTE)
 
     assert channel.sent == []
+
+
+async def test_a_background_result_is_a_frame_where_offered_and_a_line_everywhere_else():
+    """The terminal never replays the turn's catch-up record, so the marker's words are its only sign of the turn."""
+
+    class Marking(BareChannel):
+        def __init__(self):
+            super().__init__()
+            self.markers = []
+
+        async def send_background_result(self, conversation_id, text, record, *, token):
+            self.markers.append((conversation_id, text, record["label"], token))
+
+    plain, rich = BareChannel(), Marking()
+    record = {"handle": "bg-1", "label": "r", "outcome": "failed", "request": "research X"}
+
+    await ChannelUI(plain).background_result("c1", "[...]", record, token="t")
+    await ChannelUI(rich).background_result("c1", "[...]", record, token="t")
+
+    assert plain.sent == ['Background task "r" failed.']
+    assert (rich.sent, rich.markers) == ([], [("c1", "[...]", "r", "t")])

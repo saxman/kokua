@@ -43,6 +43,11 @@ USER = "user"
 #: looking at an address, so a message meant for an agent of that name would reach every run.
 EVERYONE = "everyone"
 
+#: The sender of a background worker's outcome (``core/background.py``). Reserved like ``USER``: ``close`` hands back
+#: this sender's undelivered messages to be owed as turns, so an agent declared under the name would have its notes
+#: run as turns too.
+BACKGROUND = "background"
+
 
 @dataclass(frozen=True)
 class Message:
@@ -56,12 +61,16 @@ class Message:
     the message's fate. It travels this far because a message accepted and never read is run as its own turn,
     and that turn's save is the only frame left to name the bubble (the text cannot: two messages can read the
     same). ``None`` on channels that draw no bubbles.
+
+    ``background`` is the outcome record of a ``BACKGROUND`` message, which a front end and the follow-up turn
+    use to treat the message as a worker's result rather than as words from the user. ``None`` otherwise.
     """
 
     text: str
     sender: str
     to: str
     token: Optional[str] = None
+    background: Optional[dict] = None
 
 
 def _for_model(message: Message, *, earlier: bool = False) -> str:
@@ -84,8 +93,11 @@ def _for_model(message: Message, *, earlier: bool = False) -> str:
     (see :meth:`MessageBus.reader`), so it is replayed earlier messages whose sender may have finished; unmarked,
     a replayed request reads as live and gets answered to a run that has ended. The mark stays inside the
     brackets because ``web_static/app.js`` recognizes an agent's words by the ``[message from`` prefix.
+
+    A background result also passes through bare: ``core/background.py`` writes its own framing, and that
+    leading marker is the authentic one.
     """
-    if message.sender == USER:
+    if message.sender in (USER, BACKGROUND):
         return message.text
     if earlier:
         return f"[message from {message.sender}, sent before you started] {message.text}"
@@ -118,9 +130,13 @@ def matches(selector: str, address: Optional[str]) -> bool:
 class MessageBus:
     """One running turn's pending messages, with a cursor per reader."""
 
-    def __init__(self, review_context: Optional["ReviewContext"] = None) -> None:
+    def __init__(self, review_context: Optional["ReviewContext"] = None, *, takes_background: bool = True) -> None:
         self._messages: list[Message] = []
         self._open = True
+        # False on a workflow turn's bus: the planner drains the entry cursor and then rolls its draft back
+        # (`workflows/planning`), so a result it read would leave the model's context with nothing left to owe.
+        # Refused, it runs as a completion turn instead (invariant 14 in `core/turns.py`).
+        self._takes_background = takes_background
         # Amended by `send` so a reviewer judges a redirected turn against what the user now wants. Held here
         # rather than read from ``current_review_context`` because a send runs on the serve loop's task, where
         # the turn's contextvar is not visible.
@@ -183,15 +199,18 @@ class MessageBus:
         self._roster.append(address)
         return address
 
-    def send(self, text: str, *, sender: str, to: str, token: Optional[str] = None) -> bool:
-        """Hand a message to the running turn. ``False`` means the turn is gone: run it as a turn.
+    def send(
+        self, text: str, *, sender: str, to: str, token: Optional[str] = None, background: Optional[dict] = None
+    ) -> bool:
+        """Hand a message to the running turn. ``False`` means the turn is gone, or the message is a background
+        result and this bus takes none: run it as a turn.
 
         ``to`` is a selector and ``token`` an opaque front-end id (see :class:`Message`). Keyword-only, like
         every optional opaque id on this feature's surfaces, so a caller cannot pass one by position.
         """
-        if not self._open:
+        if not self._open or (sender == BACKGROUND and not self._takes_background):
             return False
-        self._messages.append(Message(text, sender, to, token))
+        self._messages.append(Message(text, sender, to, token, background))
         if sender == USER:
             # Only the user's words amend the reviewer's view of the request; see `_amend_review_context`.
             self._amend_review_context(text)
@@ -349,13 +368,14 @@ class MessageBus:
     def close(self) -> tuple[list[Message], list[Message]]:
         """Shut the bus and return what nobody read, as ``(resubmit, report)``.
 
-        ``resubmit`` is what the user sent and the conversation never saw, which the caller re-runs as a
-        follow-up turn (invariant 9 in ``core/turns.py``). ``report`` is what an agent sent and no reader
-        drained, reported rather than re-run so a worker's note never becomes a user turn (invariant 10). Both
-        hold whole messages, so a follow-up turn carries the front end's token and a report names the address
-        nothing answered to.
+        ``resubmit`` is what the user sent, or a background worker reported, and the conversation never saw: the
+        caller re-runs the user's as a follow-up turn and owes each result as a turn of its own (invariants 9 and
+        14 in ``core/turns.py``).
+        ``report`` is what an agent sent and no reader drained, reported rather than re-run so a worker's note
+        never becomes a user turn (invariant 10). Both hold whole messages, so a follow-up turn carries the front
+        end's token and a report names the address nothing answered to.
 
-        A user's message is resubmitted if it is past the entry cursor (a worker seeing it is not the
+        A user's or background message is resubmitted if it is past the entry cursor (a worker seeing it is not the
         conversation seeing it) or if no reader matched it at all, which only the drain record can say. Each
         message is appended at most once.
 
@@ -373,7 +393,7 @@ class MessageBus:
         report: list[Message] = []
         for index, message in enumerate(self._messages):
             delivered = index in self._drained
-            if message.sender == USER:
+            if message.sender in (USER, BACKGROUND):
                 if index >= start or not delivered:
                     resubmit.append(message)
             elif not delivered:

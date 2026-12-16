@@ -11,6 +11,14 @@ conversation's agent is updated; another conversation's agent picks the file up 
 The file is the user's as much as the assistant's, so they may edit it by hand. ``update_profile`` replaces
 the whole file, which would silently discard such an edit, so it refuses when the file changed since this
 agent last read or wrote it: the profile's analogue of ``save_document``'s read-before-replace.
+
+A write takes no gate slot and drops no agent, so a turn queued behind it runs on that same agent with the new
+profile. The rewrite runs in a worker thread (AIMU dispatches a sync tool through ``asyncio.to_thread``), and the
+gate is what keeps it from interleaving with a model call: the writing turn holds the slot while awaiting the result,
+and every other conversation has its own client. A ``/stop`` is the exception: it releases the slot while the worker
+runs on, so a queued turn can start mid-rewrite, which is harmless because the rewrite is a few assignments. Dropping
+the agent for a rebuild instead would repeat ``truncate``'s hazard (invariant 1 in ``core/turns.py``) with no
+running-turn refusal to guard it.
 """
 
 from __future__ import annotations
