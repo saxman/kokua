@@ -169,8 +169,8 @@ rationale, with the code that backs each claim, is in
 5. **A single user, one process, with concurrency rules written down.** The fourteen turn invariants live
    at the top of `core/turns.py`, each naming the bug it prevents. Update them in the same commit as
    any change to turn concurrency.
-6. **Security is explicit and user controlled.** Capability stays real; a control is added beside it
-   and the control is yours. Every security control is a value in `config.toml` (an approval
+6. **Security is explicit and user controlled.** Kokua keeps its full capability; a control is added
+   beside it and the control is yours. Every security control is a value in `config.toml` (an approval
    policy's `confirm` and `review` lists in `[assistant.tools]` or an agent's own `[agents.<name>.tools]`,
    `[security] locked_config_keys`, an agent's `available` list), never a constant in the source. A control that would do nothing, a gate that would hold nothing back or a lock pattern
    matching no real key, is a hard startup error rather than a silent no-op, because nobody notices a

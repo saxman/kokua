@@ -16,7 +16,7 @@ The one setting here exists because the safe default is not the useful one. A co
 environment allowlist with no API keys in it, which is what stops ``run_command("env")`` lifting a
 credential into the model's context, and which also makes ``gh``, ``ssh``, and ``git push`` over ssh
 fail. Naming a variable in ``command_env_passthrough`` is how a user grants one of those back: the
-capability stays real and the control stays theirs.
+capability stays available and the control stays with the user.
 
 It carries guidance because a model does arithmetic in prose rather than reaching for a tool it holds:
 a conversion or a percentage looks easy enough to write down, and the figure it writes reads exactly
