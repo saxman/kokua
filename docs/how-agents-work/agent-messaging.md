@@ -72,10 +72,10 @@ reset per worker, under the loop's own cap on extensions, which is what keeps th
 
 So the accurate summary is narrower than an absolute and more useful: an orchestrator can brief workers
 it has not spawned yet, and cannot redirect one it is currently waiting on. The bus is what makes that
-legible. You can call `list_agents`, see the roster, send to it, and watch what
+visible. You can call `list_agents`, see the roster, send to it, and watch what
 happens.
 
-Two mechanisms underneath that are worth understanding on their own, because they recur in any system
+The mechanisms underneath that are worth understanding on their own, because they recur in any system
 that does this.
 
 **Identity: a run needs an address, and its type is not one.** "The researcher" is not an address when
@@ -88,12 +88,12 @@ rather than UUIDs, because a person reading a transcript has to be able to follo
 Notice what an address minted that way does *not* claim. It names a run that opened a reader, not a run
 that is still open. Retiring it would mean knowing that a run has ended, and the protocol between the
 loop and the mailbox carries no such signal: all it offers is "a reader was opened, in this order",
-and identifying a run by the order its reader opened is precisely the thing an address exists to avoid.
+and identifying a run by the order its reader opened is the thing an address exists to avoid.
 This is the actor model's addressing without the actor model's liveness, and every limit further down
 this page follows from that one admission.
 
 **Round boundaries: a message lands between rounds, never inside one.** A running agent is either
-waiting on a model call or dispatching tools; there is no safe seam in either. So the loop drains each
+waiting on a model call or dispatching tools; there is no safe point in either. So the loop drains each
 reader once per round and appends whatever it got as the prompt for the next one. That is why a
 message is *fast* rather than *immediate*, why a recipient that finishes before its next boundary never
 sees one, and why "delivered" is a claim about a boundary rather than about a moment.
@@ -149,7 +149,7 @@ nothing in the parent relayed them. The parent was inside its `TaskGroup` the wh
 
 **The receipt says "accepted for", and the three names in it are not a promise.** It names who the
 selector matched at the moment of the send. Whether any of them reaches another round boundary before
-finishing is not knowable at that instant, which is exactly why the sentence that follows it hedges.
+finishing is not knowable at that instant, which is why the sentence that follows it hedges.
 
 **`researcher#1` received its own broadcast.** `everyone` means every reader on the bus, and the sender
 is one. That is visible in the first block: the `Message (mid-turn)` line sits in the *sender's* card.
@@ -210,8 +210,8 @@ promise: the two are the same design decision seen from each end.
 
 `core/messaging.py` holds one `MessageBus` per turn. It is an append-only list with a cursor per
 reader, plus one predicate: a drain advances its cursor to the end of the list on every call and
-returns only the messages whose selector matches the address that opened it. Advancing past other
-agents' mail is deliberate, because a cursor that stalled on it would re-examine it forever.
+returns only the messages whose selector matches the address that opened it. It advances past other
+agents' mail because a cursor that stalled on it would re-examine it forever.
 
 A selector is a string and there are three kinds, which is what keeps direct, group, and broadcast in
 one syntax with no membership configuration anywhere:
@@ -291,7 +291,7 @@ different places, each covering what the other cannot.
   at a worker's note. What the tag cannot express is a *mixed* delivery: one drain returns a list and
   the loop joins it into one appended message, so a round that carried your words and an agent's is one
   message that is both. Tagging it "entirely a machine's" would hide what you said from every reader of
-  that tag, which is the worse error, so that case is deliberately left without the tag.
+  that tag, which is the worse error, so that case is left without the tag.
 - **An attribution inside the text** is what the model reads. `[message from researcher#1] ` is
   prepended at the drain, so the words themselves announce their sender to the model acting on them,
   before the loop has joined anything. It is per message, so a mixed delivery's two halves are still
@@ -303,10 +303,10 @@ model reading it live and is blind to forgery. Neither rests on the other, which
 taking away from this page: one defense in two layers, chosen so that the thing each one cannot see is
 something the other can. (The mixed case does get a second, narrower stored tag of its own, so a
 transcript export can sign it "Mixed (mid-turn)" rather than crediting an agent's half to you. That
-tag answers "does this mix the two", deliberately not "may this be read as your turn", which stays
-exactly what it would be for words you typed.)
+tag answers only "does this mix the two"; "may this be read as your turn" stays exactly what it would
+be for words you typed.)
 
-One rule falls out of the same reasoning and is worth stating because it is asymmetric on purpose: a
+One rule falls out of the same reasoning and is worth stating because it is asymmetric: a
 message you type amends what an auto-approval reviewer reads as the turn's request, and an agent's
 never does. You amending it is the principal exercising their own budget. A model amending the text
 its own gated calls are judged against is an escalation.

@@ -9,8 +9,8 @@ terminal is gone.
 It reads the conversation straight out of the session store and writes the file; nothing else. No
 model client, no agent, no front end, so it works even with the model server down.
 
-There are three routes to the same content, written to different files: the `kokua export` command
-below, a download button in the web UI's sidebar (see [From the web UI](#from-the-web-ui)), and
+The same content, written to different files, comes from the `kokua export` command below, a
+download button in the web UI's sidebar (see [From the web UI](#from-the-web-ui)), or
 asking the assistant to export one so it can analyze it (see [Have the assistant analyze a
 conversation](#have-the-assistant-analyze-a-conversation)). All three call the same renderer, so the
 files read identically; only their names differ (see each route's section below).
@@ -158,7 +158,7 @@ about a run rather than a file about it. Ask in plain words:
 The assistant finds the conversation (`list_conversations` or `search_conversations`), exports it, and
 gets back a path plus how long the file is. The file includes each agent's system prompt (at its first occurrence and whenever it changes, capped like any payload unless `full`), since the export is the artifact an evaluation reads. What happens next depends on the length.
 
-**A path, not the transcript.** The tool answers with a file path on purpose. `read_file` returns 2,000
+**A path, not the transcript.** The tool answers with a file path. `read_file` returns 2,000
 lines per call and names the offset that continues the read, so a long file is reachable whole, in
 pages, and every page is paid for out of the context doing the paging. A tool that returned the Markdown
 directly would spend the asking conversation's whole context on one run's tool output in one go, and
@@ -177,8 +177,8 @@ worker for the job, with instructions it writes in the moment):
 
 That worker holds the conversation tools itself, so the whole job is one delegation: it finds the
 conversation, exports it, reads the file, and reports per criterion, quoting the transcript lines each
-judgment rests on. Nothing but its report enters your conversation. Three things it is instructed to be
-strict about: a criterion the transcript cannot settle is reported as unassessable rather than guessed
+judgment rests on. Nothing but its report enters your conversation. It is instructed to be strict: a
+criterion the transcript cannot settle is reported as unassessable rather than guessed
 at, a read it stopped short of finishing is reported as covering only part of the run, and if you give no criteria it
 evaluates against whether the run reached what you asked for, what it spent, and where it went wrong,
 saying up front that it chose them.

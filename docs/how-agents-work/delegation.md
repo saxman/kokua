@@ -30,7 +30,7 @@ and its system message can be written for one job rather than for every job. And
 subtasks have no shared state by construction, several can run concurrently, which a single agent's
 sequential rounds cannot do.
 
-Three cases where delegating is the wrong call. When the task depends on the caller's context and the
+Delegating is the wrong call in a few cases. When the task depends on the caller's context and the
 caller cannot write it all down, the worker guesses. When the task is small, the round trip (a spawn, a
 worker's several model calls, a relay) costs more than answering would have. And when the caller cannot
 verify the answer more cheaply than it could have produced it, delegation has not saved work, it has
@@ -100,7 +100,7 @@ all, and it answered from the only thing it had, which for this question was eno
 Now notice what the caller could tell about that, which is nothing. `Here's the summary from the
 sub-agent:` relays a string. Nothing in what came back says whether anything was looked up, whether a
 tool ran, or what the answer rests on. This run is harmless because a question about a general concept
-needs no grounding, so a model answering from training data is exactly right. The interface does not
+needs no grounding, so a model answering from training data is fine. The interface does not
 know that. Ask a worker what a page says today, or what a file on this machine contains, and a model
 with no context still returns three fluent sentences in the same register, and the relay looks
 identical from here.
@@ -152,7 +152,7 @@ silently allowed. `events=record_event` is what makes the
 worker's model calls count into the delegating turn's cost record, which is newer than it sounds and is
 one of the capabilities Kokua's AIMU floor exists to guarantee.
 
-`build_agent_specs` builds one worker dict per target, and the first line of each is load-bearing:
+`build_agent_specs` builds one worker dict per target, and the first line of each is essential:
 
 ```python
         specs[name] = {
@@ -201,7 +201,7 @@ can never collide with an agent name, and every per-agent setting it asks for an
 ### Work that outlives its turn
 
 Everything above is synchronous: the caller waits for the worker, because the answer is the tool result.
-`compose_subagent(..., background=True)` breaks that on purpose. It starts the worker, returns a handle
+`compose_subagent(..., background=True)` breaks that. It starts the worker, returns a handle
 (`bg-1`) at once, and the turn carries on and ends without it. The worker keeps running on a task of its
 own; `list_background_tasks` shows what is still going and `stop_background_task` cancels one. The trade is
 the same one as before, bought differently: the user's turn is not held for a long task, and in return
@@ -217,7 +217,7 @@ is the outcome, so the model can tell the user what came back. A result that no 
 when Kokua next starts or the conversation is selected. A result can be late, but a turn that ends badly or a
 reload in the way does not lose it.
 
-Two decisions govern that turn. The outcome is **the worker's words, never the user's**: the
+In that turn, the outcome is **the worker's words, never the user's**: the
 completion turn is recorded as a background result, not as something the user said, so the page shows a
 compact marker (`Background task "<label>" finished`) with the body folded away, and an export labels it.
 And it is **never the request a reviewer judges**. [Auto-approval](../explanation/auto-approval.md)
@@ -257,7 +257,7 @@ rather than asking the delegator to grade what came back.
 its own cap, resending its own growing conversation plus its own tool schemas on each of its rounds.
 One `spawn_subagent` line can cost more than every round of the caller's turn put together. Kokua
 records it (`events=record_event` above, feeding [what a turn
-cost](../explanation/architecture.md#what-a-turn-cost)), which is worth knowing precisely because the
+cost](../explanation/architecture.md#what-a-turn-cost)), which is worth knowing because the
 terminal gives you one line to look at.
 
 **Measured, the multiplier is large, and quality does not always follow it.** On a sequential research,

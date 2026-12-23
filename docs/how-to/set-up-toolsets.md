@@ -8,13 +8,13 @@ tools the agent can call are whatever those toolsets built.
 A toolset can also carry a `Workflow` instead of, or alongside, its tools: a turn strategy the user
 invokes with a `/`-command (`/plan` is the shipped example; see
 [Architecture](../explanation/architecture.md#workflows)). Declaring the toolset is what grants the
-command, exactly as declaring it grants its tools, and only the **entry** agent's declaration counts,
+command, the same way declaring it grants its tools, and only the **entry** agent's declaration counts,
 since a command arrives on the channel and only the entry agent has one. The command word must be a
 single lowercase token with no whitespace, and cannot be `stop` or `diag`, which are the assistant's
 own; two toolsets offering the same command is a startup error, not a silent shadowing.
 
-So there are two jobs here, and this guide covers both: declaring what an agent holds in `config.toml`,
-and writing a toolset of your own to put something new in the namespace.
+So this guide covers declaring what an agent holds in `config.toml`, and writing a toolset of your own
+to put something new in the namespace.
 
 ## The rule that decides everything
 
@@ -44,7 +44,7 @@ uv run kokua --list-frontends     # the other plugin group
 
 `--list-toolsets` reads your config file, since the registry depends on it (which servers are configured,
 whether plugins are loaded), so run `kokua config init` first if you have no config yet. The output groups
-names by provider, because an `available` list deliberately does not say where a name comes
+names by provider, because an `available` list does not say where a name comes
 from (`"stocks"`, not `"mcp:stocks"`), so this command is the one place provenance is visible:
 
 | Provider | What is in it |
@@ -188,7 +188,7 @@ Three of the toolsets wrapping AIMU's built-in groups carry guidance, and all th
 failure: a model answering from itself when it holds a tool that would answer better. `web` tells whoever
 declares it to look an answer up rather than recall it whenever that answer could have moved since
 training or you could check it against a source. `compute` tells it to work out every figure that
-matters with a tool rather than in prose, since a conversion written into a reply reads exactly like a
+matters with a tool rather than in prose, since a conversion written into a reply looks the same as a
 computed one. `time` tells it that its sense of today's date comes from training, so it should read the
 clock before anything depending on the present and convert timezones with `convert_time` rather than by
 adding an offset. `fs` carries none, because a model asked about a file has nothing to answer from but
@@ -284,7 +284,7 @@ weather = "my_weather_toolset:TOOLSET"
 `pip install` it, confirm with `kokua --list-toolsets`, then name it in an agent's `[agents.<name>.tools].available`.
 Installing it is not enough, for the reason at the top of this guide.
 
-**Every toolset Kokua ships is written exactly this way**: the shape above is not a
+**Every toolset Kokua ships is written this way**: the shape above is not a
 simplified illustration, it is what is in the repository. Kokua's own 24 are one file each under
 [`src/kokua/toolsets/`](https://github.com/saxman/kokua/tree/main/src/kokua/toolsets/), named for the toolset, with one line each in
 [Kokua's own `pyproject.toml`](https://github.com/saxman/kokua/blob/main/pyproject.toml) in the same `kokua.toolsets` table your package
@@ -303,9 +303,9 @@ writes into. So the useful thing to do next is read one:
 
 If you add one to Kokua itself rather than to your own package, note that
 `tests/toolsets/test_registration.py` will fail until the file, the entry-point line, and
-`TOOLSET.name` all agree, which is deliberate: it is what keeps that table accurate as the only index.
+`TOOLSET.name` all agree, which is what keeps that table accurate as the only index.
 
-Five things to know about `build`:
+When you write `build`:
 
 - **It creates closures, not process state.** `build` runs once per agent, so anything it constructs is
   constructed once per agent: two agents declaring your toolset would get two of whatever it opened.
@@ -364,7 +364,7 @@ into the reply. **Rich tier** additionally implements `run_turn()` and is handed
 a human decision, and control of the agent's transcript, which is what deep planning needs to show
 phases and reviewer cards and save a clean turn.
 
-Three things to know before choosing a tier. A base-tier turn is **not persisted** when the runner is
+Before choosing a tier, note that a base-tier turn is **not persisted** when the runner is
 self-contained: it appends nothing to the agent's own transcript, so the exchange is gone after a
 reload (a runner that closes over `ctx.agent` and calls it directly is the exception; see
 `_drive_base_tier` in [`core/turns.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/turns.py)). Reaching the model as a
@@ -374,7 +374,7 @@ looks up. And `WorkflowContext.settings` is attribute access over the carrying t
 section (see [own a config section](#own-a-config-section) above for how to declare what is in it). See
 [`workflows/protocol.py`](https://github.com/saxman/kokua/blob/main/src/kokua/workflows/protocol.py) for the full contract.
 
-Kokua's own three toolsets register exactly this way in its
+Kokua's own three toolsets register the same way in its
 [`pyproject.toml`](https://github.com/saxman/kokua/blob/main/pyproject.toml). If the built-in path and the plugin path ever diverge, the
 plugin path is the broken one.
 

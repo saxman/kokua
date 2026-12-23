@@ -28,7 +28,7 @@ nothing to interpret.
 | `data/documents/` | `data/documents/` | the document store |
 | `data/skills/` | `data/skills/` | your skills, both authored and installed |
 
-Everything else under `data/` is left out on purpose:
+Everything else under `data/` is left out:
 
 | Not copied | Why |
 | --- | --- |
@@ -56,14 +56,13 @@ A copy that only ever grows is not a copy, so each run *replaces* the destinatio
 merging into them: delete a document and it disappears from the next backup too. Anything else you put
 at the repository root, a `README.md` of your own for instance, is never touched.
 
-Two things to know about the memory store in particular. Nothing pauses it for the copy, so a memory
-written while the backup is running can land in the repository as an internally inconsistent snapshot of
-the database; a restore from that commit may lose the most recent facts, or in the worst case need the
-store rebuilt. Run the task at an hour when you are not using Kokua, and treat any single commit as
-likely-good rather than guaranteed-good. It is also a binary file: git cannot store a small delta of it,
-so every day the memory changes recommits the whole database. A store of 50 MB backed up daily is
-roughly 50 MB of repository growth per changed day, which is worth a glance at your repository size
-after a few months.
+About the memory store in particular: nothing pauses it for the copy, so a memory written while the
+backup is running can land in the repository as an internally inconsistent snapshot of the database; a
+restore from that commit may lose the most recent facts, or in the worst case need the store rebuilt. Run
+the task at an hour when you are not using Kokua, and treat any single commit as likely-good rather than
+guaranteed-good. It is also a binary file: git cannot store a small delta of it, so every day the memory
+changes recommits the whole database. A store of 50 MB backed up daily is roughly 50 MB of repository
+growth per changed day, which is worth a glance at your repository size after a few months.
 
 ## 1. Create a private repository
 
@@ -216,7 +215,7 @@ scheduled. Because the repository, the branch, and the file list all come from `
 nothing a per-call approval would be protecting, which is what earns this tool a place outside
 `[assistant.tools]`'s `confirm` and `review` lists.
 
-Two things follow that are worth knowing before you leave it running:
+Before you leave it running:
 
 - **It will never hang waiting for a credential.** Kokua sets `GIT_TERMINAL_PROMPT=0`, so a git command
   that cannot authenticate fails and reports instead of blocking on a prompt nobody will answer. Failing
@@ -262,7 +261,7 @@ store is too, with the caveat above: it was copied live, so a commit written dur
 hold a database missing its most recent writes. If Kokua reports a memory problem after a restore, try
 the previous commit.
 
-Three notes:
+When you restore:
 
 - **Stop Kokua first.** The memory store is a live database; copying over it in place while a process
   has it open is how you corrupt it.
@@ -300,10 +299,10 @@ sentences say.
 | `git <step> timed out after 300 seconds` | A very large first push, or a stalled network. The step is named so you can tell a fetch from a push. |
 | `the backup working tree ... does not exist` | Something removed `data/backup` mid-run. The next run re-creates it. |
 
-Three more things that are working as intended:
+These are also working as intended:
 
 - **`Nothing to back up`** is a success. Nothing changed, so nothing was committed.
-- **Your machine's git configuration is ignored** for these commands, by design. Beyond
+- **Your machine's git configuration is ignored** for these commands. Beyond
   `core.excludesFile`, Kokua also sets `commit.gpgsign=false` (a machine that signs every commit would
   otherwise fail every unattended backup, with no tty to enter a passphrase into) and pins the locale to
   `LC_ALL=C`. The locale pin is why git's own lines in the messages above are always in English: Kokua

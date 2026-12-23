@@ -66,7 +66,7 @@ is the one exception, and skips both checks.
 `prepare` in [`core/lifecycle.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/lifecycle.py)
 answers one question: would `config.toml` as it is now load? It re-resolves the config through the front
 end's own `resolve`, which is `cli.resolve_config` with the command line this process started with, so a
-flag still beats the file after a reload exactly as it did at startup. Then it runs every check that touches
+flag still beats the file after a reload as it did at startup. Then it runs every check that touches
 nothing: the schema and its keys, the toolset registry and every agent against it (`validated_registry`),
 command collisions (`build_command_map`), and the shape of every approval and floor entry, including that
 each names `core` or an installed toolset, never a part.
@@ -78,8 +78,7 @@ report names it instead, as needing a restart.
 What it does not do is build anything. There is no throwaway assistant, no second `LiveState`, no second
 memory, document, or skills store opened on the live files, and no MCP handshake or OAuth flow. Each of
 those would be a side effect on the running process from a check whose whole job is to leave that process
-alone when it fails. The price is two things it cannot catch, because catching them takes the built
-thing:
+alone when it fails. The price is what it cannot catch, because catching it takes the built thing:
 
 - **A gate entry naming a deferred or MCP-backed toolset.** Its tools do not exist until it is built, so
   only the entry's shape and toolset name are checked.
@@ -128,7 +127,7 @@ Changed: assistant.model.
 The locked line deserves a closer look, because it is the one place the report tells you something about
 *who* made a change. **`locked_config_keys` constrains `update_config` and nothing else.** It is not a file
 permission. The `fs_write` tools can rewrite `config.toml` whole, and so can `run_command`, and both ask
-first in the shipped config precisely because of what they can reach (they are in `review`, so with
+first in the shipped config because of what they can reach (they are in `review`, so with
 auto-approval on, a reviewer may answer for you). So a locked
 key in the report is a key that arrived by some route other than the assistant's own config tool: your
 editor, or a file write you approved. If you did not make the edit, that line is the one to read before
@@ -198,12 +197,12 @@ request while one is pending is refused, naming the one already pending.
 
 ### What happens to a scheduled task
 
-There are two cases, told apart by whether the firing arrives after the request or before it:
+What happens depends on whether the firing arrives after the request or before it:
 
 - **A firing that reaches entry while a request is pending is refused there.** It never resolves a
   conversation, so it leaves no empty "Scheduled task" conversation behind.
 - **A firing already queued on the gate when the request arrived is cancelled at teardown.** The drain's
-  hold is kept, on success, until `Assistant.run`'s teardown cancels it, precisely so a queued firing is
+  hold is kept, on success, until `Assistant.run`'s teardown cancels it, so that a queued firing is
   not let through onto an assistant about to close its store.
 
 Either way an alert names the task that did not run, and the scheduler's own bookkeeping then runs as it
@@ -220,13 +219,13 @@ so it is lost.
 ## Reload, per front end
 
 Only the front end knows what rebuilding means for it, so the core holds the request and the front end
-acts on it. The seam is `LifecycleHost` in `core/lifecycle.py`: what the front end `supports`, and the
-request it currently `held`, set by `hold` and cleared by `withdraw`. Both of Kokua's front ends use
-`RequestHolder`, which only holds the request, and read it once `Assistant.run` returns. They then call
-`lifecycle.carry_out`, which runs the second check and returns either a `Rebuild` (the config and note to
-build the next assistant with) or `Restarting`. A front end that passes no host gets a plain refusal ("This
-front end cannot reload, so nothing was scheduled"), which is the degradation principle 1 asks for: no
-`isinstance` on a front end anywhere in `core/`.
+acts on it. The interface between them is `LifecycleHost` in `core/lifecycle.py`: what the front end
+`supports`, and the request it currently `held`, set by `hold` and cleared by `withdraw`. Both of Kokua's
+front ends use `RequestHolder`, which only holds the request, and read it once `Assistant.run` returns. They
+then call `lifecycle.carry_out`, which runs the second check and returns either a `Rebuild` (the config and
+note to build the next assistant with) or `Restarting`. A front end that passes no host gets a plain
+refusal ("This front end cannot reload, so nothing was scheduled"), which is the degradation principle 1
+asks for: no `isinstance` on a front end anywhere in `core/`.
 
 **The terminal** ([`frontends/cli.py`](https://github.com/saxman/kokua/blob/main/src/kokua/frontends/cli.py))
 loops. When `run` returns with a request held, it builds the next assistant from the new config on the
@@ -241,7 +240,7 @@ and exit.
 already built an assistant per connection, so a reload is a connection rebuild. `build_app` holds the
 config it serves from (`_Served`). Once the drain finishes, the connection ends, the app swaps in the new
 config, and the page's own reconnect builds an assistant from it. The request is held by the app, not by
-the connection's assistant, and that is the reason for the seam's shape: a page that closes during the
+the connection's assistant, and that is the reason for the interface's shape: a page that closes during the
 wait ends its connection first, which cancels that connection's running turns, as any disconnect does.
 The request survives, and is checked again and carried out once that connection's teardown has finished.
 The previous config is kept beside the new one until a connection has built on the new one, so a reloaded
@@ -251,7 +250,7 @@ config that fails to build falls back rather than leaving every reconnect refuse
 
 After the wait and a normal shutdown, the process replaces itself:
 `os.execv(sys.executable, sys.orig_argv)`, in `cli._exec_restart`. An exec rather than a child process,
-because it keeps three things a wrapper depends on: the PID (so `uv run`, or a service manager, keeps
+because it keeps what a wrapper depends on: the PID (so `uv run`, or a service manager, keeps
 waiting on the same process), the environment (so secrets a launch script exported survive), and the
 command line (so the flags still win). The exec happens in `kokua.cli`, after the event loop has returned
 and every assistant is torn down. The front end only asks for it (`lifecycle.request_restart`), because a
@@ -274,8 +273,8 @@ cuts both ways:
   recovery from a failed exec. On a remote deployment, that is the case where you need a shell after all.
 - **A config only the new code understands is refused.** After upgrading Kokua or a plugin, a key or
   toolset the new version adds fails the old version's check, so the restart that would load it refuses.
-  `/restart force` exists for exactly this: it skips the check, warns that a failed start leaves nothing
-  running, and its report says the file was not compared. It is typed-only on purpose. A model that could
+  `/restart force` exists for this case: it skips the check, warns that a failed start leaves nothing
+  running, and its report says the file was not compared. It is typed-only, because a model that could
   skip the check could restart into a config that does not load.
 
 ## Outcome reports
@@ -361,16 +360,16 @@ Mostly core, and each half for a reason. The commands are core because a user wh
 `lifecycle` toolset still needs one, and because only the serve loop can refuse a message while a request
 is pending. Waiting for turns is core because the turn gate is. The model's half is an ordinary toolset,
 one file and one entry-point line, which is why the shipped config can grant it, gate it, or leave it out.
-And the front-end half is an optional seam rather than a branch on the front end's type, so a third-party
-front end that offers no host still works, and answers that it cannot reload.
+And the front-end half is an optional interface rather than a branch on the front end's type, so a
+third-party front end that offers no host still works, and answers that it cannot reload.
 
 ## See also
 
 - [Configuration reference: which keys apply live](../reference/configuration.md#which-keys-apply-live):
   hot keys, keys a reload applies, and the five only a restart does.
-- [Architecture](architecture.md): where the seam sits, and how the web front end builds per connection.
+- [Architecture](architecture.md): where that interface sits, and how the web front end builds per connection.
 - [Auto-approval](auto-approval.md): the floor `lifecycle` sits on, and why.
 - [`core/turns.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/turns.py): invariant 11, the
   rule for the wait, and its known gap.
 - [`core/lifecycle.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/lifecycle.py): `prepare`,
-  `carry_out`, and the seam, each docstring making the argument for its own shape.
+  `carry_out`, and `LifecycleHost`, each docstring making the argument for its own shape.

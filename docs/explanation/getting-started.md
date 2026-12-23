@@ -22,7 +22,7 @@ assistant message, and the model would read the note as its own words. It does n
 matches a setup skill's description in the catalogue the model already holds.
 
 The web page draws the requests as chips that send their text as a message you typed. The terminal prints
-them as lines to type. A chip is only saved typing; the model handles the request exactly as if you had
+them as lines to type. A chip is only saved typing; the model handles the request as if you had
 written it. An existing install never sees the welcome.
 
 ## A request is matched to a skill
@@ -76,7 +76,7 @@ built.
 ## A collection is a capability, gated and on the floor
 
 Local folders you mention become document collections through `add_document_collection`. The tool is
-read-only by design. The entry agent also holds `/reload`, so a collection it could add as writable would
+read-only. The entry agent also holds `/reload`, so a collection it could add as writable would
 let it widen its own write reach within one session. It asks first, and it sits on the never-auto-approve
 floor: it grants a capability rather than taking one action, so a reviewer reasoning about one call's
 arguments cannot judge it. Once approved, the collection is searchable at once, in the same conversation,
@@ -91,6 +91,6 @@ warning naming the entries to add. To opt in to the profile, add `profile` to th
 `resident`, and add `"profile.update_profile"` to `[assistant.tools].confirm` so a write asks first. A
 config with no `[assistant.tools]` table runs on the built-in default, and a table naming only that one
 entry replaces the default whole, ungating `update_config`, `fs_write`, and the rest; write the default's
-entries in with it, which the startup warning lists for exactly this case. See [Tool access](tool-access.md)
+entries in with it, which the startup warning lists for this case. See [Tool access](tool-access.md)
 for why each of those is its own key, and the [`[assistant.tools]` reference](../reference/configuration.md#assistanttools)
 for the default's nine entries.

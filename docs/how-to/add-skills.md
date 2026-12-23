@@ -135,8 +135,8 @@ shortest path is a sentence:
 > "That worked. Save it as a skill called `weekly-digest` so you can do it the same way next Friday."
 
 `author_skill(name, description, body)` writes the `SKILL.md` and refreshes the manager, so the skill is
-usable in the same conversation. It is not gated for approval, since it only writes markdown. Two kinds
-of name are refused before anything is written:
+usable in the same conversation. It is not gated for approval, since it only writes markdown. Before
+anything is written, it refuses:
 
 - **An existing skill.** It will not overwrite one; `update_skill(skill_name, description, body)` revises
   a skill's prose in place, passing only the part that changes.
@@ -200,14 +200,14 @@ declared specialists, a step that should go to one is worth naming ("delegate ea
 otherwise the entry agent decides for itself whether to compose a sub-agent. Write to what the entry
 agent's table gives it.
 
-Skill *scripts* are the exception, and a deliberate one: a `{skill}__{stem}` tool is mounted on the entry
+Skill *scripts* are the exception: a `{skill}__{stem}` tool is mounted on the entry
 agent, so a script is one way to give it a concrete capability of its own without touching the core or
 installing a toolset.
 
 ## Security
 
 Skills are executable capability you accumulate over time, in a directory the assistant can write to.
-Two things follow:
+That shapes how they are guarded:
 
 - `add_skill_script` is gated because it is arbitrary code execution with a delay: the script is written
   in one turn and may be invoked in any later one, including an unattended scheduled turn. Approving it

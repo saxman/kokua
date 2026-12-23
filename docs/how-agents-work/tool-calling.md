@@ -25,7 +25,7 @@ right answer is to tell the model so rather than to crash.
 
 Then the result goes back as a *message*. This is the part that is easy to miss: a tool result is not a
 return value handed to the model, because there is nothing to hand it to. It is another entry in the
-conversation, in a role reserved for tool output, which the model reads on the next round exactly the
+conversation, in a role reserved for tool output, which the model reads on the next round the same
 way it reads everything else. Tool output is therefore just more text in the [context
 window](context-and-memory.md#the-idea), and it competes for space with everything else there.
 

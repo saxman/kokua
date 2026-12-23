@@ -58,8 +58,8 @@ under `~/.kokua`, readable while it runs.
 
 ### Extend it
 
-Capability arrives through the same seam Kokua's own capabilities use, so the code you read is the code
-you would write. Start with [set up a toolset](how-to/set-up-toolsets.md).
+Capability arrives through the same plugin interface Kokua's own capabilities use, so the code you read
+is the code you would write. Start with [set up a toolset](how-to/set-up-toolsets.md).
 
 ## Where to go
 

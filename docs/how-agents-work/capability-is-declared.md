@@ -26,10 +26,10 @@ puts it within reach of that list rather than into the agent's hands. Adding a c
 steps instead of one: install it, then name it. What you get back is that the question "what can this
 thing do?" has an answer you read in one place, instead of one you derive from a dependency tree.
 
-Two properties decide whether declaring is worth the extra step, and both are about failure. A declared name that resolves to nothing has to be a loud error and never a silently
-shorter list, because a typo that quietly removes a capability is indistinguishable from a model that
-chose not to use one. And the declaration has to be *per agent*, since the reason to run more than one
-agent is that they should reach different things.
+Whether declaring is worth the extra step depends on how it fails. A declared name that resolves to
+nothing has to be a loud error and never a silently shorter list, because a typo that quietly removes a
+capability is indistinguishable from a model that chose not to use one. And the declaration has to be
+*per agent*, since the reason to run more than one agent is that they should reach different things.
 
 The step you pay for is the one people forget, and forgetting it does not announce itself. A tool that
 was never declared produces no error, no warning, and no log line; it produces an assistant that says
@@ -136,10 +136,10 @@ The model checks (`There's no mail tool or SMTP sender in my built-in tools`), g
 the `[email]` section of the configuration file it can read, and lands in the right place: it holds no
 tool that sends mail, so it says so and offers something it can do instead.
 
-Two points about that. This is the model behaving well, and the mechanism does not depend on it
-behaving well: had it emitted `send_email(...)` anyway, that request would have matched no tool in the
-set this agent holds, and dispatch answers an unknown name with an error message rather than a call.
-Refusal by declaration happens whether or not the model cooperates.
+This is the model behaving well, and the mechanism does not depend on it behaving well: had it emitted
+`send_email(...)` anyway, that request would have matched no tool in the set this agent holds, and
+dispatch answers an unknown name with an error message rather than a call. Refusal by declaration
+happens whether or not the model cooperates.
 
 And the capability does exist. Kokua can send you email through the `email-report` skill, over
 the `[email]` settings the model half-remembered. In this run the skill was not installed and no
@@ -263,7 +263,7 @@ returns an apology rather than an error. Widening the entry agent widens nothing
 **"Everything" is a declaration too.** An agent can write `available = "all"` instead of a list, and
 hold every installed toolset. That looks like the default this page argues against, and it is not: a
 person wrote it, in that agent's table, and every other agent still holds only its list. What it buys is
-an agent that grows when you install something, on purpose. It must also say what is `resident`, so
+an agent that grows when you install something. It must also say what is `resident`, so
 holding everything does not mean paying for everything on every round. [Tool
 access](../explanation/tool-access.md#available-all-every-installed-toolset-still-declared) covers what
 it expands to, in what order, and what reaches it mid-session.

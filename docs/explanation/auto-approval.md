@@ -19,7 +19,7 @@ page is meant to be read before you switch it on.
 **A review can only turn a prompt into an approval, never widen what you could have approved
 yourself.**
 
-That is deliberately short, and everything else on this page is either a consequence of it or an
+That is short, and everything else on this page is either a consequence of it or an
 admission of what it does not cover. There is no deny verdict anywhere in the feature. A reviewer that
 withholds approval has not blocked anything: the call arrives at the ordinary prompt, with the
 reviewer's sentence attached so you get its read for free. So the worst a compromised, confused, or
@@ -51,7 +51,7 @@ path that builds a reviewer's answer validates no types: a provider that replies
 boolean would otherwise hand the policy a non-empty string, which is true, and a reviewer's plain no
 would run the command.
 
-Three things follow from splitting it that way, and they are the reason for the split:
+What follows from splitting it that way is the reason for the split:
 
 - **The policy is readable and testable.** What counts as approvable is a line of code you can point
   at, not a sentence in a prompt you hope the model weighed.
@@ -131,7 +131,7 @@ nine return a value rather than raise, so no caller can forget to handle one.
    JSON whose fields came back as the wrong type (`"false"` for a boolean). The first two fail as they
    are parsed; the third parses cleanly and is rejected on arrival, since a plain dataclass enforces
    none of the types it annotates.
-9. **Anything else.** A catch-all around `_outcome_for`, the function `review_call` wraps for exactly
+9. **Anything else.** A catch-all around `_outcome_for`, the function `review_call` wraps for
    this, because rendering the packet runs `__repr__` code from tool arguments a model chose. It logs a
    traceback, so a programming error surfaces rather than being swallowed silently, and it catches
    `Exception` rather than `BaseException`, so a `/stop` still cancels and Ctrl-C still ends the
@@ -171,7 +171,7 @@ its result, a turn nobody typed. Both open a review context, and both are review
 ask for the work: the user, in the turn that started the worker. Their gated calls wait for the user
 like a backgrounded turn's (below), and a reviewer may answer for them meanwhile.
 
-Three rules keep that from widening what a reviewer can approve:
+These rules keep that from widening what a reviewer can approve:
 
 - **The request is the user's, from the spawning turn.** The worker and the completion turn are judged
   against the request of the turn the user typed, including anything the user added mid-turn, and never
@@ -212,7 +212,7 @@ withheld approval, or it could not be reached) the card names that one. A channe
 gets the same content as a line of text, because this is the one frame whose
 absence would mean a gated tool ran on your machine with no record anywhere you can see.
 
-The two read differently on purpose. An approval is a record of something that already happened. An
+The two read differently. An approval is a record of something that already happened. An
 escalation is not a refusal: it is the preface to the ordinary approval prompt arriving right behind
 it.
 
@@ -227,7 +227,7 @@ something else?" a day later.
 
 ## What this does not do
 
-Five admissions, and they matter more than the feature's own description.
+These admissions matter more than the feature's own description.
 
 **There is no sandbox under it, and no shell parser in front of it.** The reviewer reads a raw command
 string and is the only layer between the model and your files. Kokua's `run_command` runs as your user
@@ -268,7 +268,7 @@ call did. A sequence of individually innocuous calls is reviewed as individually
 **The request grows only when you say more.** A message you type into a turn already running is
 appended to it, so a turn you redirect has its later calls judged against what you now want rather
 than against instructions you have already replaced. A message one of the turn's *agents* sends to
-another (`core/messaging.py`'s `send_message`) is not, and that is deliberate: a
+another (`core/messaging.py`'s `send_message`) is not, because a
 model editing what its own reviewer judges it against is an escalation, where you editing it is you
 exercising your own budget. The whole of that rule is one sender test in `MessageBus.send`.
 
@@ -306,7 +306,7 @@ is about. Under `auto` the model's verdict stands, so a reviewer can both approv
 `review` reviewer can only approve, and a withheld answer arrives at your prompt, so there is no bucket in
 which a model's no is final.
 
-**Hermes Agent** deliberately does not do this at all. Its Tirith layer is documented as four static
+**Hermes Agent** does not do this at all. Its Tirith layer is documented as four static
 risk tiers plus human approval, with a hardline blocklist that trips before the approval layer sees a
 command and has no override flag. That is a considered rejection rather than an absence, and it is the
 baseline to measure against: static rules you can read cannot be argued with.
@@ -350,7 +350,7 @@ the only route).
 The shipped
 [`config.example.toml`](https://github.com/saxman/kokua/blob/main/src/kokua/config.example.toml)
 already carries a `[reviewers.approval]` table with a real prompt, so switching on is `enabled = true`
-plus a decision about which tools go in `review` and which model. Two suggestions worth taking:
+plus a decision about which tools go in `review` and which model. Before you switch it on:
 
 - **Point the reviewer at a different model from `[assistant].model`.** A reviewer running the same
   model as the agent it reviews can be talked out of the same judgement by the same text. Startup warns

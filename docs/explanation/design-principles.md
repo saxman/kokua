@@ -10,8 +10,8 @@ It is designed to be understood: the machinery is meant to be followed.
 
 **Read it.** A core small enough to hold in your head, each module saying why it is shaped as it is.
 **Run it.** Reasoning, tool calls, results, and sub-agent cards are on by default, so you watch the
-loop instead of inferring it. **Extend it.** Capability arrives through the same seam Kokua's own
-capabilities use, so what you read is what you would write.
+loop instead of inferring it. **Extend it.** Capability arrives through the same extension point
+Kokua's own capabilities use, so what you read is what you would write.
 
 ## The six principles
 
@@ -54,7 +54,7 @@ the core *does* rather than how it renders, it is a named boolean (`supports_con
 ## 2. Grow by plugin, not by core change
 
 Capability arrives as an entry-point-registered `FrontEnd` or `Toolset`, from any installed package.
-Kokua's own front ends and toolsets register exactly the way a third party's would; if the built-in
+Kokua's own front ends and toolsets register the same way a third party's would; if the built-in
 path and the plugin path ever diverge, the plugin path is the broken one. That symmetry is what makes
 a built-in toolset worth reading as a template: the code you study is the code you would write.
 
@@ -73,7 +73,7 @@ toolset Kokua ships is one file under `toolsets/`, named for the toolset it decl
 same `kokua.toolsets` entry-point table a third party writes into. Some wrap one of Kokua's own
 subsystems as agent tools (`capabilities`, `config`, `conversations`, `mcp`, `scheduling`), some wrap an
 AIMU tool group or store (`web`, `fs`, `memory`, `skills`, and the rest), one wraps a `Workflow` instead
-of tools (`planning`, a named turn strategy an agent earns by declaring the toolset exactly the way it
+of tools (`planning`, a named turn strategy an agent earns by declaring the toolset the same way it
 earns a tool; see [architecture.md](architecture.md#workflows)), and the rest are capabilities of
 Kokua's own (`benchmark`, `github_backup`, `image`, `aimu_agents`). Nothing in that list arrives by a
 different route than any other, which is what makes the claim above testable.
@@ -132,7 +132,7 @@ and a worker built from the whole registry for one call is never less governed t
 conclusion. It decides exactly one sentence of prompt guidance (whether an agent is told it is a lean
 supervisor that must delegate) and nothing else. A worker whose table declares `available = ["config"]`
 does get `update_config`; a worker declaring `compute` does get `execute_python`. That is
-intentional: filtering a declaration in code is precisely the behavior this design removes. The security
+intentional: filtering a declaration in code is the behavior this design removes. The security
 boundary is elsewhere, and it is two things: `[agents.*]` is locked by default in
 `[security].locked_config_keys`, so a human writing the table *is* the consent under the shipped policy,
 and each agent's own approval policy (`confirm` and `review` in `[assistant.tools]` or the agent's
@@ -152,7 +152,7 @@ Emptying both `confirm` and `review` in `[assistant.tools]` turns the default ap
 
 One settings file, hand-authorable and app-writable, with its comments preserved across the app's own
 writes. No parallel store, no process-only overrides, no settings that exist in memory and nowhere
-else. One file is also what makes a running system's whole configuration legible at once: read
+else. One file is also what makes a running system's whole configuration visible at once: read
 `config.toml` and there is nothing else to know.
 
 *How this cashes out:* [`config/store.py`](https://github.com/saxman/kokua/blob/main/src/kokua/config/store.py) does comment-preserving

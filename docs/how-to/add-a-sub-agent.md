@@ -28,7 +28,7 @@ before each reply.
 ## When delegation pays, and when it does not
 
 A sub-agent is a way to spend context on a subtask without spending the caller's
-([Delegation](../how-agents-work/delegation.md)). That gives it three good uses:
+([Delegation](../how-agents-work/delegation.md)). That makes it a good fit for:
 
 - **Material too large for one context.** A worker can read twenty pages or a whole exported transcript
   and return a paragraph. The pages never enter the caller's conversation.
@@ -37,7 +37,7 @@ A sub-agent is a way to spend context on a subtask without spending the caller's
 - **Risk isolation.** A worker holding a risky capability can be given only what its task needs (see
   [below](#isolating-a-risky-capability)).
 
-And four poor ones: work whose steps depend on each other, work that needs the conversation's context
+It is a poor fit for work whose steps depend on each other, work that needs the conversation's context
 (the worker starts knowing nothing you did not write into its task), a task small enough to answer
 directly, and most coding, which tends to be one dependent chain rather than parallel pieces.
 
@@ -183,7 +183,7 @@ and coding is the work the evidence above says splits worst.
 
 ## Isolating a risky capability
 
-One agent holding everything means one context holding everything. Two consequences are worth knowing:
+One agent holding everything means one context holding everything:
 
 - **Injected text sits beside the tools.** A fetched page is in the same context as `compute`,
   `fs_write`, `memory`, and `config`. The shipped approval policy puts `run_command`, `execute_python`,

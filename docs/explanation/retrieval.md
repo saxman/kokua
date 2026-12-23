@@ -53,7 +53,7 @@ if they refuse it, the entry stays in `config.toml` and the tool says it takes e
 wrote, because it compares the file with the one the assistant was started from. A collection you add by
 editing `config.toml` yourself still needs `/reload`.
 
-It adds **read-only** collections only, by design. The entry agent can call `/reload`, so a tool
+It adds **read-only** collections only. The entry agent can call `/reload`, so a tool
 that could declare a writable collection would let it widen its own write reach within one session; making
 a folder writable is a hand edit. A grant of one collection does not carry the tool, since declaring more
 collections is a wider reach than reading one. It is on the `never_auto_approve` floor
@@ -70,7 +70,7 @@ counts do not update as the assistant saves documents; the section's refresh but
 Collections may nest, with one exception: a read-only collection inside a writable one fails startup,
 naming both. Its files are the outer collection's files too, and the outer one can write them, so
 `writable = false` there would protect nothing while reading as though it did. A writable folder inside a
-read-only one, or a read-only one inside another read-only one, says exactly what it does.
+read-only one, or a read-only one inside another read-only one, says what it does.
 
 The model reaches every collection it holds through five tools AIMU's `make_collection_tools` builds:
 `list_documents`, `read_document`, `search_documents`, and, only when it may write somewhere,
@@ -105,7 +105,7 @@ them (`chunk_document` in AIMU's `aimu/memory/_index.py`).
 Where the cuts fall matters as much as their size. A Markdown file is first split at its headings, and
 each section is chunked on its own, so a passage never straddles two sections and carries its heading
 path (`Methods > Sampling`) as its location. A PDF is read as text with one `## Page N` marker per page
-and split at those, so its passages cite a page. Two details keep the locations accurate: YAML
+and split at those, so its passages cite a page. To keep the locations accurate, YAML
 frontmatter (an Obsidian note's `---` block) is metadata and is dropped, and a `#` line inside fenced
 code is code, not a heading. A PDF's extracted text has no structure of its own, so in a PDF the page
 marker is the only heading recognized, and a line beginning `# of samples` stays text.
@@ -192,7 +192,7 @@ tool worker thread, so the page stays responsive while it happens. Only the sett
 at startup: a value naming no provider still fails then.
 
 Meanwhile a search answers from what is indexed so far, which raises the design question this page cares
-most about: a half-built index that silently returns a short list reads to the model exactly like a
+most about: a half-built index that silently returns a short list reads to the model the same as a
 search that found little. So the tool says so, in the result the model reads:
 
 ```text
@@ -217,7 +217,7 @@ from the folder: delete it and you lose nothing but the time to rebuild it, whic
 written by an older layout is dropped and rebuilt rather than migrated. Treating it as a cache is what lets
 the folder stay the one source of truth.
 
-It is kept out of the folder on purpose, enforced at both ends. AIMU refuses an index path inside the
+It is kept out of the folder, and both ends enforce it. AIMU refuses an index path inside the
 folder it indexes, and Kokua refuses a collection whose folder is, is inside, or holds its data
 directory, since indexing that would index the index and your conversations
 (`validate_document_collections` in
@@ -255,7 +255,7 @@ agent that also holds `capabilities`: its `compose_subagent` draws from the whol
 compose a worker holding `documents` whole, or any `_write` part.
 
 Per-collection tools (`search_work`, `read_personal`) would have needed no new mechanism, and were rejected
-for three reasons, each worth knowing for a toolset of your own:
+for reasons worth knowing for a toolset of your own:
 
 - **First-wins deduplication.** `build_tools` keeps the first tool of a name among toolsets built
   together. Two toolsets each providing `search_documents` would silently lose the second one's, so a

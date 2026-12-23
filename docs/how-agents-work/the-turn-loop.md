@@ -35,7 +35,7 @@ more call with the tools taken away, so the model has no option but to write an 
 it has already gathered. A partial answer that says what it found beats silence, and having that
 fallback is also what makes it safe to set the cap low.
 
-Two things to carry to the next page. Every round resends the entire conversation, tool results
+Worth carrying to the next page: every round resends the entire conversation, tool results
 included, so what a turn costs tracks the number of rounds far more than the length of the answer. And
 nothing in this loop is the model executing anything: it emits requests, and other code decides what to
 do with them. That is [Tool calling](tool-calling.md).
@@ -78,12 +78,11 @@ request would leave no trace here at all.
 3. **Round three.** The model asks for nothing. It writes an answer, and the turn ends there, on the
    natural stopping condition rather than on a cap.
 
-Two observations about the transcript rather than about the loop. The terminal prints the tool
-*request* and never the tool *result*: the result goes into the conversation, and you see it only as the
-next block's reasoning ("I already got the answer from the subagent: 1,411,381"). And the third
-`[thinking]` block runs its conclusion straight into the next sentence with no space
-(`**4817 × 293 = 1,411,381**The user asked me`), which is the model's own token stream printed as it
-arrived, not a formatting slip in this page.
+The terminal prints the tool *request* and never the tool *result*: the result goes into the
+conversation, and you see it only as the next block's reasoning ("I already got the answer from the
+subagent: 1,411,381"). And the third `[thinking]` block runs its conclusion straight into the next
+sentence with no space (`**4817 × 293 = 1,411,381**The user asked me`), which is the model's own token
+stream printed as it arrived, not a formatting slip in this page.
 
 `compose_subagent` in round two is itself a whole loop of this shape running inside one tool call, on a
 second agent built for the occasion. [Delegation](delegation.md) is that mechanism in full; here it is
@@ -231,7 +230,7 @@ reviewer, fixed at
 
 **What hitting it feels like.** Not an error. A search-heavy sub-agent that spends all ten rounds
 gathering hands back the wrap-up call's summary, which is thinner than the answer it was building
-toward. That seam is marked now, though where it shows up depends on whose round it was. When the
+toward. That transition is marked now, though where it shows up depends on whose round it was. When the
 *entry* agent's own turn hits the cap, its chunks go to the channel directly, and AIMU's own
 `CLIChannel` prints the injected round (`[continuing: final_answer] <prompt>`), which Kokua's terminal
 channel inherits with no code of its own. A *worker's* rounds never reach that method: they arrive as

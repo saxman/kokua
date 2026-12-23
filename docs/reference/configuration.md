@@ -293,7 +293,7 @@ listening there.)
 
 One thing to know about that last group, because it is the way an endpoint pinned here stops reaching
 one of them. A reviewer resolves [`[reviewers.<name>].model`](#reviewersname) first and falls back to
-this key, exactly as an agent resolves `[agents.<name>].model`. So a `[reviewers.plan]` table naming a
+this key, the same way an agent resolves `[agents.<name>].model`. So a `[reviewers.plan]` table naming a
 bare `provider:model` drops the endpoint, and that one reviewer talks to the default server while
 everything else talks to the one you pinned. Pin the endpoint in the reviewer's table too, or leave its
 `model` unset.
@@ -314,7 +314,7 @@ instead.
 | `true` | reason, at the model's own default effort |
 | `"low"`, `"medium"`, `"high"` | reason at this effort |
 
-Three caveats. A level is **advisory** on a model whose card does not declare effort-level support: AIMU
+A level is **advisory** on a model whose card does not declare effort-level support: AIMU
 warns once, and reasoning is still on, just not at the level asked for. A level is mapped into the model's
 own effort vocabulary where the card declares one, so it is not always sent as written: Qwen 4 accepts
 `low`, `high`, and `xhigh`, so `"medium"` reaches it as `high` and `"high"` as `xhigh`. And `false`
@@ -409,7 +409,7 @@ Anthropic SDKs' own, so the providers built on those SDKs (OpenAI, Anthropic, Ge
 OpenAI-compatible server) behave as before. Ollama's client has no default timeout, so on Ollama, `600`
 replaces waiting forever.
 
-Two things the value does not mean exactly. The OpenAI and Anthropic SDKs retry a timed-out request,
+The value is a looser bound on the wait than it looks. The OpenAI and Anthropic SDKs retry a timed-out request,
 twice by default (a streamed one only if it times out before the stream opens), so a stalled call can
 fail only after three times this value. And it replaces those SDKs' shorter connect timeout too, so a host that silently drops the
 connection (as opposed to refusing it, which fails at once) is waited on for the full value.
@@ -464,8 +464,6 @@ None of them has a default. **Only the keys you
 set are sent.** This tier sits above the model card's own tuned profile in AIMU's precedence chain, so a
 value set here replaces the card's recommendation for that one parameter and leaves the rest of the
 profile in force. Setting nothing keeps the whole profile.
-
-Three things to know:
 
 - **A parameter the backend cannot take is dropped**, with a warning naming where to set it instead
   (Ollama has no `min_p`; the Anthropic API has no penalties). A value that works locally therefore does
@@ -584,7 +582,7 @@ to write instead (see [`[[documents.collection]]`](#documentscollection)).
 
 Tools that ask a model reviewer first, and you when the reviewer does not approve. With
 [`[security.auto_approval]`](#securityauto_approval) off (the shipped state) a `review` entry prompts
-you exactly as a `confirm` entry does, so turning auto-approval off never ungates a call, and a dead
+you the same way a `confirm` entry does, so turning auto-approval off never ungates a call, and a dead
 entry fails startup either way. Turning it on lets a declared reviewer answer for you on these calls
 alone. The reviewer can only approve; there is no deny verdict (see
 [Auto-approval](../explanation/auto-approval.md)).
@@ -623,7 +621,7 @@ Two tools have no toolset, so a reserved `core` prefix holds them: `core.spawn_s
 tool, attached to the entry agent after its toolsets are built, and `core.activate_skill`, which AIMU
 gives any skill-holding agent. `core` on its own gates both. A skill's own scripts stay under the skill,
 which is also its toolset name: `weekly-digest` gates every script that skill ships, and
-`weekly-digest.weekly_digest__collect_notes` gates one. `activate_skill` is deliberately *not* one of
+`weekly-digest.weekly_digest__collect_notes` gates one. `activate_skill` is *not* one of
 them, since every skill's tool list carries a reference to it and attributing it per skill would let a
 gate on one skill hold back the entry point to all of them.
 
@@ -643,7 +641,7 @@ the gate at call time.
 Every fault is refused at startup, naming each bad entry and suggesting the close names. An entry that
 gates nothing holds nothing back, and the only sign of it is a prompt that never comes, which is not a
 thing anyone notices: a gate entry misspelled `execute_pythn` once loaded clean and then let
-`execute_python` run unattended for as long as the file stood. Five ways an entry can be that entry:
+`execute_python` run unattended for as long as the file stood. An entry gates nothing when it is:
 
 - **A bare tool name.** `execute_python` with no prefix is refused, and the error names the form to
   write instead (`compute.execute_python`).
@@ -669,7 +667,7 @@ gate a tool from a toolset nothing declares, name that toolset in an agent's `av
 from the next start, and both are named by their server or toolset like anything else:
 `stocks.get_quote`, or `stocks` for all of them.
 
-Four names worth considering adding, all ungated by default: `conversations.read_conversation`,
+Consider adding these names, all ungated by default: `conversations.read_conversation`,
 `conversations.search_conversations`, `conversations.rename_conversation`, and
 `conversations.export_conversation` (or `conversations` for the lot). A saved transcript is
 untrusted text, since a worker may have pasted web content into it, so an injection landing in one
@@ -1020,7 +1018,7 @@ every available toolset is resident. Why the axis exists, and what a load costs 
   every skill in its catalogue whatever this list says, so a skill there is never deferred. A skill
   named by a worker defers like any other toolset.
 - **An approval entry naming a deferred toolset is checked when the toolset is built,** not at startup,
-  since its tool names do not exist until then. Two cases are built at startup and so resolve there:
+  since its tool names do not exist until then. The exceptions are built at startup and so resolve there:
   a toolset some other agent holds resident, and a skill the entry agent's `SkillAgent` holds (every skill when it declares `skills`, otherwise the skills it names),
   even when a worker could also load that skill later. An entry that matches nothing then refuses the build, so the toolset will not load
   until you fix the entry and restart.
@@ -1092,14 +1090,14 @@ declares that one, with the gate off.
 | `thinking` | bool or level | overrides `[assistant].thinking` for this reviewer alone |
 | `generation` | sub-table | overrides `[assistant.generation]`, **per key** |
 
-Three of those resolve against the `[assistant]` tiers exactly as an agent's do: `model` on "is it
+Three of those resolve against the `[assistant]` tiers the same way an agent's do: `model` on "is it
 set", `thinking` on "is it unset" (so `thinking = false` counts as a declaration), and `generation` merged key
 by key, so a reviewer that wants only a colder temperature
 keeps the default's context length. See [`[assistant].model`](#model) for what a model string may
 carry, including the endpoint suffix and the way a bare `provider:model` here drops an endpoint pinned
 there.
 
-A declared `model` is validated at startup, exactly as an agent's is: a name AIMU's catalogue does not
+A declared `model` is validated at startup, the same way an agent's is: a name AIMU's catalogue does not
 know fails there, naming the table (`[reviewers.<name>].model`), rather than surfacing later as "the
 reviewer could not be reached" on the first gated call or plan review it is asked to do. This trap is
 easy to hit: a provider's model catalogue here is AIMU's own
@@ -1343,7 +1341,7 @@ Lets the assistant email information to you (digests, summaries, reports) over S
 
 Leave everything unset to disable email.
 
-Three properties worth understanding before enabling it:
+Before enabling it:
 
 - **The recipient is locked.** Kokua passes these settings to the script's environment and the script has
   no recipient flag, so it can only ever mail `to`. That is also why `to` is locked by default.
@@ -1441,7 +1439,7 @@ rejected against.
 Capability discovery is a toolset: an agent's `available` must list `capabilities` for the agent to see what
 is installed beyond its own tools. The entry agent gets four tools, and a declared worker the first two.
 `list_capabilities` reads the registry, every installed capability except this one, which the agent reading
-it already holds. `compose_subagent` builds a sub-agent holding exactly the capabilities one task needs, and
+it already holds. `compose_subagent` builds a sub-agent holding only the capabilities one task needs, and
 runs it; with `background=True` (the entry agent's only) it returns a handle at once and delivers the result
 later. `list_background_tasks` and `stop_background_task` show and cancel those. A background worker is
 refused in a scheduled turn, in a turn reporting another background result, and while a reload or restart

@@ -56,7 +56,7 @@ uv run mkdocs serve          # http://127.0.0.1:8000, rebuilds on save
 uv run mkdocs build --strict # what CI runs: a broken link or an off-nav page fails the build
 ```
 
-A new page needs an entry in `mkdocs.yml`'s `nav`, or the strict build fails. That is deliberate: a
+A new page needs an entry in `mkdocs.yml`'s `nav`, or the strict build fails, because a
 page nobody can navigate to is indistinguishable from a page that does not exist. Links out of `docs/`
 must be absolute, in the style of the [`toolsets/image.py`](https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/image.py)
 link under Conventions below, which `tests/test_docs.py` enforces along with checking that every such
@@ -88,7 +88,7 @@ does.
 | `mcp/` | remote MCP servers and their OAuth |
 | `scheduling/` | recurrence math and the durable task lifecycle over `config.toml` |
 | `channels/` | `ChannelUI` plus the concrete channels |
-| `frontends/` | `cli` and `web`, registered as plugins exactly as a third party's would be |
+| `frontends/` | `cli` and `web`, registered as plugins the same way a third party's would be |
 | `toolsets/` | the registry, Kokua's six core toolsets, the AIMU wrappers, and the three plugin toolsets |
 
 **Agent tools live under `toolsets/`, and only there.** A module defining an `@aimu.tool` is a toolset

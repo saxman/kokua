@@ -28,7 +28,7 @@ It runs as a single user in a single process, and can run code and call remote s
 
 ## Why Kokua
 
-You only learn what an agent costs in tokens, time, failures, and risk by running one on real tasks, so Kokua is a working assistant, and every part of it is open to inspection. You **read it**: the core is small enough to hold in your head, and each module opens by saying why it is shaped as it is. You **run it**: reasoning, tool calls and their results, sub-agent cards, and plan phases are on screen by default, so you watch the loop instead of inferring it. You **extend it**: capability arrives through the same plugin seam Kokua's own capabilities use, so the code you read is the code you would write.
+You only learn what an agent costs in tokens, time, failures, and risk by running one on real tasks, so Kokua is a working assistant, and every part of it is open to inspection. You **read it**: the core is small enough to hold in your head, and each module opens by saying why it is shaped as it is. You **run it**: reasoning, tool calls and their results, sub-agent cards, and plan phases are on screen by default, so you watch the loop instead of inferring it. You **extend it**: capability arrives through the same plugin interface Kokua's own capabilities use, so the code you read is the code you would write.
 
 Six principles keep it that way: a transport-agnostic core, growth by plugin, `config.toml` as the single source of settings (which the app itself writes), all state under one directory you own, one user and one process with the concurrency rules written down, and security that is explicit and under your control. They sit on top of [AIMU's own](https://saxman.info/aimu/explanation/design-principles/), and the reasoning behind each is on the [design principles](https://saxman.info/kokua/explanation/design-principles/) page.
 
@@ -111,7 +111,7 @@ None of these is a mode. Each is the same declared machinery pointed at a differ
 
 - **[Every agent is declared](https://saxman.info/kokua/how-to/set-up-toolsets/).** One `[agents.<name>]` table each: a description, a system message, and optionally its own model, reasoning effort, iteration cap, generation parameters, tools, and `delegates_to`. Nothing is inherited down the delegation graph. `kokua config init` writes one agent, `assistant`, which does its own research and coding and composes a sub-agent when a task calls for one; the config carries a commented specialist to start from.
 - **[Sub-agents](https://saxman.info/aimu/how-to/spawn-subagents/).** A non-empty `delegates_to` gives an agent `spawn_subagent` over exactly those agents. Delegation nests (a cycle fails at startup), spawns run concurrently, and each gets its own card in the web UI.
-- **Composed on the spot.** When no declared role fits, `compose_subagent` builds a worker with exactly the capabilities a task needs, then discards it, and can run it in the background so a long task does not hold the conversation.
+- **Composed on the spot.** When no declared role fits, `compose_subagent` builds a worker with only the capabilities a task needs, then discards it, and can run it in the background so a long task does not hold the conversation.
 - **Effort per message.** The composer's **Think** picker or `/think` sets the reasoning effort for the messages you send, without touching `config.toml`.
 
 ### Memory and context
@@ -196,7 +196,7 @@ All state lives under `~/.kokua`:
 
 ## Extending Kokua
 
-Front ends and toolsets are plugins, discovered through the `kokua.frontends` and `kokua.toolsets` entry-point groups. Kokua's own register exactly the same way.
+Front ends and toolsets are plugins, discovered through the `kokua.frontends` and `kokua.toolsets` entry-point groups. Kokua's own register the same way.
 
 ```toml
 # in your package's pyproject.toml

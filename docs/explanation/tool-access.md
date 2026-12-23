@@ -58,13 +58,13 @@ treat them as pointers, not as their current state.)
 no agent with a list until a person writes its name there. The alternative, "everything is available
 unless excluded", fails open on growth: a new plugin, a new Kokua toolset, or a skill the assistant wrote
 would reach every agent, the researcher included, with nothing to notice the omission. (One agent can
-choose that growth on purpose, by declaring [`available = "all"`](#available-all-every-installed-toolset-still-declared);
+choose that growth by declaring [`available = "all"`](#available-all-every-installed-toolset-still-declared);
 the point is that it is chosen per agent, in the agent's own table, and never the default.) The worked example is
 AIMU 0.31.0, when the `fs` group gained `write_file` and `edit_file`. Had availability been "whatever
 `fs` holds", an upgrade alone would have given every agent declaring `fs` a capability nothing
 declared. Kokua instead split the group by reach into two toolsets, `fs` (reads) and `fs_write`
 (writes), so "read a file and do not write one" is something an agent's list can say. The
-`introspector` in [Add a sub-agent](../how-to/add-a-sub-agent.md) holds `fs` for exactly that reason.
+`introspector` in [Add a sub-agent](../how-to/add-a-sub-agent.md) holds `fs` for that reason.
 
 ### Parts: one toolset, granted narrower
 
@@ -200,7 +200,7 @@ worker can be handed the new script (see [what arrives mid-session](#what-arrive
 An entry that still matches nothing once its toolset is built, such as `mcp.add_mcp_servr`, refuses that
 build and every later one, so the toolset cannot be loaded until the entry is fixed and Kokua
 reloaded or restarted (approval lists are startup-only, and locked by default). That is failing
-closed on purpose: the alternative is a tool running ungated because its gate was misspelled. On a load,
+closed: the alternative is a tool running ungated because its gate was misspelled. On a load,
 the model reads the refusal as a `Could not load` result and you get the alert; a `compose_subagent`
 whose build is refused the same way answers `Could not compose`, naming the entry, with the same alert.
 With auto-approval enabled, `[security].never_auto_approve` entries naming a deferred toolset are
@@ -264,7 +264,7 @@ count, which is residency as the model experienced it.
 ### One agent, one context
 
 Shipping one agent that holds `web`, `fs`, `fs_write`, and `compute` puts everything those toolsets read
-into one context, beside everything they can do. That has three consequences:
+into one context, beside everything they can do. That has these consequences:
 
 - **A fetched page sits beside the tools.** Injected text in a page shares a context with `compute`,
   `fs_write`, `memory`, and `config`. The shipped approval policy keeps `run_command`, `execute_python`,
@@ -316,7 +316,7 @@ list. It is every registered toolset, in **trust order**, most trusted first:
 3. skills, one toolset per skill on disk;
 4. MCP servers, one toolset per `[[mcp.server]]`.
 
-Within each kind, toolsets keep the order they registered in. Three things are never in it:
+Within each kind, toolsets keep the order they registered in. The list never includes:
 
 - **An `entry_point_only` toolset, on any agent but the entry agent.** That is `skills` (the authoring
   tools), which a spawned worker cannot host, `lifecycle`, which a worker has no conversation to ask
@@ -591,7 +591,7 @@ An entry naming a toolset the agent defers that is not built yet (no agent holds
 is not a skill the entry agent already holds) is the one exception to "at startup": startup checks its shape, and the build checks the rest, refusing the toolset rather than letting it load ungated (see
 [What a load checks](#what-a-load-checks-approval-before-any-tool-is-callable)).
 
-With auto-approval off, `review` entries prompt you exactly as `confirm` ones do: turning it off never
+With auto-approval off, `review` entries prompt you the same way `confirm` ones do: turning it off never
 ungates a call. Unattended turns still deny every gated call, whichever list holds it, and the
 denial tells the model why (nobody is there to approve it, so carry on and report what it would have
 done), so a scheduled run does not retry a refused call or leave it out of its report.

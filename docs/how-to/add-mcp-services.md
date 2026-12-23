@@ -2,7 +2,7 @@
 
 Kokua connects to [MCP](https://modelcontextprotocol.io) servers, remote ones by URL and
 [local programs](#local-command-servers) it launches itself, and hands their tools to the agents that ask
-for them. There are two ways in: a `[[mcp.server]]` table in `config.toml`, connected at startup, or the
+for them. You add one with a `[[mcp.server]]` table in `config.toml`, connected at startup, or with the
 assistant's own `add_mcp_server` tool, called mid-conversation (remote servers only). Both end at the same
 place, and it is the step people miss:
 
@@ -255,7 +255,7 @@ nothing can name it even this session. To keep it, add a `[[mcp.server]]` table 
 `token_env` by hand, name the server in an agent's `available` list (or use an `"all"` agent), and
 restart.
 
-Two consequences of adding a server at runtime:
+When you add or remove a server at runtime:
 
 - **Finishing a runtime add takes a restart, and for an agent with a list, an edit too.** Since every
   server needs a name, the write derives one from the server's host (`broker.example.com` becomes
@@ -264,7 +264,7 @@ Two consequences of adding a server at runtime:
   behind always loads. Then:
   1. add that name (or rename it to something friendlier) to an agent's `available` list by hand, unless
      the agent you want declares `available = "all"`, which holds every configured server already.
-     `[agents.*]` is locked by default: `update_config` refuses the whole section, precisely so the
+     `[agents.*]` is locked by default: `update_config` refuses the whole section, so that the
      assistant cannot grant itself the capability it just connected;
   2. **restart Kokua**, because the namespace and the agent tables are both read only at startup.
 

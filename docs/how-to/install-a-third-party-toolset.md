@@ -1,7 +1,7 @@
 # Install a third-party toolset
 
-Every toolset Kokua ships arrives through the same seam a third party's package uses: the
-`kokua.toolsets` entry-point group. [jobme](https://github.com/saxman/jobme), a separate project that
+Every toolset Kokua ships arrives through the same extension point a third party's package
+uses: the `kokua.toolsets` entry-point group. [jobme](https://github.com/saxman/jobme), a separate project that
 tailors a resume and cover letter to a job posting and produces send-ready PDFs, is the first package
 outside this repository to register one, and it exercises this guide's every step: install, declare,
 configure, and, for its one expensive tool, gate. None of this is jobme-specific machinery; the same
@@ -139,7 +139,7 @@ restart before the running assistant reads it.
 ## Gate the expensive tool
 
 `tailor_application` runs the whole pipeline: several minutes, and real provider spend on every call.
-That is exactly what an approval policy exists for, so add it to `confirm` in `[assistant.tools]`
+That is what an approval policy exists for, so add it to `confirm` in `[assistant.tools]`
 (the default every agent without its own policy inherits; see [Tool access](../explanation/tool-access.md)).
 Declaring `confirm` replaces the default pair whole, so write out the entries you want to keep, and keep
 `review` too, or its entries stop being gated at all:
@@ -169,14 +169,14 @@ The consequence worth knowing before you lean on it: a proactive turn, meaning a
 anything else Kokua starts unprompted, auto-denies every gated tool outright, with no prompt raised
 anywhere. So a scheduled task that asks the assistant to tailor an application has that call denied
 every time; there is nobody at the keyboard for the approval to reach. That is not a limitation to route
-around: `tailor_application` takes an argument and spends money on every call, exactly the shape a gate
+around: `tailor_application` takes an argument and spends money on every call, the shape a gate
 exists to keep out of an unattended turn. Contrast `github_backup`'s `backup_kokua_state`, built
-deliberately to take no arguments so it can stay ungated and still run on a schedule; jobme's tool was
+to take no arguments so it can stay ungated and still run on a schedule; jobme's tool was
 never a candidate for that shape.
 
 ## Confirm it loaded
 
-Two checks, in order of directness:
+In order of directness:
 
 - `uv run kokua --list-toolsets | grep jobme` confirms the entry point resolved, and shows which group
   claimed the name.
@@ -194,7 +194,7 @@ is a quiet log line you could miss for weeks, and the other stops Kokua from sta
 
 ## jobme as a worked example
 
-Read jobme's own `kokua_toolset.py` for the far side of this seam: a `build(ctx)` that returns both
+Read jobme's own `kokua_toolset.py` for the other side of this interface: a `build(ctx)` that returns both
 tools unconditionally, `check_application_setup` reporting exactly what is missing rather than letting
 the model guess, and a `Toolset` declaration whose four `Setting`s are the ones shown above.
 
