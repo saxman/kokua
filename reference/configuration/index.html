@@ -3151,8 +3151,8 @@ check that could never pass would teach a script to ignore it. Each report names
 <p><strong>It builds nothing and writes nothing.</strong> No model client, no toolset, no session store, and no
 connection to an MCP server, so it answers with your model server down; and it never edits
 <code>config.toml</code>. There is no <code>--fix</code> and no migrate command: every line it reports is a decision about
-how much the assistant may do unasked, which is yours and not a rewrite's. A future release that drifts
-a config in a way a rewrite could fix is the point at which to reconsider that.</p>
+how much the assistant may do unasked, and that decision is yours. A future release that drifts
+a config in a way a rewrite could fix would be the time to reconsider that.</p>
 <p>What it cannot see, because it starts nothing, it says in its own output: whether an approval entry
 matches a tool of a toolset that loads on demand (those entries resolve at the build, see
 <a href="#an-entry-that-would-gate-nothing-fails-startup">An entry that would gate nothing fails startup</a>), any tool name
@@ -3169,7 +3169,7 @@ the card's recommendation for that one parameter, and a key you leave out keeps 
 <h2 id="what-happens-when-a-key-is-wrong">What happens when a key is wrong<a class="headerlink" href="#what-happens-when-a-key-is-wrong" title="Permanent link">&para;</a></h2>
 <p>An unknown key, an unknown section, or a wrong-typed value is a <strong>hard startup error</strong> naming the key.
 Kokua does not skip a line it cannot parse. A few keys that existed in earlier layouts are recognized
-specifically so the error can say where they moved to, rather than reporting them as unknown.</p>
+specifically so the error can say where they moved to.</p>
 <p><code>update_config</code> runs the same validation before it writes, so the assistant cannot save a value that
 would prevent the next startup. <code>[assistant].model</code> gets one extra check there that the file itself does
 not do: the string must resolve to a client this process could build, because a startup-only key written
@@ -3264,7 +3264,7 @@ assistant, because the shipped <code>security.*</code> pattern was the only thin
 </tr>
 <tr>
 <td><code>compute.command_env_passthrough</code></td>
-<td>lets the assistant name its own credentials for a <code>run_command</code> child to see; because the key is cold, that exposure is persistent, surviving into every later session rather than one command</td>
+<td>lets the assistant name its own credentials for a <code>run_command</code> child to see; because the key is cold, that exposure is persistent, surviving into every later session</td>
 </tr>
 <tr>
 <td><code>documents.embedding_model</code></td>
@@ -3278,10 +3278,10 @@ name, an unresolvable model, an unknown delegate, or a delegation cycle is refus
 than breaking your next launch. That check reads <code>config.toml</code> itself, not the copy this session started
 from, and reads both halves of it that startup reads: the agent tables and the <code>[assistant].agent</code>
 naming the entry agent. So two writes that each looked fine alone cannot add up to a file your next
-launch refuses. A <code>[agents.&lt;name&gt;.generation]</code> parameter gets a different check instead:
-the same type-and-range check <code>[assistant.generation]</code> gets, not a <code>validate_agents</code> dry run, since a bad
+launch refuses. A <code>[agents.&lt;name&gt;.generation]</code> parameter gets
+the same type-and-range check <code>[assistant.generation]</code> gets and skips the <code>validate_agents</code> dry run, since a bad
 <code>temperature</code> cannot break startup the way a bad delegate can. A flat agent key that carries a check of
-its own keeps it here too, on top of the dry run rather than instead of it, because the two answer
+its own keeps it here too, in addition to the dry run, because the two answer
 different questions: the dry run asks whether the whole file would still start, and a per-key check asks
 whether this one value is one the key accepts at all. So <code>thinking = "bogus"</code> and <code>max_iterations = 0</code>
 are both refused at the tool, where each used to be written and then refused by the next launch. Every
@@ -3289,7 +3289,7 @@ way in, the write is checked before it is saved; no check tells you the result i
 that it starts.</p>
 <p><code>[assistant].max_iterations</code> is not locked, so the assistant can raise or lower its own tool-loop cap
 there. That is deliberate, for the reason <code>[assistant].model</code> is unlocked: the key is startup-only, so
-no write escalates the session doing the writing, and what it moves is cost rather than reach.</p>
+no write escalates the session doing the writing, and the most it changes is cost.</p>
 <p><code>[[mcp.server]]</code> is not in the list and is not writable by <code>update_config</code> either way; it is appended by
 <code>add_mcp_server</code>, which connects the server as well as recording it. <code>[[documents.collection]]</code> is not in
 the list either, and <code>update_config</code> refuses it whatever the list says: a collection names a folder on disk
@@ -3384,7 +3384,7 @@ can change it (<code>qwen4:35b-a3b</code> is first in the Ollama catalog); set <
 <div class="language-toml highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"llamaserver:qwen3-8b.gguf@http://gpu-box:8080/v1"</span>
 </span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"openai-compat:my-model@http://gpu-box:9000/v1;tools,thinking"</span>
 </span></code></pre></div>
-<p>Both suffixes survive the <code>$AIMU_LANGUAGE_MODEL</code> route as well, which is worth stating because it is the
+<p>Both suffixes survive the <code>$AIMU_LANGUAGE_MODEL</code> route as well, which makes it the
 natural way to share one <code>config.toml</code> across machines that serve different models:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">AIMU_LANGUAGE_MODEL</span><span class="o">=</span><span class="s2">"ollama:qwen3.8:27b@http://gpu-box:11434"</span>
 </span></code></pre></div>
@@ -3440,8 +3440,8 @@ own effort vocabulary where the card declares one, so it is not always sent as w
 additionally selects the model card's instruct-mode sampling profile where the card specifies one (the
 Qwen 3.5, 3.8, and 4 cards do; most models have a single profile and are unaffected), because a model's thinking-mode and
 non-thinking-mode sampling defaults are usually different.</p>
-<p>An agent's declaration is resolved on "is it unset", not on truthiness, so <code>thinking = false</code> on an agent
-overrides a <code>"high"</code> default rather than being swallowed by it.</p>
+<p>An agent's declaration is resolved on "is it unset", so <code>thinking = false</code> on an agent
+overrides a <code>"high"</code> default.</p>
 <p>This key is not the last word: a single turn can ask for its own effort from the web composer's picker
 or the CLI's <code>/think</code>, beating whatever this key and an agent's own declaration resolve to for that turn
 alone. Nothing about the request is stored in <code>config.toml</code>; see
@@ -3458,14 +3458,14 @@ Default <code>"assistant"</code>.</p>
 Default <code>true</code>.</p>
 <h3 id="agent_cache_cap"><code>agent_cache_cap</code><a class="headerlink" href="#agent_cache_cap" title="Permanent link">&para;</a></h3>
 <p>Maximum per-conversation agents kept live in memory. Default <code>8</code>. An evicted agent rebuilds from
-persisted state on next access, so the cap bounds memory, not correctness.</p>
+persisted state on next access, so the cap bounds memory and loses nothing.</p>
 <h3 id="max_iterations"><code>max_iterations</code><a class="headerlink" href="#max_iterations" title="Permanent link">&para;</a></h3>
 <p>The tool-loop cap every agent runs under unless its own <code>[agents.&lt;name&gt;].max_iterations</code> overrides it:
 the most model calls one turn may make before AIMU stops the loop. Default <code>10</code>, which is also AIMU's
 own default, so leaving this unset changes nothing. The shipped <code>[agents.assistant]</code> sets its own <code>25</code>,
 because it does its own research and coding: one agent now spends its rounds searching, reading, running
 code, and loading its deferred toolsets (a round each), where a delegated turn used to get ten rounds on
-the delegator plus ten on the worker. A composed sub-agent runs on this key, not the assistant's <code>25</code>.</p>
+the delegator plus ten on the worker. A composed sub-agent runs on this key (the assistant's <code>25</code> is its own).</p>
 <div class="language-toml highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="k">[assistant]</span>
 </span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="n">max_iterations</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">10</span>
 </span></code></pre></div>
@@ -3473,10 +3473,10 @@ the delegator plus ten on the worker. A composed sub-agent runs on this key, not
 continuation nudge the loop injects after an empty turn. The one call it does not count is the forced
 wrap-up, which runs <em>after</em> the cap is reached with tools disabled, so an agent that hits the cap still
 gets to answer from what it gathered. That is why hitting the cap is not an error and nothing in the
-transcript is marked truncated: you get a thinner answer, not a failure. <a href="../../how-agents-work/the-turn-loop/">The turn
+transcript is marked truncated: you get a thinner answer. <a href="../../how-agents-work/the-turn-loop/">The turn
 loop</a> shows what that looks like in a captured run.</p>
 <p>Must be an integer of 1 or more. A <code>0</code> would be a loop that makes no model call at all, so it is a
-startup error rather than a silently useless setting.</p>
+startup error.</p>
 <p>Raise it for work that legitimately needs more rounds, which in practice means search: a worker that
 spends every round calling tools is the one still mid-investigation when the cap lands. Prefer raising it
 on the one agent that needs it, via the per-agent key below, over raising it here for everyone, since
@@ -3492,14 +3492,14 @@ the approval reviewer's, and the <code>/plan</code> critics'.</p>
 </span></code></pre></div>
 <p>It is a <em>stall</em> timeout, not a cap on the whole request. Kokua streams, and the timeout is applied to
 each read, so a long answer that keeps arriving never trips it. What it catches is a server that has
-stopped sending: the turn fails with a timeout error in the chat, instead of holding its conversation
-indefinitely, along with everything that waits for turns to finish (a reload, a restart, a settings
-save). The
+stopped sending: the turn fails with a timeout error in the chat. Without the timeout it would hold its
+conversation indefinitely, along with everything that waits for turns to finish (a reload, a restart, a
+settings save). The
 three calls that do not stream (a title, and the reviewer's and the critic's typed verdicts) receive
 nothing until the answer is complete, so for them it bounds the whole generation; their answers are a
 few words.</p>
 <p>Size it for the longest silence a healthy request has, which on a local model is the cold start plus
-the prefill of a long prompt: minutes, not seconds, before the first token. The default is the OpenAI and
+the prefill of a long prompt, which can take minutes before the first token. The default is the OpenAI and
 Anthropic SDKs' own, so the providers built on those SDKs (OpenAI, Anthropic, Gemini, and every
 OpenAI-compatible server) behave as before. Ollama's client has no default timeout, so on Ollama, <code>600</code>
 replaces waiting forever.</p>
@@ -3583,7 +3583,7 @@ it via <code>[security].locked_config_keys</code> to keep it fixed.</p>
 </tr>
 </tbody>
 </table>
-<p>There is no default for any of them, by design. <strong>Only the keys you
+<p>None of them has a default. <strong>Only the keys you
 set are sent.</strong> This tier sits above the model card's own tuned profile in AIMU's precedence chain, so a
 value set here replaces the card's recommendation for that one parameter and leaves the rest of the
 profile in force. Setting nothing keeps the whole profile.</p>
@@ -3592,8 +3592,8 @@ profile in force. Setting nothing keeps the whole profile.</p>
 <li><strong>A parameter the backend cannot take is dropped</strong>, with a warning naming where to set it instead
   (Ollama has no <code>min_p</code>; the Anthropic API has no penalties). A value that works locally therefore does
   not break a cloud model, it just stops applying. That warning goes only to the rotating log at
-  <code>data/logs/kokua.log</code> under your Kokua home, not to the chat or the terminal, so look there when a
-  parameter you set has no effect.</li>
+  <code>data/logs/kokua.log</code> under your Kokua home (it does not appear in the chat or the terminal), so look
+  there when a parameter you set has no effect.</li>
 <li><strong><code>max_tokens</code> and <code>context_length</code> are different knobs and they interact.</strong> <code>max_tokens</code> caps
   <em>generated</em> tokens; <code>context_length</code> sizes the whole window, which the prompt and the generated tokens
   share. With the window at 32768 and the cap at 4096, roughly 28k is left for the system prompt, the
@@ -3607,7 +3607,7 @@ profile in force. Setting nothing keeps the whole profile.</p>
   key is dropped with a warning naming that remedy.</li>
 <li><strong><code>context_length</code> has a second job, and it applies on every backend.</strong> A spawned sub-agent compacts
   what each of its requests sends to fit the window declared for it, so a long delegation bounds what it
-  sends instead of failing once the window fills. It masks first: its oldest tool results (then images,
+  sends and keeps working once the window fills. It masks first: its oldest tool results (then images,
   then its own replies) are replaced in place by a note naming each message, so it still sees which pages
   it fetched, and the note names <code>get_message</code>, a tool the worker carries whenever it compacts, to read a
   result back from its own history. Only if the notes alone do not fit does it drop whole messages, oldest
@@ -3719,7 +3719,7 @@ alone. The reviewer can only approve; there is no deny verdict (see
 <a href="../../explanation/auto-approval/">Auto-approval</a>).</p>
 <p>The default entries are the tools that act with this process's privileges: <code>fs_write</code>'s tools name the
 path, and <code>compute.execute_python</code> and <code>compute.run_command</code> name their own target. The writers are
-gated for a reason worth stating, because leaving them out would have been the quiet mistake:
+gated too, because leaving them out would be an easy mistake to miss:
 the shipped assistant holds <code>run_command</code>, which is gated because a shell can write a file. An ungated
 <code>write_file</code> beside it is the same outcome by a shorter route, so the gate would have been approving the
 long way round and waving the short one through.</p>
@@ -3834,7 +3834,7 @@ agents do not declare <code>lifecycle</code>):</p>
 </span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="w">    </span><span class="s2">"lifecycle"</span><span class="p">,</span>
 </span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="p">]</span>
 </span></code></pre></div>
-<p>The first four are the tools that change what may act <em>later</em> rather than acting once, so the arguments a
+<p>The first four are the tools that change what may act <em>later</em>, so the arguments a
 review was about stop constraining anything the moment the write lands. A waved <code>update_config</code> can
 widen this very list, a waved <code>add_skill_script</code> writes a script that becomes a tool the next turn can
 call, a waved <code>add_mcp_server</code> adds a whole source of tools, and a waved <code>add_document_collection</code> grants
@@ -3846,7 +3846,7 @@ moment, and the approval prompt does not show the file.</p>
 error saying so, and so is an entry here that matches no tool at all: a floor holding nothing back is
 the same silent gap a gate matching nothing is. (An entry on a toolset nobody has built yet, such as
 <code>mcp.add_mcp_server</code> while <code>mcp</code> waits to be loaded, has only its shape checked at startup; a misnamed
-tool there refuses that toolset's build instead, which fails just as closed.) Both checks run only when the gate is enabled, which is worth knowing, because it means a
+tool there refuses that toolset's build instead, which fails just as closed.) Both checks run only when the gate is enabled, so a
 typo in this list sits unreported until the day you switch the gate on (nothing reads the list before
 then, so there is nothing for it to fail to hold back). Startup-only, and locked by default under
 <code>security.*</code>, so only a hand-edit changes it. Emptying it is a hand-edit you may make, and what it buys
@@ -3868,12 +3868,12 @@ always locked against <code>update_config</code> regardless of its own value. Se
 <a href="#who-may-change-which-key">Who may change which key</a> for the pattern forms and what each shipped
 pattern is holding back. Later releases have added patterns to this default, which an existing file
 never got; <a href="#checking-a-file"><code>kokua config check</code></a> names the ones yours is missing, counting a broader
-pattern you already wrote as covering a narrower one. A pattern that could never match anything is a
-hard startup error rather than a line that silently locks nothing, and two checks decide that.</p>
+pattern you already wrote as covering a narrower one. A pattern that could never match anything would
+silently lock nothing, so it is a hard startup error. Two checks decide that.</p>
 <p>The first is the pattern's shape: a bare <code>display</code> with no dot, whitespace at either end of the pattern,
 an empty segment (<code>agents.</code>), a <code>*</code> sharing a segment with other characters (<code>agent*.tools</code>), or a <code>*</code>
 anywhere but the last segment (<code>*.*</code>, <code>agents.*.*</code>) all fail. The second is its vocabulary, read off the
-schema this install actually has, so it knows the sections your installed toolsets contribute as well as
+schema this install has, so it knows the sections your installed toolsets contribute as well as
 Kokua's own. The first segment must be a real section, which is what refuses <code>agnets.*</code> and, since TOML
 keys are case-sensitive, <code>Agents.*</code>. An exact <code>&lt;section&gt;.&lt;key&gt;</code> in a section whose keys are known must
 name one of them, which is what refuses <code>security.never_auto_approv</code> while accepting
@@ -3926,7 +3926,7 @@ reviewer whose token cost is not counted).</p>
 <td><code>timeout_seconds</code></td>
 <td>number &gt; 0</td>
 <td><code>10</code></td>
-<td>past this, the review escalates rather than being waited on</td>
+<td>past this, the review stops waiting and escalates to you</td>
 </tr>
 <tr>
 <td><code>max_per_turn</code></td>
@@ -3938,8 +3938,8 @@ reviewer whose token cost is not counted).</p>
 </table>
 <p>Name more than one reviewer and <strong>all of them must agree</strong>: they are asked in order, and the first
 withheld answer ends the round, so a quorum costs every reviewer only when the ones before it agreed.</p>
-<p><code>review</code> entries are checked at startup, and a fault in either check is a hard error rather than a
-warning, for the reason every control in <code>[security]</code> is: the symptom of a broken gate is the absence of
+<p><code>review</code> entries are checked at startup, and a fault in either check is a hard error,
+for the reason every control in <code>[security]</code> is: the symptom of a broken gate is the absence of
 a symptom. A <code>review</code> entry must name something that exists (a dead entry fails startup whether
 auto-approval is on or off), and, when <code>enabled = true</code>, it must not name anything
 <a href="#never_auto_approve"><code>never_auto_approve</code></a> holds back. Enabling the gate with no reviewer, or with no
@@ -3947,7 +3947,7 @@ auto-approval is on or off), and, when <code>enabled = true</code>, it must not 
 With <code>enabled = false</code> a <code>review</code> entry prompts you, so switching this table off never ungates a
 call.</p>
 <p>The shipped <code>review</code> list names both <code>compute</code> execution tools, and leaving <code>execute_python</code> out would
-have been the incoherent choice rather than the cautious one. <code>run_command</code> is a shell, so <code>python3 -c</code>
+not have been more cautious. <code>run_command</code> is a shell, so <code>python3 -c</code>
 from there runs Python with no restrictions at all; excluding the Python tool withholds nothing and only
 routes the same capability through the less contained of the two. <code>execute_python</code> runs in a subprocess
 under a timeout, with an import allowlist and restricted builtins that put <code>os</code>, <code>subprocess</code>, and even
@@ -3957,7 +3957,7 @@ narrow that list, <code>run_command</code> is the entry to drop.</p>
 is <strong>attempted</strong>, not when one approves. A model retrying the same rejected call cannot collect one approval per attempt, and a loop
 that keeps being escalated stops costing reviews after the tenth. Each reactive turn gets its own
 budget, so one conversation's loop cannot spend another's. The default is sized for a turn that
-delegates: a sub-agent spends from its turn's budget rather than opening its own, so one shell-heavy
+delegates: a sub-agent spends from its turn's budget, so one shell-heavy
 worker can use up a small allowance by itself, and every later gated call in that turn then asks you
 as if auto-approval were off.</p>
 <p>An unattended turn (a scheduled task, anything the assistant starts unprompted) is never auto-approved.
@@ -3973,12 +3973,12 @@ what another agent's <code>delegates_to</code> names, and what <code>spawn_subag
 <p>A name you write by hand is any TOML key, quoted where it has to be. A name <code>update_config</code> writes is
 narrower, letters, digits, hyphens, and underscores, so the section the tool reports is the section that
 reaches the file: anything else would be quoted on the way in and land under a name you could not name
-again. <code>agents.*</code> is refused for that reason and one more, being the wildcard a lock pattern covers the
-whole section with rather than an agent.</p>
+again. <code>agents.*</code> is refused for that reason and one more: it is the wildcard a lock pattern uses to
+cover the whole section.</p>
 <p><strong>Two names are refused outright: <code>user</code> and <code>everyone</code>.</strong> An agent's name is also the address a message
 typed mid-turn is sent to, and those two already mean something there: <code>user</code> is the user's own address,
-and <code>everyone</code> reaches every run. An agent declared under either would collide rather than merely
-confuse, so it is refused twice over: <code>update_config</code> refuses the write when it is attempted, because it
+and <code>everyone</code> reaches every run. An agent declared under either would collide with that
+address, so it is refused twice over: <code>update_config</code> refuses the write when it is attempted, because it
 dry-runs the same startup check, and a config that reaches the file some other way (a hand edit) is
 refused at startup, naming the agent to rename.</p>
 <p><strong>This whole section is locked by default.</strong> See <a href="#who-may-change-which-key">who may change which key</a>
@@ -4039,16 +4039,16 @@ for what removing <code>agents.*</code> from <code>[security].locked_config_keys
 disagree with it. The agent gets a <code>spawn_subagent(agent_type, task)</code> tool offering exactly the agents it
 names, each built from its own table. The graph must be acyclic.</p>
 <p>A worker's gated tool calls are judged by the worker's own approval policy (see
-<a href="#agentsnametools"><code>[agents.&lt;name&gt;.tools]</code></a>) and routed to you, not run unattended.</p>
+<a href="#agentsnametools"><code>[agents.&lt;name&gt;.tools]</code></a>) and routed to you.</p>
 <h3 id="model-thinking-generation-max_iterations"><code>model</code>, <code>thinking</code>, <code>generation</code>, <code>max_iterations</code><a class="headerlink" href="#model-thinking-generation-max_iterations" title="Permanent link">&para;</a></h3>
 <p>All four are resolved per agent and <strong>never inherited down the delegation graph</strong>: a delegator that pins
 a big model, reasons hard, runs cold, or loops longer does not drag its workers along. A worker declaring
 nothing runs on the <code>[assistant]</code> defaults like every other undeclared agent.</p>
 <p>An agent's <code>model</code> is the same string <a href="#model"><code>[assistant].model</code></a> is, suffixes included: a worker can
-be pinned to its own endpoint, or to the same remote server the assistant uses. Worth stating because the
+be pinned to its own endpoint, or to the same remote server the assistant uses. The
 two are checked by different code (a worker's is parsed at startup, <code>[assistant].model</code> by building a
-throwaway client), so a reader has no way to tell from the code alone that they accept the same thing.</p>
-<p><code>generation</code> merges per key rather than table for table, so an agent that wants only a colder temperature
+throwaway client), so the code alone does not show that they accept the same thing.</p>
+<p><code>generation</code> merges per key, so an agent that wants only a colder temperature
 keeps the default's context length.</p>
 <div class="language-toml highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="k">[agents.researcher]</span>
 </span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="n">description</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Research specialist: gather and verify information from the web."</span>
@@ -4217,8 +4217,8 @@ inherits <a href="#assistanttools"><code>[assistant.tools]</code></a>'s pair. A 
 merges with it, because loosening a control is allowed as well as tightening one. The foot-gun is that
 writing <code>confirm = ["fs_write"]</code> to add a gate also drops the default's other entries and empties
 <code>review</code>; <code>kokua agents</code> prints each agent's resolved lists and which table they came from, and startup
-logs one summary line per agent (printed too when the run logs at DEBUG), so the result is visible rather
-than inferred.</p>
+logs one summary line per agent (printed too when the run logs at DEBUG), so you can check the result
+directly.</p>
 <p>Entries are checked against this agent's own <code>available</code> list, so an agent cannot gate (or claim to
 gate) a capability it does not hold. A composed worker has no table and always uses the
 <a href="#assistanttools"><code>[assistant.tools]</code></a> pair. Agent names may not contain <code>:</code> or <code>[</code>, which the gate
@@ -4282,9 +4282,9 @@ standard it is held to. Three names are consumed today, and each is optional:</p
 </tr>
 </tbody>
 </table>
-<p>So a table here is an override, not something you must restate to keep a default. <code>[reviewers.approval]</code>
+<p>So a table here is optional: write one only to override the default. <code>[reviewers.approval]</code>
 is the exception and says why in its own error: a security reviewer with no stated standard reviews
-nothing, so its <code>system_message</code> is required rather than defaulted. The shipped <code>config.example.toml</code>
+nothing, so its <code>system_message</code> is required. The shipped <code>config.example.toml</code>
 declares that one, with the gate off.</p>
 <table>
 <thead>
@@ -4323,8 +4323,8 @@ declares that one, with the gate off.</p>
 </tbody>
 </table>
 <p>Three of those resolve against the <code>[assistant]</code> tiers exactly as an agent's do: <code>model</code> on "is it
-set", <code>thinking</code> on "is it unset" (so <code>thinking = false</code> is a real declaration rather than one an <code>or</code>
-would swallow), and <code>generation</code> merged key by key, so a reviewer that wants only a colder temperature
+set", <code>thinking</code> on "is it unset" (so <code>thinking = false</code> counts as a declaration), and <code>generation</code> merged key
+by key, so a reviewer that wants only a colder temperature
 keeps the default's context length. See <a href="#model"><code>[assistant].model</code></a> for what a model string may
 carry, including the endpoint suffix and the way a bare <code>provider:model</code> here drops an endpoint pinned
 there.</p>
@@ -4337,7 +4337,7 @@ where <code>anthropic:claude-haiku-4-5</code> (AIMU's) resolves. An undeclared <
 it inherits <code>[assistant].model</code>, which is validated on its own path when it is set.</p>
 <p><code>system_message</code> is the one that does <strong>not</strong> fall back to <code>[assistant].system_message</code>, and the
 difference is deliberate. An undeclared prompt leaves it empty, and what empty means is the consumer's
-to decide rather than this file's: the <code>/plan</code> critics substitute their own shipped standard, and the
+to decide: the <code>/plan</code> critics substitute their own shipped standard, and the
 approval gate refuses to start. An agent's opener describes a persona, where a reviewer's describes a
 standard, and there is no sensible standard to inherit from an assistant's own greeting.</p>
 <p><code>description</code> is read by nobody: it is a label for whoever opens this file, which is why a reviewer's
@@ -4551,7 +4551,7 @@ Locked by default.</p>
 <p>Process-level: a <code>/reload</code> keeps the running value, and only <code>/restart</code> applies a new one, writing its
 outcome note to the new location.</p>
 <p>To move the whole tree including <code>config.toml</code>, set <code>$KOKUA_HOME</code> instead. That one is an environment
-variable rather than a setting because the config file lives inside it, so it has to resolve before the
+variable because the config file lives inside it, so it has to resolve before the
 file can be read.</p>
 <h2 id="frontend"><code>[frontend]</code><a class="headerlink" href="#frontend" title="Permanent link">&para;</a></h2>
 <h3 id="name"><code>name</code><a class="headerlink" href="#name" title="Permanent link">&para;</a></h3>
@@ -4654,12 +4654,11 @@ from. At <code>DEBUG</code> that same capture includes the SDK's protocol-level 
 <p>Three properties worth understanding before enabling it:</p>
 <ul>
 <li><strong>The recipient is locked.</strong> Kokua passes these settings to the script's environment and the script has
-  no recipient flag, so it can only ever mail <code>to</code>. That is also why <code>to</code> is locked by default: it is
-  the whole guarantee.</li>
+  no recipient flag, so it can only ever mail <code>to</code>. That is also why <code>to</code> is locked by default.</li>
 <li><strong>Sending is ungated.</strong> There is no per-send confirmation, because a scheduled or proactive turn has no
   one to ask and auto-denies gated tools. The recipient lock is what makes that safe.</li>
 <li><strong>The password is never in this file.</strong> It is read from <code>$KOKUA_EMAIL_PASSWORD</code>, and a <code>password</code> key
-  here is an unknown-key error rather than a working shortcut. For Gmail or Google Workspace, use an App
+  here is an unknown-key error. For Gmail or Google Workspace, use an App
   Password. The script sends nothing, and says so, unless <code>host</code> and <code>to</code> are set <em>and</em> that variable is
   present.</li>
 </ul>
@@ -4722,7 +4721,7 @@ installed toolsets). Its turn is unattended, so every call the calling agent's a
 <code>confirm</code> or <code>review</code> entry, in <code>[assistant.tools]</code> or the agent's own tools table) is denied rather than
 prompted, in the entry agent and in any worker it delegates to or composes. Give a task
 work its agent can finish unattended. The assistant's <code>get_scheduled_task</code> reports what a task can reach,
-read from the configuration as it stands, so ask it rather than guess.</p>
+read from the configuration as it stands, so ask it.</p>
 <div class="language-toml highlight"><pre><span></span><code><span id="__span-21-1"><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="k">[scheduling.task.morning-brief]</span>
 </span><span id="__span-21-2"><a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="n">prompt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Summarize my calendar and any unread mail, and flag anything that needs a reply today."</span>
 </span><span id="__span-21-3"><a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a><span class="n">schedule</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">type</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"daily"</span><span class="p">,</span><span class="w"> </span><span class="n">at</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"09:00"</span><span class="w"> </span><span class="p">}</span>
@@ -4787,8 +4786,7 @@ revision, including each intermediate version, which overrides <code>result_revi
 <p><strong>Which model each critic runs on, and the standard it holds a plan to, are yours to set.</strong> Both flags
 above turn on a reviewer whose persona comes from <a href="#reviewersname"><code>[reviewers.&lt;name&gt;]</code></a>:
 <code>[reviewers.plan]</code> for <code>plan_review_agent</code>, <code>[reviewers.result]</code> for <code>result_review</code>. Leave either
-table undeclared and planning's own shipped prompt applies, so a table there is an override rather than
-something you must write to keep the default. This is the place to give a critic a stronger (or
+table undeclared and planning's own shipped prompt applies. This is the place to give a critic a stronger (or
 cheaper) model than the agent it is reviewing, and the place to read the standard your plan was
 rejected against.</p>
 <h2 id="capabilities"><code>[capabilities]</code><a class="headerlink" href="#capabilities" title="Permanent link">&para;</a></h2>
@@ -4859,7 +4857,7 @@ different repository's privacy, so a repointed key fails with a message naming b
 gone. The next backup then clones the new repository from scratch, carrying none of the old
 repository's history with it.</p>
 <p>The push token is <strong>not</strong> a config key. It is read from the <code>GITHUB_BACKUP_TOKEN</code> environment variable,
-fixed rather than named in <code>config.toml</code>, so that repointing <code>repo</code> (which <code>update_config</code> can do unless
+a name <code>config.toml</code> cannot change, so that repointing <code>repo</code> (which <code>update_config</code> can do unless
 you lock the key yourself with <code>"github_backup.repo"</code> in <a href="#locked_config_keys"><code>locked_config_keys</code></a>, as
 the shipped list locks only two toolset keys, <code>compute.command_env_passthrough</code> and
 <code>documents.embedding_model</code>) can never widen the capability past whatever repository that one
@@ -4902,14 +4900,14 @@ launcher-started service is wherever the launcher happened to be, not anything u
 <code>PATH</code>, <code>HOME</code>, the locale and temp variables, and <code>SHELL</code>, <code>TERM</code>, <code>TZ</code>, <code>USER</code>, <code>LOGNAME</code>. Nothing
 else, API keys included, which is what stops <code>run_command("env")</code> lifting a credential into the model's
 context on a machine whose launcher sources a <code>.env</code>. That default also makes <code>gh</code>, <code>ssh</code>, and
-<code>git push</code> over ssh fail, which is a policy rather than a bug, so naming <code>SSH_AUTH_SOCK</code> or <code>GH_TOKEN</code>
+<code>git push</code> over ssh fail on purpose, so naming <code>SSH_AUTH_SOCK</code> or <code>GH_TOKEN</code>
 here is how you grant one back. Whitespace around a name is ignored and empty segments are dropped, so a
 trailing comma is harmless. A name that is unset in Kokua's own environment produces no variable at all
 rather than an empty one.</p>
 <p>Not hot: the value is read when an agent is built, so a change needs a restart. <code>run_command</code> is in the
 shipped <code>[assistant.tools].review</code> as <code>compute.run_command</code>, so a command reaches you for approval
 (or a reviewer, if auto-approval is on) before it runs, including one a sub-agent asked for, since a
-worker's gated calls are judged by its own policy rather than running unattended.</p>
+worker's gated calls are judged by its own policy.</p>
 <p><strong>Neither execution tool is a sandbox.</strong> They buy a hard timeout, crash isolation, and no parent
 environment variables. The process-group kill only fires on timeout or on interruption: a command that
 returns normally is not waited on beyond its own exit, so <code>run_command("./build.sh &gt; log 2&gt;&amp;1 &amp;")</code> can
@@ -4957,8 +4955,8 @@ parts. Both keys are startup-only: they decide how every collection's index is b
 <p><strong><code>embedding_model</code></strong> is any embedding model AIMU can build, as a <code>provider:model_id</code> string. The default
 runs locally: nothing is fetched at startup, and the first search downloads the model (about 440 MB)
 while indexing begins in the background, so early searches say their results may be incomplete. Set it to
-<code>""</code> to search by keyword alone: no model, no download, and no vectors. The model's libraries load on
-the first search too, not at startup, so the first search can take noticeably longer (seconds for an
+<code>""</code> to search by keyword alone: no model, no download, and no vectors. The model's libraries also load on
+the first search, so the first search can take noticeably longer (seconds for an
 <code>hf:</code> model). A string naming no provider fails when the documents toolset is first built. Any other
 string AIMU cannot build as an embedding model (an unknown provider, a missing <code>[hf]</code> extra) is found
 on the first search instead: search runs by keyword, one alert names the value and both fixes, and the
@@ -5091,7 +5089,7 @@ named after a toolset is how <em>any</em> toolset ships its settings, including 
 <li>Each key is one <code>Setting</code> declared on the toolset, carrying its type, its default, and whether it is
   hot. Being flagged hot <em>is</em> what makes it hot; there is no second list.</li>
 <li>Keys are read only when some agent declares the toolset, but they are validated whichever way, so a
-  typo in a section for a toolset no agent holds still fails startup rather than waiting to surprise you.</li>
+  typo in a section for a toolset no agent holds still fails startup.</li>
 <li>A section whose toolset is installed but which <strong>no agent declares</strong> produces a startup warning: its
   settings are read by nobody, which is otherwise silent until you notice a flag doing nothing. A
   section no installed toolset owns at all is the ordinary unknown-key error.</li>
@@ -5149,7 +5147,7 @@ path is the profile.</p>
 </tr>
 <tr>
 <td><code>GITHUB_BACKUP_TOKEN</code></td>
-<td>push token for <a href="#github_backup"><code>[github_backup]</code></a>. Fixed here rather than a config key, so a repointed <code>repo</code> can't widen the capability past what the token already writes</td>
+<td>push token for <a href="#github_backup"><code>[github_backup]</code></a>. Read only from the environment, so a repointed <code>repo</code> can't widen the capability past what the token already writes</td>
 </tr>
 <tr>
 <td><code>AIMU_LANGUAGE_MODEL</code></td>
@@ -5171,7 +5169,7 @@ reference</a>.</p>
 <p>Reading images needs no variable, only a vision-capable model. The assistant reads what you attach
 through the web UI (upload or paste) or the CLI's <code>/attach &lt;path&gt;</code>. Uploaded and generated images are
 stored under <code>data/images</code> and served by the web UI at <code>/images</code>; a conversation keeps only a small
-reference, not inline data.</p>
+reference to each.</p>
 <p>Reading a document needs no variable either. The web UI's paperclip also takes a PDF, <code>.txt</code>, or <code>.md</code>
 file, and so does the CLI's <code>/attach &lt;path&gt;</code>; the model receives its text as part of your message, so it
 works with any model and any agent. One message carries at most 40,000 characters of document text (a
