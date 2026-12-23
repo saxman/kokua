@@ -171,7 +171,7 @@ every other lock. Note how narrow that is: only this key, not the `[security]` s
 `locked_config_keys = ["email.to"]` and `[security].never_auto_approve` becomes writable by the
 assistant, because the shipped `security.*` pattern was the only thing that was locking it.
 
-Everything else is yours to remove, and here is what removing each shipped pattern actually permits:
+Everything else is yours to remove, and here is what removing each shipped pattern permits:
 
 | Pattern | Removing it |
 | --- | --- |
@@ -323,7 +323,7 @@ Qwen 3.5, 3.8, and 4 cards do; most models have a single profile and are unaffec
 non-thinking-mode sampling defaults are usually different.
 
 An agent's declaration is resolved on "is it unset", not on truthiness, so `thinking = false` on an agent
-genuinely overrides a `"high"` default rather than being swallowed by it.
+overrides a `"high"` default rather than being swallowed by it.
 
 This key is not the last word: a single turn can ask for its own effort from the web composer's picker
 or the CLI's `/think`, beating whatever this key and an agent's own declaration resolve to for that turn
@@ -370,7 +370,7 @@ continuation nudge the loop injects after an empty turn. The one call it does no
 wrap-up, which runs *after* the cap is reached with tools disabled, so an agent that hits the cap still
 gets to answer from what it gathered. That is why hitting the cap is not an error and nothing in the
 transcript is marked truncated: you get a thinner answer, not a failure. [The turn
-loop](../how-agents-work/the-turn-loop.md) shows what that looks like in a real run.
+loop](../how-agents-work/the-turn-loop.md) shows what that looks like in a captured run.
 
 Must be an integer of 1 or more. A `0` would be a loop that makes no model call at all, so it is a
 startup error rather than a silently useless setting.
@@ -460,7 +460,7 @@ Sampling and length parameters for every agent, each overridable per key by an a
 | `max_tokens` | integer | at least 1 |
 | `context_length` | integer | at least 1 |
 
-There is no default for any of them, and that is the design rather than an omission. **Only the keys you
+There is no default for any of them, by design. **Only the keys you
 set are sent.** This tier sits above the model card's own tuned profile in AIMU's precedence chain, so a
 value set here replaces the card's recommendation for that one parameter and leaves the rest of the
 profile in force. Setting nothing keeps the whole profile.
@@ -634,8 +634,8 @@ Gating is by tool name at call time, resolved per agent: the gate an agent's cal
 to that agent's own policy, so a worker's gated call is routed to you under the worker's policy, not the
 delegator's. The prefix is a declaration vocabulary that startup resolves down to tool names; it is not
 a discriminator at the moment of the call. Note the flip side, which is easy to misread: there is no
-privilege tier among agents. An agent whose table declares `config` really does get `update_config`, and
-one declaring `compute` really does get `execute_python`. Your hand-edit is the consent, and the policy is
+privilege tier among agents. An agent whose table declares `config` does get `update_config`, and
+one declaring `compute` does get `execute_python`. Your hand-edit is the consent, and the policy is
 the gate at call time.
 
 ### An entry that would gate nothing fails startup
@@ -799,7 +799,7 @@ a symptom. A `review` entry must name something that exists (a dead entry fails 
 auto-approval is on or off), and, when `enabled = true`, it must not name anything
 [`never_auto_approve`](#never_auto_approve) holds back. Enabling the gate with no reviewer, or with no
 `review` entry in any policy, is refused the same way, each with the config fix in the message.
-With `enabled = false` a `review` entry simply prompts you, so switching this table off never ungates a
+With `enabled = false` a `review` entry prompts you, so switching this table off never ungates a
 call.
 
 The shipped `review` list names both `compute` execution tools, and leaving `execute_python` out would
@@ -846,7 +846,7 @@ dry-runs the same startup check, and a config that reaches the file some other w
 refused at startup, naming the agent to rename.
 
 **This whole section is locked by default.** See [who may change which key](#who-may-change-which-key)
-for what removing `agents.*` from `[security].locked_config_keys` actually permits.
+for what removing `agents.*` from `[security].locked_config_keys` permits.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
@@ -899,7 +899,7 @@ context_length = 131072
 
 A model string AIMU cannot resolve fails startup naming the table it came from.
 
-`max_iterations` follows that rule too, and it is worth spelling out. An assistant that declares
+`max_iterations` follows that rule too. An assistant that declares
 `max_iterations = 40` does not hand 40 to the workers it delegates to; each of them gets its own
 declaration if it has one, and `[assistant].max_iterations` otherwise. So raising a delegator's cap
 buys the delegator more rounds of *delegating*, not more rounds inside each worker. To give a worker a
@@ -1101,8 +1101,8 @@ there.
 
 A declared `model` is validated at startup, exactly as an agent's is: a name AIMU's catalogue does not
 know fails there, naming the table (`[reviewers.<name>].model`), rather than surfacing later as "the
-reviewer could not be reached" on the first gated call or plan review it is asked to do. This is a trap
-worth naming concretely, because it is easy to hit: a provider's model catalogue here is AIMU's own
+reviewer could not be reached" on the first gated call or plan review it is asked to do. This trap is
+easy to hit: a provider's model catalogue here is AIMU's own
 short id, not the dated id its API uses, so `anthropic:claude-haiku-4-5-20251001` (the API's id) fails
 where `anthropic:claude-haiku-4-5` (AIMU's) resolves. An undeclared `model` is never checked here, since
 it inherits `[assistant].model`, which is validated on its own path when it is set.

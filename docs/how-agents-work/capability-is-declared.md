@@ -18,7 +18,7 @@ nobody wrote down what the set is.
 There is a second cost, less alarming and more constant. Every tool an agent holds is described to the
 model on every round of every turn ([Tool calling](tool-calling.md)), so an unused capability is paid
 for on each call out of the same [context window](context-and-memory.md#the-idea) the conversation is
-competing for, and it makes the model's choice harder rather than easier. Reach and cost push the same
+competing for, and it makes the model's choice harder. Reach and cost push the same
 way.
 
 The alternative is to declare. An agent's capability is a list a person wrote, and installing something
@@ -26,8 +26,7 @@ puts it within reach of that list rather than into the agent's hands. Adding a c
 steps instead of one: install it, then name it. What you get back is that the question "what can this
 thing do?" has an answer you read in one place, instead of one you derive from a dependency tree.
 
-Two properties decide whether declaring is worth the extra step, and both are about failure rather than
-philosophy. A declared name that resolves to nothing has to be a loud error and never a silently
+Two properties decide whether declaring is worth the extra step, and both are about failure. A declared name that resolves to nothing has to be a loud error and never a silently
 shorter list, because a typo that quietly removes a capability is indistinguishable from a model that
 chose not to use one. And the declaration has to be *per agent*, since the reason to run more than one
 agent is that they should reach different things.
@@ -38,8 +37,8 @@ it cannot do the thing you installed last week. That failure looks like a bad mo
 missing line of configuration, which is why a system that declares capability needs a command that
 prints what is installed, separately from what is held.
 
-No real system's rule is absolute. The honest
-move is to name the exceptions out loud rather than to state the rule and quietly break it, and a
+In practice, no system's rule is absolute. The better
+course is to name the exceptions out loud rather than to state the rule and quietly break it, and a
 defensible exception is one bounded in time, or one entered through the rule itself.
 
 ## Watch it
@@ -98,8 +97,8 @@ own docstring says it lists everything installed on this machine **whether or no
 it**, and the model presented the result as "Here are my capabilities". Of the entries above, `fs`,
 `compute`, `web`, `audio`, `speech`, `image`, `transcription`, and `aimu_agents` are not in this
 assistant's declared list at all. It cannot call any of their tools directly. It can reach some of them
-another way, by composing a worker for one task, which is the second exception named below and is a
-real route, not a technicality. But the catalogue is not the holdings, and nothing in a catalogue makes
+another way, by composing a worker for one task, which is the second exception named below and a
+route that works. But the catalogue is not the holdings, and nothing in a catalogue makes
 a capability yours.
 
 Then the request it cannot satisfy:
@@ -137,12 +136,12 @@ The model checks (`There's no mail tool or SMTP sender in my built-in tools`), g
 the `[email]` section of the configuration file it can read, and lands in the right place: it holds no
 tool that sends mail, so it says so and offers something it can do instead.
 
-Two honest points about that. This is the model behaving well, and the mechanism does not depend on it
+Two points about that. This is the model behaving well, and the mechanism does not depend on it
 behaving well: had it emitted `send_email(...)` anyway, that request would have matched no tool in the
 set this agent holds, and dispatch answers an unknown name with an error message rather than a call.
 Refusal by declaration happens whether or not the model cooperates.
 
-And the capability genuinely exists. Kokua can send you email through the `email-report` skill, over
+And the capability does exist. Kokua can send you email through the `email-report` skill, over
 the `[email]` settings the model half-remembered. In this run the skill was not installed and no
 agent's table named it, so it was not in the registry, not in the catalogue, and not in reach of any
 composition. Installed and declared are two different states, and this transcript is what the gap
@@ -214,7 +213,7 @@ Its sibling asserts the other direction, and a third asserts that the entry-poin
 and `TOOLSET.name` all agree, since `register` keys on the last of those while the key feeds only a
 provenance label. A mismatch would otherwise register a real toolset under a name nobody wrote.
 
-**Three documented exceptions, named rather than glossed.**
+**Three documented exceptions.**
 
 *`delegates_to` grants a tool the `available` list does not name.* A non-empty `delegates_to` earns the
 agent `spawn_subagent(agent_type, task)` over exactly the agents it names, built by

@@ -14,7 +14,7 @@ reply is an answer, the turn is over. If the reply instead requests one or more 
 each result to the conversation as a new message, and send the whole conversation again. Repeat.
 
 So one turn is not one model call. It is as many calls as the model asks for, and the model decides how
-many simply by continuing to ask. A person sees one question and one answer; underneath, that
+many by continuing to ask. A person sees one question and one answer; underneath, that
 answer may have cost four round trips, each one carrying everything that came before it.
 
 What ends a turn, naturally, is the model not asking for anything more. That is the only stopping
@@ -26,7 +26,7 @@ it.
 
 That is why the caller imposes a cap of its own, and why the cap is usually a count of model calls
 rather than a clock. A loop like this is never hung: it is making progress it cannot use, as fast as
-the hardware allows. A timeout would cut off a slow, honest, four-round answer and let a fast,
+the hardware allows. A timeout would cut off a slow, productive, four-round answer and let a fast,
 useless one run longer.
 
 The subtle part is what happens when the cap is hit, because "stop and return nothing" converts a slow
@@ -78,7 +78,7 @@ request would leave no trace here at all.
 3. **Round three.** The model asks for nothing. It writes an answer, and the turn ends there, on the
    natural stopping condition rather than on a cap.
 
-Two honest observations about the transcript rather than about the loop. The terminal prints the tool
+Two observations about the transcript rather than about the loop. The terminal prints the tool
 *request* and never the tool *result*: the result goes into the conversation, and you see it only as the
 next block's reasoning ("I already got the answer from the subagent: 1,411,381"). And the third
 `[thinking]` block runs its conclusion straight into the next sentence with no space
@@ -243,13 +243,13 @@ entry-agent and sub-agent loop, and a channel with no ending frame of its own is
 endings that are not routine (the cap and an error). A worker's boundary is drawn in full in the web UI's sub-agent card,
 carrying which injection it was and the exact words the worker was given (see
 [Delegation](delegation.md)). Either way the record says why the answer is thinner rather than reading
-as one that simply ran short.
+as one that ran short.
 The delegating model is told as well, not just you. AIMU's wrap-up prompt asks the worker to name what it
 did not finish, keeping what it checked and found nothing on apart from what it never reached, and the
 spawn tool puts a note in front of a capped worker's answer (`[The sub-agent 'researcher' reached its
 tool-use limit of 25 rounds before it finished, ...]`), so the assistant reads that the work is partial
 before it reads the work. Before AIMU 0.38.0 the assistant learned this only if the worker chose to say so.
-That edge is real enough to have moved this project's AIMU floor: before AIMU 0.26.0, hitting the cap
+That edge mattered enough to move this project's AIMU floor: before AIMU 0.26.0, hitting the cap
 with a call still pending produced a provider rejection instead of a wrap-up, and Kokua saw it as
 sub-agents failing rather than answering. The whole story is in [the architecture doc's account of the
 AIMU version floor](../explanation/architecture.md#generation-parameters).
@@ -262,11 +262,11 @@ cost scales with its own cap, and a search-heavy researcher is usually the only 
 record stored with the conversation
 ([`core/metrics.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/metrics.py)), described in
 [What a turn cost](../explanation/architecture.md#what-a-turn-cost). Rounds are the thing to watch,
-and Kokua counts them for you rather than asking you to estimate.
+and Kokua counts them for you.
 
 ## Go deeper
 
-- [Tool calling](tool-calling.md): what one of those `[tool]` lines actually is, and who runs it.
+- [Tool calling](tool-calling.md): what one of those `[tool]` lines is, and who runs it.
 - [Delegation](delegation.md): what the `compose_subagent` call in round two started, and why a subtask
   gets a loop and a context of its own rather than more rounds of this one.
 - [Architecture: the core](../explanation/architecture.md#the-core), for how `Assistant`, `TurnRunner`,

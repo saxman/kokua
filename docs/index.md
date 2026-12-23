@@ -52,7 +52,7 @@ it is rather than restating what it does. A reading order, each file held to a l
 ### Run it
 
 Reasoning, tool calls, tool results, sub-agent cards, and plan phases are visible by default. You watch
-the loop instead of inferring it: what the model was thinking, which tool it chose, what arguments it
+the loop: what the model was thinking, which tool it chose, what arguments it
 passed, what came back, and what it did next. The entire state of a running assistant is plain files
 under `~/.kokua`, readable while it runs.
 
@@ -64,11 +64,11 @@ you would write. Start with [set up a toolset](how-to/set-up-toolsets.md).
 ## Where to go
 
 - **[How agents work](how-agents-work/index.md)**: new to agentic systems? Start here. A catalogue of
-  the mechanisms one is made of, each shown happening in a real run against Kokua before the code
+  the mechanisms one is made of, each shown happening in a run against Kokua before the code
   behind it.
 - **[How-to guides](how-to/index.md)**: task-oriented recipes for giving Kokua new capability.
 - **[Reference](reference/index.md)**: every `config.toml` key, exhaustively.
 - **[Explanation](explanation/index.md)**: the architecture, and the six principles that decide what
   belongs in the core.
 - **[AIMU's documentation](https://saxman.info/aimu/)**: Kokua is a thin application over AIMU, so most
-  capability questions are really AIMU questions.
+  capability questions are AIMU questions.

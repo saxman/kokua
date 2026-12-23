@@ -2,7 +2,7 @@
 
 Thanks for your interest. Kokua is a small, hackable personal assistant built on
 [AIMU](https://saxman.info/aimu/), and it exists so people can learn how agentic systems work by
-reading, running, and extending a real one. That goal is what most of the conventions below are
+reading, running, and extending a working one. That goal is what most of the conventions below are
 protecting, so it is worth reading
 [why Kokua exists](https://saxman.info/kokua/explanation/design-principles/#why-kokua-exists) before your first change:
 a contribution that makes the system harder to follow costs more than the capability it adds.
@@ -73,7 +73,7 @@ rather than Python; `kokua skills install` copies them into a user's skills fold
 Read [docs/explanation/design-principles.md](https://saxman.info/kokua/explanation/design-principles/) first. It opens
 with why Kokua exists, then the six principles that serve it: 1 and 2 keep Kokua readable, 3 and 4 keep
 it observable, 5 keeps it runnable by anyone who clones it, and 6 keeps its capability yours to bound. A change that serves none of them is
-probably a plugin rather than a core change, and principle 2 exists to make that an easy answer.
+probably a plugin, and principle 2 exists to make that an easy answer.
 
 ## Where does it go?
 
@@ -112,8 +112,8 @@ The stable public import surface is `kokua.plugins`, `kokua.config`, `kokua.core
   `[agents.*]` table in `config.toml` names it.
 - A new **runtime setting** for a *toolset* is one `kokua.toolsets.Setting` on the toolset and nothing
   else. For one of Kokua's own it is one `CORE_RUNTIME_SETTINGS` entry in `config/table.py` and one
-  `AssistantConfig` field. If either takes more edits than that, fix the table rather than working
-  around it. `tests/config/test_table.py` enforces that a core entry is a real config field and is
+  `AssistantConfig` field. If either takes more edits than that, fix the table.
+  `tests/config/test_table.py` enforces that a core entry is a real config field and is
   documented in `config.example.toml` under its own section.
 - Anything that writes **state** derives its path from `AssistantConfig`, never from a new function in
   `config/paths.py`.

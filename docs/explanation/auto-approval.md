@@ -4,8 +4,8 @@ Kokua stops and asks you before it runs a shell command, executes Python, or wri
 agent's approval policy, the `confirm` and `review` lists of
 [`[assistant.tools]`](../reference/configuration.md#assistanttools) or of the agent's own
 [`[agents.<name>.tools]`](../reference/configuration.md#agentsnametools) (the approval axis in
-[Tool access](tool-access.md)), and it is the control that makes a real assistant with real machine
-access something you can leave running. It is also the control you get tired of. A turn that reads six files and runs four commands is ten prompts, and a
+[Tool access](tool-access.md)), and it is the control that makes an assistant with access to your
+machine something you can leave running. It is also the control you get tired of. A turn that reads six files and runs four commands is ten prompts, and a
 prompt you answer without reading is worse than no prompt at all.
 
 Auto-approval is an optional layer over that gate: a declared model reviewer, running on its own model
@@ -55,7 +55,7 @@ Three things follow from splitting it that way, and they are the reason for the 
 
 - **The policy is readable and testable.** What counts as approvable is a line of code you can point
   at, not a sentence in a prompt you hope the model weighed.
-- **A missing field is an escalation, not a coin flip.** A model that returns two of three booleans
+- **A missing field is an escalation.** A model that returns two of three booleans
   fails the schema, and a failed schema is a call that comes to you. So is a field of the wrong type,
   which is checked rather than assumed: nothing between the model and the policy validates one.
 - **You can audit an outcome against its inputs.** The card says which model answered and what its
@@ -92,8 +92,8 @@ loaded, though only when auto-approval is enabled: with it off nothing consults 
 fail to hold back. The list is yours to empty by hand, like every control in that section, and what emptying it buys is a reviewer
 that can approve a capability grant.
 
-Everything else a gate holds back is eligible, and the shipped list is worth reading as an argument
-rather than a setting. It names both `compute` execution tools, which looks like the less cautious
+Everything else a gate holds back is eligible, and the shipped list is worth reading as an argument.
+It names both `compute` execution tools, which looks like the less cautious
 choice and is not. `run_command` is a shell, so `python3 -c` from there runs Python with nothing
 withheld; excluding `execute_python` would withhold no capability and only route the same one through
 the weaker tool. `execute_python` is the more contained of the two by some distance: a subprocess under
@@ -135,7 +135,7 @@ nine return a value rather than raise, so no caller can forget to handle one.
    this, because rendering the packet runs `__repr__` code from tool arguments a model chose. It logs a
    traceback, so a programming error surfaces rather than being swallowed silently, and it catches
    `Exception` rather than `BaseException`, so a `/stop` still cancels and Ctrl-C still ends the
-   process. This is what makes `review_call`'s promise not to raise real: whatever `_outcome_for`
+   process. This is what makes `review_call`'s promise not to raise hold: whatever `_outcome_for`
    returns, approval, escalation, or a caught failure, `review_call` only has one more thing left to do
    with it, logging the outcome, before handing it back.
 
@@ -209,7 +209,7 @@ Both outcomes are reported, every time. An approval and an escalation each arriv
 tool, its arguments, the model that answered, and its sentence. Where a quorum was asked and agreed,
 that field names every model in it, and where one reviewer alone is the reason for the outcome (it
 withheld approval, or it could not be reached) the card names that one. A channel with no card surface
-gets the same content as a line of text rather than silence, because this is the one frame whose
+gets the same content as a line of text, because this is the one frame whose
 absence would mean a gated tool ran on your machine with no record anywhere you can see.
 
 The two read differently on purpose. An approval is a record of something that already happened. An
@@ -255,7 +255,7 @@ settings and it is yours, so the assistant's own `read_config` hands back the fi
 shipped `[agents.assistant]` holds the `config` toolset, so the agent whose calls are being reviewed
 can read `[reviewers.approval].system_message` verbatim, along with its own `review` list and
 `max_per_turn`. The `confirm` list was already readable the same way, and this is the same
-consequence of the same principle rather than a new one. It is a different claim from the admission
+consequence of the same principle. It is a different claim from the admission
 above: that one is about *you* editing the standard, this one is about the reviewed model knowing which
 standard it will be held to, which tools it is worth trying, and how many attempts the budget allows.
 What it cannot do is change any of that: `[reviewers.*]` and the whole of `[security]` are locked
@@ -268,14 +268,14 @@ call did. A sequence of individually innocuous calls is reviewed as individually
 **The request grows only when you say more.** A message you type into a turn already running is
 appended to it, so a turn you redirect has its later calls judged against what you now want rather
 than against instructions you have already replaced. A message one of the turn's *agents* sends to
-another (`core/messaging.py`'s `send_message`) is not, and that is a rule rather than an oversight: a
+another (`core/messaging.py`'s `send_message`) is not, and that is deliberate: a
 model editing what its own reviewer judges it against is an escalation, where you editing it is you
 exercising your own budget. The whole of that rule is one sender test in `MessageBus.send`.
 
 ## How other assistants do this
 
-Worth reading even if you never turn this on, because the differences are design decisions rather than
-details. What follows describes each project as its own documentation and configuration had it in
+Worth reading even if you never turn this on, because the differences are design decisions.
+What follows describes each project as its own documentation and configuration had it in
 September 2026, when this page was written. None of it can be checked from inside this repository, so
 every figure and every enumerated rule below is attributed to whoever published it. All of these projects
 move faster than this page will: treat a claim here as a pointer to their documentation rather than as
@@ -296,7 +296,7 @@ what remains goes to a small classifier model judging both safety and how well t
 intent. The reduction in prompts is reported as substantial, around 84 percent; that figure comes from
 reporting about the feature rather than from Cursor's own documentation, which does not carry it, so
 read it as the order of magnitude a sandboxed, allowlist-first design reached and not as a number to
-hold anyone to. Cursor states plainly that the classifier is best-effort convenience and explicitly not
+hold anyone to. Cursor states that the classifier is best-effort convenience and explicitly not
 a security boundary.
 
 **Managed Agents** (Anthropic) has the same three-way split Kokua's policy has, under other names: a
@@ -309,7 +309,7 @@ which a model's no is final.
 **Hermes Agent** deliberately does not do this at all. Its Tirith layer is documented as four static
 risk tiers plus human approval, with a hardline blocklist that trips before the approval layer sees a
 command and has no override flag. That is a considered rejection rather than an absence, and it is the
-honest baseline: static rules you can read cannot be argued with.
+baseline to measure against: static rules you can read cannot be argued with.
 
 **Where Kokua's design leads.** The reviewer's prompt, model, reasoning effort, and sampling are all
 declared in `config.toml` where you can read and change them (OpenClaw exposes the model only, Cursor
@@ -330,8 +330,8 @@ existing human decision point behaves, inside the one function that owns that de
 policy). A toolset cannot express it, because a toolset contributes tools and settings,
 not a fork in the gate every tool passes through.
 
-It also lands squarely inside principle 6 (security is explicit and user controlled) rather than beside
-it. Every part of it is a value in `config.toml` you can read: which tools (each policy's `review` list),
+It also lands squarely inside principle 6 (security is explicit and user controlled).
+Every part of it is a value in `config.toml` you can read: which tools (each policy's `review` list),
 which reviewers, which prompt, how long to wait, how many per turn. A control that would do nothing (a reviewer nobody
 declared, a tool nothing gates, a prompt nobody wrote) is a hard startup error, because the symptom of
 a broken gate is the absence of a symptom.
@@ -356,7 +356,7 @@ plus a decision about which tools go in `review` and which model. Two suggestion
   model as the agent it reviews can be talked out of the same judgement by the same text. Startup warns
   when the two match.
 - **Start with one tool.** `review = ["fs_write"]` in `[assistant.tools]` (with the rest moved to
-  `confirm`) on a machine where you have backups tells you what the reviewer's judgement is actually like,
+  `confirm`) on a machine where you have backups tells you what the reviewer's judgement is like,
   at a cost you can see.
 
 ## See also

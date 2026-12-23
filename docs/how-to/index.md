@@ -51,5 +51,5 @@ would hand a worker a fresh composition budget.
   [design principles](../explanation/design-principles.md) explain *why* the core is shaped this way,
   and why it is shaped to be read. Either is the better next stop if a guide's rule looks arbitrary.
 - Kokua is a thin application over [AIMU](https://saxman.info/aimu/), so most capability questions are
-  really AIMU questions. Its [how-to guides](https://saxman.info/aimu/how-to/) cover the primitives:
+  AIMU questions. Its [how-to guides](https://saxman.info/aimu/how-to/) cover the primitives:
   providers and models, the `@tool` decorator, MCP, skills, sub-agents, and memory.

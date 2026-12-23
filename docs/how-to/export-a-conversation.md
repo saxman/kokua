@@ -156,8 +156,7 @@ about a run rather than a file about it. Ask in plain words:
 > and what did it return?
 
 The assistant finds the conversation (`list_conversations` or `search_conversations`), exports it, and
-gets back a path plus how long the file is. The file includes each agent's system prompt (at its first occurrence and whenever it changes, capped like any payload unless `full`), since the export is the artifact an evaluation reads. What happens next depends on the length, and that is the
-part worth understanding.
+gets back a path plus how long the file is. The file includes each agent's system prompt (at its first occurrence and whenever it changes, capped like any payload unless `full`), since the export is the artifact an evaluation reads. What happens next depends on the length.
 
 **A path, not the transcript.** The tool answers with a file path on purpose. `read_file` returns 2,000
 lines per call and names the offset that continues the read, so a long file is reachable whole, in

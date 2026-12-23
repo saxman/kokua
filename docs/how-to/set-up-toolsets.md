@@ -3,7 +3,7 @@
 A *toolset* is one **named capability** an agent can ask for: a `Toolset` object carrying a name, a
 description, and a `build(ctx)` that returns tool callables. Every toolset an install offers, wherever it
 came from, lives in one namespace. An agent's `available` list names toolsets from that namespace, and the
-tools the agent can actually call are whatever those toolsets built.
+tools the agent can call are whatever those toolsets built.
 
 A toolset can also carry a `Workflow` instead of, or alongside, its tools: a turn strategy the user
 invokes with a `/`-command (`/plan` is the shipped example -- see
@@ -202,7 +202,7 @@ conversations, `planning`, `capabilities`, the clock). Give that agent one domai
 would then contradict the tools the model can see.
 
 Note what `cross_cutting` is **not**: it is not a permission boundary. An agent whose table says
-`available = ["config"]` really does get `update_config`. See
+`available = ["config"]` does get `update_config`. See
 [design principles](../explanation/design-principles.md#corollary-a-capability-is-declared-never-defaulted)
 for why that is the intended shape, and what the actual security boundary is.
 
@@ -284,14 +284,14 @@ weather = "my_weather_toolset:TOOLSET"
 `pip install` it, confirm with `kokua --list-toolsets`, then name it in an agent's `[agents.<name>.tools].available`.
 Installing it is not enough, for the reason at the top of this guide.
 
-**Every toolset Kokua ships is written exactly this way**, which is the point: the shape above is not a
+**Every toolset Kokua ships is written exactly this way**: the shape above is not a
 simplified illustration, it is what is in the repository. Kokua's own 24 are one file each under
 [`src/kokua/toolsets/`](https://github.com/saxman/kokua/tree/main/src/kokua/toolsets/), named for the toolset, with one line each in
 [Kokua's own `pyproject.toml`](https://github.com/saxman/kokua/blob/main/pyproject.toml) in the same `kokua.toolsets` table your package
 writes into. So the useful thing to do next is read one:
 
-- [`toolsets/benchmark.py`](https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/benchmark.py) is the smallest complete one with real
-  work in it: one tool, no arguments, no dependencies beyond what Kokua already has.
+- [`toolsets/benchmark.py`](https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/benchmark.py) is the smallest complete one that does useful
+  work: one tool, no arguments, no dependencies beyond what Kokua already has.
 - [`toolsets/image.py`](https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/image.py) shows a `build` that returns *nothing* when its
   prerequisite is missing, so the model is never offered a tool it cannot satisfy, and offers only the\n  arguments the configured image model honours (`reference_image`, `strength`).
 - [`toolsets/github_backup.py`](https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/github_backup.py) shows a toolset that owns
@@ -303,7 +303,7 @@ writes into. So the useful thing to do next is read one:
 
 If you add one to Kokua itself rather than to your own package, note that
 `tests/toolsets/test_registration.py` will fail until the file, the entry-point line, and
-`TOOLSET.name` all agree, which is deliberate: it is what keeps that table honest as the only index.
+`TOOLSET.name` all agree, which is deliberate: it is what keeps that table accurate as the only index.
 
 Five things to know about `build`:
 
@@ -313,7 +313,7 @@ Five things to know about `build`:
   built at most once (`ctx.state.memory_store`, for one, is opened only because some agent declared the
   toolset that needs it). A toolset that needs its own expensive object should build it inside the
   tool call, as [`toolsets/aimu_agents.py`](https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/aimu_agents.py) does and explains.
-- **`ctx.agent` is the live agent, and is `None` for a spawned worker.** A toolset that genuinely needs
+- **`ctx.agent` is the live agent, and is `None` for a spawned worker.** A toolset that needs
   the agent object should be marked `entry_point_only=True`, which makes declaring it on any other agent
   a startup error instead of a `None` at build time. `skills` is the one built-in in that position.
 - **`ctx.agent_name` names the agent you are being built for, always.** Unlike the object it is never

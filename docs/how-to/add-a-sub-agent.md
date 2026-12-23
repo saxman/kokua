@@ -28,7 +28,7 @@ before each reply.
 ## When delegation pays, and when it does not
 
 A sub-agent is a way to spend context on a subtask without spending the caller's
-([Delegation](../how-agents-work/delegation.md)). That gives it three honest uses:
+([Delegation](../how-agents-work/delegation.md)). That gives it three good uses:
 
 - **Material too large for one context.** A worker can read twenty pages or a whole exported transcript
   and return a paragraph. The pages never enter the caller's conversation.
@@ -62,7 +62,7 @@ once. It names domains needing shared context, many dependencies between agents,
 fits today.
 
 Read together: delegation buys quality by spending more tokens on broad, independent work, and buys
-speed only when workers really run in parallel. On sequential work it pays the tokens and gets nothing
+speed only when workers run in parallel. On sequential work it pays the tokens and gets nothing
 back. These savings are per task. Today the assistant's own conversation is not compacted, so everything
 a tool returns to it stays in the conversation and is sent again on every later turn; long research is
 where a sub-agent's discarded context is worth the most.
@@ -144,7 +144,7 @@ for.
 
 ## Example: an introspector
 
-The other honest reason to delegate is input too large for the caller. A whole exported conversation is
+The other good reason to delegate is input too large for the caller. A whole exported conversation is
 that, and evaluating one is a role worth writing down. This is the table Kokua shipped before its
 single-agent default:
 

@@ -19,10 +19,10 @@ and no backports.
 
 ## What Kokua is, before deciding what counts as a bug
 
-Kokua runs a language model on your own machine with real capability. It can author and run Python and
+Kokua runs a language model on your own machine with broad capability. It can author and run Python and
 shell scripts as ordinary subprocesses with your user's privileges and no sandbox, connect to remote
-MCP servers, and call whatever tools those servers expose. That is the point of the program rather than
-an oversight, and [README.md](README.md#security) says so plainly.
+MCP servers, and call whatever tools those servers expose. That is by design, and
+[README.md](README.md#security) says so.
 
 So the interesting question is never "can the assistant do something dangerous". It can, by design. The
 question is whether it can do so *around* one of the barriers below, which exist so that the dangerous
@@ -78,7 +78,7 @@ These are not vulnerabilities. They are the program working as documented.
 
 - **A model you configured running code you approved.** Unsandboxed execution with your privileges is
   the feature. If you approved the call, the outcome is yours.
-- **Prompt injection that leads to an action you then approved.** Injection is a real and stated risk,
+- **Prompt injection that leads to an action you then approved.** Injection is a known and stated risk,
   and [README.md](README.md#security) describes it crossing conversations. Hardening against it is
   welcome as an ordinary issue. It becomes a security report only when it *defeats* a barrier above,
   rather than persuading you to open one.

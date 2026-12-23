@@ -64,16 +64,15 @@ back, quoted exactly as the terminal printed it (`qwen3.5:9b` on Ollama, Kokua c
 Hello! I'm your personal assistant—I can help you manage tasks, organize information, run code, schedule work, store knowledge, read/write files, search documents and conversations, delegate specialized work to sub-agents, and automate routines with skills and scheduled tasks.
 ```
 
-The `[thinking]` line is not decoration. It is the model's own reasoning, printed before it answers,
-because watching the loop is the point: you see what it decided and why, not just the reply it settled
-on. This particular reply needed no tool, so the loop ran once; later pages show what appears when it
+The `[thinking]` line is the model's own reasoning, printed before it answers, so you see what it
+decided and why, not just the reply it settled on. This particular reply needed no tool, so the loop ran once; later pages show what appears when it
 needs several.
 
 ## Where it lives
 
 Everything this run touched sits under `~/.kokua`: `config.toml`, the file you just scaffolded, and a
 `data/` directory holding conversation history, memory, and documents. It is plain files, readable
-while Kokua is running, not a hidden store behind an API. *State you can read*, later in this
+while Kokua is running. *State you can read*, later in this
 catalogue, opens that directory up; for now it is enough to know the assistant you just ran has nothing
 to show you that is not sitting in a file on your own disk.
 

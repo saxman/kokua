@@ -27,7 +27,7 @@ the choices it did about them.
 - [Agent messaging](agent-messaging.md): one agent addressing another mid-turn, and why the execution
   model decides which directions can carry anything.
 
-The mechanism pages land one at a time rather than all at once, so this list says plainly which of the
+The mechanism pages land one at a time, so this list says which of the
 fourteen planned pages exist today. Seven of them, all listed above. *Agent messaging* is the one the
 original plan did not name, added alongside the mechanism itself: what it teaches is that the execution
 model, not the message bus, decides which agents can reach which, and that is a fact about multi-agent
@@ -42,13 +42,12 @@ them, under the titles they will land with:
 6. State you can read
 7. When it goes wrong
 
-Those titles are settled rather than provisional, because the written pages already name some of them in
+Those titles are settled, because the written pages already name some of them in
 prose, and a page that arrives under a different name leaves those mentions pointing at nothing.
 
 ## Writing a page for this catalogue
 
-Three conventions hold fourteen pages together, and two of them are checked by `tests/test_docs.py`
-rather than left to each author's memory.
+Three conventions hold fourteen pages together, and two of them are checked by `tests/test_docs.py`.
 
 - **A page that exists is a link; a page that does not is italics.** Write
   `[Delegation](delegation.md)` for one you can open and *Watching the loop* for one that is still on

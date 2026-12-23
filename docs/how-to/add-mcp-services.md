@@ -55,7 +55,7 @@ here cannot quietly produce an agent with fewer tools than you wrote. Unknown ke
 `[[mcp.server]]` are hard startup errors that name the offending server, as they always were.
 
 The server's tools are resolved from the live connections when the agent is built, so a server that is
-configured but not currently connected simply contributes nothing rather than failing the build. The
+configured but not currently connected contributes nothing rather than failing the build. The
 exception is a server the agent loads on demand (left out of its `resident` list): that one refuses to
 load while it is disconnected, and stays loadable, because a load is recorded as done and an empty one
 would stay empty after the server came back.
@@ -132,8 +132,8 @@ Three modes, chosen automatically:
   manage secrets. It is read at connect time, so the token never enters `config.toml`.
 
 Some servers require authentication but cannot use the automatic OAuth flow, because they do not support
-dynamic client registration. `add_mcp_server` detects this and returns a message asking for a token
-rather than failing opaquely; the assistant relays that request to you.
+dynamic client registration. `add_mcp_server` detects this and returns a message asking for a token;
+the assistant relays that request to you.
 
 A server already on file at startup has no chat turn to relay that into, so it reports to the log
 instead: `Could not connect MCP server <url>; continuing without it`, with the underlying failure
@@ -220,7 +220,7 @@ The shipped entry agent declares the `mcp` toolset, so it carries `add_mcp_serve
 live agent's `spawn_subagent`. It is gated by `[assistant.tools].confirm`, so it waits for your approval
 first.
 
-**What that connection can actually reach depends on whether the server was already in `config.toml` at
+**What that connection can reach depends on whether the server was already in `config.toml` at
 startup, and the difference is the whole story of this section:**
 
 - **A server already declared in `[[mcp.server]]`** (even one that was unreachable at startup, or that
@@ -239,7 +239,7 @@ startup, and the difference is the whole story of this section:**
   `add_mcp_server` has recorded the server for you; the remaining two steps are yours.
 
 This is why the tool's own reply tells the model it cannot use the new tools itself, and it is worth
-knowing before you ask the assistant to "connect to X and use it": for a genuinely new X, it can do the
+knowing before you ask the assistant to "connect to X and use it": for an X new to this session, it can do the
 first half and not the second.
 
 What persists differs by auth mode, and this is the one asymmetry to remember:
@@ -255,7 +255,7 @@ nothing can name it even this session. To keep it, add a `[[mcp.server]]` table 
 `token_env` by hand, name the server in an agent's `available` list (or use an `"all"` agent), and
 restart.
 
-Two consequences of the runtime path being real:
+Two consequences of adding a server at runtime:
 
 - **Finishing a runtime add takes a restart, and for an agent with a list, an edit too.** Since every
   server needs a name, the write derives one from the server's host (`broker.example.com` becomes
@@ -286,7 +286,7 @@ credential its `token_env` names, whether or not any `[agents.*]` table reaches 
 Kokua used to log a line about it. That warning is gone, along with the equivalent one for an unnamed
 toolset, because telling the two cases apart meant keeping a provenance rule for every capability in the
 namespace, and a toolset nobody declares costs nothing to leave unnamed. The cost of dropping it lands
-here rather than there: a server does cost something. So check your own work, by asking the assistant to
+on servers, because a server does cost something. So check your own work, by asking the assistant to
 delegate to the agent that should have it and list its tools.
 
 ## The `--mcp` flag
@@ -319,7 +319,7 @@ server an injection vector as well as an ordinary trust decision.
   new server unattended, and even an approved connection cannot reach an agent without your hand-edit.
 - A server reaches only the agents that name it. Prefer a narrow agent, or a worker composed for the one
   task, over adding the server to a broad role every delegation can reach: that is the practical use of
-  the "an agent must name it" rule, rather than an obstacle to work around.
+  the "an agent must name it" rule.
 
 ## Write your own server
 

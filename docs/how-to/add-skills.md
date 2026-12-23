@@ -46,7 +46,7 @@ startup listing the ones that are.
 skill's `{skill}__{stem}` script tools and `activate_skill` through the registry, and the skill's own
 instructions usually tell it to run something -- so `fs` and `compute` belong in the same `available` list.
 
-**One rule worth knowing:** an agent holding the `skills` authoring toolset sees *every* skill on disk,
+**One rule:** an agent holding the `skills` authoring toolset sees *every* skill on disk,
 not just the ones it declares. Scoping an author's catalogue would hide the skill it just wrote, and
 `add_skill_script` promises the script is callable in the same turn. A non-authoring agent's catalogue is
 scoped to its declaration.
@@ -56,7 +56,7 @@ scoped to its declaration.
 **Only `$KOKUA_HOME/data/skills/`** (by default `~/.kokua/data/skills/`, or `<data_dir>/skills` if you
 set `[paths] data_dir`).
 
-This is worth stating plainly because AIMU's `SkillManager` defaults to scanning four search paths
+This matters because AIMU's `SkillManager` defaults to scanning four search paths
 (`.agents/skills/`, `.claude/skills/`, and their `~` equivalents). Kokua passes `skill_dirs` explicitly
 ([`registry/context.py`](https://github.com/saxman/kokua/blob/main/src/kokua/registry/context.py)), so those defaults **do not apply here**. A
 skill in `~/.claude/skills/` is invisible to Kokua. This follows from the principle that all state lives
@@ -198,7 +198,7 @@ itself, so "search the web for X, then write the file" describes work it can do 
 declared specialists, a step that should go to one is worth naming ("delegate each lookup to
 `researcher`"): naming the agent you expect is the single most useful thing a skill body can do, and
 otherwise the entry agent decides for itself whether to compose a sub-agent. Write to what the entry
-agent's table actually gives it.
+agent's table gives it.
 
 Skill *scripts* are the exception, and a deliberate one: a `{skill}__{stem}` tool is mounted on the entry
 agent, so a script is one way to give it a concrete capability of its own without touching the core or

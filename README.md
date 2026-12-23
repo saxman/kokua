@@ -30,7 +30,7 @@ It runs as a single user in a single process, and can run code and call remote s
 
 A toy cannot teach what real work costs, so Kokua does real work, and its machinery is meant to be followed rather than taken on faith. You **read it**: the core is small enough to hold in your head, and each module opens by saying why it is shaped as it is. You **run it**: reasoning, tool calls and their results, sub-agent cards, and plan phases are on screen by default, so you watch the loop instead of inferring it. You **extend it**: capability arrives through the same plugin seam Kokua's own capabilities use, so the code you read is the code you would write.
 
-Six principles keep it that way: a transport-agnostic core, growth by plugin rather than core change, `config.toml` as the single source of settings (which the app itself writes), all state under one directory you own, one user and one process with the concurrency rules written down, and security that is explicit and under your control. They sit on top of [AIMU's own](https://saxman.info/aimu/explanation/design-principles/), and the reasoning behind each is on the [design principles](https://saxman.info/kokua/explanation/design-principles/) page.
+Six principles keep it that way: a transport-agnostic core, growth by plugin, `config.toml` as the single source of settings (which the app itself writes), all state under one directory you own, one user and one process with the concurrency rules written down, and security that is explicit and under your control. They sit on top of [AIMU's own](https://saxman.info/aimu/explanation/design-principles/), and the reasoning behind each is on the [design principles](https://saxman.info/kokua/explanation/design-principles/) page.
 
 ## Install
 
@@ -58,7 +58,7 @@ kokua --model ollama:qwen3:8b
 
 `--model` takes AIMU's [`provider:model_id`](https://saxman.info/aimu/how-to/switch-providers/) string, so any provider AIMU supports works. Leave it out and AIMU [resolves a default](https://saxman.info/aimu/how-to/switch-providers/#use-whatever-model-is-already-available-locally): `$AIMU_LANGUAGE_MODEL` if set, else the first running local model it finds. It never picks a cloud model for you.
 
-A first start opens a "Welcome to Kokua" conversation, written without a model call, that says what this install holds and suggests three requests: learn about you, set up daily tasks, and explain how Kokua works. Each is handled by a setup skill, so you watch the agent do real setup work. [Getting started](https://saxman.info/kokua/explanation/getting-started/) maps each step to its mechanism.
+A first start opens a "Welcome to Kokua" conversation, written without a model call, that says what this install holds and suggests three requests: learn about you, set up daily tasks, and explain how Kokua works. Each is handled by a setup skill, so you watch the agent do the setup work. [Getting started](https://saxman.info/kokua/explanation/getting-started/) maps each step to its mechanism.
 
 In a conversation:
 
@@ -73,7 +73,7 @@ Logs rotate under `~/.kokua/data/logs/`, and `kill -USR1 <pid>` dumps every thre
 
 ## Start exploring
 
-1. **[How agents work](https://saxman.info/kokua/how-agents-work/)**: the turn loop, tool calling, declared capability, context and memory, delegation, and agent messaging, each shown in a real captured run before the code that did it.
+1. **[How agents work](https://saxman.info/kokua/how-agents-work/)**: the turn loop, tool calling, declared capability, context and memory, delegation, and agent messaging, each shown in a captured run before the code that did it.
 2. **Read the core**, in this order: [`core/assistant.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/assistant.py) (which AIMU primitives an assistant is made of), [`core/turns.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/turns.py) (what a turn is; it opens with fourteen concurrency invariants, each naming the bug it prevents), [`registry/registry.py`](https://github.com/saxman/kokua/blob/main/src/kokua/registry/registry.py) then [`toolsets/image.py`](https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/image.py) (how a capability becomes a tool), [`channels/ui.py`](https://github.com/saxman/kokua/blob/main/src/kokua/channels/ui.py) (how a core that knows no transport still renders richly), and [`workflows/planning/runner.py`](https://github.com/saxman/kokua/blob/main/src/kokua/workflows/planning/runner.py) (a loop with more structure than chat). `tests/` mirrors `src/kokua/`, so a module's tests are its second explanation.
 3. **[Architecture](https://saxman.info/kokua/explanation/architecture/)**: the whole map, and the concurrency model.
 4. **Extend it**: [`toolsets/image.py`](https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/image.py) is a complete toolset, and [`skills/dice-roller/`](https://github.com/saxman/kokua/tree/main/skills/dice-roller/) is the same idea with no packaging. [Set up a toolset](https://saxman.info/kokua/how-to/set-up-toolsets/) walks through both.

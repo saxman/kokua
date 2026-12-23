@@ -6,7 +6,7 @@ model, not by the bus.**
 ## The idea
 
 Give every running agent an address and a mailbox, let any of them write to any other, and the
-interesting question is not whether the plumbing works. It is which of the arrows you just drew can
+interesting question is which of the arrows you just drew can
 ever carry anything. Here is the whole answer for a system whose sub-agents are spawned as tool calls,
 which is nearly all of them:
 
@@ -14,11 +14,11 @@ which is nearly all of them:
 | --- | --- | --- |
 | the user | anyone | Works. This is the message you type while a reply is still being written. |
 | a worker | a concurrently dispatched sibling | **Works, and is the only new direction between two agents that are both already running.** |
-| a worker | its parent | Lands at the parent's next round, which is after every worker has returned. So it arrives *later* than the worker's own return value, which makes it marginal rather than useful. |
+| a worker | its parent | Lands at the parent's next round, which is after every worker has returned. So it arrives *later* than the worker's own return value, which makes it marginal. |
 | an orchestrator | a worker it has **not spawned yet** | Works, by broadcasting before the spawn, because a worker's cursor opens at zero. A brief rather than a redirect, and the one route an orchestrator has. |
 | an orchestrator | a worker it is **already waiting on** | Impossible, and not because it is refused: there is no moment at which it could happen. One way across exists, and it is the most instructive thing on this page: see below. |
 
-The reason is one sentence, and it is about the turn loop rather than about messaging. **A parent is
+The reason is one sentence, and it is about the turn loop. **A parent is
 blocked for exactly as long as its children run.** Dispatch several tool calls concurrently and the
 parent is inside an `asyncio.TaskGroup` that does not return until the last of them does; dispatch them
 one at a time and the parent is inside the child's own `await`. Either way the parent can only speak at
@@ -48,8 +48,8 @@ while a bare label or an exact address is refused at send time against a roster 
 yet. Swap `everyone` for `researcher` in the first round and the same script answers
 `No agent matches 'researcher'. Addressable right now: assistant, or 'everyone'.`
 
-**The cursor opening at zero was not put there for this**, which is why it is worth reading rather than
-just using. Its own reasoning is that replaying earlier messages to a newly spawned worker is *context
+**The cursor opening at zero was not put there for this**, which is why it is worth reading.
+Its own reasoning is that replaying earlier messages to a newly spawned worker is *context
 rather than news*: the orchestrator had already read that message when it wrote the spawn prompt, so
 the worker is being handed the same instruction its task string was written under. Opening at the
 current length instead would make the bus's simplest property, append-only with every reader seeing the
@@ -68,12 +68,11 @@ not.
 
 It costs something, and the page's own ledger should carry it: a delivery resets the recipient's round
 budget, so every worker spawned after a broadcast starts with a fresh stretch of autonomous rounds. One
-reset per worker, under the loop's own cap on extensions, which is what keeps this bounded rather than
-unbounded.
+reset per worker, under the loop's own cap on extensions, which is what keeps this bounded.
 
-So the honest summary is narrower than an absolute and more useful: an orchestrator can brief workers
+So the accurate summary is narrower than an absolute and more useful: an orchestrator can brief workers
 it has not spawned yet, and cannot redirect one it is currently waiting on. The bus is what makes that
-legible instead of folkloric. You can call `list_agents`, see the roster, send to it, and watch what
+legible. You can call `list_agents`, see the roster, send to it, and watch what
 happens.
 
 Two mechanisms underneath that are worth understanding on their own, because they recur in any system
@@ -82,7 +81,7 @@ that does this.
 **Identity: a run needs an address, and its type is not one.** "The researcher" is not an address when
 two researchers are running. Neither is the asyncio task, which nothing outside the loop can name, nor
 the agent object, which is reused. What *is* unique and does exist exactly once per run is the moment
-the run opens its own reader over the shared mailbox, so that is the only place an address can honestly
+the run opens its own reader over the shared mailbox, so that is the only place an address can correctly
 be minted. Concurrent runs sharing a role get an ordinal: `researcher#1`, `researcher#2`. Ordinals
 rather than UUIDs, because a person reading a transcript has to be able to follow one.
 
@@ -200,7 +199,7 @@ finished several seconds earlier; the model read "on the roster" as "active", wh
 liveness-free addressing invites and the exact mistake the tool's own description warns about. The
 orchestrator could not have done better, either: by the time it held the floor, the only worker it knew
 about was one it had already waited for. This is the empty row of the matrix, reached by the one route
-a model actually takes to it.
+a model takes to it.
 
 **And nothing vanished.** The send was accepted, the worker never read it, and the turn ended by saying
 so, to the user rather than to the sender, whose run was over before anyone could know. That sentence
@@ -264,7 +263,7 @@ address to claim, and the refusal turns that into a loud failure instead of a me
 whoever spawned it.
 
 **Three observation points, and a message cannot vanish without one of them saying so.** This is a
-first-class concern rather than a later one: silent delivery failure in multi-agent systems has been
+first-class concern: silent delivery failure in multi-agent systems has been
 measured at 69 to 98 per cent where there is no verification protocol, and at zero where there is one
 ([arXiv 2606.04896](https://arxiv.org/abs/2606.04896)).
 
@@ -284,7 +283,7 @@ measured at 69 to 98 per cent where there is no verification protocol, and at ze
 **The trust boundary is where this design is interesting, and it rests on two halves that cover each
 other's gap.** The rule is simple to state: a message *you* type arrives bare, because it is you
 speaking, and an agent's arrives marked, so a worker cannot reach a reader wearing your role. What
-makes it sound rather than merely defensible is that "marked" means two different things in two
+makes it sound is that "marked" means two different things in two
 different places, each covering what the other cannot.
 
 - **A provenance tag on the stored message** is machine-readable. `is_user_turn` excludes it, so an
@@ -343,7 +342,7 @@ its own. It is still not taken; it is the one on the record now.
 the previous lever, one step over. Two workers messaging each other, or a child messaging the run that
 spawned it, each send to *another* agent, so a rule about your own address lets them through while the
 budget moves exactly as far. There is no selector rule that would not also forbid the thing messaging
-is for. What bounds it is the extension cap above; a lever that genuinely closed it would have to
+is for. What bounds it is the extension cap above; a lever that closed it would have to
 count deliveries per run, which is a different mechanism and not one this bus has.
 
 **Liveness is not tracked, so the roster over-promises in one direction and the receipt under-promises

@@ -67,22 +67,22 @@ Let me search my memories to see if there's any information about their favourit
 Your favourite colour is teal.
 ```
 
-**What `/new` does, plainly.** It mints an empty session, points the active conversation at it, and
+**What `/new` does.** It mints an empty session, points the active conversation at it, and
 builds that conversation its own agent: a fresh model client whose message list starts at zero. The
 first conversation is untouched and still there (`/conversations` lists it, `/switch <id>` goes back).
-What is emphatically *not* touched is `$KOKUA_HOME/data/memory`, and that gap is the whole point. The
+What is *not* touched is `$KOKUA_HOME/data/memory`. The
 second turn's context is one user message. The teal is somewhere else.
 
 That separation is not staging arranged for the demonstration. It *is* the mechanism, in the crudest
 possible form: the conversation and the fact store are different files with different lifetimes, and
 starting a new conversation leaves the other standing.
 
-The second turn's reasoning is the evidence that this is real rather than a transcript trick. The model
+The second turn's reasoning shows where the answer came from. The model
 does not answer from what it can see; it says it should check, calls `search_memories(query='favourite
 colour', n_results=5)`, and reads the answer out of the result. Its context contained one user message
 and nothing else. Everything else came back through a tool.
 
-Where the fact actually went, in a further run of the same first prompt against a fresh `$KOKUA_HOME`,
+Where the fact went, in a further run of the same first prompt against a fresh `$KOKUA_HOME`,
 followed by a plain shell session against that same directory. The stored sentence reads differently
 from the one above because the model writes it afresh each time, which is itself the judgment this page
 describes. The parenthesised paragraph in the middle is the capture author's annotation, not terminal
@@ -173,7 +173,7 @@ into message content as a base64 data URL, which would bloat `sessions.json`, so
 [`core/messages.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/messages.py) rewrites those
 to short `/images/<name>` references on the way to disk and re-inlines the actual bytes before every
 restore, because a localhost URL is not something the provider can fetch. What the model sees is
-assembled for each request, never simply recalled.
+assembled for each request, never recalled.
 
 **The stores.** Memory and documents are two toolsets that define no tools of their own. Each names an
 AIMU store and binds it to the one instance this process opened:
@@ -212,13 +212,12 @@ property on the config rather than a new path function: `data/sessions.json`, `d
 4](../explanation/design-principles.md#4-all-state-under-one-directory-the-user-owns) is why.
 
 Kokua's README says that state is "plain files under `~/.kokua`, so you can read what it remembers while
-it is still running", and the transcript above is the honest reading of that. `sessions.json` is JSON.
+it is still running", and the transcript above shows what that means in practice. `sessions.json` is JSON.
 `documents/` is a folder of Markdown, text, and PDF files, and `index/` beside it is the search index
 built from them, a SQLite database you can delete and Kokua will rebuild. `data/memory/` is not a plain file: it is a SQLite
 database plus binary index directories, and `cat` on it prints `SQLite format 3` and then garbage.
-Local, inspectable, and yours, all three of which are the point, and `sqlite3` is the tool rather than
-`cat`. It does not mean readable in a text editor, and this page would rather say so than repeat the
-friendlier sentence.
+It is local, inspectable, and yours, but `sqlite3` is the tool rather than
+`cat`. It does not mean readable in a text editor.
 
 ## What it costs
 
@@ -239,7 +238,7 @@ the `available_tools` / `load_tools` pair that loads the rest) each contribute a
 and a described parameter list on *every* round of *every* turn ([Tool calling](tool-calling.md)),
 before a single word of conversation: 19,578 bytes of JSON, against 54,720 with every toolset loaded.
 That block is a fixed subtraction from the budget
-(larger by whatever a turn loads), and a long working session on a real task is how you spend what is
+(larger by whatever a turn loads), and a long working session is how you spend what is
 left.
 
 **What overflow looks like depends on the backend, which is the nasty part.** `context_length` is
@@ -247,7 +246,7 @@ applied per request only on Ollama's native API; everywhere else the window is f
 server launch (`--ctx-size`, `--max-model-len`), or by the vendor, and the key is dropped with a warning
 that goes to the rotating log at `data/logs/kokua.log` and nowhere else. So the symptom is not
 reliably an exception. A server may silently drop the oldest messages, in which case the assistant
-simply stops knowing how the conversation started, mid-task, with no marker; a provider may reject the
+stops knowing how the conversation started, mid-task, with no marker; a provider may reject the
 request, in which case the turn fails outright; and a turn may be cut short with the answer half
 written. That last one only became visible everywhere recently: AIMU 0.27.0 made every provider report
 how a turn ended, so a truncation raises outside Ollama for the first time rather than returning a

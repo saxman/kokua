@@ -264,8 +264,7 @@ count, which is residency as the model experienced it.
 ### One agent, one context
 
 Shipping one agent that holds `web`, `fs`, `fs_write`, and `compute` puts everything those toolsets read
-into one context, beside everything they can do. Three consequences are worth stating rather than
-leaving to be discovered:
+into one context, beside everything they can do. That has three consequences:
 
 - **A fetched page sits beside the tools.** Injected text in a page shares a context with `compute`,
   `fs_write`, `memory`, and `config`. The shipped approval policy keeps `run_command`, `execute_python`,
@@ -437,7 +436,7 @@ ask for one itself: the shipped config gates `lifecycle` in `confirm` and floors
 `never_auto_approve`, so a model reaching a new server's tools without you typing anything takes two
 calls you approved, and a later turn (see [Reload and restart](lifecycle.md#approval-is-blind)). A
 bearer-token server's token is never written to disk, so no reload or restart brings it back, and nothing
-can name it until then. The flip side is worth stating plainly: for an `"all"` agent, approving
+can name it until then. The flip side: for an `"all"` agent, approving
 `add_mcp_server` for a persisted server *is* the grant, effective at the next reload or restart with no
 edit of yours in between, so approve it as one.
 

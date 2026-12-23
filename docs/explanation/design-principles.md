@@ -4,9 +4,9 @@
 
 Kokua exists so people can learn how agentic systems work.
 
-It is a real assistant, not a demo. It authors and runs its own skills, connects to tool services,
+It is a working assistant. It authors and runs its own skills, connects to tool services,
 delegates to sub-agents, and schedules its own work, because a toy cannot teach what real work costs.
-It is designed to be understood: the machinery is meant to be followed, not taken on faith.
+It is designed to be understood: the machinery is meant to be followed.
 
 **Read it.** A core small enough to hold in your head, each module saying why it is shaped as it is.
 **Run it.** Reasoning, tool calls, results, and sub-agent cards are on by default, so you watch the
@@ -63,7 +63,7 @@ a built-in toolset worth reading as a template: the code you study is the code y
 entry would go in. [`plugins.py`](https://github.com/saxman/kokua/blob/main/src/kokua/plugins.py) is the only loader, and it treats
 every registration alike: a toolset that fails to import, or whose `build()` raises, takes startup down
 naming itself, whoever wrote it. Kokua ships no third-party code, so it carries no special handling for
-code it does not ship, and the symmetry above is what makes that defensible rather than harsh. `plugins` imports the
+code it does not ship, and the symmetry above is what makes that defensible. `plugins` imports the
 built-in front ends lazily, and `kokua/__init__.py` exposes `Assistant` through PEP 562, so
 `import kokua` never pulls in `aimu.aio` or starlette for a caller that only wanted to list plugins.
 [`toolsets/image.py`](https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/image.py) exists as the template.
@@ -76,7 +76,7 @@ AIMU tool group or store (`web`, `fs`, `memory`, `skills`, and the rest), one wr
 of tools (`planning`, a named turn strategy an agent earns by declaring the toolset exactly the way it
 earns a tool -- see [architecture.md](architecture.md#workflows)), and the rest are capabilities of
 Kokua's own (`benchmark`, `github_backup`, `image`, `aimu_agents`). Nothing in that list arrives by a
-different route than any other, which is what makes the claim above testable rather than aspirational.
+different route than any other, which is what makes the claim above testable.
 `kokua --list-toolsets` prints the namespace grouped by provider, and from the outside the grouping is
 the only way to tell a shipped toolset from a third party's, a configured server, or a skill: an agent's
 `available` list names `"scheduling"`, `"image"` and a skill's own name identically, so a capability can
@@ -86,8 +86,8 @@ import or to build stops startup naming itself, whoever wrote it. Kokua ships no
 carries no special handling for code it does not ship.
 
 *Where this principle was hardest to hold:* auto-approval landed in `core/`, not in a toolset, and the
-argument for that is written out in [Auto-approval](auto-approval.md#is-this-a-core-change-or-a-plugin)
-rather than assumed. The short version is that it contributes no capability: it changes how one
+argument for that is written out in [Auto-approval](auto-approval.md#is-this-a-core-change-or-a-plugin).
+The short version is that it contributes no capability: it changes how one
 existing human decision point behaves, inside the single function that owns that decision, and a
 toolset contributes tools and settings rather than a fork in the gate every tool passes through.
 
@@ -131,7 +131,7 @@ and a worker built from the whole registry for one call is never less governed t
 **`cross_cutting` is not an authorization boundary,** and reading it as one would be a false security
 conclusion. It decides exactly one sentence of prompt guidance (whether an agent is told it is a lean
 supervisor that must delegate) and nothing else. A worker whose table declares `available = ["config"]`
-really does get `update_config`; a worker declaring `compute` really does get `execute_python`. That is
+does get `update_config`; a worker declaring `compute` does get `execute_python`. That is
 intentional: filtering a declaration in code is precisely the behavior this design removes. The security
 boundary is elsewhere, and it is two things: `[agents.*]` is locked by default in
 `[security].locked_config_keys`, so a human writing the table *is* the consent under the shipped policy,
@@ -214,8 +214,7 @@ each turn opens, so a change applies from the next turn.
 `$KOKUA_HOME` (default `~/.kokua`): `config.toml` at the root, content under `data/`. Nothing is
 written inside the installed package, into a hidden cache, or split across XDG directories. Which
 makes an agent's entire state inspectable with `ls`: the conversations it has had, the facts it
-remembers, the skills it wrote for itself, the images it made. Nothing the assistant knows is hidden
-in a store you cannot open.
+remembers, the skills it wrote for itself, the images it made.
 
 *How this cashes out:* [`config/paths.py`](https://github.com/saxman/kokua/blob/main/src/kokua/config/paths.py) holds exactly three
 locations -- the root, `data/`, and `config.toml` -- because those are the only ones that must resolve
@@ -257,12 +256,12 @@ cannot clobber each other's prompt and none waits behind another's. The web fron
 
 ## 6. Security is explicit and user controlled
 
-Kokua's capability is real and stays real. It runs code as ordinary subprocesses with your privileges,
+Kokua keeps its full capability. It runs code as ordinary subprocesses with your privileges,
 and it calls whatever tools the MCP servers you named expose. Taking that away would make the program
 safe and useless, and a toy cannot teach what real work costs. So safety here is never bought by
 removing capability. It is bought by putting a control beside every dangerous thing, and making that
 control yours: declared where you can see it, bounded by a value you wrote, and loud when it is doing
-nothing. That balance is the principle. Capability is not reduced; control is added next to it.
+nothing.
 
 **A security control is a value in `config.toml`, never a constant in the source.** Which tools need
 your confirmation before each call is `confirm` in `[assistant.tools]`, or in an agent's own
@@ -303,7 +302,7 @@ one through.
 `[security.auto_approval]` (off by default) lets a declared reviewer answer the prompt for a call in a
 policy's `review` list in the user's place, and it is a convenience layer rather than a boundary: its whole security claim is that a
 review can only turn a prompt into an approval, never widen what the user could have approved
-themselves. The reason it belongs under this principle rather than beside it is that every part of it is
+themselves. The reason it belongs under this principle is that every part of it is
 a value in the file (which tools via each `review` list, which reviewers, which prompt, how long to wait, how many per turn),
 and a part that would do nothing is a startup error like any other control here. What a review can be
 about is one *action*, never a capability, so `[security].never_auto_approve` floors the four tools
@@ -311,8 +310,8 @@ whose landing makes the reviewed arguments stop constraining anything. See
 [Auto-approval](auto-approval.md) for the argument and its limits.
 
 **You may loosen, not only tighten.** `locked_config_keys` is yours to empty. Strike `agents.*` from it
-and the assistant really can rewrite its own capability table on the next restart. The documentation
-states that consequence plainly rather than preventing it, because a control you cannot release is not
+and the assistant can rewrite its own capability table on the next restart. The documentation
+states that consequence rather than preventing it, because a control you cannot release is not
 yours. The one exception is the key holding that list, locked whatever the list says, since a policy the
 assistant can rewrite for itself is not a policy.
 
@@ -363,8 +362,8 @@ reader's jump, a subsystem that grows what a newcomer must hold in their head wi
 anything new about agentic systems: each of those fails this question before any principle is
 consulted.
 
-Second: which principle does it serve? A change that serves none of them is probably a plugin, not a
-core change, and principle 2 exists to make that an easy answer rather than a rejection.
+Second: which principle does it serve? A change that serves none of them is probably a plugin, and
+principle 2 exists to make that an easy answer.
 
 The harder question is which principle a change *violates*. Some concrete forms that question takes
 here:
@@ -373,7 +372,7 @@ here:
   neither reaches an agent until an `[agents.*]` table names it.
 - A new runtime setting for a *toolset* is one `Setting` on the toolset and nothing else. For Kokua's
   own it is one `CORE_RUNTIME_SETTINGS` entry and one `AssistantConfig` field. If either takes more
-  edits than that, the table needs fixing, not working around.
+  edits than that, the table needs fixing.
 - Anything that writes state derives its path from `AssistantConfig`, never from a new function in
   `config/paths.py`.
 - Anything touching turn concurrency updates the invariants block in `core/turns.py`, in the same
@@ -389,10 +388,10 @@ failures it was first written about now hold to it: a malformed `config.toml`, a
 unknown provider, or a model the provider does not have each stop Kokua with one line naming the
 problem and what is available instead. What nobody has established is that everything *after* startup
 does the same, and at least one case does not: an agent whose `available` list names a capability that
-builds no tools on this machine simply runs without it, with nothing said anywhere
+builds no tools on this machine runs without it, with nothing said anywhere
 ([#16](https://github.com/saxman/kokua/issues/16)). Auditing the rest is on the
 [backlog](https://github.com/saxman/kokua/issues/17) rather than done, which is why it is here and not
-above: six honest principles beat seven with one aspirational. It matters more than a
+above: six principles that hold beat seven with one aspirational. It matters more than a
 polish item under the vision at the top of this page, since a failure you cannot see is a failure you
 cannot learn from. When it lands, it becomes the seventh.
 

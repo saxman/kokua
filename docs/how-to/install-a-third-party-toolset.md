@@ -5,7 +5,7 @@ Every toolset Kokua ships arrives through the same seam a third party's package 
 tailors a resume and cover letter to a job posting and produces send-ready PDFs, is the first package
 outside this repository to register one, and it exercises this guide's every step: install, declare,
 configure, and, for its one expensive tool, gate. None of this is jobme-specific machinery; the same
-four steps apply to any third-party toolset, and jobme is simply carried through them as a worked
+four steps apply to any third-party toolset, and jobme is carried through them as a worked
 example.
 
 > A toolset that is installed, even one that is connected or running, does nothing until an
@@ -187,7 +187,7 @@ Two checks, in order of directness:
 One failure mode is silent by design and worth knowing before you meet it: a `[jobme]` section with no
 agent declaring the toolset produces a startup warning, not an error, logged to
 `$KOKUA_HOME/data/logs/kokua.log` (there is no console handler for it), saying its settings are read by
-nobody. That case assumes jobme is actually installed. If it is not, and a `[jobme]` section is still in
+nobody. That case assumes jobme is installed. If it is not, and a `[jobme]` section is still in
 the file, that is the ordinary unknown-section error instead: a hard startup failure, because no
 installed toolset owns the section at all. The two look alike on the page and land very differently: one
 is a quiet log line you could miss for weeks, and the other stops Kokua from starting.

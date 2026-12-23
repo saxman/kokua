@@ -146,8 +146,8 @@ scheduler. Two things stay as the process started.
 `paths.data_dir` are read once, outside the call tree that builds an assistant: the listening socket, the
 front end itself, the log handler, and the state directory. `lifecycle.keep_process_level` holds each at
 its running value, and the report names any that changed as needing `/restart`. `data_dir` is in the set
-by decision as well as by that rule: moving the session store out from under a live page is a surprise,
-not a feature. These are compared against the file the process *started* with, not the last one a reload
+by decision as well as by that rule: moving the session store out from under a live page is a surprise.
+These are compared against the file the process *started* with, not the last one a reload
 read, so a port you changed three reloads ago is still reported until a restart applies it. After a
 restart, the same keys come back in its note as "Applied by the restart".
 
@@ -338,8 +338,8 @@ with auto-approval on, and a reviewer can approve one. Both are hand-edits (`ass
 from the entry agent. So an entry agent declaring `available = "all"` holds `reload` and `restart` from the
 first start after upgrading, and both are **ungated** unless that config's own `confirm` names `lifecycle`.
 Leaving out the `[assistant.tools]` table does not help: the code default for `confirm` does not name it
-either, because that default must fit a config whose agents do not declare `lifecycle`. This was accepted
-rather than closed with a mechanism, and the fix is one line in your `confirm`. An entry agent with an
+either, because that default must fit a config whose agents do not declare `lifecycle`. No mechanism
+closes this gap; the fix is one line in your `confirm`. An entry agent with an
 explicit `available` list is unaffected, since it holds `lifecycle` only once the list names it.
 
 ## What this does not do
@@ -362,7 +362,7 @@ Mostly core, and each half for a reason. The commands are core because a user wh
 is pending. Waiting for turns is core because the turn gate is. The model's half is an ordinary toolset,
 one file and one entry-point line, which is why the shipped config can grant it, gate it, or leave it out.
 And the front-end half is an optional seam rather than a branch on the front end's type, so a third-party
-front end that offers no host still works, and simply answers that it cannot reload.
+front end that offers no host still works, and answers that it cannot reload.
 
 ## See also
 

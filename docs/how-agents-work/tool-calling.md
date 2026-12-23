@@ -34,12 +34,12 @@ tool raises and the exception escapes the loop, the turn is over and the user ge
 instead the loop catches it and appends something like `Tool 'X' raised an error: unknown timezone
 'Tokyo'`, the model reads that on the next round and gets to respond to it: fix the argument, try a
 different tool, or tell the user it cannot do this. That single design choice is most of what people
-mean when they say an agent "recovers". The failure becomes information rather than an exit.
+mean when they say an agent "recovers".
 
 The freedom in "whether and how to run it" is the other half. Between the request and the call, your
 code can refuse, can rewrite the arguments, can ask a human first, can log it, or can run it somewhere
 isolated. The model has no say in any of that, and cannot tell the difference from the inside: to it, a
-denied tool is simply a tool that returned "denied".
+denied tool is a tool that returned "denied".
 
 ## Watch it
 
@@ -163,7 +163,7 @@ client still cannot be built, the opposite condition from the one the docstring 
 it, because nothing mechanical can: the sentence was well-formed, accurate-sounding, and described a
 state the model could never be in. The version above fixes it by naming the two conditions separately,
 one per sentence: the tool's presence already implies the variable is set, and "unavailable" is confined
-to the one path that can actually produce it. That is still a promise made in prose to a reader who
+to the one path that can produce it. That is still a promise made in prose to a reader who
 cannot check it against the code; this one just happens to hold.
 
 The parsing is [AIMU's `@tool` decorator](https://saxman.info/aimu/how-to/add-custom-tool/), which
@@ -175,8 +175,8 @@ to the function. Nothing in Kokua writes a schema by hand.
 one flat namespace of named capabilities; `build_tools` concatenates the functions from the toolsets an
 agent declared, and `select` raises on a name no toolset provides rather than quietly handing the agent
 a shorter list. So a tool exists for a given agent because a table in `config.toml` named the toolset
-it lives in. Two of the entry agent's own tools arrive by another route, and both are named out loud
-rather than glossed: `spawn_subagent` is earned by a non-empty `delegates_to` rather than by any
+it lives in. Two of the entry agent's own tools arrive by another route, and both are named
+here: `spawn_subagent` is earned by a non-empty `delegates_to` rather than by any
 toolset, and `activate_skill` plus one tool per installed skill script are injected by AIMU's
 `SkillAgent` whether the table asked for them or not. [Capability is
 declared](capability-is-declared.md) is that rule, and those exceptions, in full.
@@ -198,7 +198,7 @@ model filled in, lives in `aimu.tools.builtin`:
 ```
 
 That is the general case, not an exception. Twenty-eight of the 60 tools the shipped assistant can reach
-are AIMU's rather than Kokua's, nearly half, and more once skills are installed, since AIMU injects a
+are AIMU's, nearly half, and more once skills are installed, since AIMU injects a
 tool per skill script on top of that set. [How an agent's tools
 resolve](../explanation/architecture.md#how-an-agents-tools-resolve) carries the full inventory, and a
 test pins it as an exact set, so adding a tool to a declared toolset fails the suite until that table is
@@ -242,7 +242,7 @@ and a forced wrap-up.
 `review` lists of `[assistant.tools]` or of an agent's own `[agents.<name>.tools]`) names the tools that
 stop and ask before running, each with the toolset that provides it in front, and the shipped default
 includes `compute.execute_python`, `compute.run_command`, and `config.update_config`, since those run
-with full access to your machine. A bare `compute` there would gate that whole capability instead. The cost is real and it is human
+with full access to your machine. A bare `compute` there would gate that whole capability instead. The cost is human
 latency, not compute: the turn is blocked on you. A turn nobody asked for, such as a scheduled one,
 denies rather than hanging forever, and a turn you switched away from waits for you to come back to it.
 *Humans in the loop*, later in this catalogue, is that mechanism in full.

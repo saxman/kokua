@@ -10,7 +10,7 @@ The `github_backup` toolset gives an agent one tool, `backup_kokua_state`, that 
 run one at 3am. When nothing has changed since the last run it makes no commit at all, so a daily task
 does not fill the history with identical entries.
 
-This guide sets that up end to end. By the end you will have a private repository holding a real commit
+This guide sets that up end to end. By the end you will have a private repository holding a commit
 of your state, and a task that adds to it unattended.
 
 ## What is copied, and what is not
@@ -180,7 +180,7 @@ Nothing to back up: Kokua's state is unchanged since the last backup (3f2a1bc).
 ```
 
 That is the empty-diff check working. A history where every entry is identical cannot answer the one
-question a backup history exists to answer, which is when something actually changed.
+question a backup history exists to answer, which is when something changed.
 
 Occasionally you will see a third answer instead:
 
@@ -208,7 +208,7 @@ web sidebar, so the one-line result is there to read whenever you look. (Asking 
 schedule it works too, if its table names `scheduling`: `schedule_task` writes the same block and arms
 it there and then, with no restart.)
 
-This works because **`backup_kokua_state` takes no arguments**, and that is the whole design. A
+This works because **`backup_kokua_state` takes no arguments**. A
 scheduled task fires a *proactive* turn, and a proactive turn auto-denies every approval-gated tool,
 since there is nobody watching to answer the prompt. A backup tool that took a `repo` or a `path`
 argument would have to be gated (it could be pointed anywhere), and a gated backup tool cannot be
@@ -286,12 +286,12 @@ sentences say.
 | --- | --- |
 | `git is not installed, or not on PATH` | Kokua shells out to the real `git` binary. Install it, and make sure it is on the `PATH` of the process Kokua runs in (a launcher script's environment can differ from your interactive shell's). |
 | `the $GITHUB_BACKUP_TOKEN environment variable is not set` | Step 3, or the export did not reach Kokua's process. Restart it from a shell where `echo $GITHUB_BACKUP_TOKEN` prints something. |
-| `no repository is configured. Set [github_backup].repo` | `repo` is blank. What you are more likely to hit is no backup tool at all, since a blank `repo` at startup means the toolset builds nothing and the assistant will simply say it has no such tool. Either way, step 4, and restart: the key is not hot. |
+| `no repository is configured. Set [github_backup].repo` | `repo` is blank. What you are more likely to hit is no backup tool at all, since a blank `repo` at startup means the toolset builds nothing and the assistant will say it has no such tool. Either way, step 4, and restart: the key is not hot. |
 | `[github_backup].repo is '...', not a valid 'owner/name' repository` | The value is not a plain `owner/name` pair, or it contains whitespace or a control character. It is checked for shape before any URL or header is built, so a bad value fails here rather than deeper in. |
 | `repository '...' is not confirmed private` | GitHub did not answer that this repository is private. Change the repository's visibility to Private, or point `repo` at one that is **and delete `data/backup`** (see the row below). Kokua fails closed here: an answer it cannot read as private is treated as not private. |
 | `GitHub rejected $GITHUB_BACKUP_TOKEN` | HTTP 401. The token is wrong, revoked, or expired. Fine-grained tokens expire; generate a new one. |
 | `repository '...' was not found. Either it does not exist, or $GITHUB_BACKUP_TOKEN does not grant access to it` | HTTP 403 or 404, and GitHub answers identically for both, which is why the message names both. The usual cause is a token scoped to a different repository, or one missing `Contents: Read and write`. |
-| `GitHub redirected '...' instead of answering` | **Your repository was probably renamed** (or transferred), and GitHub is answering with a redirect to its new location. Update `[github_backup].repo` to the new `owner/name`, delete `data/backup`, and restart. Kokua refuses to follow the redirect rather than following it: the default redirect handling replays every header, `Authorization` included, at whatever host the response names, which is a credential leak waiting for a bad `Location`. |
+| `GitHub redirected '...' instead of answering` | **Your repository was probably renamed** (or transferred), and GitHub is answering with a redirect to its new location. Update `[github_backup].repo` to the new `owner/name`, delete `data/backup`, and restart. Kokua refuses to follow the redirect: the default redirect handling replays every header, `Authorization` included, at whatever host the response names, which is a credential leak waiting for a bad `Location`. |
 | `the backup working tree ... pushes to ..., but [github_backup].repo now names ...` | **You repointed `repo`, and `data/backup` still tracks the old repository.** Kokua refuses rather than pushing to one repository while checking that a different one is private, which would report the new name, push to the old one, and leave the move silently undone. Delete `data/backup` and the next backup clones the new repository from scratch. It will not carry the old repository's history across; if you want that, push it yourself before you delete the tree. |
 | `GitHub's response for '...' could not be read` | The response was truncated, stalled past 30 seconds, or was not valid JSON. Nearly always transient; try again. Kokua treats an unreadable answer as a refusal rather than reading it charitably, since this is the check standing between your transcripts and a public repository. |
 | `could not reach api.github.com: ...` | Network or DNS. The reason from the socket layer is included. |
@@ -300,7 +300,7 @@ sentences say.
 | `git <step> timed out after 300 seconds` | A very large first push, or a stalled network. The step is named so you can tell a fetch from a push. |
 | `the backup working tree ... does not exist` | Something removed `data/backup` mid-run. The next run re-creates it. |
 
-Three more things that are working as intended rather than broken:
+Three more things that are working as intended:
 
 - **`Nothing to back up`** is a success. Nothing changed, so nothing was committed.
 - **Your machine's git configuration is ignored** for these commands, by design. Beyond

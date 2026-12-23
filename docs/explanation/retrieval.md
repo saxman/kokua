@@ -105,7 +105,7 @@ them (`chunk_document` in AIMU's `aimu/memory/_index.py`).
 Where the cuts fall matters as much as their size. A Markdown file is first split at its headings, and
 each section is chunked on its own, so a passage never straddles two sections and carries its heading
 path (`Methods > Sampling`) as its location. A PDF is read as text with one `## Page N` marker per page
-and split at those, so its passages cite a page. Two details keep the locations honest: YAML
+and split at those, so its passages cite a page. Two details keep the locations accurate: YAML
 frontmatter (an Obsidian note's `---` block) is metadata and is dropped, and a `#` line inside fenced
 code is code, not a heading. A PDF's extracted text has no structure of its own, so in a PDF the page
 marker is the only heading recognized, and a line beginning `# of samples` stays text.
@@ -199,7 +199,7 @@ search that found little. So the tool says so, in the result the model reads:
 Note: indexing in progress (412 of 1870 files embedded); results may be incomplete.
 ```
 
-The same honesty covers failures. An embedding model that fails to load leaves keyword search working and
+The same reporting covers failures. An embedding model that fails to load leaves keyword search working and
 says `semantic search is unavailable (...); these are keyword matches only`. One that cannot even be built
 (an unknown provider, a missing `[hf]` extra) does the same, raises one alert so the user hears it as well
 as the model, and is not retried on every search; a file the index could not
@@ -207,7 +207,7 @@ process is named. A file that changed and has not been re-indexed yet is left ou
 with text it no longer contains. And `list_documents` names the files it could not read and why, a
 scanned PDF with no extractable text among them, so the model can tell you instead of reporting the file
 missing. The list is capped (AIMU's `LIST_DOCUMENTS_LIMIT`) and says how many it left out (`... and N
-more`), so a folder of unreadable exports cannot fill the context either. Nothing is skipped in silence, because a skipped file is invisible to everyone involved.
+more`), so a folder of unreadable exports cannot fill the context either.
 
 ## The index is a cache, and never lives in a vault
 
@@ -297,7 +297,7 @@ Everything above runs on your machine by default: the index is local files, and 
 model runs locally once downloaded. But retrieval exists to put your documents in front of a model, so
 what leaves the machine is decided by which models you configure.
 
-- **The chat model reads every passage a search returns.** That is the point of searching. Run Kokua on
+- **The chat model reads every passage a search returns.** Run Kokua on
   a cloud model (`anthropic:`, `openai:`, or any remote endpoint) and each search sends excerpts of your
   vault to that provider, along with whatever the model then reads in full with `read_document`. A
   sub-agent granted a collection sends its excerpts to whichever model *it* runs on.
@@ -311,8 +311,8 @@ what leaves the machine is decided by which models you configure.
   send script (locked to your own address, but still a send), an MCP server's tools, and a delegated or
   composed worker holding `web`, or the shipped entry agent itself, which holds `web` beside `documents`.
   The shipped config gates none of those routes, and the approval gate
-  decides by tool name, not by what an argument carries. So grant collections to the agents that need
-  them rather than to every agent, keep network tools off an agent that holds a private vault where you
+  decides by tool name, not by what an argument carries. So grant collections only to the agents that need
+  them, keep network tools off an agent that holds a private vault where you
   can, and gate the routes you care about (`web.get_web_content`, a skill, an MCP server by name) in that
   agent's `confirm` list.
 - **`update_config` cannot change `[documents].embedding_model` by default.** The shipped
