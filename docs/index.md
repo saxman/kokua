@@ -7,7 +7,7 @@
 
 # Kokua
 
-**[Kokua](https://en.wiktionary.org/wiki/k%C5%8Dkua#Hawaiian)** is a real, always-on personal assistant, designed to help
+**[Kokua](https://en.wiktionary.org/wiki/k%C5%8Dkua#Hawaiian)** is an always-on personal assistant, designed to help
 people understand how agentic assistants work. It is hackable and modular, built on the
 [AIMU](https://saxman.info/aimu/) library: it chats with you, authors and runs its own skills,
 connects to MCP tool servers, remote or local, delegates independent subtasks to isolated sub-agents, schedules
