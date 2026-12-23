@@ -471,8 +471,7 @@ Three things to know:
   (Ollama has no `min_p`; the Anthropic API has no penalties). A value that works locally therefore does
   not break a cloud model, it just stops applying. That warning goes only to the rotating log at
   `data/logs/kokua.log` under your Kokua home (it does not appear in the chat or the terminal), so look
-  there when a
-  parameter you set has no effect.
+  there when a parameter you set has no effect.
 - **`max_tokens` and `context_length` are different knobs and they interact.** `max_tokens` caps
   *generated* tokens; `context_length` sizes the whole window, which the prompt and the generated tokens
   share. With the window at 32768 and the cap at 4096, roughly 28k is left for the system prompt, the
