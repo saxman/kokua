@@ -2079,7 +2079,7 @@ is the one exception, and skips both checks.</p>
 <p><code>prepare</code> in <a href="https://github.com/saxman/kokua/blob/main/src/kokua/core/lifecycle.py"><code>core/lifecycle.py</code></a>
 answers one question: would <code>config.toml</code> as it is now load? It re-resolves the config through the front
 end's own <code>resolve</code>, which is <code>cli.resolve_config</code> with the command line this process started with, so a
-flag still beats the file after a reload exactly as it did at startup. Then it runs every check that touches
+flag still beats the file after a reload as it did at startup. Then it runs every check that touches
 nothing: the schema and its keys, the toolset registry and every agent against it (<code>validated_registry</code>),
 command collisions (<code>build_command_map</code>), and the shape of every approval and floor entry, including that
 each names <code>core</code> or an installed toolset, never a part.</p>
@@ -2089,8 +2089,7 @@ report names it instead, as needing a restart.</p>
 <p>What it does not do is build anything. There is no throwaway assistant, no second <code>LiveState</code>, no second
 memory, document, or skills store opened on the live files, and no MCP handshake or OAuth flow. Each of
 those would be a side effect on the running process from a check whose whole job is to leave that process
-alone when it fails. The price is two things it cannot catch, because catching them takes the built
-thing:</p>
+alone when it fails. The price is what it cannot catch, because catching it takes the built thing:</p>
 <ul>
 <li><strong>A gate entry naming a deferred or MCP-backed toolset.</strong> Its tools do not exist until it is built, so
   only the entry's shape and toolset name are checked.</li>
@@ -2131,7 +2130,7 @@ conversation is named by its short id):</p>
 <p>The locked line deserves a closer look, because it is the one place the report tells you something about
 <em>who</em> made a change. <strong><code>locked_config_keys</code> constrains <code>update_config</code> and nothing else.</strong> It is not a file
 permission. The <code>fs_write</code> tools can rewrite <code>config.toml</code> whole, and so can <code>run_command</code>, and both ask
-first in the shipped config precisely because of what they can reach (they are in <code>review</code>, so with
+first in the shipped config because of what they can reach (they are in <code>review</code>, so with
 auto-approval on, a reviewer may answer for you). So a locked
 key in the report is a key that arrived by some route other than the assistant's own config tool: your
 editor, or a file write you approved. If you did not make the edit, that line is the one to read before
@@ -2188,12 +2187,12 @@ screen, and every background sub-agent, and each saves its partial state as a st
 which is what lets the wait end. <code>/reload cancel</code> or <code>/restart cancel</code> withdraws the request. A second
 request while one is pending is refused, naming the one already pending.</p>
 <h3 id="what-happens-to-a-scheduled-task">What happens to a scheduled task<a class="headerlink" href="#what-happens-to-a-scheduled-task" title="Permanent link">&para;</a></h3>
-<p>There are two cases, told apart by whether the firing arrives after the request or before it:</p>
+<p>What happens depends on whether the firing arrives after the request or before it:</p>
 <ul>
 <li><strong>A firing that reaches entry while a request is pending is refused there.</strong> It never resolves a
   conversation, so it leaves no empty "Scheduled task" conversation behind.</li>
 <li><strong>A firing already queued on the gate when the request arrived is cancelled at teardown.</strong> The drain's
-  hold is kept, on success, until <code>Assistant.run</code>'s teardown cancels it, precisely so a queued firing is
+  hold is kept, on success, until <code>Assistant.run</code>'s teardown cancels it, so that a queued firing is
   not let through onto an assistant about to close its store.</li>
 </ul>
 <p>Either way an alert names the task that did not run, and the scheduler's own bookkeeping then runs as it
@@ -2207,13 +2206,13 @@ inside the finishing turn's own task. That follow-up queues behind the drain and
 so it is lost.</p>
 <h2 id="reload-per-front-end">Reload, per front end<a class="headerlink" href="#reload-per-front-end" title="Permanent link">&para;</a></h2>
 <p>Only the front end knows what rebuilding means for it, so the core holds the request and the front end
-acts on it. The seam is <code>LifecycleHost</code> in <code>core/lifecycle.py</code>: what the front end <code>supports</code>, and the
-request it currently <code>held</code>, set by <code>hold</code> and cleared by <code>withdraw</code>. Both of Kokua's front ends use
-<code>RequestHolder</code>, which only holds the request, and read it once <code>Assistant.run</code> returns. They then call
-<code>lifecycle.carry_out</code>, which runs the second check and returns either a <code>Rebuild</code> (the config and note to
-build the next assistant with) or <code>Restarting</code>. A front end that passes no host gets a plain refusal ("This
-front end cannot reload, so nothing was scheduled"), which is the degradation principle 1 asks for: no
-<code>isinstance</code> on a front end anywhere in <code>core/</code>.</p>
+acts on it. The interface between them is <code>LifecycleHost</code> in <code>core/lifecycle.py</code>: what the front end
+<code>supports</code>, and the request it currently <code>held</code>, set by <code>hold</code> and cleared by <code>withdraw</code>. Both of Kokua's
+front ends use <code>RequestHolder</code>, which only holds the request, and read it once <code>Assistant.run</code> returns. They
+then call <code>lifecycle.carry_out</code>, which runs the second check and returns either a <code>Rebuild</code> (the config and
+note to build the next assistant with) or <code>Restarting</code>. A front end that passes no host gets a plain
+refusal ("This front end cannot reload, so nothing was scheduled"), which is the degradation principle 1
+asks for: no <code>isinstance</code> on a front end anywhere in <code>core/</code>.</p>
 <p><strong>The terminal</strong> (<a href="https://github.com/saxman/kokua/blob/main/src/kokua/frontends/cli.py"><code>frontends/cli.py</code></a>)
 loops. When <code>run</code> returns with a request held, it builds the next assistant from the new config on the
 same <code>CLIChannel</code>. That needed one change below it: the channel reads stdin with one daemon thread for its
@@ -2226,7 +2225,7 @@ and exit.</p>
 already built an assistant per connection, so a reload is a connection rebuild. <code>build_app</code> holds the
 config it serves from (<code>_Served</code>). Once the drain finishes, the connection ends, the app swaps in the new
 config, and the page's own reconnect builds an assistant from it. The request is held by the app, not by
-the connection's assistant, and that is the reason for the seam's shape: a page that closes during the
+the connection's assistant, and that is the reason for the interface's shape: a page that closes during the
 wait ends its connection first, which cancels that connection's running turns, as any disconnect does.
 The request survives, and is checked again and carried out once that connection's teardown has finished.
 The previous config is kept beside the new one until a connection has built on the new one, so a reloaded
@@ -2234,7 +2233,7 @@ config that fails to build falls back rather than leaving every reconnect refuse
 <h2 id="restart">Restart<a class="headerlink" href="#restart" title="Permanent link">&para;</a></h2>
 <p>After the wait and a normal shutdown, the process replaces itself:
 <code>os.execv(sys.executable, sys.orig_argv)</code>, in <code>cli._exec_restart</code>. An exec rather than a child process,
-because it keeps three things a wrapper depends on: the PID (so <code>uv run</code>, or a service manager, keeps
+because it keeps what a wrapper depends on: the PID (so <code>uv run</code>, or a service manager, keeps
 waiting on the same process), the environment (so secrets a launch script exported survive), and the
 command line (so the flags still win). The exec happens in <code>kokua.cli</code>, after the event loop has returned
 and every assistant is torn down. The front end only asks for it (<code>lifecycle.request_restart</code>), because a
@@ -2254,8 +2253,8 @@ cuts both ways:</p>
   recovery from a failed exec. On a remote deployment, that is the case where you need a shell after all.</li>
 <li><strong>A config only the new code understands is refused.</strong> After upgrading Kokua or a plugin, a key or
   toolset the new version adds fails the old version's check, so the restart that would load it refuses.
-  <code>/restart force</code> exists for exactly this: it skips the check, warns that a failed start leaves nothing
-  running, and its report says the file was not compared. It is typed-only on purpose. A model that could
+  <code>/restart force</code> exists for this case: it skips the check, warns that a failed start leaves nothing
+  running, and its report says the file was not compared. It is typed-only, because a model that could
   skip the check could restart into a config that does not load.</li>
 </ul>
 <h2 id="outcome-reports">Outcome reports<a class="headerlink" href="#outcome-reports" title="Permanent link">&para;</a></h2>
@@ -2345,18 +2344,18 @@ explicit <code>available</code> list is unaffected, since it holds <code>lifecyc
 <code>lifecycle</code> toolset still needs one, and because only the serve loop can refuse a message while a request
 is pending. Waiting for turns is core because the turn gate is. The model's half is an ordinary toolset,
 one file and one entry-point line, which is why the shipped config can grant it, gate it, or leave it out.
-And the front-end half is an optional seam rather than a branch on the front end's type, so a third-party
-front end that offers no host still works, and answers that it cannot reload.</p>
+And the front-end half is an optional interface rather than a branch on the front end's type, so a
+third-party front end that offers no host still works, and answers that it cannot reload.</p>
 <h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="../../reference/configuration/#which-keys-apply-live">Configuration reference: which keys apply live</a>:
   hot keys, keys a reload applies, and the five only a restart does.</li>
-<li><a href="../architecture/">Architecture</a>: where the seam sits, and how the web front end builds per connection.</li>
+<li><a href="../architecture/">Architecture</a>: where that interface sits, and how the web front end builds per connection.</li>
 <li><a href="../auto-approval/">Auto-approval</a>: the floor <code>lifecycle</code> sits on, and why.</li>
 <li><a href="https://github.com/saxman/kokua/blob/main/src/kokua/core/turns.py"><code>core/turns.py</code></a>: invariant 11, the
   rule for the wait, and its known gap.</li>
 <li><a href="https://github.com/saxman/kokua/blob/main/src/kokua/core/lifecycle.py"><code>core/lifecycle.py</code></a>: <code>prepare</code>,
-  <code>carry_out</code>, and the seam, each docstring making the argument for its own shape.</li>
+  <code>carry_out</code>, and <code>LifecycleHost</code>, each docstring making the argument for its own shape.</li>
 </ul>
 
 

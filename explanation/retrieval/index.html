@@ -1856,7 +1856,7 @@ if they refuse it, the entry stays in <code>config.toml</code> and the tool says
 <code>/reload</code> afterwards still lists <code>documents.collection</code> as changed, as it does for a task the scheduler
 wrote, because it compares the file with the one the assistant was started from. A collection you add by
 editing <code>config.toml</code> yourself still needs <code>/reload</code>.</p>
-<p>It adds <strong>read-only</strong> collections only, by design. The entry agent can call <code>/reload</code>, so a tool
+<p>It adds <strong>read-only</strong> collections only. The entry agent can call <code>/reload</code>, so a tool
 that could declare a writable collection would let it widen its own write reach within one session; making
 a folder writable is a hand edit. A grant of one collection does not carry the tool, since declaring more
 collections is a wider reach than reading one. It is on the <code>never_auto_approve</code> floor
@@ -1871,7 +1871,7 @@ counts do not update as the assistant saves documents; the section's refresh but
 <p>Collections may nest, with one exception: a read-only collection inside a writable one fails startup,
 naming both. Its files are the outer collection's files too, and the outer one can write them, so
 <code>writable = false</code> there would protect nothing while reading as though it did. A writable folder inside a
-read-only one, or a read-only one inside another read-only one, says exactly what it does.</p>
+read-only one, or a read-only one inside another read-only one, says what it does.</p>
 <p>The model reaches every collection it holds through five tools AIMU's <code>make_collection_tools</code> builds:
 <code>list_documents</code>, <code>read_document</code>, <code>search_documents</code>, and, only when it may write somewhere,
 <code>save_document</code> and <code>edit_document</code>. A search covers every held collection at once, and each result
@@ -1899,7 +1899,7 @@ them (<code>chunk_document</code> in AIMU's <code>aimu/memory/_index.py</code>).
 <p>Where the cuts fall matters as much as their size. A Markdown file is first split at its headings, and
 each section is chunked on its own, so a passage never straddles two sections and carries its heading
 path (<code>Methods &gt; Sampling</code>) as its location. A PDF is read as text with one <code>## Page N</code> marker per page
-and split at those, so its passages cite a page. Two details keep the locations accurate: YAML
+and split at those, so its passages cite a page. To keep the locations accurate, YAML
 frontmatter (an Obsidian note's <code>---</code> block) is metadata and is dropped, and a <code>#</code> line inside fenced
 code is code, not a heading. A PDF's extracted text has no structure of its own, so in a PDF the page
 marker is the only heading recognized, and a line beginning <code># of samples</code> stays text.</p>
@@ -1995,7 +1995,7 @@ client that builds itself the first time the index asks it for anything, which i
 tool worker thread, so the page stays responsive while it happens. Only the setting's shape is checked
 at startup: a value naming no provider still fails then.</p>
 <p>Meanwhile a search answers from what is indexed so far, which raises the design question this page cares
-most about: a half-built index that silently returns a short list reads to the model exactly like a
+most about: a half-built index that silently returns a short list reads to the model the same as a
 search that found little. So the tool says so, in the result the model reads:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>Note: indexing in progress (412 of 1870 files embedded); results may be incomplete.
 </span></code></pre></div>
@@ -2014,7 +2014,7 @@ more</code>), so a folder of unreadable exports cannot fill the context either.<
 from the folder: delete it and you lose nothing but the time to rebuild it, which is also why an index
 written by an older layout is dropped and rebuilt rather than migrated. Treating it as a cache is what lets
 the folder stay the one source of truth.</p>
-<p>It is kept out of the folder on purpose, enforced at both ends. AIMU refuses an index path inside the
+<p>It is kept out of the folder, and both ends enforce it. AIMU refuses an index path inside the
 folder it indexes, and Kokua refuses a collection whose folder is, is inside, or holds its data
 directory, since indexing that would index the index and your conversations
 (<code>validate_document_collections</code> in
@@ -2063,7 +2063,7 @@ a part gets the whole toolset, since the whole already holds every part. A part 
 agent that also holds <code>capabilities</code>: its <code>compose_subagent</code> draws from the whole registry, so it can
 compose a worker holding <code>documents</code> whole, or any <code>_write</code> part.</p>
 <p>Per-collection tools (<code>search_work</code>, <code>read_personal</code>) would have needed no new mechanism, and were rejected
-for three reasons, each worth knowing for a toolset of your own:</p>
+for reasons worth knowing for a toolset of your own:</p>
 <ul>
 <li><strong>First-wins deduplication.</strong> <code>build_tools</code> keeps the first tool of a name among toolsets built
   together. Two toolsets each providing <code>search_documents</code> would silently lose the second one's, so a

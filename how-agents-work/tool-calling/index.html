@@ -1677,7 +1677,7 @@ calls the function. A name that is not in the set is not a tool call; it is a ha
 right answer is to tell the model so rather than to crash.</p>
 <p>Then the result goes back as a <em>message</em>. This is the part that is easy to miss: a tool result is not a
 return value handed to the model, because there is nothing to hand it to. It is another entry in the
-conversation, in a role reserved for tool output, which the model reads on the next round exactly the
+conversation, in a role reserved for tool output, which the model reads on the next round the same
 way it reads everything else. Tool output is therefore just more text in the <a href="../context-and-memory/#the-idea">context
 window</a>, and it competes for space with everything else there.</p>
 <p>Which is why a failing tool should usually return its error to the model rather than raise. If the

@@ -1852,8 +1852,8 @@ delegates to sub-agents, and schedules its own work, because a toy cannot teach 
 It is designed to be understood: the machinery is meant to be followed.</p>
 <p><strong>Read it.</strong> A core small enough to hold in your head, each module saying why it is shaped as it is.
 <strong>Run it.</strong> Reasoning, tool calls, results, and sub-agent cards are on by default, so you watch the
-loop instead of inferring it. <strong>Extend it.</strong> Capability arrives through the same seam Kokua's own
-capabilities use, so what you read is what you would write.</p>
+loop instead of inferring it. <strong>Extend it.</strong> Capability arrives through the same extension point
+Kokua's own capabilities use, so what you read is what you would write.</p>
 <h2 id="the-six-principles">The six principles<a class="headerlink" href="#the-six-principles" title="Permanent link">&para;</a></h2>
 <p>Kokua is an <em>application</em>, not a library. It is built on <a href="https://saxman.info/aimu/">AIMU</a> and
 inherits <a href="https://saxman.info/aimu/explanation/design-principles/">AIMU's six library-level principles</a>
@@ -1886,7 +1886,7 @@ the core <em>does</em> rather than how it renders, it is a named boolean (<code>
 <code>supports_phases</code>, <code>supports_streamed_activity</code>), not an inline <code>getattr</code>.</p>
 <h2 id="2-grow-by-plugin-not-by-core-change">2. Grow by plugin, not by core change<a class="headerlink" href="#2-grow-by-plugin-not-by-core-change" title="Permanent link">&para;</a></h2>
 <p>Capability arrives as an entry-point-registered <code>FrontEnd</code> or <code>Toolset</code>, from any installed package.
-Kokua's own front ends and toolsets register exactly the way a third party's would; if the built-in
+Kokua's own front ends and toolsets register the same way a third party's would; if the built-in
 path and the plugin path ever diverge, the plugin path is the broken one. That symmetry is what makes
 a built-in toolset worth reading as a template: the code you study is the code you would write.</p>
 <p><em>How this cashes out:</em> <code>pyproject.toml</code>'s <code>kokua.frontends</code> and <code>kokua.toolsets</code> groups list
@@ -1903,7 +1903,7 @@ toolset Kokua ships is one file under <code>toolsets/</code>, named for the tool
 same <code>kokua.toolsets</code> entry-point table a third party writes into. Some wrap one of Kokua's own
 subsystems as agent tools (<code>capabilities</code>, <code>config</code>, <code>conversations</code>, <code>mcp</code>, <code>scheduling</code>), some wrap an
 AIMU tool group or store (<code>web</code>, <code>fs</code>, <code>memory</code>, <code>skills</code>, and the rest), one wraps a <code>Workflow</code> instead
-of tools (<code>planning</code>, a named turn strategy an agent earns by declaring the toolset exactly the way it
+of tools (<code>planning</code>, a named turn strategy an agent earns by declaring the toolset the same way it
 earns a tool; see <a href="../architecture/#workflows">architecture.md</a>), and the rest are capabilities of
 Kokua's own (<code>benchmark</code>, <code>github_backup</code>, <code>image</code>, <code>aimu_agents</code>). Nothing in that list arrives by a
 different route than any other, which is what makes the claim above testable.
@@ -1955,7 +1955,7 @@ and a worker built from the whole registry for one call is never less governed t
 conclusion. It decides exactly one sentence of prompt guidance (whether an agent is told it is a lean
 supervisor that must delegate) and nothing else. A worker whose table declares <code>available = ["config"]</code>
 does get <code>update_config</code>; a worker declaring <code>compute</code> does get <code>execute_python</code>. That is
-intentional: filtering a declaration in code is precisely the behavior this design removes. The security
+intentional: filtering a declaration in code is the behavior this design removes. The security
 boundary is elsewhere, and it is two things: <code>[agents.*]</code> is locked by default in
 <code>[security].locked_config_keys</code>, so a human writing the table <em>is</em> the consent under the shipped policy,
 and each agent's own approval policy (<code>confirm</code> and <code>review</code> in <code>[assistant.tools]</code> or the agent's
@@ -1972,7 +1972,7 @@ Emptying both <code>confirm</code> and <code>review</code> in <code>[assistant.t
 <h2 id="3-configtoml-is-the-single-source-of-settings-and-the-app-writes-it">3. <code>config.toml</code> is the single source of settings, and the app writes it<a class="headerlink" href="#3-configtoml-is-the-single-source-of-settings-and-the-app-writes-it" title="Permanent link">&para;</a></h2>
 <p>One settings file, hand-authorable and app-writable, with its comments preserved across the app's own
 writes. No parallel store, no process-only overrides, no settings that exist in memory and nowhere
-else. One file is also what makes a running system's whole configuration legible at once: read
+else. One file is also what makes a running system's whole configuration visible at once: read
 <code>config.toml</code> and there is nothing else to know.</p>
 <p><em>How this cashes out:</em> <a href="https://github.com/saxman/kokua/blob/main/src/kokua/config/store.py"><code>config/store.py</code></a> does comment-preserving
 <code>tomlkit</code> writes; two writers (<code>add_mcp_server</code> and the assistant's own <code>update_config</code> tool) land in

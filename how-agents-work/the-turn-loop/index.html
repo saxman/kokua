@@ -1684,7 +1684,7 @@ answer into no answer at all, which is the worse of the two failures. The better
 more call with the tools taken away, so the model has no option but to write an answer out of whatever
 it has already gathered. A partial answer that says what it found beats silence, and having that
 fallback is also what makes it safe to set the cap low.</p>
-<p>Two things to carry to the next page. Every round resends the entire conversation, tool results
+<p>Worth carrying to the next page: every round resends the entire conversation, tool results
 included, so what a turn costs tracks the number of rounds far more than the length of the answer. And
 nothing in this loop is the model executing anything: it emits requests, and other code decides what to
 do with them. That is <a href="../tool-calling/">Tool calling</a>.</p>
@@ -1722,12 +1722,11 @@ request would leave no trace here at all.</p>
 <li><strong>Round three.</strong> The model asks for nothing. It writes an answer, and the turn ends there, on the
    natural stopping condition rather than on a cap.</li>
 </ol>
-<p>Two observations about the transcript rather than about the loop. The terminal prints the tool
-<em>request</em> and never the tool <em>result</em>: the result goes into the conversation, and you see it only as the
-next block's reasoning ("I already got the answer from the subagent: 1,411,381"). And the third
-<code>[thinking]</code> block runs its conclusion straight into the next sentence with no space
-(<code>**4817 × 293 = 1,411,381**The user asked me</code>), which is the model's own token stream printed as it
-arrived, not a formatting slip in this page.</p>
+<p>The terminal prints the tool <em>request</em> and never the tool <em>result</em>: the result goes into the
+conversation, and you see it only as the next block's reasoning ("I already got the answer from the
+subagent: 1,411,381"). And the third <code>[thinking]</code> block runs its conclusion straight into the next
+sentence with no space (<code>**4817 × 293 = 1,411,381**The user asked me</code>), which is the model's own token
+stream printed as it arrived, not a formatting slip in this page.</p>
 <p><code>compose_subagent</code> in round two is itself a whole loop of this shape running inside one tool call, on a
 second agent built for the occasion. <a href="../delegation/">Delegation</a> is that mechanism in full; here it is
 just a tool that took a while to return.</p>
@@ -1853,7 +1852,7 @@ reviewer, fixed at
 <code>max_iterations=6</code> to bound what verification can spend.</p>
 <p><strong>What hitting it feels like.</strong> Not an error. A search-heavy sub-agent that spends all ten rounds
 gathering hands back the wrap-up call's summary, which is thinner than the answer it was building
-toward. That seam is marked now, though where it shows up depends on whose round it was. When the
+toward. That transition is marked now, though where it shows up depends on whose round it was. When the
 <em>entry</em> agent's own turn hits the cap, its chunks go to the channel directly, and AIMU's own
 <code>CLIChannel</code> prints the injected round (<code>[continuing: final_answer] &lt;prompt&gt;</code>), which Kokua's terminal
 channel inherits with no code of its own. A <em>worker's</em> rounds never reach that method: they arrive as

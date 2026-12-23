@@ -1862,7 +1862,7 @@ nothing to interpret.</p>
 </tr>
 </tbody>
 </table>
-<p>Everything else under <code>data/</code> is left out on purpose:</p>
+<p>Everything else under <code>data/</code> is left out:</p>
 <table>
 <thead>
 <tr>
@@ -1917,14 +1917,13 @@ repository has to be private. Your memory, your documents, and your transcripts 
 <p>A copy that only ever grows is not a copy, so each run <em>replaces</em> the destinations above rather than
 merging into them: delete a document and it disappears from the next backup too. Anything else you put
 at the repository root, a <code>README.md</code> of your own for instance, is never touched.</p>
-<p>Two things to know about the memory store in particular. Nothing pauses it for the copy, so a memory
-written while the backup is running can land in the repository as an internally inconsistent snapshot of
-the database; a restore from that commit may lose the most recent facts, or in the worst case need the
-store rebuilt. Run the task at an hour when you are not using Kokua, and treat any single commit as
-likely-good rather than guaranteed-good. It is also a binary file: git cannot store a small delta of it,
-so every day the memory changes recommits the whole database. A store of 50 MB backed up daily is
-roughly 50 MB of repository growth per changed day, which is worth a glance at your repository size
-after a few months.</p>
+<p>About the memory store in particular: nothing pauses it for the copy, so a memory written while the
+backup is running can land in the repository as an internally inconsistent snapshot of the database; a
+restore from that commit may lose the most recent facts, or in the worst case need the store rebuilt. Run
+the task at an hour when you are not using Kokua, and treat any single commit as likely-good rather than
+guaranteed-good. It is also a binary file: git cannot store a small delta of it, so every day the memory
+changes recommits the whole database. A store of 50 MB backed up daily is roughly 50 MB of repository
+growth per changed day, which is worth a glance at your repository size after a few months.</p>
 <h2 id="1-create-a-private-repository">1. Create a private repository<a class="headerlink" href="#1-create-a-private-repository" title="Permanent link">&para;</a></h2>
 <p>On GitHub, create a new repository and set its visibility to <strong>Private</strong>. Initializing it with a README
 is fine, and so is leaving it empty; Kokua fetches first and fast-forwards either way.</p>
@@ -2030,7 +2029,7 @@ argument would have to be gated (it could be pointed anywhere), and a gated back
 scheduled. Because the repository, the branch, and the file list all come from <code>config.toml</code>, there is
 nothing a per-call approval would be protecting, which is what earns this tool a place outside
 <code>[assistant.tools]</code>'s <code>confirm</code> and <code>review</code> lists.</p>
-<p>Two things follow that are worth knowing before you leave it running:</p>
+<p>Before you leave it running:</p>
 <ul>
 <li><strong>It will never hang waiting for a credential.</strong> Kokua sets <code>GIT_TERMINAL_PROMPT=0</code>, so a git command
   that cannot authenticate fails and reports instead of blocking on a prompt nobody will answer. Failing
@@ -2064,7 +2063,7 @@ repository somewhere scratch:</p>
 store is too, with the caveat above: it was copied live, so a commit written during a memory write can
 hold a database missing its most recent writes. If Kokua reports a memory problem after a restore, try
 the previous commit.</p>
-<p>Three notes:</p>
+<p>When you restore:</p>
 <ul>
 <li><strong>Stop Kokua first.</strong> The memory store is a live database; copying over it in place while a process
   has it open is how you corrupt it.</li>
@@ -2152,10 +2151,10 @@ sentences say.</p>
 </tr>
 </tbody>
 </table>
-<p>Three more things that are working as intended:</p>
+<p>These are also working as intended:</p>
 <ul>
 <li><strong><code>Nothing to back up</code></strong> is a success. Nothing changed, so nothing was committed.</li>
-<li><strong>Your machine's git configuration is ignored</strong> for these commands, by design. Beyond
+<li><strong>Your machine's git configuration is ignored</strong> for these commands. Beyond
   <code>core.excludesFile</code>, Kokua also sets <code>commit.gpgsign=false</code> (a machine that signs every commit would
   otherwise fail every unattended backup, with no tty to enter a passphrase into) and pins the locale to
   <code>LC_ALL=C</code>. The locale pin is why git's own lines in the messages above are always in English: Kokua

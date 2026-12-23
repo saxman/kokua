@@ -3397,7 +3397,7 @@ default sent every sub-agent to the <em>local</em> server instead. It failed lou
 listening there.)</p>
 <p>One thing to know about that last group, because it is the way an endpoint pinned here stops reaching
 one of them. A reviewer resolves <a href="#reviewersname"><code>[reviewers.&lt;name&gt;].model</code></a> first and falls back to
-this key, exactly as an agent resolves <code>[agents.&lt;name&gt;].model</code>. So a <code>[reviewers.plan]</code> table naming a
+this key, the same way an agent resolves <code>[agents.&lt;name&gt;].model</code>. So a <code>[reviewers.plan]</code> table naming a
 bare <code>provider:model</code> drops the endpoint, and that one reviewer talks to the default server while
 everything else talks to the one you pinned. Pin the endpoint in the reviewer's table too, or leave its
 <code>model</code> unset.</p>
@@ -3433,7 +3433,7 @@ instead.</p>
 </tr>
 </tbody>
 </table>
-<p>Three caveats. A level is <strong>advisory</strong> on a model whose card does not declare effort-level support: AIMU
+<p>A level is <strong>advisory</strong> on a model whose card does not declare effort-level support: AIMU
 warns once, and reasoning is still on, just not at the level asked for. A level is mapped into the model's
 own effort vocabulary where the card declares one, so it is not always sent as written: Qwen 4 accepts
 <code>low</code>, <code>high</code>, and <code>xhigh</code>, so <code>"medium"</code> reaches it as <code>high</code> and <code>"high"</code> as <code>xhigh</code>. And <code>false</code>
@@ -3503,7 +3503,7 @@ the prefill of a long prompt, which can take minutes before the first token. The
 Anthropic SDKs' own, so the providers built on those SDKs (OpenAI, Anthropic, Gemini, and every
 OpenAI-compatible server) behave as before. Ollama's client has no default timeout, so on Ollama, <code>600</code>
 replaces waiting forever.</p>
-<p>Two things the value does not mean exactly. The OpenAI and Anthropic SDKs retry a timed-out request,
+<p>The value is a looser bound on the wait than it looks. The OpenAI and Anthropic SDKs retry a timed-out request,
 twice by default (a streamed one only if it times out before the stream opens), so a stalled call can
 fail only after three times this value. And it replaces those SDKs' shorter connect timeout too, so a host that silently drops the
 connection (as opposed to refusing it, which fails at once) is waited on for the full value.</p>
@@ -3587,7 +3587,6 @@ it via <code>[security].locked_config_keys</code> to keep it fixed.</p>
 set are sent.</strong> This tier sits above the model card's own tuned profile in AIMU's precedence chain, so a
 value set here replaces the card's recommendation for that one parameter and leaves the rest of the
 profile in force. Setting nothing keeps the whole profile.</p>
-<p>Three things to know:</p>
 <ul>
 <li><strong>A parameter the backend cannot take is dropped</strong>, with a warning naming where to set it instead
   (Ollama has no <code>min_p</code>; the Anthropic API has no penalties). A value that works locally therefore does
@@ -3713,7 +3712,7 @@ to write instead (see <a href="#documentscollection"><code>[[documents.collectio
 <h3 id="review"><code>review</code><a class="headerlink" href="#review" title="Permanent link">&para;</a></h3>
 <p>Tools that ask a model reviewer first, and you when the reviewer does not approve. With
 <a href="#securityauto_approval"><code>[security.auto_approval]</code></a> off (the shipped state) a <code>review</code> entry prompts
-you exactly as a <code>confirm</code> entry does, so turning auto-approval off never ungates a call, and a dead
+you the same way a <code>confirm</code> entry does, so turning auto-approval off never ungates a call, and a dead
 entry fails startup either way. Turning it on lets a declared reviewer answer for you on these calls
 alone. The reviewer can only approve; there is no deny verdict (see
 <a href="../../explanation/auto-approval/">Auto-approval</a>).</p>
@@ -3766,7 +3765,7 @@ the same silent gap as a name matching none.</p>
 tool, attached to the entry agent after its toolsets are built, and <code>core.activate_skill</code>, which AIMU
 gives any skill-holding agent. <code>core</code> on its own gates both. A skill's own scripts stay under the skill,
 which is also its toolset name: <code>weekly-digest</code> gates every script that skill ships, and
-<code>weekly-digest.weekly_digest__collect_notes</code> gates one. <code>activate_skill</code> is deliberately <em>not</em> one of
+<code>weekly-digest.weekly_digest__collect_notes</code> gates one. <code>activate_skill</code> is <em>not</em> one of
 them, since every skill's tool list carries a reference to it and attributing it per skill would let a
 gate on one skill hold back the entry point to all of them.</p>
 <p>Naming a toolset is a broader statement than naming its members, and it means what it says:
@@ -3782,7 +3781,7 @@ the gate at call time.</p>
 <p>Every fault is refused at startup, naming each bad entry and suggesting the close names. An entry that
 gates nothing holds nothing back, and the only sign of it is a prompt that never comes, which is not a
 thing anyone notices: a gate entry misspelled <code>execute_pythn</code> once loaded clean and then let
-<code>execute_python</code> run unattended for as long as the file stood. Five ways an entry can be that entry:</p>
+<code>execute_python</code> run unattended for as long as the file stood. An entry gates nothing when it is:</p>
 <ul>
 <li><strong>A bare tool name.</strong> <code>execute_python</code> with no prefix is refused, and the error names the form to
   write instead (<code>compute.execute_python</code>).</li>
@@ -3806,7 +3805,7 @@ tool, give its server a <code>[[mcp.server]]</code> table here and name that ser
 gate a tool from a toolset nothing declares, name that toolset in an agent's <code>available</code>. Both are known
 from the next start, and both are named by their server or toolset like anything else:
 <code>stocks.get_quote</code>, or <code>stocks</code> for all of them.</p>
-<p>Four names worth considering adding, all ungated by default: <code>conversations.read_conversation</code>,
+<p>Consider adding these names, all ungated by default: <code>conversations.read_conversation</code>,
 <code>conversations.search_conversations</code>, <code>conversations.rename_conversation</code>, and
 <code>conversations.export_conversation</code> (or <code>conversations</code> for the lot). A saved transcript is
 untrusted text, since a worker may have pasted web content into it, so an injection landing in one
@@ -4197,7 +4196,7 @@ every available toolset is resident. Why the axis exists, and what a load costs 
   every skill in its catalogue whatever this list says, so a skill there is never deferred. A skill
   named by a worker defers like any other toolset.</li>
 <li><strong>An approval entry naming a deferred toolset is checked when the toolset is built,</strong> not at startup,
-  since its tool names do not exist until then. Two cases are built at startup and so resolve there:
+  since its tool names do not exist until then. The exceptions are built at startup and so resolve there:
   a toolset some other agent holds resident, and a skill the entry agent's <code>SkillAgent</code> holds (every skill when it declares <code>skills</code>, otherwise the skills it names),
   even when a worker could also load that skill later. An entry that matches nothing then refuses the build, so the toolset will not load
   until you fix the entry and restart.</li>
@@ -4322,13 +4321,13 @@ declares that one, with the gate off.</p>
 </tr>
 </tbody>
 </table>
-<p>Three of those resolve against the <code>[assistant]</code> tiers exactly as an agent's do: <code>model</code> on "is it
+<p>Three of those resolve against the <code>[assistant]</code> tiers the same way an agent's do: <code>model</code> on "is it
 set", <code>thinking</code> on "is it unset" (so <code>thinking = false</code> counts as a declaration), and <code>generation</code> merged key
 by key, so a reviewer that wants only a colder temperature
 keeps the default's context length. See <a href="#model"><code>[assistant].model</code></a> for what a model string may
 carry, including the endpoint suffix and the way a bare <code>provider:model</code> here drops an endpoint pinned
 there.</p>
-<p>A declared <code>model</code> is validated at startup, exactly as an agent's is: a name AIMU's catalogue does not
+<p>A declared <code>model</code> is validated at startup, the same way an agent's is: a name AIMU's catalogue does not
 know fails there, naming the table (<code>[reviewers.&lt;name&gt;].model</code>), rather than surfacing later as "the
 reviewer could not be reached" on the first gated call or plan review it is asked to do. This trap is
 easy to hit: a provider's model catalogue here is AIMU's own
@@ -4651,7 +4650,7 @@ from. At <code>DEBUG</code> that same capture includes the SDK's protocol-level 
 </tbody>
 </table>
 <p>Leave everything unset to disable email.</p>
-<p>Three properties worth understanding before enabling it:</p>
+<p>Before enabling it:</p>
 <ul>
 <li><strong>The recipient is locked.</strong> Kokua passes these settings to the script's environment and the script has
   no recipient flag, so it can only ever mail <code>to</code>. That is also why <code>to</code> is locked by default.</li>
@@ -4793,7 +4792,7 @@ rejected against.</p>
 <p>Capability discovery is a toolset: an agent's <code>available</code> must list <code>capabilities</code> for the agent to see what
 is installed beyond its own tools. The entry agent gets four tools, and a declared worker the first two.
 <code>list_capabilities</code> reads the registry, every installed capability except this one, which the agent reading
-it already holds. <code>compose_subagent</code> builds a sub-agent holding exactly the capabilities one task needs, and
+it already holds. <code>compose_subagent</code> builds a sub-agent holding only the capabilities one task needs, and
 runs it; with <code>background=True</code> (the entry agent's only) it returns a handle at once and delivers the result
 later. <code>list_background_tasks</code> and <code>stop_background_task</code> show and cancel those. A background worker is
 refused in a scheduled turn, in a turn reporting another background result, and while a reload or restart

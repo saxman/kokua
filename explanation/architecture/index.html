@@ -2734,12 +2734,12 @@ It is not a boundary, and <a href="../auto-approval/">Auto-approval</a> is the a
 it does not do.</p>
 <p>The three conversation commands (<code>/new</code>, <code>/conversations</code>, <code>/switch &lt;id&gt;</code>) are dispatched in that same
 loop, beside <code>/stop</code> and <code>/diag</code>, and go through the same <code>new_conversation</code> / <code>select_conversation</code>
-the web UI's sidebar buttons call. They live in the core on purpose: a
+the web UI's sidebar buttons call. They live in the core: a
 conversation is a core concept, a channel has no route to the book that owns one, and the alternative
 would have been a second implementation living in <code>channels/cli.py</code> with its own idea of what a switch
-means. Two consequences follow from putting them here. They sit <em>above</em> the pending-answer check, so
+means. Putting them here means they sit <em>above</em> the pending-answer check, so
 typing <code>/new</code> while an approval prompt is on screen takes that prompt down and leaves its call
-waiting for the conversation (<code>HumanGate.leave</code>), exactly as clicking New does. And because a switch made by the core is one
+waiting for the conversation (<code>HumanGate.leave</code>), as clicking New does. And because a switch made by the core is one
 a front end did not initiate, the core repaints: <code>ChannelUI.push_conversations</code> refreshes a sidebar and
 <code>ChannelUI.show_history</code> replaces what a page is displaying, with <code>ChannelUI.show_working</code> behind it
 because that repaint clears the page's "a turn is already running here" indicator, all three no-ops on
@@ -2758,7 +2758,7 @@ AIMU's <code>SubagentObserver</code> protocol; <code>Assistant</code> owns one i
 runs once per WebSocket connection), and <code>build.py</code> threads it into every per-conversation agent's
 <code>spawn_subagent</code> as the <code>observer=</code> argument, including across the rebuild a runtime MCP server
 add/remove triggers, so a worker keeps reporting after its tools change. Displaying and
-recording are deliberately separate. <code>TurnRunner</code> sets a <code>subagent_events</code> ContextVar collector for the
+recording are separate. <code>TurnRunner</code> sets a <code>subagent_events</code> ContextVar collector for the
 duration of a turn, installed and reset alongside <code>streaming_conversation</code> under the same invariant (see
 the module's concurrency invariants): the reporter appends each spawn's frames to whichever list is
 current, and the turn records that list, synchronously, as the first action of whichever exit branch
@@ -2785,7 +2785,7 @@ approval gate is forwarded to the parent's existing prompt
 how many seconds of model time, and (when a provider reports them) input and output tokens. It is
 itself an AIMU event sink, one callable reading <code>ModelTurnFinished</code> and ignoring every other event, so
 an AIMU upgrade that adds a new event member cannot turn this sink into an outage.</p>
-<p>The wiring follows <code>subagent_events</code>'s own split between a durable seam and a per-turn scope, on purpose:
+<p>The wiring follows <code>subagent_events</code>'s own split between a durable hook and a per-turn scope:
 <code>core.metrics.record_event</code> is a module-level forwarder with no turn state of its own, so it is safe to
 assign to <code>agent.model_client.events</code> (AIMU's own words are "the durable, always-shared setting")
 permanently, unconditionally, with nothing to detach afterward. What <em>is</em> opened and closed around a
@@ -2821,7 +2821,7 @@ with nothing to plumb back to the caller. <code>core.agents._spawn_tool</code> a
 <code>client.events = record_event</code>, unconditionally, so no caller can forget to pass it; <code>review</code> and
 <code>stream_review</code> need no change, since both build their agent through <code>reviewer_agent</code>. The client-level assignment is what covers any direct call a caller makes on the
 client, outside <code>run()</code>, since the agent's own <code>events</code> override only applies inside a
-<code>run()</code> call; <code>finalize_verdict</code>'s <code>client.chat(..., schema=Verdict)</code> is exactly such a call. It does
+<code>run()</code> call; <code>finalize_verdict</code>'s <code>client.chat(..., schema=Verdict)</code> is one such call. It does
 not, however, close the gap for that specific call: AIMU's structured (<code>schema=</code>) path returns before a
 turn event is ever emitted, on any client, so no sink, however wired, can observe it. A <code>/plan</code> turn's
 recorded cost is therefore short by exactly one model call per review round, with nothing able to flag
@@ -2854,7 +2854,7 @@ cursor: <code>ENTRY_SOURCE</code> opens the bus's <em>entry</em> cursor and goes
 agent, while <code>WORKER_SOURCE</code> opens an independent one and goes to every worker Kokua spawns,
 whether <code>build_agent_specs</code> wrote that worker for a declared agent or <code>compose_subagent</code> built it per
 call. The distinction
-is load-bearing, because <code>close()</code> measures what is left over from the entry cursor's
+matters, because <code>close()</code> measures what is left over from the entry cursor's
 position. Hand the entry agent a worker-shaped source and that position never moves, so every message
 the turn actually <em>delivered</em> would also run again as a turn of its own. A worker having read a message
 is not the conversation having read it, which is the same fact from the other side: a message only a
@@ -2867,7 +2867,7 @@ loop's last drain is real, and <code>close()</code> hands back what was never re
 single-threaded, so the serve loop cannot see a bus as open in the same tick the turn's <code>finally</code>
 shuts it. That is <a href="https://github.com/saxman/kokua/blob/main/src/kokua/core/turns.py">invariant 9</a> in
 full, including the one window it does not cover and the reason closing that window would cost more than
-it buys. A stop is the deliberate exception: someone who cancelled the turn is not asking for one more,
+it buys. A stop is the exception: someone who cancelled the turn is not asking for one more,
 so the cancelled branch peeks at what was undelivered and says so in its notice instead of running it.
 <code>close()</code> hands back two lists, because who sent a message decides what its failure to
 arrive deserves: the user's own words can become the next turn, while an agent's note to another run is
@@ -2887,7 +2887,7 @@ agent's declared name with no ordinal, since exactly one runs per turn; <code>la
 with AIMU's <code>subagent-</code> decoration stripped so the address reads the way <code>[agents.&lt;name&gt;]</code> does), and
 <code>matches</code> is the pure predicate a drain filters itself with: <code>everyone</code>, one exact address, or a bare
 label reaching every run under it. The roster is append-only and turn-scoped, and both halves are
-load-bearing. Nothing in AIMU's <code>Inbox</code> protocol signals that a run has ended, and inferring it from
+essential. Nothing in AIMU's <code>Inbox</code> protocol signals that a run has ended, and inferring it from
 reader-open order is the identity-by-ordering that protocol's own docstring warns against, so an
 address names a run that <em>opened a reader</em>, never one still open. That is what makes a send to a
 finished worker an accept followed by an undelivered report rather than a refusal, while a send to an
@@ -2937,7 +2937,7 @@ have attributed a composed worker's message to the agent that composed it. <code
 default install. A scheduled firing opens its bus in <code>_run_unattended</code>,
 one level above the body that reads it, because the body runs in a child task that copies the context at
 creation, and reaches <code>close()</code> outside the gate hold, because a follow-up turn takes a hold of its own
-(invariant 1). What deliberately cannot receive a message mid-turn is an independent reviewer
+(invariant 1). What cannot receive a message mid-turn is an independent reviewer
 (<code>workflows/critics.py</code>), whose whole value is that it reads the request and nothing else: it passes no
 <code>inbox</code> at all, so a redirection cannot reach the agent judging the work.</p>
 <p>Which of a turn's messages were sent mid-turn is recorded, because nothing in the transcript shows it. A
@@ -2959,7 +2959,7 @@ since finished would otherwise read as live. One qualifier, and it is the reason
 record still carries both kinds: a drain's list becomes <em>one</em> appended message, so a round that
 delivered the user's words and an agent's is one message that is both, and <code>PROVENANCE_AGENT</code> cannot
 go on it, since that tag's own contract ("nothing here is the user's") would be false. <code>is_user_turn</code>
-reads this message exactly as it would an untagged one, and the per-turn index is what answers for it
+reads this message as it would an untagged one, and the per-turn index is what answers for it
 there (<code>MessageBus.tag_for_delivery</code>); the same holds for the one other case <code>PROVENANCE_AGENT</code> never
 reaches, where a mid-turn delivery cannot be paired with the message it became and the turn answers
 for the whole turn at once; it does not guess (<code>TurnRunner._tag_agent_messages</code>). Neither is left
@@ -2974,7 +2974,7 @@ not reachable on any path shipped today, and the guard that refuses to guess at 
 broadcast in <code>TurnRunner._tag_agent_messages</code>.</p>
 <p>That record is what keeps a reload from replaying one such turn as two: the
 <code>"inbox"</code> item <code>replay_items</code> emits carries no <code>message_index</code>, so a renderer that stamps a turn's
-controls on the first item carrying one has nothing to stamp it with, which is exactly right, since the
+controls on the first item carrying one has nothing to stamp it with, which is right, since the
 index that would truncate "here" points into the middle of the host turn. A transcript stored before
 turns recorded this has no entry and replays the old way, which is the best a reader can do with a
 record nobody wrote.</p>
@@ -3012,7 +3012,7 @@ next config to build on or a restart to perform. While the request is pending no
 typed messages, retries, gate-taking front-end controls, and scheduled firings are each refused rather
 than queued, since a queued one would be lost to a restart or extend a wait with no timeout. That is
 invariant 11 in <code>core/turns.py</code>.</p>
-<p>The seam is optional, so it degrades the way principle 1 asks for: a front end passing no host to
+<p>The host is optional, so it degrades the way principle 1 asks for: a front end passing no host to
 <code>Assistant.create</code> gets <code>Unsupported</code>, and both commands answer that this front end cannot carry them
 out. Both of Kokua's front ends pass a <code>RequestHolder</code>. The terminal front end loops, building the next
 assistant on the same <code>CLIChannel</code>; the web front end already builds an assistant per connection, so a
@@ -3024,7 +3024,7 @@ item, replayed like any other and never part of the model's context.</p>
 <p>The first-run welcome note travels the same way: it is kept in <code>metadata["welcome"]</code>, never as a message,
 and <code>replay_items</code> emits it first as a <code>welcome</code> item whose <code>suggestions</code> are emptied once the conversation
 has a user message. The page renders its text as sanitized Markdown with a chip per suggestion, each chip
-filling the composer and submitting its form, so a click takes exactly the path of a typed message. The
+filling the composer and submitting its form, so a click takes the same path as a typed message. The
 terminal offers no history frame, so <code>ChannelUI.offer_welcome</code> prints the text and the suggestions as
 "  &gt; " lines when the serve loop starts on a conversation holding a note and no messages; on a channel
 with a history frame it does nothing, the replay having carried the note.</p>
@@ -3193,7 +3193,7 @@ and step 6 its <em>approval</em> axis:</p>
    and what it loads on demand, both in availability order. <code>build.tool_groups_for</code> turns the split into
    AIMU <code>ToolGroup</code>s, handed to the agent's constructor: a resident group has no <code>build</code> and exists so
    <code>available_tools</code> shows the whole picture, and a deferred group's <code>build</code> is <code>build.build_deferred</code>,
-   which is <code>build_tools</code> over that one toolset, so a toolset arriving late goes through exactly the call
+   which is <code>build_tools</code> over that one toolset, so a toolset arriving late goes through the same call
    a resident one does. A deferred group also carries the toolset's <code>guidance</code>, which AIMU returns as the
    load's result, and an <code>Asks first</code> note from <code>agents.approval_note</code>. Any deferred group gives the agent
    AIMU's <code>available_tools</code> and <code>load_tools</code>. A deferred MCP server that is not connected refuses to
@@ -3223,7 +3223,7 @@ and step 6 its <em>approval</em> axis:</p>
    granted, so an agent holding one collection and another holding all of them share one index per
    folder. Building them builds no embedding client, which would import torch on the event loop; it
    builds itself on the first search (see <a href="../retrieval/#the-first-build-and-saying-when-results-are-partial">Retrieval</a>). The
-   <code>SkillManager</code> and the <code>TaskService</code> are deliberate exceptions to that
+   <code>SkillManager</code> and the <code>TaskService</code> are exceptions to that
    last half: every agent is a <code>SkillAgent</code> and so takes the manager regardless, and
    <code>tasks.arm_all()</code> has to fire a persisted scheduled task whether or not any agent can talk about
    scheduling.</li>
@@ -3280,7 +3280,7 @@ toolset as resident and writes its guidance instead. A built prompt is otherwise
 (<code>toolsets/profile.py</code>), so that conversation's next turn sees the new profile, a turn already queued behind
 the write included, while another conversation's agent reads the file when it is next built. It rewrites in
 place because dropping the agent for a rebuild would repeat the hazard turn invariant 1 describes
-for <code>truncate</code>. Guidance travelling with the capability is deliberate: installing a toolset brings the
+for <code>truncate</code>. Guidance travels with the capability: installing a toolset brings the
 instructions that make the model use it, and removing one takes them away, with no prompt constant to
 keep in step by hand.</p>
 <p>A restored conversation sends its system message again: <code>restore</code> strips the stored system entry, and the
@@ -3297,7 +3297,7 @@ tells a delegating agent that a request counts as specialized whenever its answe
 training or the user could check it against a source, and to delegate it "even when you think you know";
 the <code>web</code> toolset's own guidance tells whoever holds the tools to look it up. An
 agent that delegates but holds no web tools gets only the first, a worker holding <code>web</code> gets only the
-second, and an assistant delegating to a declared <code>researcher</code> is exactly that pair (the shipped
+second, and an assistant delegating to a declared <code>researcher</code> is that pair (the shipped
 assistant holds <code>web</code> itself and declares no delegates, so it gets the second). Both state
 the trigger as a property of the <em>question</em> (could it have changed, could the user check it) rather than
 as the model's own confidence, which is the signal a model is worst at reporting: <code>LEAN_DELEGATION_GUIDANCE</code>
@@ -3305,7 +3305,7 @@ already named the <em>activity</em> ("web research"), and naming an activity onl
 decided the question needs the web. <code>wire_agent</code> selects and splits once and passes the same halves to
 both the message and the tools, so the two cannot resolve different toolsets for the same names.</p>
 <p>Arithmetic is split the same way, for the same failure in another form: a figure worked out in the reply
-reads exactly like a computed one. The <code>compute</code> toolset's guidance tells whoever holds the tools to
+reads the same as a computed one. The <code>compute</code> toolset's guidance tells whoever holds the tools to
 calculate with them; <code>LEAN_DELEGATION_GUIDANCE</code> tells a lean delegator that its
 arithmetic is delegated work, because "running code" does not reach a model writing a conversion into its
 reply. That sentence lives in the lean clause (not the shared <code>DELEGATION_GUIDANCE</code>) because only there is
@@ -3553,10 +3553,10 @@ each conversation to match a query against it, ids belong on <code>matching_ids<
 instead.</p>
 <h3 id="analyzing-another-conversation">Analyzing another conversation<a class="headerlink" href="#analyzing-another-conversation" title="Permanent link">&para;</a></h3>
 <p>The three reading tools answer "what was said". <code>export_conversation</code> answers a different question, "how
-did that run go", and the difference is everything <code>read_conversation</code> deliberately drops: the reasoning,
+did that run go", and the difference is everything <code>read_conversation</code> drops: the reasoning,
 each tool call with its arguments and its result, sub-agent activity, each turn's model and reasoning
 effort, what it cost, and why a turn stopped when it stopped short. That is not a second renderer.
-<code>transcript_export.render_markdown</code> already produced exactly this document for <code>kokua export</code> and for the
+<code>transcript_export.render_markdown</code> already produced this document for <code>kokua export</code> and for the
 sidebar's download button, over the same <code>replay_items</code> the web channel replays a reload from, so the
 tool is a resolve, a render, and a write.</p>
 <p>It returns a path, not the document. That is the whole design, and the reason survived the limit that
@@ -3576,7 +3576,7 @@ entry agent does not have to find and export the conversation before handing it 
 conversation about the flight prices against these criteria" is a single spawn, and the search results,
 the transcript, and the file all stay out of the asking conversation's context. The entry agent keeps
 its own <code>export_conversation</code> for the other request, the one where you want the file itself.</p>
-<p>Three consequences to know before changing it. The answer reports the file's line count and size and
+<p>Before changing it, note that the answer reports the file's line count and size and
 advises delegating past <code>DELEGATE_ABOVE_LINES</code>, because a model cannot see how big a file is before
 reading it, and the advice is a sentence rather than a refusal: the tool does not know what the model
 has to delegate to. An export larger than one window is read in pages, since <code>read_file</code>'s truncation
@@ -3596,7 +3596,7 @@ and <code>ConversationBook.retitle</code> swaps the placeholder for what comes b
 push. A conversation a scheduled task minted is pre-titled with the task's name, so it derives nothing
 and is never retitled; on a channel with no conversation list a firing runs in the viewed conversation
 instead, and that one is titled like any other first turn.</p>
-<p>Three things about that shape are deliberate. It is <strong>in the background</strong> because the reply is what the
+<p>It is <strong>in the background</strong> because the reply is what the
 user is waiting for and a title is worth neither a round-trip on the end of their first turn nor an error
 they have to read: every failure path (an endpoint that is down, a model string naming nothing, an
 answer that sanitizes to nothing) returns None, and the placeholder stands. It is <strong>guarded on the way
@@ -3626,7 +3626,7 @@ re-render while an edit is open, because until the input is committed the typed 
 else.</p>
 <p><strong>By asking the model.</strong> The ✨ inside that same editor sends a <code>retitle</code> control, and
 <code>Assistant.regenerate_title</code>
-spawns <code>titles.summarize_conversation_title</code> in the background exactly as the automatic title is
+spawns <code>titles.summarize_conversation_title</code> in the background the same way the automatic title is
 spawned. It differs from that one in what it reads and in who may ask. It reads the <em>whole</em> conversation,
 where the automatic title reads only the opening message (<code>titles.condense_transcript</code>: the first
 entry always, the newest entries filling a 4000-character budget, an omission marker between), because a conversation renamed
@@ -3652,7 +3652,7 @@ its turn, that turn holds its conversation's turn slot for its whole length, and
 slot, so awaiting the write from inside the tool would wait on a lock the waiting task itself holds. The
 tool therefore hands the write to <code>TitleWriter.schedule_rename</code>, which queues it as a background task the
 way a title is queued; the gate's per-conversation lock is a plain <code>asyncio.Lock</code> with no owning task, so
-the queued write waits the turn out. Two consequences follow. The tool's
+the queued write waits the turn out. As a result, the tool's
 own reply says the rename lands when the turn finishes, since a <code>read_conversation</code> later in the same
 turn still shows the old title and a model told nothing would "correct" itself in a second call. And the
 queued write passes <code>replacing=None</code>: the only title it could read when queued is the one from before
@@ -3672,7 +3672,7 @@ message the user typed while the turn was running, which carries no
 tag because it is user input. The first two carry a provenance tag <code>messages.is_user_turn</code>
 recognises; the third has no tell at all, so <code>turn_end</code> takes the recorded
 indices (<code>metadata["messages"]</code>, flattened by <code>mid_turn_indices</code>) as an argument; a transcript stored
-before that record existed passes none and behaves exactly as it always did. Stopping at a mid-turn
+before that record existed passes none and behaves as it always did. Stopping at a mid-turn
 message would copy a branch that loses both the redirection and the answer it produced, which is
 normally the reason for branching there, and a mid-turn index is refused as a turn <em>start</em> for the same
 reason. That is the only cut a transcript survives, because anywhere else
@@ -3682,14 +3682,14 @@ reported. The per-turn metadata maps (<code>conversations.TURN_KEYED_METADATA</c
 <code>thinking</code>, <code>failure</code>, <code>usage</code>, <code>requests</code>, <code>messages</code>, <code>undelivered</code>, <code>toolsets</code>, <code>artifacts</code>, and
 <code>workflow</code>, the command word of the workflow that ran a turn, which a retry reads to rerun it) are
 <strong>filtered, not remapped</strong>, because a prefix copy leaves every index where it was: the branch replays its
-inherited turns exactly as the parent does, cards and costs included. And <code>task_id</code> is <strong>not inherited</strong>,
+inherited turns as the parent does, cards and costs included. And <code>task_id</code> is <strong>not inherited</strong>,
 because a branch of a scheduled run is the user's own conversation;
 inheriting it would nest the branch under the task and enter it into that task's retention pruning.</p>
 <p>Branching reads the store, never <code>agent_for</code>, for the reason the conversation tools do, and takes no
 turn-gate hold: it reads a snapshot of the parent and writes a brand-new key, so there is nothing for
 another turn's <code>persist</code> to collide with. A turn in flight on the parent is invisible to it, which is
 correct, since the cut is always behind that turn. Switching into the branch backgrounds a turn running
-in the parent rather than cancelling it, exactly as <code>select</code> does.</p>
+in the parent rather than cancelling it, as <code>select</code> does.</p>
 <p>The web page names a turn by the position of its user message, which <code>replay_items</code> already stamps on
 replayed items and which the <code>turn_saved</code> frame supplies for a turn that just finished live. That frame
 is published by <code>TurnRunner._persist</code>, after the store write and only when <code>ConversationBook.branchable</code>
@@ -3833,7 +3833,7 @@ which is what removes most of the shape the other two need: no index, no <code>t
 metadata filtering, because nothing is cut. It keeps the copy discipline they share (one level per
 message, a deep copy of the per-turn maps), titles the result <code>Copy of &lt;the original&gt;</code>, records
 <code>copied_from</code>, and leaves <code>task_id</code> behind for the same reason a branch does.</p>
-<p>Two things distinguish it. It <strong>does not activate</strong> what it wrote, so it is the one
+<p>Unlike them, it <strong>does not activate</strong> what it wrote, so it is the one
 conversation-minting method with no <code>_activate</code> and therefore no pointer to revert: no agent is built,
 so nothing here can fail on a model client. And it is reached from a <strong>sidebar row</strong> rather than from a
 turn, which is why not switching is the right default: the row you copy is often not the conversation
@@ -3846,7 +3846,7 @@ the history replay, because the page is still displaying what it was already dis
 <h2 id="plugins">Plugins<a class="headerlink" href="#plugins" title="Permanent link">&para;</a></h2>
 <p>Two entry-point groups: <code>kokua.frontends</code> (a <code>FrontEnd</code> with <code>run(config, args)</code>) and <code>kokua.toolsets</code>
 (a <code>Toolset</code> with <code>build(ctx)</code>). The built-in <code>cli</code>/<code>web</code> front ends and every toolset Kokua ships are
-registered in Kokua's own <code>pyproject.toml</code> exactly as a third party would register theirs;
+registered in Kokua's own <code>pyproject.toml</code> the same way a third party would register theirs;
 <code>plugins.py</code> discovers them at runtime, and <code>kokua.plugins</code> re-exports <code>Toolset</code> and <code>ToolsetContext</code>
 as the public surface a third party imports. Add a transport or new tools as a plugin;
 see <a href="https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/image.py">toolsets/image.py</a>.</p>
@@ -3871,7 +3871,7 @@ result under the CLI flags into the constructed <code>AssistantConfig</code>, an
 setting's default onto it (<code>settings_sources.seed_toolset_defaults</code>) for whatever the file left unset.
 Building the table imports every installed toolset, on every run, because a config file naming an
 installed toolset's section has to stay parseable. That is also why nothing gates registration: a switch
-withholding those names from the registry afterwards would have executed exactly the same code, which is
+withholding those names from the registry afterwards would have executed the same code, which is
 what retired the old <code>load_plugins</code> key. Flag defaults are the <code>None</code> sentinel, so an unspecified flag
 defers to the file.</p>
 <p>The file itself is <strong>required</strong>: <code>config/file.py::load</code> raises rather than returning no overrides when
@@ -3899,7 +3899,7 @@ from <code>AIMU_LANGUAGE_MODEL</code>, or from a probe of the local servers when
 one <code>config.toml</code> be shared across machines that serve different models. <code>AssistantConfig.default_model</code>
 is where that resolution happens, once per process, and <code>model_for</code> falls back to it, so <strong><code>model_for</code> is
 total: it answers with a string whatever the file says.</strong></p>
-<p>That totality is load-bearing. The alternative is to hand <code>None</code> to AIMU at client
+<p>That totality is essential. The alternative is to hand <code>None</code> to AIMU at client
 construction and ask the built client afterwards what it became, and a client cannot answer: <code>client.model</code>
 is a resolved <code>Model</code> enum, which names a catalogued id and carries nothing else. A default may be an
 extended string such as <code>ollama:qwen3.8:27b@http://gpu-box:11434</code> (see
@@ -3936,8 +3936,8 @@ rest of the resynced view.</p>
 <p>A stored conversation records what produced it, in <code>session.metadata</code> rather than on any message dict:
 <code>metadata.model.&lt;user_index&gt;</code> is the model that answered that turn, and each sub-agent card carries its
 own worker's model (<code>SubagentReporter</code> resolves it, since AIMU's observer callbacks do not carry one).
-Metadata, deliberately: AIMU strips only its own inert keys before a request, and Ollama and
-OpenAI-compatible providers forward any other message-dict key verbatim.</p>
+The model goes under <code>metadata</code> because AIMU strips only its own inert keys before a request, and Ollama
+and OpenAI-compatible providers forward any other message-dict key verbatim.</p>
 <p><strong>Reasoning effort follows the same shape, with three differences.</strong> <code>[assistant].thinking</code> is the
 default and <code>[agents.&lt;name&gt;].thinking</code> the override, resolved by <code>AssistantConfig.thinking_for(name)</code>,
 read once at startup, reported by <code>/diag</code>, and recorded per turn under <code>metadata.thinking.&lt;user_index&gt;</code>
@@ -3955,7 +3955,7 @@ level. What differs:</p>
    tier sits behind it. Left to that, an undeclared worker would skip the default.</li>
 <li><strong>It reaches the reviewers.</strong> <code>critics.reviewer_agent</code> takes a <code>thinking</code>, and the four planning
    wrappers thread <code>config.thinking</code> to it. A reviewer is not an <code>[agents.*]</code> agent, so the <code>[assistant]</code>
-   tier is the only one it has, exactly as it is for the model it already ran on.</li>
+   tier is the only one it has, as it is for the model it already ran on.</li>
 <li><strong>A turn can ask for its own.</strong> The web composer's Think picker and the CLI's <code>/think</code> put a level on
    <code>ChannelMessage.metadata["thinking"]</code>; <code>config.file.thinking_request</code> normalizes it (the softer sibling
    of the <code>_thinking</code> validator: unrecognized degrades to the configured effort rather than raising), and
@@ -3998,7 +3998,7 @@ stays absent from the request, so a model card's own tuned sampling profile surv
    a written tier that would still sit above the card's profile.</li>
 <li><strong>The two planning reviewers.</strong> <code>workflows/planning/runner.py</code> threads <code>config.generation</code> (not
    <code>generation_for</code>, since a reviewer is no agent's own table) to both the plan-reviewer and the
-   result-reviewer, exactly as it already threads <code>config.thinking</code>. <code>[assistant.generation]</code> is the only
+   result-reviewer, the same way it already threads <code>config.thinking</code>. <code>[assistant.generation]</code> is the only
    tier a reviewer can have.</li>
 </ol>
 <p>A declared <code>context_length</code> also gives every spawned worker a compaction (<code>compaction_for_window</code>), applied to
@@ -4136,7 +4136,7 @@ session file into a field that every store read re-parsed and every conversation
 the browser. <code>SubagentReporter</code> now caps what a recorded tool-call card holds inline at
 <code>subagents.RESPONSE_PREVIEW_CHARS</code> (4,000 characters, a module constant: it is
 not a security control and not a capability an agent declares, so it has no natural home in
-<code>config.toml</code>). A response at or under that length is recorded exactly as before. A longer one is
+<code>config.toml</code>). A response at or under that length is recorded as before. A longer one is
 recorded as the first <code>RESPONSE_PREVIEW_CHARS</code> characters plus <code>response_ref</code> (the payload's
 <code>/payloads/&lt;sha256&gt;</code> reference) and <code>response_bytes</code> (the full length), with the rest of the text
 written once to <code>payloads_path</code> via <code>payloads.save_text</code>. The cap is applied where the card is
@@ -4152,10 +4152,10 @@ cannot be created), raising <code>OSError</code>; before this cap existed, the t
 disk at all, so this callback did not previously depend on a write succeeding. Either way, recording a
 spawn's activity sits on a live turn's path, so an exception there ends the turn, while falling back to
 the unbounded, pre-cap inline shape only leaves one oversized card.</p>
-<p>An entry carrying <code>response_ref</code> renders in <code>app.js</code> exactly like any other, plus one control below
+<p>An entry carrying <code>response_ref</code> renders in <code>app.js</code> like any other, plus one control below
 the preview: "Show full response" with <code>response_bytes</code> formatted as KB or MB. Activating it fetches
 the reference and swaps the fetched text in for the preview, once; a second activation is a no-op
-because the control is gone by then. The fetched text is exactly as untrusted as the preview already
+because the control is gone by then. The fetched text is as untrusted as the preview already
 was (someone else's tool result), so it lands the same way the preview does, as a text node rather
 than markup. A fetch can fail, since payloads are never garbage collected but a user can clear the
 folder by hand; that leaves the preview in place and turns the control into a short disabled note,
@@ -4219,7 +4219,7 @@ connect and the process carries on.</p>
 <p>A workflow is a named turn strategy carried by a <code>Toolset</code> (its <code>workflow</code> field): declaring that
 toolset in an agent's <code>available</code> is what gives the agent the workflow's <code>/</code>-command, resolved by
 <code>toolsets.agents.build_command_map</code> from the entry agent's own declared toolsets, the same list
-that resolves its tools, so a turn strategy is granted exactly the way a tool is. A workflow's <code>build</code>
+that resolves its tools, so a turn strategy is granted the same way a tool is. A workflow's <code>build</code>
 returns an <code>aimu.aio.AsyncRunner</code>, AIMU's abstract base for every agent and workflow, so AIMU's own
 <code>aimu.aio.workflows</code> (<code>Chain</code>, <code>Parallel</code>, <code>Router</code>, <code>EvaluatorOptimizer</code>, <code>PlanExecuteEvaluator</code>) work
 here with no adapter. <code>workflows.is_rich</code> splits a runner into two tiers by probing for a <code>run_turn</code>
@@ -4294,7 +4294,7 @@ is what changed it (<a href="#which-of-the-messages-it-drew-became-a-turn">below
 on a plain string, and the commonest message of all is the one that most needs naming.
 <code>frontends/web.py</code>'s <code>_parse_input</code> decodes it and <code>WebChannel.feed_input</code> queues it; both shapes
 converge on one <code>ChannelMessage</code> in <code>receive</code>, so nothing downstream knows which path a message took,
-and a frame's text is read exactly as a bare one's, commands and all.</p>
+and a frame's text is read the same as a bare one's, commands and all.</p>
 <p>A bare reply that matches no outstanding request is not an error, it is an ordinary message, so a
 control that outlives its question is a hazard, not just a dead button: a plan review's Approve on
 a closed prompt would become a turn saying "approve". An approval's reply names its prompt instead, and is
@@ -4392,7 +4392,7 @@ against the deadline and skip numbers): a countdown while an attempt is pending,
 while one is open. The seconds are rounded <em>up</em>, since the first wait is 500ms and would otherwise read "in
 0s" for its whole life, which says the attempt has already been made. Beside the label sits a <strong>Retry now</strong>
 button, and both it and the expiring timer call the same <code>attemptReconnect</code>, so an impatient reader takes
-exactly the path the backoff would have. What the click does not do is reset the backoff: <code>ws.onopen</code> is
+the same path the backoff would have. What the click does not do is reset the backoff: <code>ws.onopen</code> is
 what resets it, on a connection that actually succeeded, so a manual attempt that fails falls back onto the
 schedule it was already on rather than restarting at 500ms and letting a held mouse hammer a server that is
 down.</p>
@@ -4460,12 +4460,12 @@ alone does not reload the tab and cost the reader their place. If the same versi
 evidently cannot fix it, and the page stays put, so it cannot reload in a loop.</p>
 <p>Two of the ways a socket can close are not worth retrying, and the page tells them apart from a restart by
 whether anything arrived before the close. A server that is not up yet closes having sent nothing, which
-is the ordinary restart case and is exactly what the backoff is for. A server that answered and <em>refused</em>
+is the ordinary restart case and is what the backoff is for. A server that answered and <em>refused</em>
 sends one message frame and closes without ever reaching <code>ready</code>: the one-connection guard's "busy in
 another tab", or a config error reported in place of a session. Retrying a refusal would thrash a server
 that is up and working, and every attempt would append the refusal again, burying the sentence that
 explains it under repetitions of itself. So a refused page says to reload, and stops.</p>
-<p><code>ready</code>, not the <code>history</code> frame, is what marks a connection synced, precisely because a config error can
+<p><code>ready</code>, not the <code>history</code> frame, is what marks a connection synced, because a config error can
 now arrive <em>after</em> the history: the model is resolved in the half of boot that runs once the transcript
 is already on screen, so a page keyed on the transcript would treat that refusal as a drop and retry it
 forever. The cost of that choice is the same rule catching a case that is not a refusal at all: a
@@ -4514,7 +4514,7 @@ row living for 23 milliseconds on a local endpoint, whose first token arrives ab
 question the row answers is "is a turn running", and that stays true until the turn ends, so that is its
 life. Its elapsed count is the turn's age, not the age of the current lull, which is what makes it
 readable as "this is slow".</p>
-<p>Three details are load-bearing:</p>
+<p>Pinning the row depends on these details:</p>
 <ul>
 <li><strong>Every renderer goes through <code>appendToLog</code>,</strong> which inserts a top-level block <em>before</em> the
   row. That is the whole of the pinning: the row stays last without anything
@@ -4547,7 +4547,7 @@ conversation, or inside 'Digest' itself, where it names the thing already on scr
 <p>They now share one route, <code>ChannelUI.alert</code>, and one frame, <code>notification</code>, which the page draws as a
 card in a fixed layer over the whole UI. <code>notification</code> is not in <code>_TURN_FRAMES</code>, so it is never muted:
 it exists to report work the user is <em>not</em> watching.</p>
-<p>Two methods sit on that one frame, and the split is deliberate. <code>ChannelUI.notify</code> keeps its old
+<p>Two methods sit on that one frame. <code>ChannelUI.notify</code> keeps its old
 no-op fallback, because a background turn's completion is worth nothing on a channel that never
 backgrounds one: the terminal has already printed the reply where the user is. <code>ChannelUI.alert</code> falls
 back to a plain <code>send</code> instead, because a scheduled task's failure or an authorization link has to land
@@ -4558,7 +4558,7 @@ can draw a control turns into one.</p>
 is an anchor. Approving a tool call from a card was considered and rejected: the card cannot hold
 <code>execute_python</code>'s body or <code>add_skill_script</code>'s script, and a truncated argument blob beside an Allow
 button trains the user to approve unread, which is the one thing the gate exists to prevent.</p>
-<p>Four properties of the layer are worth stating, because each answers a failure this shape can have:</p>
+<p>Each property of the layer below answers a failure this shape can have:</p>
 <ul>
 <li><strong>Non-blocking.</strong> The layer takes no pointer events; the cards do. A scheduled task fires whether or
   not anyone is at the keyboard, so a modal here would let an unattended process seize the composer.</li>
@@ -4652,7 +4652,7 @@ stop is told apart from a shutdown (both arrive as a cancellation) and why a fir
 inside itself. Three surfaces reach it and all three go through <code>TaskService.stop</code>: the panel's Stop
 button, the <code>stop_scheduled_task</code> tool, and (because the firing is now tracked like any other turn)
 <code>/stop</code> on a channel with no conversation list, where a firing runs in the conversation being viewed.</p>
-<p><code>task_action</code> is the seam that keeps the panel consistent. Every task mutation pairs a write to the task's
+<p><code>task_action</code> is the entry point that keeps the panel consistent. Every task mutation pairs a write to the task's
 <code>[scheduling.task.&lt;name&gt;]</code> table with the scheduler (un)arming that must accompany it, and both the
 agent's tools and the panel go through the one <code>scheduling.TaskService</code> on <code>LiveState</code>, so the two cannot
 drift: a front end that edited config.toml's task table directly would leave the in-memory scheduler
@@ -4737,7 +4737,7 @@ same task already owns. It swallows failures the way the run itself does (invari
 a run by hand must not stop the task firing.</p>
 <p>That eviction order is what lets the prune run on the failure path at all. Pruning used to be
 success-only, so a task failing on every firing was never pruned and accumulated conversations without
-bound, past a cap that was supposed to cover exactly that. Simply running it on both paths is not enough
+bound, past a cap meant to prevent that. Simply running it on both paths is not enough
 either: at a cap of <code>1</code>, an oldest-first eviction would drop the last good report in favour of the
 failure that followed it. So <code>_holds_no_report</code> marks a conversation whose turn recorded a failure, or
 which has no messages at all, and those go first. Both halves are needed, because the reason is keyed to
@@ -4785,7 +4785,7 @@ across an assistant message's <code>tool_calls</code> and a later <code>role: "t
 <code>tool_call_id</code>; <code>tool_results_by_call_id</code> builds that map so each replayed call carries its own output.
 The join has to be by id, since concurrent dispatch appends results in completion
 order. A call with no matching result (a transcript stored before results were replayed, a turn cut
-short mid-dispatch) gets <code>response: None</code> and renders the card exactly as it always did.</p>
+short mid-dispatch) gets <code>response: None</code> and renders the card as it always did.</p>
 <p>The flattener behind all of this, <code>replay_items</code> (with its <code>tool_results_by_call_id</code> and
 <code>image_refs_of</code> helpers), lives in <code>core/transcripts.py</code>, outside this channel: <code>send_history</code>
 below is one caller, and a Markdown export of a conversation is the other, so the module both share is
@@ -4828,7 +4828,7 @@ the place it arrived in and the tokens after that block open a new bubble below 
 appended to the items of the <code>history</code> frame a switch-in sends. That is why a conversation whose turn is
 still running replays the turn so far and then streams the rest into the same bubble: none of it is in
 the store until <code>_persist</code>, and a <code>history</code> frame replaces the transcript wholesale. Riding on the
-existing frame rather than replaying separate frames is deliberate: a live frame from the running turn
+existing frame rather than replaying separate frames avoids a race: a live frame from the running turn
 can land between two awaits, which would both misorder the catch-up and duplicate that frame. The core
 owns the record's lifetime (<code>ChannelUI.begin_catch_up</code> / <code>end_catch_up</code>), since only it knows when a turn
 starts; it ends the record inside <code>_persist</code>, next to the write that supersedes it, so no switch-in can
@@ -4882,7 +4882,7 @@ non-blank check, where a mid-turn message somebody typed is self-limiting.</p>
 decides which from the stored provenance tag and marks the <code>"inbox"</code> item <code>from: "agent"</code>,
 <code>from: "mixed"</code>, or nothing at all, and <code>app.js</code>'s <code>renderMidTurn</code> turns those into three different
 rows: a kind word (<code>inbox</code>, <code>agent</code>, <code>mixed</code>) and a class list (<code>.inbox</code>, <code>.inbox.agent</code>,
-<code>.inbox.mixed</code>). The dimming is the part that carries an argument. <code>.inbox</code> deliberately stays out of
+<code>.inbox.mixed</code>). The dimming is the part that carries an argument. <code>.inbox</code> stays out of
 <code>app.css</code>'s dimmed machine-event group (<code>loop</code>, <code>thinking</code>, <code>tool</code>, <code>subagent</code>, <code>plan</code>), because the
 plain case is a person's own words and dimming them would read as the opposite; <code>.inbox.agent</code> folds
 back into that group, because nobody typed it; and <code>.inbox.mixed</code> keeps the undimmed default, since

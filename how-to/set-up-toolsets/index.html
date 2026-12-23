@@ -1832,12 +1832,12 @@ tools the agent can call are whatever those toolsets built.</p>
 <p>A toolset can also carry a <code>Workflow</code> instead of, or alongside, its tools: a turn strategy the user
 invokes with a <code>/</code>-command (<code>/plan</code> is the shipped example; see
 <a href="../../explanation/architecture/#workflows">Architecture</a>). Declaring the toolset is what grants the
-command, exactly as declaring it grants its tools, and only the <strong>entry</strong> agent's declaration counts,
+command, the same way declaring it grants its tools, and only the <strong>entry</strong> agent's declaration counts,
 since a command arrives on the channel and only the entry agent has one. The command word must be a
 single lowercase token with no whitespace, and cannot be <code>stop</code> or <code>diag</code>, which are the assistant's
 own; two toolsets offering the same command is a startup error, not a silent shadowing.</p>
-<p>So there are two jobs here, and this guide covers both: declaring what an agent holds in <code>config.toml</code>,
-and writing a toolset of your own to put something new in the namespace.</p>
+<p>So this guide covers declaring what an agent holds in <code>config.toml</code>, and writing a toolset of your own
+to put something new in the namespace.</p>
 <h2 id="the-rule-that-decides-everything">The rule that decides everything<a class="headerlink" href="#the-rule-that-decides-everything" title="Permanent link">&para;</a></h2>
 <blockquote>
 <p><strong>A capability is declared, never defaulted. Nothing reaches an agent until its
@@ -1860,7 +1860,7 @@ task rather than widening any agent your config describes.</p>
 </span></code></pre></div>
 <p><code>--list-toolsets</code> reads your config file, since the registry depends on it (which servers are configured,
 whether plugins are loaded), so run <code>kokua config init</code> first if you have no config yet. The output groups
-names by provider, because an <code>available</code> list deliberately does not say where a name comes
+names by provider, because an <code>available</code> list does not say where a name comes
 from (<code>"stocks"</code>, not <code>"mcp:stocks"</code>), so this command is the one place provenance is visible:</p>
 <table>
 <thead>
@@ -2067,7 +2067,7 @@ listing capabilities that has to be kept in step by hand.</p>
 failure: a model answering from itself when it holds a tool that would answer better. <code>web</code> tells whoever
 declares it to look an answer up rather than recall it whenever that answer could have moved since
 training or you could check it against a source. <code>compute</code> tells it to work out every figure that
-matters with a tool rather than in prose, since a conversion written into a reply reads exactly like a
+matters with a tool rather than in prose, since a conversion written into a reply looks the same as a
 computed one. <code>time</code> tells it that its sense of today's date comes from training, so it should read the
 clock before anything depending on the present and convert timezones with <code>convert_time</code> rather than by
 adding an offset. <code>fs</code> carries none, because a model asked about a file has nothing to answer from but
@@ -2197,7 +2197,7 @@ the <code>kokua.toolsets</code> entry-point group, so your package needs no chan
 </span></code></pre></div>
 <p><code>pip install</code> it, confirm with <code>kokua --list-toolsets</code>, then name it in an agent's <code>[agents.&lt;name&gt;.tools].available</code>.
 Installing it is not enough, for the reason at the top of this guide.</p>
-<p><strong>Every toolset Kokua ships is written exactly this way</strong>: the shape above is not a
+<p><strong>Every toolset Kokua ships is written this way</strong>: the shape above is not a
 simplified illustration, it is what is in the repository. Kokua's own 24 are one file each under
 <a href="https://github.com/saxman/kokua/tree/main/src/kokua/toolsets/"><code>src/kokua/toolsets/</code></a>, named for the toolset, with one line each in
 <a href="https://github.com/saxman/kokua/blob/main/pyproject.toml">Kokua's own <code>pyproject.toml</code></a> in the same <code>kokua.toolsets</code> table your package
@@ -2216,8 +2216,8 @@ writes into. So the useful thing to do next is read one:</p>
 </ul>
 <p>If you add one to Kokua itself rather than to your own package, note that
 <code>tests/toolsets/test_registration.py</code> will fail until the file, the entry-point line, and
-<code>TOOLSET.name</code> all agree, which is deliberate: it is what keeps that table accurate as the only index.</p>
-<p>Five things to know about <code>build</code>:</p>
+<code>TOOLSET.name</code> all agree, which is what keeps that table accurate as the only index.</p>
+<p>When you write <code>build</code>:</p>
 <ul>
 <li><strong>It creates closures, not process state.</strong> <code>build</code> runs once per agent, so anything it constructs is
   constructed once per agent: two agents declaring your toolset would get two of whatever it opened.
@@ -2270,7 +2270,7 @@ AIMU's own <code>aimu.aio.workflows</code> (<code>Chain</code>, <code>Parallel</
 into the reply. <strong>Rich tier</strong> additionally implements <code>run_turn()</code> and is handed the channel, a slot for
 a human decision, and control of the agent's transcript, which is what deep planning needs to show
 phases and reviewer cards and save a clean turn.</p>
-<p>Three things to know before choosing a tier. A base-tier turn is <strong>not persisted</strong> when the runner is
+<p>Before choosing a tier, note that a base-tier turn is <strong>not persisted</strong> when the runner is
 self-contained: it appends nothing to the agent's own transcript, so the exchange is gone after a
 reload (a runner that closes over <code>ctx.agent</code> and calls it directly is the exception; see
 <code>_drive_base_tier</code> in <a href="https://github.com/saxman/kokua/blob/main/src/kokua/core/turns.py"><code>core/turns.py</code></a>). Reaching the model as a
@@ -2279,7 +2279,7 @@ merely match its shape: <code>as_tool()</code> is a concrete method the base cla
 looks up. And <code>WorkflowContext.settings</code> is attribute access over the carrying toolset's own <code>[&lt;name&gt;]</code>
 section (see <a href="#own-a-config-section">own a config section</a> above for how to declare what is in it). See
 <a href="https://github.com/saxman/kokua/blob/main/src/kokua/workflows/protocol.py"><code>workflows/protocol.py</code></a> for the full contract.</p>
-<p>Kokua's own three toolsets register exactly this way in its
+<p>Kokua's own three toolsets register the same way in its
 <a href="https://github.com/saxman/kokua/blob/main/pyproject.toml"><code>pyproject.toml</code></a>. If the built-in path and the plugin path ever diverge, the
 plugin path is the broken one.</p>
 <ul>

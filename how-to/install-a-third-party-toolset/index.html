@@ -1723,8 +1723,8 @@
 
 
 <h1 id="install-a-third-party-toolset">Install a third-party toolset<a class="headerlink" href="#install-a-third-party-toolset" title="Permanent link">&para;</a></h1>
-<p>Every toolset Kokua ships arrives through the same seam a third party's package uses: the
-<code>kokua.toolsets</code> entry-point group. <a href="https://github.com/saxman/jobme">jobme</a>, a separate project that
+<p>Every toolset Kokua ships arrives through the same extension point a third party's package
+uses: the <code>kokua.toolsets</code> entry-point group. <a href="https://github.com/saxman/jobme">jobme</a>, a separate project that
 tailors a resume and cover letter to a job posting and produces send-ready PDFs, is the first package
 outside this repository to register one, and it exercises this guide's every step: install, declare,
 configure, and, for its one expensive tool, gate. None of this is jobme-specific machinery; the same
@@ -1828,7 +1828,7 @@ written. None of jobme's four keys are marked hot, so, like the declaration abov
 restart before the running assistant reads it.</p>
 <h2 id="gate-the-expensive-tool">Gate the expensive tool<a class="headerlink" href="#gate-the-expensive-tool" title="Permanent link">&para;</a></h2>
 <p><code>tailor_application</code> runs the whole pipeline: several minutes, and real provider spend on every call.
-That is exactly what an approval policy exists for, so add it to <code>confirm</code> in <code>[assistant.tools]</code>
+That is what an approval policy exists for, so add it to <code>confirm</code> in <code>[assistant.tools]</code>
 (the default every agent without its own policy inherits; see <a href="../../explanation/tool-access/">Tool access</a>).
 Declaring <code>confirm</code> replaces the default pair whole, so write out the entries you want to keep, and keep
 <code>review</code> too, or its entries stop being gated at all:</p>
@@ -1854,12 +1854,12 @@ be declared on some agent first, whether in the same file or an earlier run, bef
 anything else Kokua starts unprompted, auto-denies every gated tool outright, with no prompt raised
 anywhere. So a scheduled task that asks the assistant to tailor an application has that call denied
 every time; there is nobody at the keyboard for the approval to reach. That is not a limitation to route
-around: <code>tailor_application</code> takes an argument and spends money on every call, exactly the shape a gate
+around: <code>tailor_application</code> takes an argument and spends money on every call, the shape a gate
 exists to keep out of an unattended turn. Contrast <code>github_backup</code>'s <code>backup_kokua_state</code>, built
-deliberately to take no arguments so it can stay ungated and still run on a schedule; jobme's tool was
+to take no arguments so it can stay ungated and still run on a schedule; jobme's tool was
 never a candidate for that shape.</p>
 <h2 id="confirm-it-loaded">Confirm it loaded<a class="headerlink" href="#confirm-it-loaded" title="Permanent link">&para;</a></h2>
-<p>Two checks, in order of directness:</p>
+<p>In order of directness:</p>
 <ul>
 <li><code>uv run kokua --list-toolsets | grep jobme</code> confirms the entry point resolved, and shows which group
   claimed the name.</li>
@@ -1875,7 +1875,7 @@ the file, that is the ordinary unknown-section error instead: a hard startup fai
 installed toolset owns the section at all. The two look alike on the page and land very differently: one
 is a quiet log line you could miss for weeks, and the other stops Kokua from starting.</p>
 <h2 id="jobme-as-a-worked-example">jobme as a worked example<a class="headerlink" href="#jobme-as-a-worked-example" title="Permanent link">&para;</a></h2>
-<p>Read jobme's own <code>kokua_toolset.py</code> for the far side of this seam: a <code>build(ctx)</code> that returns both
+<p>Read jobme's own <code>kokua_toolset.py</code> for the other side of this interface: a <code>build(ctx)</code> that returns both
 tools unconditionally, <code>check_application_setup</code> reporting exactly what is missing rather than letting
 the model guess, and a <code>Toolset</code> declaration whose four <code>Setting</code>s are the ones shown above.</p>
 <p>It also ships a skill, <code>job-application</code>, that teaches the model the procedure around

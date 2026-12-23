@@ -1746,9 +1746,9 @@ budget, so every worker spawned after a broadcast starts with a fresh stretch of
 reset per worker, under the loop's own cap on extensions, which is what keeps this bounded.</p>
 <p>So the accurate summary is narrower than an absolute and more useful: an orchestrator can brief workers
 it has not spawned yet, and cannot redirect one it is currently waiting on. The bus is what makes that
-legible. You can call <code>list_agents</code>, see the roster, send to it, and watch what
+visible. You can call <code>list_agents</code>, see the roster, send to it, and watch what
 happens.</p>
-<p>Two mechanisms underneath that are worth understanding on their own, because they recur in any system
+<p>The mechanisms underneath that are worth understanding on their own, because they recur in any system
 that does this.</p>
 <p><strong>Identity: a run needs an address, and its type is not one.</strong> "The researcher" is not an address when
 two researchers are running. Neither is the asyncio task, which nothing outside the loop can name, nor
@@ -1759,11 +1759,11 @@ rather than UUIDs, because a person reading a transcript has to be able to follo
 <p>Notice what an address minted that way does <em>not</em> claim. It names a run that opened a reader, not a run
 that is still open. Retiring it would mean knowing that a run has ended, and the protocol between the
 loop and the mailbox carries no such signal: all it offers is "a reader was opened, in this order",
-and identifying a run by the order its reader opened is precisely the thing an address exists to avoid.
+and identifying a run by the order its reader opened is the thing an address exists to avoid.
 This is the actor model's addressing without the actor model's liveness, and every limit further down
 this page follows from that one admission.</p>
 <p><strong>Round boundaries: a message lands between rounds, never inside one.</strong> A running agent is either
-waiting on a model call or dispatching tools; there is no safe seam in either. So the loop drains each
+waiting on a model call or dispatching tools; there is no safe point in either. So the loop drains each
 reader once per round and appends whatever it got as the prompt for the next one. That is why a
 message is <em>fast</em> rather than <em>immediate</em>, why a recipient that finishes before its next boundary never
 sees one, and why "delivered" is a claim about a boundary rather than about a moment.</p>
@@ -1809,7 +1809,7 @@ reached another worker that was running at the same time, between its first roun
 nothing in the parent relayed them. The parent was inside its <code>TaskGroup</code> the whole time.</p>
 <p><strong>The receipt says "accepted for", and the three names in it are not a promise.</strong> It names who the
 selector matched at the moment of the send. Whether any of them reaches another round boundary before
-finishing is not knowable at that instant, which is exactly why the sentence that follows it hedges.</p>
+finishing is not knowable at that instant, which is why the sentence that follows it hedges.</p>
 <p><strong><code>researcher#1</code> received its own broadcast.</strong> <code>everyone</code> means every reader on the bus, and the sender
 is one. That is visible in the first block: the <code>Message (mid-turn)</code> line sits in the <em>sender's</em> card.
 Worth knowing before you write a fan-out that counts replies, and worth following to the other end of
@@ -1861,8 +1861,8 @@ promise: the two are the same design decision seen from each end.</p>
 <h2 id="in-kokua">In Kokua<a class="headerlink" href="#in-kokua" title="Permanent link">&para;</a></h2>
 <p><code>core/messaging.py</code> holds one <code>MessageBus</code> per turn. It is an append-only list with a cursor per
 reader, plus one predicate: a drain advances its cursor to the end of the list on every call and
-returns only the messages whose selector matches the address that opened it. Advancing past other
-agents' mail is deliberate, because a cursor that stalled on it would re-examine it forever.</p>
+returns only the messages whose selector matches the address that opened it. It advances past other
+agents' mail because a cursor that stalled on it would re-examine it forever.</p>
 <p>A selector is a string and there are three kinds, which is what keeps direct, group, and broadcast in
 one syntax with no membership configuration anywhere:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>researcher#2   one exact run
@@ -1932,7 +1932,7 @@ different places, each covering what the other cannot.</p>
   at a worker's note. What the tag cannot express is a <em>mixed</em> delivery: one drain returns a list and
   the loop joins it into one appended message, so a round that carried your words and an agent's is one
   message that is both. Tagging it "entirely a machine's" would hide what you said from every reader of
-  that tag, which is the worse error, so that case is deliberately left without the tag.</li>
+  that tag, which is the worse error, so that case is left without the tag.</li>
 <li><strong>An attribution inside the text</strong> is what the model reads. <code>[message from researcher#1]</code> is
   prepended at the drain, so the words themselves announce their sender to the model acting on them,
   before the loop has joined anything. It is per message, so a mixed delivery's two halves are still
@@ -1944,9 +1944,9 @@ model reading it live and is blind to forgery. Neither rests on the other, which
 taking away from this page: one defense in two layers, chosen so that the thing each one cannot see is
 something the other can. (The mixed case does get a second, narrower stored tag of its own, so a
 transcript export can sign it "Mixed (mid-turn)" rather than crediting an agent's half to you. That
-tag answers "does this mix the two", deliberately not "may this be read as your turn", which stays
-exactly what it would be for words you typed.)</p>
-<p>One rule falls out of the same reasoning and is worth stating because it is asymmetric on purpose: a
+tag answers only "does this mix the two"; "may this be read as your turn" stays exactly what it would
+be for words you typed.)</p>
+<p>One rule falls out of the same reasoning and is worth stating because it is asymmetric: a
 message you type amends what an auto-approval reviewer reads as the turn's request, and an agent's
 never does. You amending it is the principal exercising their own budget. A model amending the text
 its own gated calls are judged against is an escalation.</p>

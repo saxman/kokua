@@ -1779,7 +1779,7 @@ network, or API keys.</p>
 </span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>uv<span class="w"> </span>run<span class="w"> </span>mkdocs<span class="w"> </span>serve<span class="w">          </span><span class="c1"># http://127.0.0.1:8000, rebuilds on save</span>
 </span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>uv<span class="w"> </span>run<span class="w"> </span>mkdocs<span class="w"> </span>build<span class="w"> </span>--strict<span class="w"> </span><span class="c1"># what CI runs: a broken link or an off-nav page fails the build</span>
 </span></code></pre></div>
-<p>A new page needs an entry in <code>mkdocs.yml</code>'s <code>nav</code>, or the strict build fails. That is deliberate: a
+<p>A new page needs an entry in <code>mkdocs.yml</code>'s <code>nav</code>, or the strict build fails, because a
 page nobody can navigate to is indistinguishable from a page that does not exist. Links out of <code>docs/</code>
 must be absolute, in the style of the <a href="https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/image.py"><code>toolsets/image.py</code></a>
 link under Conventions below, which <code>tests/test_docs.py</code> enforces along with checking that every such
@@ -1830,7 +1830,7 @@ does.</p>
 </tr>
 <tr>
 <td><code>frontends/</code></td>
-<td><code>cli</code> and <code>web</code>, registered as plugins exactly as a third party's would be</td>
+<td><code>cli</code> and <code>web</code>, registered as plugins the same way a third party's would be</td>
 </tr>
 <tr>
 <td><code>toolsets/</code></td>

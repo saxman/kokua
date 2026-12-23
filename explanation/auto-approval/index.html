@@ -1860,7 +1860,7 @@ page is meant to be read before you switch it on.</p>
 <h2 id="the-security-claim-in-one-sentence">The security claim, in one sentence<a class="headerlink" href="#the-security-claim-in-one-sentence" title="Permanent link">&para;</a></h2>
 <p><strong>A review can only turn a prompt into an approval, never widen what you could have approved
 yourself.</strong></p>
-<p>That is deliberately short, and everything else on this page is either a consequence of it or an
+<p>That is short, and everything else on this page is either a consequence of it or an
 admission of what it does not cover. There is no deny verdict anywhere in the feature. A reviewer that
 withholds approval has not blocked anything: the call arrives at the ordinary prompt, with the
 reviewer's sentence attached so you get its read for free. So the worst a compromised, confused, or
@@ -1906,7 +1906,7 @@ compares each answer to the boolean itself rather than testing it for truth, bec
 path that builds a reviewer's answer validates no types: a provider that replies <code>"false"</code> for a
 boolean would otherwise hand the policy a non-empty string, which is true, and a reviewer's plain no
 would run the command.</p>
-<p>Three things follow from splitting it that way, and they are the reason for the split:</p>
+<p>What follows from splitting it that way is the reason for the split:</p>
 <ul>
 <li><strong>The policy is readable and testable.</strong> What counts as approvable is a line of code you can point
   at, not a sentence in a prompt you hope the model weighed.</li>
@@ -1980,7 +1980,7 @@ nine return a value rather than raise, so no caller can forget to handle one.</p
    JSON whose fields came back as the wrong type (<code>"false"</code> for a boolean). The first two fail as they
    are parsed; the third parses cleanly and is rejected on arrival, since a plain dataclass enforces
    none of the types it annotates.</li>
-<li><strong>Anything else.</strong> A catch-all around <code>_outcome_for</code>, the function <code>review_call</code> wraps for exactly
+<li><strong>Anything else.</strong> A catch-all around <code>_outcome_for</code>, the function <code>review_call</code> wraps for
    this, because rendering the packet runs <code>__repr__</code> code from tool arguments a model chose. It logs a
    traceback, so a programming error surfaces rather than being swallowed silently, and it catches
    <code>Exception</code> rather than <code>BaseException</code>, so a <code>/stop</code> still cancels and Ctrl-C still ends the
@@ -2013,7 +2013,7 @@ the turn that started it has ended, and when it finishes Kokua may start a <em>c
 its result, a turn nobody typed. Both open a review context, and both are reviewed, because someone did
 ask for the work: the user, in the turn that started the worker. Their gated calls wait for the user
 like a backgrounded turn's (below), and a reviewer may answer for them meanwhile.</p>
-<p>Three rules keep that from widening what a reviewer can approve:</p>
+<p>These rules keep that from widening what a reviewer can approve:</p>
 <ul>
 <li><strong>The request is the user's, from the spawning turn.</strong> The worker and the completion turn are judged
   against the request of the turn the user typed, including anything the user added mid-turn, and never
@@ -2050,7 +2050,7 @@ that field names every model in it, and where one reviewer alone is the reason f
 withheld approval, or it could not be reached) the card names that one. A channel with no card surface
 gets the same content as a line of text, because this is the one frame whose
 absence would mean a gated tool ran on your machine with no record anywhere you can see.</p>
-<p>The two read differently on purpose. An approval is a record of something that already happened. An
+<p>The two read differently. An approval is a record of something that already happened. An
 escalation is not a refusal: it is the preface to the ordinary approval prompt arriving right behind
 it.</p>
 <p><strong>And both are written down.</strong> Every decision about a gated call, the reviewer's and yours, is saved
@@ -2062,7 +2062,7 @@ outcome is also logged at <code>INFO</code> to <code>kokua.log</code> under <cod
 model, and its reason. Between them, that is what you would read to answer "did I approve this, or did
 something else?" a day later.</p>
 <h2 id="what-this-does-not-do">What this does not do<a class="headerlink" href="#what-this-does-not-do" title="Permanent link">&para;</a></h2>
-<p>Five admissions, and they matter more than the feature's own description.</p>
+<p>These admissions matter more than the feature's own description.</p>
 <p><strong>There is no sandbox under it, and no shell parser in front of it.</strong> The reviewer reads a raw command
 string and is the only layer between the model and your files. Kokua's <code>run_command</code> runs as your user
 with no containment, which is true with or without this feature, but it is the reason the comparable
@@ -2097,7 +2097,7 @@ call did. A sequence of individually innocuous calls is reviewed as individually
 <p><strong>The request grows only when you say more.</strong> A message you type into a turn already running is
 appended to it, so a turn you redirect has its later calls judged against what you now want rather
 than against instructions you have already replaced. A message one of the turn's <em>agents</em> sends to
-another (<code>core/messaging.py</code>'s <code>send_message</code>) is not, and that is deliberate: a
+another (<code>core/messaging.py</code>'s <code>send_message</code>) is not, because a
 model editing what its own reviewer judges it against is an escalation, where you editing it is you
 exercising your own budget. The whole of that rule is one sender test in <code>MessageBus.send</code>.</p>
 <h2 id="how-other-assistants-do-this">How other assistants do this<a class="headerlink" href="#how-other-assistants-do-this" title="Permanent link">&para;</a></h2>
@@ -2129,7 +2129,7 @@ and <code>confirm</code>; <code>auto</code> is the one that resembles <code>revi
 is about. Under <code>auto</code> the model's verdict stands, so a reviewer can both approve and refuse. In Kokua a
 <code>review</code> reviewer can only approve, and a withheld answer arrives at your prompt, so there is no bucket in
 which a model's no is final.</p>
-<p><strong>Hermes Agent</strong> deliberately does not do this at all. Its Tirith layer is documented as four static
+<p><strong>Hermes Agent</strong> does not do this at all. Its Tirith layer is documented as four static
 risk tiers plus human approval, with a hardline blocklist that trips before the approval layer sees a
 command and has no override flag. That is a considered rejection rather than an absence, and it is the
 baseline to measure against: static rules you can read cannot be argued with.</p>
@@ -2165,7 +2165,7 @@ the only route).</p>
 <p>The shipped
 <a href="https://github.com/saxman/kokua/blob/main/src/kokua/config.example.toml"><code>config.example.toml</code></a>
 already carries a <code>[reviewers.approval]</code> table with a real prompt, so switching on is <code>enabled = true</code>
-plus a decision about which tools go in <code>review</code> and which model. Two suggestions worth taking:</p>
+plus a decision about which tools go in <code>review</code> and which model. Before you switch it on:</p>
 <ul>
 <li><strong>Point the reviewer at a different model from <code>[assistant].model</code>.</strong> A reviewer running the same
   model as the agent it reviews can be talked out of the same judgement by the same text. Startup warns

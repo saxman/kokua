@@ -2173,13 +2173,13 @@ treat them as pointers, not as their current state.)</p>
 no agent with a list until a person writes its name there. The alternative, "everything is available
 unless excluded", fails open on growth: a new plugin, a new Kokua toolset, or a skill the assistant wrote
 would reach every agent, the researcher included, with nothing to notice the omission. (One agent can
-choose that growth on purpose, by declaring <a href="#available-all-every-installed-toolset-still-declared"><code>available = "all"</code></a>;
+choose that growth by declaring <a href="#available-all-every-installed-toolset-still-declared"><code>available = "all"</code></a>;
 the point is that it is chosen per agent, in the agent's own table, and never the default.) The worked example is
 AIMU 0.31.0, when the <code>fs</code> group gained <code>write_file</code> and <code>edit_file</code>. Had availability been "whatever
 <code>fs</code> holds", an upgrade alone would have given every agent declaring <code>fs</code> a capability nothing
 declared. Kokua instead split the group by reach into two toolsets, <code>fs</code> (reads) and <code>fs_write</code>
 (writes), so "read a file and do not write one" is something an agent's list can say. The
-<code>introspector</code> in <a href="../../how-to/add-a-sub-agent/">Add a sub-agent</a> holds <code>fs</code> for exactly that reason.</p>
+<code>introspector</code> in <a href="../../how-to/add-a-sub-agent/">Add a sub-agent</a> holds <code>fs</code> for that reason.</p>
 <h3 id="parts-one-toolset-granted-narrower">Parts: one toolset, granted narrower<a class="headerlink" href="#parts-one-toolset-granted-narrower" title="Permanent link">&para;</a></h3>
 <p>Some capabilities cannot be split by hand into toolsets ahead of time, because their shape comes from your
 config. Document collections are the case: each <code>[[documents.collection]]</code> is a folder, and "read the
@@ -2289,7 +2289,7 @@ worker can be handed the new script (see <a href="#what-arrives-mid-session">wha
 <p>An entry that still matches nothing once its toolset is built, such as <code>mcp.add_mcp_servr</code>, refuses that
 build and every later one, so the toolset cannot be loaded until the entry is fixed and Kokua
 reloaded or restarted (approval lists are startup-only, and locked by default). That is failing
-closed on purpose: the alternative is a tool running ungated because its gate was misspelled. On a load,
+closed: the alternative is a tool running ungated because its gate was misspelled. On a load,
 the model reads the refusal as a <code>Could not load</code> result and you get the alert; a <code>compose_subagent</code>
 whose build is refused the same way answers <code>Could not compose</code>, naming the entry, with the same alert.
 With auto-approval enabled, <code>[security].never_auto_approve</code> entries naming a deferred toolset are
@@ -2343,7 +2343,7 @@ call on <code>load_tools</code> before it can use it. Each model call in the web
 count, which is residency as the model experienced it.</p>
 <h3 id="one-agent-one-context">One agent, one context<a class="headerlink" href="#one-agent-one-context" title="Permanent link">&para;</a></h3>
 <p>Shipping one agent that holds <code>web</code>, <code>fs</code>, <code>fs_write</code>, and <code>compute</code> puts everything those toolsets read
-into one context, beside everything they can do. That has three consequences:</p>
+into one context, beside everything they can do. That has these consequences:</p>
 <ul>
 <li><strong>A fetched page sits beside the tools.</strong> Injected text in a page shares a context with <code>compute</code>,
   <code>fs_write</code>, <code>memory</code>, and <code>config</code>. The shipped approval policy keeps <code>run_command</code>, <code>execute_python</code>,
@@ -2388,7 +2388,7 @@ list. It is every registered toolset, in <strong>trust order</strong>, most trus
 <li>skills, one toolset per skill on disk;</li>
 <li>MCP servers, one toolset per <code>[[mcp.server]]</code>.</li>
 </ol>
-<p>Within each kind, toolsets keep the order they registered in. Three things are never in it:</p>
+<p>Within each kind, toolsets keep the order they registered in. The list never includes:</p>
 <ul>
 <li><strong>An <code>entry_point_only</code> toolset, on any agent but the entry agent.</strong> That is <code>skills</code> (the authoring
   tools), which a spawned worker cannot host, <code>lifecycle</code>, which a worker has no conversation to ask
@@ -2645,7 +2645,7 @@ these fails startup rather than warning:</p>
 <p>An entry naming a toolset the agent defers that is not built yet (no agent holds it resident, and it
 is not a skill the entry agent already holds) is the one exception to "at startup": startup checks its shape, and the build checks the rest, refusing the toolset rather than letting it load ungated (see
 <a href="#what-a-load-checks-approval-before-any-tool-is-callable">What a load checks</a>).</p>
-<p>With auto-approval off, <code>review</code> entries prompt you exactly as <code>confirm</code> ones do: turning it off never
+<p>With auto-approval off, <code>review</code> entries prompt you the same way <code>confirm</code> ones do: turning it off never
 ungates a call. Unattended turns still deny every gated call, whichever list holds it, and the
 denial tells the model why (nobody is there to approve it, so carry on and report what it would have
 done), so a scheduled run does not retry a refused call or leave it out of its report.</p>

@@ -1825,7 +1825,7 @@ pages of these five vendors") and something narrow ("what is on this page?") and
 before each reply.</p>
 <h2 id="when-delegation-pays-and-when-it-does-not">When delegation pays, and when it does not<a class="headerlink" href="#when-delegation-pays-and-when-it-does-not" title="Permanent link">&para;</a></h2>
 <p>A sub-agent is a way to spend context on a subtask without spending the caller's
-(<a href="../../how-agents-work/delegation/">Delegation</a>). That gives it three good uses:</p>
+(<a href="../../how-agents-work/delegation/">Delegation</a>). That makes it a good fit for:</p>
 <ul>
 <li><strong>Material too large for one context.</strong> A worker can read twenty pages or a whole exported transcript
   and return a paragraph. The pages never enter the caller's conversation.</li>
@@ -1834,7 +1834,7 @@ before each reply.</p>
 <li><strong>Risk isolation.</strong> A worker holding a risky capability can be given only what its task needs (see
   <a href="#isolating-a-risky-capability">below</a>).</li>
 </ul>
-<p>And four poor ones: work whose steps depend on each other, work that needs the conversation's context
+<p>It is a poor fit for work whose steps depend on each other, work that needs the conversation's context
 (the worker starts knowing nothing you did not write into its task), a task small enough to answer
 directly, and most coding, which tends to be one dependent chain rather than parallel pieces.</p>
 <h2 id="what-it-costs">What it costs<a class="headerlink" href="#what-it-costs" title="Permanent link">&para;</a></h2>
@@ -1957,7 +1957,7 @@ export and writes nothing (<a href="../export-a-conversation/">Export a conversa
 <p>There is deliberately no <code>coder</code> example. The assistant holds <code>fs</code>, <code>fs_write</code>, and <code>compute</code> itself,
 and coding is the work the evidence above says splits worst.</p>
 <h2 id="isolating-a-risky-capability">Isolating a risky capability<a class="headerlink" href="#isolating-a-risky-capability" title="Permanent link">&para;</a></h2>
-<p>One agent holding everything means one context holding everything. Two consequences are worth knowing:</p>
+<p>One agent holding everything means one context holding everything:</p>
 <ul>
 <li><strong>Injected text sits beside the tools.</strong> A fetched page is in the same context as <code>compute</code>,
   <code>fs_write</code>, <code>memory</code>, and <code>config</code>. The shipped approval policy puts <code>run_command</code>, <code>execute_python</code>,

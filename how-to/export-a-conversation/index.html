@@ -1752,8 +1752,8 @@ artifact you keep afterwards, to diff against another run, paste into a review, 
 terminal is gone.</p>
 <p>It reads the conversation straight out of the session store and writes the file; nothing else. No
 model client, no agent, no front end, so it works even with the model server down.</p>
-<p>There are three routes to the same content, written to different files: the <code>kokua export</code> command
-below, a download button in the web UI's sidebar (see <a href="#from-the-web-ui">From the web UI</a>), and
+<p>The same content, written to different files, comes from the <code>kokua export</code> command below, a
+download button in the web UI's sidebar (see <a href="#from-the-web-ui">From the web UI</a>), or
 asking the assistant to export one so it can analyze it (see <a href="#have-the-assistant-analyze-a-conversation">Have the assistant analyze a
 conversation</a>). All three call the same renderer, so the
 files read identically; only their names differ (see each route's section below).</p>
@@ -1873,7 +1873,7 @@ and what did it return?</p>
 </blockquote>
 <p>The assistant finds the conversation (<code>list_conversations</code> or <code>search_conversations</code>), exports it, and
 gets back a path plus how long the file is. The file includes each agent's system prompt (at its first occurrence and whenever it changes, capped like any payload unless <code>full</code>), since the export is the artifact an evaluation reads. What happens next depends on the length.</p>
-<p><strong>A path, not the transcript.</strong> The tool answers with a file path on purpose. <code>read_file</code> returns 2,000
+<p><strong>A path, not the transcript.</strong> The tool answers with a file path. <code>read_file</code> returns 2,000
 lines per call and names the offset that continues the read, so a long file is reachable whole, in
 pages, and every page is paid for out of the context doing the paging. A tool that returned the Markdown
 directly would spend the asking conversation's whole context on one run's tool output in one go, and
@@ -1891,8 +1891,8 @@ before acting, and whether it delegated work it should have done itself.</p>
 </blockquote>
 <p>That worker holds the conversation tools itself, so the whole job is one delegation: it finds the
 conversation, exports it, reads the file, and reports per criterion, quoting the transcript lines each
-judgment rests on. Nothing but its report enters your conversation. Three things it is instructed to be
-strict about: a criterion the transcript cannot settle is reported as unassessable rather than guessed
+judgment rests on. Nothing but its report enters your conversation. It is instructed to be strict: a
+criterion the transcript cannot settle is reported as unassessable rather than guessed
 at, a read it stopped short of finishing is reported as covering only part of the run, and if you give no criteria it
 evaluates against whether the run reached what you asked for, what it spent, and where it went wrong,
 saying up front that it chose them.</p>

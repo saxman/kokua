@@ -1697,7 +1697,7 @@ conversation and never sent to the model. A strict chat template rejects a conve
 assistant message, and the model would read the note as its own words. It does not need to: each request
 matches a setup skill's description in the catalogue the model already holds.</p>
 <p>The web page draws the requests as chips that send their text as a message you typed. The terminal prints
-them as lines to type. A chip is only saved typing; the model handles the request exactly as if you had
+them as lines to type. A chip is only saved typing; the model handles the request as if you had
 written it. An existing install never sees the welcome.</p>
 <h2 id="a-request-is-matched-to-a-skill">A request is matched to a skill<a class="headerlink" href="#a-request-is-matched-to-a-skill" title="Permanent link">&para;</a></h2>
 <p>"Start a conversation to learn about me" is not a button wired to code. The model reads it and matches it
@@ -1742,7 +1742,7 @@ system message in place, so the next turn sees it; other conversations see it wh
 built.</p>
 <h2 id="a-collection-is-a-capability-gated-and-on-the-floor">A collection is a capability, gated and on the floor<a class="headerlink" href="#a-collection-is-a-capability-gated-and-on-the-floor" title="Permanent link">&para;</a></h2>
 <p>Local folders you mention become document collections through <code>add_document_collection</code>. The tool is
-read-only by design. The entry agent also holds <code>/reload</code>, so a collection it could add as writable would
+read-only. The entry agent also holds <code>/reload</code>, so a collection it could add as writable would
 let it widen its own write reach within one session. It asks first, and it sits on the never-auto-approve
 floor: it grants a capability rather than taking one action, so a reviewer reasoning about one call's
 arguments cannot judge it. Once approved, the collection is searchable at once, in the same conversation,
@@ -1755,7 +1755,7 @@ warning naming the entries to add. To opt in to the profile, add <code>profile</
 <code>resident</code>, and add <code>"profile.update_profile"</code> to <code>[assistant.tools].confirm</code> so a write asks first. A
 config with no <code>[assistant.tools]</code> table runs on the built-in default, and a table naming only that one
 entry replaces the default whole, ungating <code>update_config</code>, <code>fs_write</code>, and the rest; write the default's
-entries in with it, which the startup warning lists for exactly this case. See <a href="../tool-access/">Tool access</a>
+entries in with it, which the startup warning lists for this case. See <a href="../tool-access/">Tool access</a>
 for why each of those is its own key, and the <a href="../../reference/configuration/#assistanttools"><code>[assistant.tools]</code> reference</a>
 for the default's nine entries.</p>
 

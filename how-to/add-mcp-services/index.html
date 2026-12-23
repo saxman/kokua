@@ -1803,7 +1803,7 @@
 <h1 id="add-an-mcp-service">Add an MCP service<a class="headerlink" href="#add-an-mcp-service" title="Permanent link">&para;</a></h1>
 <p>Kokua connects to <a href="https://modelcontextprotocol.io">MCP</a> servers, remote ones by URL and
 <a href="#local-command-servers">local programs</a> it launches itself, and hands their tools to the agents that ask
-for them. There are two ways in: a <code>[[mcp.server]]</code> table in <code>config.toml</code>, connected at startup, or the
+for them. You add one with a <code>[[mcp.server]]</code> table in <code>config.toml</code>, connected at startup, or with the
 assistant's own <code>add_mcp_server</code> tool, called mid-conversation (remote servers only). Both end at the same
 place, and it is the step people miss:</p>
 <blockquote>
@@ -2051,7 +2051,7 @@ first half and not the second.</p>
 nothing can name it even this session. To keep it, add a <code>[[mcp.server]]</code> table with <code>url</code>, <code>name</code>, and
 <code>token_env</code> by hand, name the server in an agent's <code>available</code> list (or use an <code>"all"</code> agent), and
 restart.</p>
-<p>Two consequences of adding a server at runtime:</p>
+<p>When you add or remove a server at runtime:</p>
 <ul>
 <li><strong>Finishing a runtime add takes a restart, and for an agent with a list, an edit too.</strong> Since every
   server needs a name, the write derives one from the server's host (<code>broker.example.com</code> becomes
@@ -2060,7 +2060,7 @@ restart.</p>
   behind always loads. Then:</li>
 <li>add that name (or rename it to something friendlier) to an agent's <code>available</code> list by hand, unless
      the agent you want declares <code>available = "all"</code>, which holds every configured server already.
-     <code>[agents.*]</code> is locked by default: <code>update_config</code> refuses the whole section, precisely so the
+     <code>[agents.*]</code> is locked by default: <code>update_config</code> refuses the whole section, so that the
      assistant cannot grant itself the capability it just connected;</li>
 <li><strong>restart Kokua</strong>, because the namespace and the agent tables are both read only at startup.</li>
 </ul>
