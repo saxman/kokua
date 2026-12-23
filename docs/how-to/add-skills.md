@@ -6,7 +6,8 @@ skill's full instructions on demand. A skill can also ship runnable scripts, eac
 callable tool.
 
 Skills are the one capability the assistant keeps for itself rather than delegating, so this guide is
-shorter than it looks: there is one directory, and three ways to put something in it.
+shorter than it looks: there is one directory, three ways to add a skill to it, and one way to attach a
+script to a skill you already have.
 
 ## Two things named `skills`, and one named per skill
 
@@ -86,7 +87,7 @@ skipped silently, so a typo fails loudly at startup. See AIMU's
 catalogue, so it is the whole basis on which the model decides whether to load the skill at all. Write
 it as a trigger ("when you need to ..."), not a title.
 
-## Four ways to add one
+## Adding skills and scripts
 
 ### Install one Kokua ships
 

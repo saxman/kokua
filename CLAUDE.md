@@ -4,13 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this project is for
 
-**Kokua exists so people can learn how agentic systems work.** It is a real assistant rather than a
-demo, because a toy cannot teach what real work costs, and it is designed to be understood: the
-machinery is meant to be followed, not taken on faith. People learn from it three ways, and all three
-are load-bearing. They **read it** (a core small enough to hold in your head, each module saying why it
+**Kokua exists so people can learn how agentic systems work.** It is a working assistant, because you
+only learn what an agent costs in tokens, time, failures, and risk by running one on real tasks, and
+every part of it is open to inspection. People learn from it three ways, and the project depends on all
+three. They **read it** (a core small enough to hold in your head, each module saying why it
 is shaped as it is), they **run it** (reasoning, tool calls, results, sub-agent cards, and plan phases
-on by default, so the loop is watched rather than inferred), and they **extend it** (capability arrives
-through the same seam Kokua's own capabilities use, so what you read is what you would write). The full
+on by default, so the loop is visible as it runs), and they **extend it** (capability arrives
+through the same plugin interface Kokua's own capabilities use, so what you read is what you would write). The full
 statement, and the six principles that serve it, are in
 [docs/explanation/design-principles.md](docs/explanation/design-principles.md).
 
@@ -307,9 +307,28 @@ manual browser check.
 
 **No em dashes.** Not in prose, docstrings, comments, commit messages, or user-facing strings. Recast
 the sentence with a comma, a colon, a semicolon, or parentheses; do not substitute a `--` for the dash
-you wanted. (Existing `--` in the docs predates this rule and is fine to leave in place; convert it
-when you are editing that text anyway.) Use inclusive terminology as well (allowlist/blocklist,
+you wanted. (The docs are already converted. Existing `--` in code comments and docstrings predates
+this rule; convert it when you are editing that text anyway.) Use inclusive terminology as well (allowlist/blocklist,
 primary/replica, main branch). Keep the core small; prefer a plugin over a core change.
+
+**Writing docs.** These apply to everything a reader sees (`README.md`, `docs/`, docstrings, and
+user-facing strings). The docs were cleaned of AI-drafting habits once; do not reintroduce them.
+
+- **Contrasts only when they prevent a misreading.** Do not write "X rather than Y", "X instead of Y",
+  or "X, not Y" out of habit. Keep one when a reader would otherwise assume the wrong alternative (a
+  default, raise vs. silently continue, a security property); otherwise state the positive claim.
+- **No emphasis words.** Avoid "actually", "genuinely", "really", "truly", "simply", "plainly",
+  "exactly", and "precisely" for emphasis. Keep "actually" for intended vs. actual and "exactly" for
+  literal exactness.
+- **No reflexive justification.** Use "deliberately", "by design", or "on purpose" only where the
+  behavior would otherwise look like a bug.
+- **No metaphorical "honest", and no "real" as emphasis** ("a real assistant"). Literal uses are fine.
+- **Do not announce a list with its count** ("Three things to know:"); start the list. If a count is
+  needed, it must match the list.
+- **Avoid the pet metaphors** "seam", "load-bearing", and "legible". Say interface, extension point,
+  hook, essential, or visible.
+- **No dramatic closers** that restate the point ("and that gap is the whole point").
+- **Keep second person** ("you") in user-facing docs.
 
 **Agent tools live under `toolsets/`, and only there, one file per toolset named for the toolset.** A
 module that defines an `@aimu.tool` is a toolset module; nothing else contains one, so
