@@ -14,17 +14,17 @@ through the same plugin interface Kokua's own capabilities use, so what you read
 statement, and the six principles that serve it, are in
 [docs/explanation/design-principles.md](docs/explanation/design-principles.md).
 
-Three consequences for work in this repository:
+Consequences for work in this repository:
 
-- **Docs are part of the change, not a follow-up.** A behavior change that lands without its
-  explanation is unfinished. `README.md`, `CHANGELOG.md`, and the relevant page under `docs/` go in the
-  same commit as the code. A new page under `docs/` needs a `nav` entry in `mkdocs.yml`, or the strict
-  build fails; a link out of `docs/` naming a repository path or a published-site slug that does not
-  exist is caught instead by `tests/test_docs.py`, which the build does not check.
+- **Docs are part of the change.** A behavior change that lands without its explanation is unfinished.
+  `README.md`, `CHANGELOG.md`, and the relevant page under `docs/` go in the same commit as the code. A
+  new page under `docs/` needs a `nav` entry in `mkdocs.yml`, or the strict build fails; a link out of
+  `docs/` naming a repository path or a published-site slug that does not exist is caught by
+  `tests/test_docs.py`, since the build does not check it.
 - **Between two working designs, take the one a newcomer follows faster.** An abstraction that saves
   lines and costs a reader a jump is a bad trade here even when it is the tidier code.
 - **Growth has to teach something.** A change that enlarges what a newcomer must hold in their head
-  without demonstrating something new about agentic systems is a plugin, not a core change. The files in
+  without demonstrating something new about agentic systems belongs in a plugin. The files in
   `docs/index.md`'s reading order have line caps in `tests/test_docs.py` (`READING_PATH_BUDGET`), prose
   included. Over a cap, cut history from docstrings or move a skippable concern out; raising a cap is a
   decision to put to the user, not a fix.
@@ -89,8 +89,8 @@ Consequences for working in this repo:
 Six principles decide what belongs in this repository, and each of them serves the goal above: 1 and 2
 keep Kokua readable, 3 and 4 keep it observable, 5 keeps it runnable by anyone who clones it, and 6
 keeps its capability yours to bound.
-Check a proposed change against them; a change that serves none is probably a plugin, not a core
-change. Full rationale, with the code that backs each claim, is in
+Check a proposed change against them; a change that serves none probably belongs in a plugin. Full
+rationale, with the code that backs each claim, is in
 [docs/explanation/design-principles.md](docs/explanation/design-principles.md).
 
 1. **A small, transport-agnostic core.** The assistant knows a `Channel`, not a terminal or a socket.
@@ -106,7 +106,7 @@ change. Full rationale, with the code that backs each claim, is in
    that silently does not exist. Each entry key must equal its module name and its `TOOLSET.name`
    (`register` keys on the last of those, and the key feeds only the provenance label, so a mismatch is
    otherwise silent). A `Toolset` may also carry a `Workflow`, a named turn strategy: an agent gets the
-   workflow's `/`-command exactly the way it gets the toolset's tools, by naming the toolset in
+   workflow's `/`-command the same way it gets the toolset's tools, by naming the toolset in
    `[agents.<name>.tools].available`. `planning` is the one toolset that does that and contributes no tools at all.
    A `Toolset` may also declare *parts* (`parts` / `build_parts`), narrower grants its config derives:
    `documents` has `<collection>` (read) and `<collection>_write` per `[[documents.collection]]`. `select`
@@ -126,10 +126,10 @@ change. Full rationale, with the code that backs each claim, is in
    (`build.refresh_skills`); MCP servers added at runtime wait for a reload or restart, because a new server is a new
    trust path and a skill is not. The config holds it as the sentinel `ALL_TOOLSETS`, which raises if
    iterated, so every reader goes through `available_for`. `compose_subagent` is
-   the one code path that draws from the whole registry instead of a table, and it is still entered by
-   declaration: only an agent whose own table names `capabilities` holds it at all. What the rule protects
-   is a *persistent* agent's reach, and a sub-agent composed for one task is not an agent the config
-   describes -- built per call, discarded with the call. (Another exception worth knowing: the entry
+   the one code path that draws from the whole registry, and even it is entered by declaration: only
+   an agent whose own table names `capabilities` holds it at all. What the rule protects is a
+   *persistent* agent's reach, and a sub-agent composed for one task is not an agent the config
+   describes: it is built per call and discarded with the call. (Another exception: the entry
    agent is an `aio.SkillAgent`, so AIMU gives it the skill catalogue, `activate_skill`, and each
    `{skill}__{stem}` script tool whether or not it declares the `skills` toolset, which only adds
    `author_skill` / `update_skill` / `add_skill_script`. A spawned worker is a plain `aio.Agent` and gets
@@ -157,15 +157,15 @@ change. Full rationale, with the code that backs each claim, is in
    policy inherits. `[reviewers.*]` is locked by prefix for the same reason one step
    over: a reviewer's prompt and model decide how the assistant's own work is judged, including whether
    a gated tool call reaches the user at all, so `update_config` refuses that section too.
-   `[scheduling.task.*]` is locked by prefix too, but for routing rather than capability: the assistant
-   may change any task, only through the scheduling tools, since a bare `update_config` write would skip
-   the scheduler (un)arming a task write has to be paired with.
+   `[scheduling.task.*]` is locked by prefix too, but for routing: the assistant may change any task,
+   only through the scheduling tools, since a bare `update_config` write would skip the scheduler
+   (un)arming a task write has to be paired with.
 4. **All state under one directory the user owns.** `$KOKUA_HOME`, default `~/.kokua`. Every leaf
    below `data/` is a derived `AssistantConfig` property, never a new function in `config/paths.py`.
    `index_dir` (`data/index`) is a cache of the user's document collections, which are their folders and
    not Kokua's state, so the index lives here and never inside one.
-   Declared scheduled tasks are the one stated exception, living in `config.toml` rather than under
-   `data/`, because a task is a declaration a user should be able to write and comment.
+   Declared scheduled tasks are the one stated exception: they live in `config.toml`, outside `data/`,
+   because a task is a declaration a user should be able to write and comment.
 5. **A single user, one process, with concurrency rules written down.** The fourteen turn invariants live
    at the top of `core/turns.py`, each naming the bug it prevents. Update them in the same commit as
    any change to turn concurrency.
@@ -219,10 +219,9 @@ Kokua inherits AIMU's six library-level principles on top of these.
 Kokua wraps AIMU primitives into a single-user, always-on personal assistant: a small core, with
 capability pushed into plugins.
 
-The full narrative -- module-by-module layout, control flow, config layering, images, MCP, planning,
-the web front end -- lives in
-[docs/explanation/architecture.md](docs/explanation/architecture.md). Keep it current there; this
-section is a map, not a second copy. Every `config.toml` key is documented in
+The full narrative (module-by-module layout, control flow, config layering, images, MCP, planning,
+the web front end) lives in [docs/explanation/architecture.md](docs/explanation/architecture.md).
+Keep it current there, not here; this section is only a map. Every `config.toml` key is documented in
 [docs/reference/configuration.md](docs/reference/configuration.md); `config.example.toml` carries only a
 line per key, because `read_config` hands the assistant the scaffolded file and its comments sit in the
 model's context on every configuration question. A new or changed key goes in both.
@@ -268,7 +267,7 @@ src/kokua/
 `tests/` mirrors this layout. Public import surface: `kokua.plugins`, `kokua.config`, `kokua.core`,
 `kokua.channels.web`, `kokua.images`. Everything else is internal.
 
-Points worth knowing before changing the core:
+Before changing the core:
 
 - **`Assistant` delegates.** It is the composition root and the serve loop; conversations go to
   `ConversationBook`, turns to `TurnRunner`, human decisions to `HumanGate`, settings to
@@ -336,10 +335,10 @@ module that defines an `@aimu.tool` is a toolset module; nothing else contains o
 exports a module-level `TOOLSET`, so a capability is declared next to the tools it wraps, and each has one
 line in `pyproject.toml`'s `kokua.toolsets` table, which is the only index: adding a toolset means a new
 file and that one line, and `tests/toolsets/test_registration.py` fails until both exist and agree.
-Nothing else lives in that directory -- the registry machinery is `registry/`, and namespace assembly is
-`core/agents.py`. `toolsets/planning.py` is the one toolset carrying a `Workflow` instead of tools.
-`workflows/` itself defines no tools either -- not even `workflows/critics.py`, which *mounts* AIMU's tool
-callables (`REVIEWER_TOOLS`) for its reviewer agent to call, without itself declaring an `@aimu.tool`.
+Nothing else lives in that directory: the registry machinery is `registry/`, and namespace assembly is
+`core/agents.py`. `toolsets/planning.py` is the one toolset carrying a `Workflow` and no tools.
+`workflows/` itself defines no tools either. Even `workflows/critics.py`, which *mounts* AIMU's tool
+callables (`REVIEWER_TOOLS`) for its reviewer agent to call, declares no `@aimu.tool` itself.
 
 **A subsystem holds logic, not presentation.** `core/`, `config/`, `mcp/`, and `scheduling/` contain
 only what agents *and* front ends need. They return records and raise typed errors
@@ -347,27 +346,27 @@ only what agents *and* front ends need. They return records and raise typed erro
 signature to fit a tool schema, and never import `aimu.tools`. The toolset module wrapping one owns its
 tool schemas, its model-facing docstrings, and every string a reader sees. Where the two readers want
 different words, each renders its own: a task with no countdown is a `status` from `TaskService`,
-"disabled" to the model, and "disabled" in the sidebar because app.js says so, not because the service
-did. The flat scalar arguments of `schedule_task` are the clearest case of a signature that belongs to
-the tool surface rather than the domain, which is why `_build_schedule` lives in `toolsets/scheduling.py`.
+"disabled" to the model, and "disabled" in the sidebar because app.js says so. The flat scalar
+arguments of `schedule_task` are the clearest case of a signature that belongs to the tool surface,
+which is why `_build_schedule` lives in `toolsets/scheduling.py`.
 
-Two dependency rules fall out of this and are worth stating: `config/` is the bottom layer and imports
-nothing above it (which is why `name_from_url` lives in `config/store.py`, not `mcp/servers.py`), and a
-`toolsets/` module annotating a `core/` type imports it under `TYPE_CHECKING`, since `core/build.py`
-reaches `toolsets/` and a real import would close the cycle. `config/settings_sources.py` is the one
-exception to the first rule: it reaches `toolsets.core` to collect what the installed toolsets declared,
-and does so inside the function that needs it rather than at module scope, because `toolsets/config.py`
-imports `settings_sources` at module level to build its cold-key schema -- hoisting the upward import
-would close that loop and break `import kokua.toolsets.core` on a partially-initialized module.
+Two dependency rules follow from this: `config/` is the bottom layer and imports nothing above it (which
+is why `name_from_url` lives in `config/store.py`, not `mcp/servers.py`), and a `toolsets/` module
+annotating a `core/` type imports it under `TYPE_CHECKING`, since `core/build.py` reaches `toolsets/` and
+a real import would close the cycle. `config/settings_sources.py` is the one exception to the first rule:
+it reaches `toolsets.core` to collect what the installed toolsets declared, and does so inside the
+function that needs it, because `toolsets/config.py` imports `settings_sources` at module level to build
+its cold-key schema; hoisting the upward import to module scope would close that loop and break
+`import kokua.toolsets.core` on a partially-initialized module.
 
 Note the convention is only part of the answer: twenty-eight of the 60 tools the shipped entry agent can
 reach come from AIMU and are not in this repo at all, and so do the `available_tools` / `load_tools` pair
 it holds because its `resident` list defers eleven of its toolsets. That is why
 [docs/explanation/architecture.md](docs/explanation/architecture.md#how-an-agents-tools-resolve) carries
 the full inventory, marked resident or deferred, and `tests/core/test_build.py` pins it as exact sets:
-the resident half plus the loaders at wiring, and the whole once every deferred toolset is loaded. That inventory is what
-`config.example.toml`'s `[agents.assistant]` declares, not a fixed list in code; add a tool to any
-toolset that table names and the test fails until the table in the doc is updated in the same commit.
+the resident half plus the loaders at wiring, and the whole once every deferred toolset is loaded. That
+inventory is whatever `config.example.toml`'s `[agents.assistant]` declares; add a tool to any toolset
+that table names and the test fails until the table in the doc is updated in the same commit.
 
 Docstrings explain *why*, and must stand on their own: no bare task or phase numbers ("Task 6",
 "Phase B"), which reference a design history that isn't in the repository. Name the behavior or link
