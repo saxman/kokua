@@ -44,7 +44,7 @@ startup listing the ones that are.
 
 **Give a script-carrying skill an agent that can run scripts.** A worker declaring a skill gets that
 skill's `{skill}__{stem}` script tools and `activate_skill` through the registry, and the skill's own
-instructions usually tell it to run something -- so `fs` and `compute` belong in the same `available` list.
+instructions usually tell it to run something, so `fs` and `compute` belong in the same `available` list.
 
 **One rule:** an agent holding the `skills` authoring toolset sees *every* skill on disk,
 not just the ones it declares. Scoping an author's catalogue would hide the skill it just wrote, and

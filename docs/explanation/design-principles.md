@@ -48,8 +48,8 @@ resolves it to exactly one documented fallback, so no caller asks `getattr(chann
 for itself. [`channels/protocol.py`](https://github.com/saxman/kokua/blob/main/src/kokua/channels/protocol.py) declares the rich surface
 for documentation and typing, and nothing does `isinstance` against it. There is no
 `isinstance(channel, WebChannel)` anywhere in `core/` or `workflows/`. Where a capability changes what
-the core *does* rather than how it renders, it is a named boolean -- `supports_conversations`,
-`supports_phases`, `supports_streamed_activity` -- not an inline `getattr`.
+the core *does* rather than how it renders, it is a named boolean (`supports_conversations`,
+`supports_phases`, `supports_streamed_activity`), not an inline `getattr`.
 
 ## 2. Grow by plugin, not by core change
 
@@ -74,7 +74,7 @@ same `kokua.toolsets` entry-point table a third party writes into. Some wrap one
 subsystems as agent tools (`capabilities`, `config`, `conversations`, `mcp`, `scheduling`), some wrap an
 AIMU tool group or store (`web`, `fs`, `memory`, `skills`, and the rest), one wraps a `Workflow` instead
 of tools (`planning`, a named turn strategy an agent earns by declaring the toolset exactly the way it
-earns a tool -- see [architecture.md](architecture.md#workflows)), and the rest are capabilities of
+earns a tool; see [architecture.md](architecture.md#workflows)), and the rest are capabilities of
 Kokua's own (`benchmark`, `github_backup`, `image`, `aimu_agents`). Nothing in that list arrives by a
 different route than any other, which is what makes the claim above testable.
 `kokua --list-toolsets` prints the namespace grouped by provider, and from the outside the grouping is
@@ -192,7 +192,7 @@ One of Kokua's own runtime-mutable settings is **one entry** in
 [`config/table.py`](https://github.com/saxman/kokua/blob/main/src/kokua/config/table.py)'s `CORE_RUNTIME_SETTINGS`; a toolset's is one
 `Setting` on the toolset itself, in its own `[<name>]` section. `SettingsTable`, built at startup from
 both, is what drives the TOML schema, the incoming-payload sanitizer, the hot-apply set, the live-apply
-loop, and the persist path at once -- and `tests/config/test_table.py` fails if a
+loop, and the persist path at once; `tests/config/test_table.py` fails if a
 `CORE_RUNTIME_SETTINGS` entry is not also a real config field and documented in `config.example.toml`
 under its own `[section]`.
 
@@ -217,7 +217,7 @@ makes an agent's entire state inspectable with `ls`: the conversations it has ha
 remembers, the skills it wrote for itself, the images it made.
 
 *How this cashes out:* [`config/paths.py`](https://github.com/saxman/kokua/blob/main/src/kokua/config/paths.py) holds exactly three
-locations -- the root, `data/`, and `config.toml` -- because those are the only ones that must resolve
+locations (the root, `data/`, and `config.toml`) because those are the only ones that must resolve
 *before* the settings file can be read. Every leaf below `data/` is a derived property on
 `AssistantConfig` (`sessions_path`, `skills_dir`, `memory_path`, `images_path`, `logs_path`, ...), so
 a single `[paths] data_dir` override moves all of them; adding a leaf function to `config/paths.py` would
@@ -227,7 +227,7 @@ silently bypass that, which is why the module docstring says not to. `tests/conf
 Scheduled tasks are the one stated exception to "all state under `data/`": a `[scheduling.task.<name>]`
 table lives in `config.toml` itself, not in `data/`. A task is a declaration, the same kind of thing an
 `[agents.*]` table or `[[mcp.server]]` entry already is, and a user should be able to write and comment
-one the same way -- which content under `data/` is not meant to be.
+one the same way, which content under `data/` is not meant to be.
 
 ## 5. A single user, one process, with concurrency rules written down
 
@@ -342,7 +342,7 @@ dependencies at core-import time. Its corollary, **declared and never defaulted*
 a tool an agent gets without asking, a flag that grants capability, and a code path that filters a
 declaration it disagrees with; the composed worker qualified under that corollary is the one exception,
 and it is entered by declaration. **`config.toml` as the single source** rules out a second settings
-store and rules out environment variables as a settings mechanism -- the three that exist
+store and rules out environment variables as a settings mechanism. The three that exist
 (`KOKUA_HOME`, `KOKUA_CONFIG`, `KOKUA_EMAIL_PASSWORD`) are exactly the ones that *cannot* live in the
 file: the file's own location, twice, and a secret. **One directory the user owns** rules out writing
 inside the package, XDG-split state, and per-feature configurable paths. **Single user, one process**

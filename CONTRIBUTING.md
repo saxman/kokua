@@ -77,7 +77,7 @@ probably a plugin, and principle 2 exists to make that an easy answer.
 
 ## Where does it go?
 
-`src/kokua/` is grouped by subsystem, and `tests/` mirrors it exactly -- a test goes where its module
+`src/kokua/` is grouped by subsystem, and `tests/` mirrors it exactly: a test goes where its module
 does.
 
 | Subpackage | Holds |

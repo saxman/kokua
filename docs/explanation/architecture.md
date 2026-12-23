@@ -14,7 +14,7 @@ The AIMU pieces Kokua is built from are its
 transport, a `Scheduler`, and a `SkillAgent` that authors its own
 [skills](https://saxman.info/aimu/how-to/use-skills/). Kokua adds persistence, configuration,
 multiple conversations, human-in-the-loop gates, and the plugin system around them. Capability
-questions -- which providers, which tools, which models support vision -- are answered in
+questions (which providers, which tools, which models support vision) are answered in
 [AIMU's docs](https://saxman.info/aimu/).
 
 ## Repository layout
@@ -115,18 +115,18 @@ src/kokua/
 `Assistant` ([core/assistant.py](https://github.com/saxman/kokua/blob/main/src/kokua/core/assistant.py)) is the composition root and the
 serve loop, and little else. It owns:
 
-- **`ConversationBook`** -- the session store, the per-conversation agent cache, and which
+- **`ConversationBook`**: the session store, the per-conversation agent cache, and which
   conversation is being viewed. These move together on a switch, which is why they are one object.
-- **`TurnRunner`** -- reactive turns (the user sent something) and proactive turns (a scheduled task
+- **`TurnRunner`**: reactive turns (the user sent something) and proactive turns (a scheduled task
   fired). The fourteen concurrency invariants are documented at the top of that module.
-- **`HumanGate`** -- tool approval and a workflow's own decision, which the serve loop resolves with the
+- **`HumanGate`**: tool approval and a workflow's own decision, which the serve loop resolves with the
   user's reply. Every waiting gated call is asked at once under its own prompt id (`PendingApprovals`);
   a workflow decision is a lock-guarded single slot, since one turn never asks two. With
   [`[security.auto_approval]`](../reference/configuration.md#securityauto_approval) on, a gated call
   named there is reviewed by a declared model reviewer as it arrives, on screen or not, in a turn the
   user asked for.
-- **`SettingsApplier`** -- reading, applying, and persisting the runtime-mutable settings.
-- **`ChannelUI`** -- the only view of the outside world.
+- **`SettingsApplier`**: reading, applying, and persisting the runtime-mutable settings.
+- **`ChannelUI`**: the only view of the outside world.
 
 Non-obvious control flow: the serve loop runs each reactive turn as a background `aio.RunHandle`, so
 the channel keeps reading during a turn. That is what lets a `/stop` cancel an in-flight reply, and
@@ -229,13 +229,13 @@ The wording of all three replies lives in `core/conversation_commands.py`, for t
 A turn's spawned sub-agents surface the same way. `core/subagents.py`'s `SubagentReporter` implements
 AIMU's `SubagentObserver` protocol; `Assistant` owns one instance per connection (`Assistant.create`
 runs once per WebSocket connection), and `build.py` threads it into every per-conversation agent's
-`spawn_subagent` as the `observer=` argument -- including across the rebuild a runtime MCP server
+`spawn_subagent` as the `observer=` argument, including across the rebuild a runtime MCP server
 add/remove triggers, so a worker keeps reporting after its tools change. Displaying and
 recording are deliberately separate. `TurnRunner` sets a `subagent_events` ContextVar collector for the
 duration of a turn, installed and reset alongside `streaming_conversation` under the same invariant (see
 the module's concurrency invariants): the reporter appends each spawn's frames to whichever list is
 current, and the turn records that list, synchronously, as the first action of whichever exit branch
-runs -- success, cancellation, connection error, or generic error. On the cancelled and error branches,
+runs: success, cancellation, connection error, or generic error. On the cancelled and error branches,
 which still await one more status send afterward (the "(stopped)" notice, or the failure message),
 recording first means a second cancellation racing that send cannot propagate past the completed record
 call and drop the turn's events. `ConversationBook.record_subagent_events` persists the result into
@@ -245,8 +245,8 @@ without overwriting it). A background turn's cards are muted like the rest of wh
 are still recorded, so switching into that conversation later shows the work.
 
 Two deviations from a literal live replay are deliberate. Reasoning and generated text are coalesced
-into one entry per block when recorded -- matching how the page already concatenates consecutive chunks
-of one kind when it displays them -- but streamed chunk by chunk when shown live, which keeps the stored
+into one entry per block when recorded (matching how the page already concatenates consecutive chunks
+of one kind when it displays them) but streamed chunk by chunk when shown live, which keeps the stored
 JSON proportional to text length, where storing every chunk would grow with token count. A block
 is closed by anything recorded after it, so a multi-round spawn gets one answer entry per round for free: the round's own tool call
 sits in between. And a turn's spawn cards replay grouped right after its user bubble on reload, not at
@@ -964,7 +964,7 @@ conversations would evict the live agent of one with a running turn), and can ra
 for reasons unrelated to reading. It is also *less* correct: a running turn appends to
 `agent.model_client.messages` in place, so a reader in another task can observe a half-written turn,
 while the store holds a snapshot written once at the end of a turn. The two markers close the gap the
-snapshot opens -- `turn_running` flags unsaved messages, and the active conversation is flagged as the
+snapshot opens: `turn_running` flags unsaved messages, and the active conversation is flagged as the
 one whose current turn the model should read out of its own context. A test constructs a book with no
 registry bound, so any accidental `agent_for` path fails rather than passing quietly.
 
@@ -1033,8 +1033,8 @@ instead, and that one is titled like any other first turn.
 
 Three things about that shape are deliberate. It is **in the background** because the reply is what the
 user is waiting for and a title is worth neither a round-trip on the end of their first turn nor an error
-they have to read: every failure path -- an endpoint that is down, a model string naming nothing, an
-answer that sanitizes to nothing -- returns None, and the placeholder stands. It is **guarded on the way
+they have to read: every failure path (an endpoint that is down, a model string naming nothing, an
+answer that sanitizes to nothing) returns None, and the placeholder stands. It is **guarded on the way
 in**: `retitle` checks that the conversation is still in the store, so one deleted while the model was
 writing is not resurrected by a `get` that answers a missing key with a fresh empty session, and it
 checks that the title it was built to replace is still there, so a rename that landed first wins over a
@@ -1330,7 +1330,7 @@ mounting one needs no core surface at all: `build()` returns a callable that run
 [toolsets/aimu_agents.py](https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/aimu_agents.py) does this for AIMU's three
 prebuilt orchestrators and is the reference for wiring your own. It builds its agent inside the tool
 call rather than in `build()`, because `build()` runs once per agent and constructing a
-sync `ModelClient` is what loads weights on an in-process provider -- and because a cached
+sync `ModelClient` is what loads weights on an in-process provider, and because a cached
 orchestrator's `messages` would be shared across concurrent calls.
 
 ## Configuration
@@ -1366,7 +1366,7 @@ runs on that instead. `AssistantConfig.model_for(name)` is the single resolution
 never inherited down the delegation graph: a delegator that pins a model does not drag its workers onto
 it, so a worker declaring nothing runs on the same default every other undeclared agent does. That is
 also why `make_delegation_tool` builds the delegate with the default rather than the delegator's own
-model, and `build_agent_specs` sets a spec's `model` key only for a worker that declared one -- AIMU
+model, and `build_agent_specs` sets a spec's `model` key only for a worker that declared one: AIMU
 reads a missing key as "the model the spawn tool was built with". `validate_agents` resolves every
 declared model string at startup (offline, no client and no key), so a typo names its table at startup,
 before it can surface as a failed spawn.
@@ -1382,8 +1382,8 @@ total: it answers with a string whatever the file says.**
 That totality is load-bearing. The alternative is to hand `None` to AIMU at client
 construction and ask the built client afterwards what it became, and a client cannot answer: `client.model`
 is a resolved `Model` enum, which names a catalogued id and carries nothing else. A default may be an
-extended string -- `ollama:qwen3.8:27b@http://gpu-box:11434` (see
-[`model`](../reference/configuration.md#model)) -- and the `@base_url` is gone by the time anything reads
+extended string such as `ollama:qwen3.8:27b@http://gpu-box:11434` (see
+[`model`](../reference/configuration.md#model)), and the `@base_url` is gone by the time anything reads
 it back off a client. Kokua did read it back, in five places, and the result was that every spawned
 sub-agent, every composed worker, and both planning reviewers were rebuilt against the *provider default*
 while the entry agent talked to the override. On a machine with a local server running it produced
@@ -1421,7 +1421,7 @@ rest of the resynced view.
 A stored conversation records what produced it, in `session.metadata` rather than on any message dict:
 `metadata.model.<user_index>` is the model that answered that turn, and each sub-agent card carries its
 own worker's model (`SubagentReporter` resolves it, since AIMU's observer callbacks do not carry one).
-Metadata, deliberately -- AIMU strips only its own inert keys before a request, and Ollama and
+Metadata, deliberately: AIMU strips only its own inert keys before a request, and Ollama and
 OpenAI-compatible providers forward any other message-dict key verbatim.
 
 **Reasoning effort follows the same shape, with three differences.** `[assistant].thinking` is the
@@ -1433,7 +1433,7 @@ level. What differs:
 
 1. **Resolution tests `is None`, not truthiness.** `thinking = false` is a declaration ("do not
    reason"), so an `or` the way `model_for` uses one would let a `"high"` default swallow it. Every
-   guard on the value follows suit -- in `thinking_for`, `build_agent_specs`, `record_turn_provenance`,
+   guard on the value follows suit: in `thinking_for`, `build_agent_specs`, `record_turn_provenance`,
    `SubagentReporter.spawned`, and `_thinking_line`.
 2. **`build_agent_specs` writes the *resolved* value into every spec, not just a declared one.** This is
    the reverse of `model`: AIMU reads a missing spec `model` as the spawn tool's own model, which is the
@@ -1441,7 +1441,7 @@ level. What differs:
    tier sits behind it. Left to that, an undeclared worker would skip the default.
 3. **It reaches the reviewers.** `critics.reviewer_agent` takes a `thinking`, and the four planning
    wrappers thread `config.thinking` to it. A reviewer is not an `[agents.*]` agent, so the `[assistant]`
-   tier is the only one it has -- exactly as it is for the model it already ran on.
+   tier is the only one it has, exactly as it is for the model it already ran on.
 4. **A turn can ask for its own.** The web composer's Think picker and the CLI's `/think` put a level on
    `ChannelMessage.metadata["thinking"]`; `config.file.thinking_request` normalizes it (the softer sibling
    of the `_thinking` validator: unrecognized degrades to the configured effort rather than raising), and
@@ -1456,8 +1456,8 @@ level. What differs:
 One consequence: `false` also selects a model card's instruct-mode sampling profile where
 the card declares one (`select_profile` in AIMU). Only the Qwen 3.5/3.6/3.8 cards do today; every other
 model has a single profile and is unaffected. Any key `[assistant.generation]` or an agent's own
-`[agents.<name>.generation]` sets still applies over that profile -- it is a tier above whichever profile
-`select_profile` picked, and the mechanism stays in place -- so it is only a parameter nobody set that
+`[agents.<name>.generation]` sets still applies over that profile (it is a tier above whichever profile
+`select_profile` picked, and the mechanism stays in place), so it is only a parameter nobody set that
 the profile switch decides outright.
 
 ### Generation parameters
@@ -1466,7 +1466,7 @@ the profile switch decides outright.
 `repetition_penalty`, `max_tokens`, and `context_length` for every agent; an agent's own
 `[agents.<name>.generation]` overrides it **per key**, not as a whole-table replacement, so an agent
 naming only `temperature` still inherits the default's `context_length`. `AssistantConfig.generation_for(name)`
-is the single resolution -- `{**self.generation, **(agent.generation if agent else {})}` -- and, like
+is the single resolution (`{**self.generation, **(agent.generation if agent else {})}`) and, like
 `model_for` and `thinking_for`, it is per agent and never inherited down the delegation graph. It returns
 an empty dict when nothing is declared anywhere, which is the normal case: a key a config never mentions
 stays absent from the request, so a model card's own tuned sampling profile survives untouched.
@@ -1475,7 +1475,7 @@ Three places apply the result, all of them startup-only reads:
 
 1. **Every client the factory builds.** `core.build.build_model_client` serves the entry agent and each
    per-conversation client alike, and right after construction it sets `client.default_generate_kwargs =
-   config.generation_for(agent_name)` -- but only `if generation:`, so a config that declares nothing
+   config.generation_for(agent_name)`, but only `if generation:`, so a config that declares nothing
    leaves the attribute as AIMU built it and the model card's own profile is what `select_profile`
    returns. Writing an empty dict would be writing this tier, and this tier sits above the card. An
    injected client (tests, `make_agent_builder`) is left alone: these parameters live on the client, so
@@ -1503,7 +1503,7 @@ Two application facts worth knowing beyond the parameters themselves. `max_token
 are different knobs that share one window: `max_tokens` caps *generated* tokens, `context_length` sizes
 the whole window the prompt and the output share, so `context_length = 32768` with `max_tokens = 4096`
 leaves roughly 28k for the system prompt, the tool block, and history. And a parameter a backend cannot
-take is dropped by AIMU with a warning naming the remedy -- Ollama's SDK has no `min_p`, the Anthropic API
+take is dropped by AIMU with a warning naming the remedy. Ollama's SDK has no `min_p`, the Anthropic API
 has no penalties, and only Ollama's native API sizes the context window per request, so `context_length`
 is a no-op with a warning everywhere else. That warning reaches one place: the rotating file log
 (`logs_path/kokua.log`, i.e. `data/logs/kokua.log` under `$KOKUA_HOME`), since `logging_setup` attaches a
@@ -1529,8 +1529,8 @@ patterns and what removing each one permits. `update_config` applies hot-appliab
 
 Which settings are hot is not a list maintained by hand in several places: it is
 `config/table.py`'s `SettingsTable`, built once at startup from `CORE_RUNTIME_SETTINGS` plus every
-toolset's own hot `Setting`s, and every consumer -- the schema, the incoming-payload sanitizer, the
-live-apply loop, and the persist path -- loops over that one instance. `CORE_RUNTIME_SETTINGS` holds two
+toolset's own hot `Setting`s, and every consumer (the schema, the incoming-payload sanitizer, the
+live-apply loop, and the persist path) loops over that one instance. `CORE_RUNTIME_SETTINGS` holds two
 entries, `[assistant].generate_titles` and `[assistant].capture_requests`; every other hot setting a run holds arrives
 from a toolset, so the table's contents depend on which toolsets are installed. The
 sanitizer predates the removal of the web settings window and outlived it: `update_config` is now its
@@ -1734,7 +1734,7 @@ connect and the process carries on.
 
 A workflow is a named turn strategy carried by a `Toolset` (its `workflow` field): declaring that
 toolset in an agent's `available` is what gives the agent the workflow's `/`-command, resolved by
-`toolsets.agents.build_command_map` from the entry agent's own declared toolsets -- the same list
+`toolsets.agents.build_command_map` from the entry agent's own declared toolsets, the same list
 that resolves its tools, so a turn strategy is granted exactly the way a tool is. A workflow's `build`
 returns an `aimu.aio.AsyncRunner`, AIMU's abstract base for every agent and workflow, so AIMU's own
 `aimu.aio.workflows` (`Chain`, `Parallel`, `Router`, `EvaluatorOptimizer`, `PlanExecuteEvaluator`) work
@@ -1753,9 +1753,9 @@ that merely matches its shape by duck-typing `run` and `messages` lacks it.
 `toolsets/planning.py` is the first workflow, and the only toolset that carries one and no
 tools: declaring `"planning"` in `[agents.<name>.tools].available` is what gives that agent the `/plan` command
 (the web UI's Plan toggle sends the same command, and an agent whose `available` omits `"planning"` has
-neither). Its runner, `PlanningWorkflow` (`workflows/planning/runner.py`), is rich tier -- it shows
+neither). Its runner, `PlanningWorkflow` (`workflows/planning/runner.py`), is rich tier (it shows
 phases and reviewer cards, pauses for a human approve/edit/reject, and rewrites the transcript so a
-planned turn is saved as a plain user/assistant pair, with the planner scaffolding dropped -- and
+planned turn is saved as a plain user/assistant pair, with the planner scaffolding dropped) and
 subclasses `aio.AsyncRunner` for the `as_tool()` reason above, even though nothing currently offers it
 to the model as a tool. `/plan` drafts a plan, optionally has an independent reviewer critique it and
 a human approve it, executes, and optionally reviews the result. There is one pipeline; how much of
@@ -2211,7 +2211,7 @@ not. The exported filename is built from today's date, a title slug kept to
 keeps a title holding a `/` or a `..` segment from ever producing a name the download route's own
 `name != Path(name).name` guard would refuse to serve.
 
-**Stopping a run in flight.** A firing is a turn like any other, so stopping one is cancelling a task --
+**Stopping a run in flight.** A firing is a turn like any other, so stopping one is cancelling a task,
 but not the *scheduler's* task. `Scheduler.cancel` would reach the job running the firing and would also
 unregister it, which turns "stop this run" into "silently disarm this schedule". So `_run_unattended` runs
 the turn in a child task and registers that in the `TurnTracker` under the firing's conversation, carrying
@@ -2219,7 +2219,7 @@ the task id; `Assistant.stop_task_runs` cancels every entry for a task, and the 
 re-arm as though the run had finished. Invariant 7 in `core/turns.py` covers the rest, including how a
 stop is told apart from a shutdown (both arrive as a cancellation) and why a firing is never stopped from
 inside itself. Three surfaces reach it and all three go through `TaskService.stop`: the panel's Stop
-button, the `stop_scheduled_task` tool, and -- because the firing is now tracked like any other turn --
+button, the `stop_scheduled_task` tool, and (because the firing is now tracked like any other turn)
 `/stop` on a channel with no conversation list, where a firing runs in the conversation being viewed.
 
 `task_action` is the seam that keeps the panel consistent. Every task mutation pairs a write to the task's
@@ -2233,7 +2233,7 @@ arrives from the browser, so it is looked up in a table and raises for anything 
 being dispatched on.
 
 Grouping a task's conversations under it happens **on the page**, not in the core. `new_session` stamps
-`metadata["task_id"]` on any conversation a firing mints, with the task's name -- its identity -- so a
+`metadata["task_id"]` on any conversation a firing mints, with the task's name (its identity), so a
 rename has to move that stamp too: `update_scheduled_task`'s `new_name` path calls
 `ConversationBook.retag_task` to re-point every conversation the old name owned, right after the table
 itself is renamed, which is what lets the sidebar keep a task's history nested under it across a rename.
@@ -2243,7 +2243,7 @@ conversation under a task when its `task_id` matches a task *currently in
 the list*. Requiring the task to be present is what makes
 deleting a task return its conversations to the chat list: keying on `task_id`
 alone would leave an orphan unreachable from the sidebar. Because the nesting is client-side, a firing's
-new conversation appears under its task with no task re-fetch -- `TurnRunner` pushes the conversation list
+new conversation appears under its task with no task re-fetch: `TurnRunner` pushes the conversation list
 when a run starts and again when it ends. The reverse needs a push of its own: a task the model
 schedules, edits, or cancels mid-chat reaches the section as a `tasks` frame from the core (see above),
 and the section's refresh button is left for a hand-edit to `config.toml`, which nothing watches.
@@ -2252,7 +2252,7 @@ That same client-side nesting is how the panel knows a task is running at all. `
 decorates each row with `running` from the `TurnTracker` (decorated there because
 `ConversationBook.list` has no view of turn bookkeeping and needs none), and the page offers Stop on
 a task when any conversation nested under it is running. Nothing about
-running state reaches the `tasks` frame, so the core still never sends one -- which matters because the
+running state reaches the `tasks` frame, so the core still never sends one. That matters because the
 task's table does not change when a run starts or stops, and a `tasks` frame is only ever a reply to
 something the page asked for.
 
@@ -2320,8 +2320,8 @@ bound, past a cap that was supposed to cover exactly that. Simply running it on 
 either: at a cap of `1`, an oldest-first eviction would drop the last good report in favour of the
 failure that followed it. So `_holds_no_report` marks a conversation whose turn recorded a failure, or
 which has no messages at all, and those go first. Both halves are needed, because the reason is keyed to
-a turn's user message: a firing that raised before its user turn reached the transcript -- an agent that
-would not build -- has no turn to key one to, and only its empty transcript says so. That the cap is enforced
+a turn's user message: a firing that raised before its user turn reached the transcript (an agent that
+would not build) has no turn to key one to, and only its empty transcript says so. That the cap is enforced
 at a firing rather than at an edit is what makes lowering one non-destructive and leaves a disabled task
 whole. This is also why the record needs no `session_id`: nothing reuses a conversation, so a firing
 writes nothing back to the task's table.
@@ -2357,7 +2357,7 @@ switch-in's pending item complete before its result arrived, which would then dr
 a page keys a card's pending calls within that card, since two workers' providers can mint the same id.
 A worker that ends with a call still running stores it with no result, as any call missing one is.
 `renderTool` puts the result in a nested foldable of its own below the arguments, filled
-on first expand and clamped to `OUTPUT_CLAMP` characters with a button for the rest, as plain text --
+on first expand and clamped to `OUTPUT_CLAMP` characters with a button for the rest, as plain text,
 never markdown, since a tool result is untrusted input. Output travels whole and only the DOM clamps, so
 a `history` frame grows by every tool result in the conversation and is re-sent on every conversation
 switch; if that becomes a problem the fix is a server-side cap in `replay_items`, the path that re-sends.
@@ -2366,8 +2366,8 @@ Replay reaches the same card by a different route. A stored transcript splits a 
 across an assistant message's `tool_calls` and a later `role: "tool"` message, joined by
 `tool_call_id`; `tool_results_by_call_id` builds that map so each replayed call carries its own output.
 The join has to be by id, since concurrent dispatch appends results in completion
-order. A call with no matching result -- a transcript stored before results were replayed, a turn cut
-short mid-dispatch -- gets `response: None` and renders the card exactly as it always did.
+order. A call with no matching result (a transcript stored before results were replayed, a turn cut
+short mid-dispatch) gets `response: None` and renders the card exactly as it always did.
 
 The flattener behind all of this, `replay_items` (with its `tool_results_by_call_id` and
 `image_refs_of` helpers), lives in `core/transcripts.py`, outside this channel: `send_history`
@@ -2383,7 +2383,7 @@ bubbles, phases, sub-agent cards, and the `request` and `ending` markers behind 
 and is dropped when `streaming_conversation` names a conversation other than the one being viewed;
 everything else is channel state (the sidebar, replayed history, settings, alerts, human-decision
 prompts) and always goes out. Neither half can be decided by task context alone. Hoisting the check out
-of a streaming loop -- taking it once when a reply starts -- is what let a switch mid-reply append the
+of a streaming loop, taking it once when a reply starts, is what let a switch mid-reply append the
 rest of the old turn's tokens to the conversation the user had just moved to, since the viewed
 conversation changes *during* the send that is being gated. And gating purely on the contextvar would
 drop a background turn's sidebar refresh, because `TurnRunner._persist` pushes the conversation list from
@@ -2415,7 +2415,7 @@ the place it arrived in and the tokens after that block open a new bubble below 
 appended to the items of the `history` frame a switch-in sends. That is why a conversation whose turn is
 still running replays the turn so far and then streams the rest into the same bubble: none of it is in
 the store until `_persist`, and a `history` frame replaces the transcript wholesale. Riding on the
-existing frame rather than replaying separate frames is deliberate -- a live frame from the running turn
+existing frame rather than replaying separate frames is deliberate: a live frame from the running turn
 can land between two awaits, which would both misorder the catch-up and duplicate that frame. The core
 owns the record's lifetime (`ChannelUI.begin_catch_up` / `end_catch_up`), since only it knows when a turn
 starts; it ends the record inside `_persist`, next to the write that supersedes it, so no switch-in can
@@ -2442,7 +2442,7 @@ appends the user turn before it sends the request. The reason goes into `metadat
 user-message index like `model` and `trace`, and *not* into `session.messages`: the messages are what this
 conversation's agent rebuilds its context from, so a synthesized assistant turn saying "this failed" would
 come back to the model as its own prior words. `replay_items` replays it as a `notice` item at
-the *end* of its turn -- held until the next user message or the end of the transcript, so a conversation
+the *end* of its turn, held until the next user message or the end of the transcript, so a conversation
 the user carried on in keeps the notice inside the turn it describes. An unattended run needs this most,
 since `_report`'s status line goes to whichever conversation the user was viewing at the time, leaving the
 run's own conversation with no account of why it holds only half a turn.
@@ -2495,9 +2495,9 @@ the call's tool frame live (`WebChannel.send_frame`) and a worker's own spawn ca
 (`SubagentReporter`); a spawn call that opened no card, such as a refused composition, keeps its tool
 block, since it is then the only record of what was asked. `transcripts.SPAWN_TOOL_NAMES` names both
 spawn tools. A verbose-traced turn suppresses the reviewer verdict cards (their content is already in the raw trace)
-but still replays its own spawn cards, since a sub-agent it spawned is not part of that trace -- kept by
-the create event's id, not by event shape, since a spawn whose text streamed closes with a status-only
-event indistinguishable from a reviewer's verdict. The
+but still replays its own spawn cards, since a sub-agent it spawned is not part of that trace. Those
+cards are kept by the create event's id, not by event shape, since a spawn whose text streamed closes
+with a status-only event indistinguishable from a reviewer's verdict. The
 page's `renderSubagent` builds or updates one foldable card per id, filling its body as `append` frames
 arrive; a nested reasoning chunk and a nested tool call are reported the same way a top-level one is,
 with nothing in the core deciding whether they are worth sending. A spawn made from inside another
@@ -2509,7 +2509,7 @@ in `finished`, the same bracket it keeps around `current_address`.
 
 A card's body is built from the page's own top-level components:
 `addFoldable` and `renderTool` take an optional parent element (`opts.parent`), so a nested `thinking`
-or `tool <name>` row is literally the same builder (and the same CSS) as its top-level counterpart --
+or `tool <name>` row is literally the same builder (and the same CSS) as its top-level counterpart,
 including the nested output foldable, so a spawn's own tool calls show their results too. The
 generated text is an assistant-styled markdown block. Each nests as its own foldable: thinking and tool
 calls start collapsed, as they do at the top level, and the answer starts expanded, since it is what a
@@ -2569,7 +2569,7 @@ not errored, when those are absent, and it does not gate the default suite.
 
 - [Design principles](design-principles.md): why the shape above is the shape.
 - [Auto-approval](auto-approval.md): the optional reviewer over the approval gate, and its limits.
-- [AIMU documentation](https://saxman.info/aimu/): the library everything above is built on --
+- [AIMU documentation](https://saxman.info/aimu/): the library everything above is built on; see
   [providers and model strings](https://saxman.info/aimu/how-to/switch-providers/),
   [tools](https://saxman.info/aimu/reference/api/tools/),
   [MCP](https://saxman.info/aimu/how-to/use-mcp-tools/),

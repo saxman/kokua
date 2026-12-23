@@ -6,7 +6,7 @@ came from, lives in one namespace. An agent's `available` list names toolsets fr
 tools the agent can call are whatever those toolsets built.
 
 A toolset can also carry a `Workflow` instead of, or alongside, its tools: a turn strategy the user
-invokes with a `/`-command (`/plan` is the shipped example -- see
+invokes with a `/`-command (`/plan` is the shipped example; see
 [Architecture](../explanation/architecture.md#workflows)). Declaring the toolset is what grants the
 command, exactly as declaring it grants its tools, and only the **entry** agent's declaration counts,
 since a command arrives on the channel and only the entry agent has one. The command word must be a
@@ -51,7 +51,7 @@ from (`"stocks"`, not `"mcp:stocks"`), so this command is the one place provenan
 | --- | --- |
 | **built-in toolset** | all 24 `Toolset`s Kokua's own distribution registers under the `kokua.toolsets` entry-point group, one file each under `src/kokua/toolsets/` and named for the toolset. Wrappers over AIMU's tool groups and its two stores (`web`, `fs`, `fs_write`, `compute`, `time`, `misc`, `audio`, `speech`, `transcription`, `memory`, `documents`, `skills`); one per Kokua subsystem (`capabilities`, `config`, `conversations`, `mcp`, `messaging`, `scheduling`); the `/plan` workflow and nothing else (`planning`); and Kokua's own standalone capabilities (`aimu_agents`, `benchmark`, `github_backup`, `image`) |
 | **skill** | one entry per skill in your skills folder, so an individual skill is declarable by name (see [add skills](add-skills.md)) |
-| **plugin** | every other `Toolset` installed under the `kokua.toolsets` entry-point group -- i.e. one a third party's package registered |
+| **plugin** | every other `Toolset` installed under the `kokua.toolsets` entry-point group, i.e. one a third party's package registered |
 | **MCP server** | one per `[[mcp.server]]` table, named by its required `name` |
 
 Because a name carries no provider prefix, a name must be unique: **two providers claiming one name is a
@@ -339,9 +339,9 @@ silently taking over the core setting behind it.
 `hot=True` marks a setting the user can change without restarting, and the change reaches whatever reads
 it in the same session. `update_config` is the one path that does this, and it works off the declared
 table rather than any hand-written markup, so a third party's hot setting is live the moment it is
-declared -- nothing to add to a front end. (The web UI has no settings window; the theme button in its
+declared, with nothing to add to a front end. (The web UI has no settings window; the theme button in its
 header is a per-browser preference, not a `RuntimeSetting`.) Leave `hot` off (the default) for a
-value read once, with no live surface to offer it --
+value read once, with no live surface to offer it;
 `[planning].review_rounds` is that case, since a round budget is read once per turn. A `Setting`'s
 `kind` must be `bool`, `int`, or `str`; anything else fails at startup, naming the toolset and the
 unsupported type.
@@ -349,8 +349,8 @@ unsupported type.
 How you read a declared value back depends on what you are writing. A workflow gets
 `WorkflowContext.settings`, attribute access over its carrying toolset's section
 (`ctx.settings.review_rounds`), always complete because every declared default is seeded before any
-workflow or toolset runs. A plain toolset's `build(ctx)` has no view of its own that way -- a
-`ToolsetContext` is one agent's handle onto the tools it builds, not onto one toolset's settings -- so
+workflow or toolset runs. A plain toolset's `build(ctx)` has no view of its own that way (a
+`ToolsetContext` is one agent's handle onto the tools it builds, not onto one toolset's settings), so
 it reads `ctx.config.toolset_settings["<name>"]` directly, the same dict a workflow's view wraps.
 
 ### Or carry a workflow instead of tools
@@ -359,19 +359,19 @@ Set `workflow=` on your `Toolset` and `build` can return no tools at all: the to
 grant a turn strategy, the way [`toolsets/planning.py`](https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/planning.py) does for
 `/plan`. A workflow's `build` returns an `aimu.aio.AsyncRunner`. **Base tier** is any `AsyncRunner`, so
 AIMU's own `aimu.aio.workflows` (`Chain`, `Parallel`, `Router`, `EvaluatorOptimizer`,
-`PlanExecuteEvaluator`) work with just the declaration above and no adapter -- Kokua streams `run()`
+`PlanExecuteEvaluator`) work with just the declaration above and no adapter: Kokua streams `run()`
 into the reply. **Rich tier** additionally implements `run_turn()` and is handed the channel, a slot for
 a human decision, and control of the agent's transcript, which is what deep planning needs to show
 phases and reviewer cards and save a clean turn.
 
 Three things to know before choosing a tier. A base-tier turn is **not persisted** when the runner is
 self-contained: it appends nothing to the agent's own transcript, so the exchange is gone after a
-reload (a runner that closes over `ctx.agent` and calls it directly is the exception -- see
+reload (a runner that closes over `ctx.agent` and calls it directly is the exception; see
 `_drive_base_tier` in [`core/turns.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/turns.py)). Reaching the model as a
 callable tool via `AsyncRunner.as_tool()` needs your runner to actually *inherit* `aio.AsyncRunner`, not
-merely match its shape -- `as_tool()` is a concrete method the base class provides, not a name Kokua
+merely match its shape: `as_tool()` is a concrete method the base class provides, not a name Kokua
 looks up. And `WorkflowContext.settings` is attribute access over the carrying toolset's own `[<name>]`
-section -- see [own a config section](#own-a-config-section) above for how to declare what is in it. See
+section (see [own a config section](#own-a-config-section) above for how to declare what is in it). See
 [`workflows/protocol.py`](https://github.com/saxman/kokua/blob/main/src/kokua/workflows/protocol.py) for the full contract.
 
 Kokua's own three toolsets register exactly this way in its
