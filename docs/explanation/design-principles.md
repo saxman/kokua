@@ -258,7 +258,7 @@ cannot clobber each other's prompt and none waits behind another's. The web fron
 
 Kokua keeps its full capability. It runs code as ordinary subprocesses with your privileges,
 and it calls whatever tools the MCP servers you named expose. Taking that away would make the program
-safe and useless, and a toy cannot teach what real work costs. So safety here is never bought by
+safe and useless. So safety here is never bought by
 removing capability. It is bought by putting a control beside every dangerous thing, and making that
 control yours: declared where you can see it, bounded by a value you wrote, and loud when it is doing
 nothing.

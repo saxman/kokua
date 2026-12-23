@@ -91,7 +91,7 @@ conversation's turns exits with status 2 and names the valid range.
 This file contains everything the agent saw, including the system prompt, tool results, and any
 documents or credentials they carried. Treat it as private.
 
-## Two honesty rules
+## Missing and truncated data
 
 **A figure nobody reported prints as "not reported", never as an invented zero.** Not every model
 or provider reports token counts, and a stored absence rendered as `0` would be a false claim about
