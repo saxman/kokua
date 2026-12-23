@@ -1899,7 +1899,7 @@ them (<code>chunk_document</code> in AIMU's <code>aimu/memory/_index.py</code>).
 <p>Where the cuts fall matters as much as their size. A Markdown file is first split at its headings, and
 each section is chunked on its own, so a passage never straddles two sections and carries its heading
 path (<code>Methods &gt; Sampling</code>) as its location. A PDF is read as text with one <code>## Page N</code> marker per page
-and split at those, so its passages cite a page. Two details keep the locations honest: YAML
+and split at those, so its passages cite a page. Two details keep the locations accurate: YAML
 frontmatter (an Obsidian note's <code>---</code> block) is metadata and is dropped, and a <code>#</code> line inside fenced
 code is code, not a heading. A PDF's extracted text has no structure of its own, so in a PDF the page
 marker is the only heading recognized, and a line beginning <code># of samples</code> stays text.</p>
@@ -1999,7 +1999,7 @@ most about: a half-built index that silently returns a short list reads to the m
 search that found little. So the tool says so, in the result the model reads:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>Note: indexing in progress (412 of 1870 files embedded); results may be incomplete.
 </span></code></pre></div>
-<p>The same honesty covers failures. An embedding model that fails to load leaves keyword search working and
+<p>The same reporting covers failures. An embedding model that fails to load leaves keyword search working and
 says <code>semantic search is unavailable (...); these are keyword matches only</code>. One that cannot even be built
 (an unknown provider, a missing <code>[hf]</code> extra) does the same, raises one alert so the user hears it as well
 as the model, and is not retried on every search; a file the index could not
@@ -2007,7 +2007,7 @@ process is named. A file that changed and has not been re-indexed yet is left ou
 with text it no longer contains. And <code>list_documents</code> names the files it could not read and why, a
 scanned PDF with no extractable text among them, so the model can tell you instead of reporting the file
 missing. The list is capped (AIMU's <code>LIST_DOCUMENTS_LIMIT</code>) and says how many it left out (<code>... and N
-more</code>), so a folder of unreadable exports cannot fill the context either. Nothing is skipped in silence, because a skipped file is invisible to everyone involved.</p>
+more</code>), so a folder of unreadable exports cannot fill the context either.</p>
 <h2 id="the-index-is-a-cache-and-never-lives-in-a-vault">The index is a cache, and never lives in a vault<a class="headerlink" href="#the-index-is-a-cache-and-never-lives-in-a-vault" title="Permanent link">&para;</a></h2>
 <p>Each collection's index is a SQLite database and a Chroma directory under
 <code>$KOKUA_HOME/data/index/&lt;name&gt;/</code> (<code>AssistantConfig.index_dir</code>). It is derived from the folder and only
@@ -2101,7 +2101,7 @@ it would have written instead.</p>
 model runs locally once downloaded. But retrieval exists to put your documents in front of a model, so
 what leaves the machine is decided by which models you configure.</p>
 <ul>
-<li><strong>The chat model reads every passage a search returns.</strong> That is the point of searching. Run Kokua on
+<li><strong>The chat model reads every passage a search returns.</strong> Run Kokua on
   a cloud model (<code>anthropic:</code>, <code>openai:</code>, or any remote endpoint) and each search sends excerpts of your
   vault to that provider, along with whatever the model then reads in full with <code>read_document</code>. A
   sub-agent granted a collection sends its excerpts to whichever model <em>it</em> runs on.</li>
@@ -2115,8 +2115,8 @@ what leaves the machine is decided by which models you configure.</p>
   send script (locked to your own address, but still a send), an MCP server's tools, and a delegated or
   composed worker holding <code>web</code>, or the shipped entry agent itself, which holds <code>web</code> beside <code>documents</code>.
   The shipped config gates none of those routes, and the approval gate
-  decides by tool name, not by what an argument carries. So grant collections to the agents that need
-  them rather than to every agent, keep network tools off an agent that holds a private vault where you
+  decides by tool name, not by what an argument carries. So grant collections only to the agents that need
+  them, keep network tools off an agent that holds a private vault where you
   can, and gate the routes you care about (<code>web.get_web_content</code>, a skill, an MCP server by name) in that
   agent's <code>confirm</code> list.</li>
 <li><strong><code>update_config</code> cannot change <code>[documents].embedding_model</code> by default.</strong> The shipped

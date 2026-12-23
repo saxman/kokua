@@ -1825,7 +1825,7 @@ pages of these five vendors") and something narrow ("what is on this page?") and
 before each reply.</p>
 <h2 id="when-delegation-pays-and-when-it-does-not">When delegation pays, and when it does not<a class="headerlink" href="#when-delegation-pays-and-when-it-does-not" title="Permanent link">&para;</a></h2>
 <p>A sub-agent is a way to spend context on a subtask without spending the caller's
-(<a href="../../how-agents-work/delegation/">Delegation</a>). That gives it three honest uses:</p>
+(<a href="../../how-agents-work/delegation/">Delegation</a>). That gives it three good uses:</p>
 <ul>
 <li><strong>Material too large for one context.</strong> A worker can read twenty pages or a whole exported transcript
   and return a paragraph. The pages never enter the caller's conversation.</li>
@@ -1854,7 +1854,7 @@ that its speedup came from parallelism: three to five workers at once, each maki
 once. It names domains needing shared context, many dependencies between agents, and most coding as poor
 fits today.</p>
 <p>Read together: delegation buys quality by spending more tokens on broad, independent work, and buys
-speed only when workers really run in parallel. On sequential work it pays the tokens and gets nothing
+speed only when workers run in parallel. On sequential work it pays the tokens and gets nothing
 back. These savings are per task. Today the assistant's own conversation is not compacted, so everything
 a tool returns to it stays in the conversation and is sent again on every later turn; long research is
 where a sub-agent's discarded context is worth the most.</p>
@@ -1924,7 +1924,7 @@ and the <code>delegates_to</code> line already waiting in <code>[agents.assistan
 digest"</em> can fan out one <code>researcher</code> per ticker: independent lookups, which is the case delegation is
 for.</p>
 <h2 id="example-an-introspector">Example: an introspector<a class="headerlink" href="#example-an-introspector" title="Permanent link">&para;</a></h2>
-<p>The other honest reason to delegate is input too large for the caller. A whole exported conversation is
+<p>The other good reason to delegate is input too large for the caller. A whole exported conversation is
 that, and evaluating one is a role worth writing down. This is the table Kokua shipped before its
 single-agent default:</p>
 <div class="language-toml highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="c1"># Can read (and rename) any saved conversation, and read any file on this machine, though it writes none.</span>

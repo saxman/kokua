@@ -1671,14 +1671,13 @@ nobody wrote down what the set is.</p>
 <p>There is a second cost, less alarming and more constant. Every tool an agent holds is described to the
 model on every round of every turn (<a href="../tool-calling/">Tool calling</a>), so an unused capability is paid
 for on each call out of the same <a href="../context-and-memory/#the-idea">context window</a> the conversation is
-competing for, and it makes the model's choice harder rather than easier. Reach and cost push the same
+competing for, and it makes the model's choice harder. Reach and cost push the same
 way.</p>
 <p>The alternative is to declare. An agent's capability is a list a person wrote, and installing something
 puts it within reach of that list rather than into the agent's hands. Adding a capability becomes two
 steps instead of one: install it, then name it. What you get back is that the question "what can this
 thing do?" has an answer you read in one place, instead of one you derive from a dependency tree.</p>
-<p>Two properties decide whether declaring is worth the extra step, and both are about failure rather than
-philosophy. A declared name that resolves to nothing has to be a loud error and never a silently
+<p>Two properties decide whether declaring is worth the extra step, and both are about failure. A declared name that resolves to nothing has to be a loud error and never a silently
 shorter list, because a typo that quietly removes a capability is indistinguishable from a model that
 chose not to use one. And the declaration has to be <em>per agent</em>, since the reason to run more than one
 agent is that they should reach different things.</p>
@@ -1687,8 +1686,8 @@ was never declared produces no error, no warning, and no log line; it produces a
 it cannot do the thing you installed last week. That failure looks like a bad model rather than a
 missing line of configuration, which is why a system that declares capability needs a command that
 prints what is installed, separately from what is held.</p>
-<p>No real system's rule is absolute. The honest
-move is to name the exceptions out loud rather than to state the rule and quietly break it, and a
+<p>In practice, no system's rule is absolute. The better
+course is to name the exceptions out loud rather than to state the rule and quietly break it, and a
 defensible exception is one bounded in time, or one entered through the rule itself.</p>
 <h2 id="watch-it">Watch it<a class="headerlink" href="#watch-it" title="Permanent link">&para;</a></h2>
 <p>Two prompts at the terminal: what can you do, and then something it cannot. Quoted exactly as it was
@@ -1741,8 +1740,8 @@ own docstring says it lists everything installed on this machine <strong>whether
 it</strong>, and the model presented the result as "Here are my capabilities". Of the entries above, <code>fs</code>,
 <code>compute</code>, <code>web</code>, <code>audio</code>, <code>speech</code>, <code>image</code>, <code>transcription</code>, and <code>aimu_agents</code> are not in this
 assistant's declared list at all. It cannot call any of their tools directly. It can reach some of them
-another way, by composing a worker for one task, which is the second exception named below and is a
-real route, not a technicality. But the catalogue is not the holdings, and nothing in a catalogue makes
+another way, by composing a worker for one task, which is the second exception named below and a
+route that works. But the catalogue is not the holdings, and nothing in a catalogue makes
 a capability yours.</p>
 <p>Then the request it cannot satisfy:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>Send an email to nobody@example.com saying hi.
@@ -1775,11 +1774,11 @@ a capability yours.</p>
 <p>The model checks (<code>There's no mail tool or SMTP sender in my built-in tools</code>), gets briefly confused by
 the <code>[email]</code> section of the configuration file it can read, and lands in the right place: it holds no
 tool that sends mail, so it says so and offers something it can do instead.</p>
-<p>Two honest points about that. This is the model behaving well, and the mechanism does not depend on it
+<p>Two points about that. This is the model behaving well, and the mechanism does not depend on it
 behaving well: had it emitted <code>send_email(...)</code> anyway, that request would have matched no tool in the
 set this agent holds, and dispatch answers an unknown name with an error message rather than a call.
 Refusal by declaration happens whether or not the model cooperates.</p>
-<p>And the capability genuinely exists. Kokua can send you email through the <code>email-report</code> skill, over
+<p>And the capability does exist. Kokua can send you email through the <code>email-report</code> skill, over
 the <code>[email]</code> settings the model half-remembered. In this run the skill was not installed and no
 agent's table named it, so it was not in the registry, not in the catalogue, and not in reach of any
 composition. Installed and declared are two different states, and this transcript is what the gap
@@ -1836,7 +1835,7 @@ which is the guard worth stealing:</p>
 <p>Its sibling asserts the other direction, and a third asserts that the entry-point key, the module name,
 and <code>TOOLSET.name</code> all agree, since <code>register</code> keys on the last of those while the key feeds only a
 provenance label. A mismatch would otherwise register a real toolset under a name nobody wrote.</p>
-<p><strong>Three documented exceptions, named rather than glossed.</strong></p>
+<p><strong>Three documented exceptions.</strong></p>
 <p><em><code>delegates_to</code> grants a tool the <code>available</code> list does not name.</em> A non-empty <code>delegates_to</code> earns the
 agent <code>spawn_subagent(agent_type, task)</code> over exactly the agents it names, built by
 <code>make_delegation_tool</code> in

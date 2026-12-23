@@ -1745,7 +1745,7 @@ pymdownx.snippets so there is one file to maintain. Edit /CONTRIBUTING.md, not t
 <h1 id="contributing-to-kokua">Contributing to Kokua<a class="headerlink" href="#contributing-to-kokua" title="Permanent link">&para;</a></h1>
 <p>Thanks for your interest. Kokua is a small, hackable personal assistant built on
 <a href="https://saxman.info/aimu/">AIMU</a>, and it exists so people can learn how agentic systems work by
-reading, running, and extending a real one. That goal is what most of the conventions below are
+reading, running, and extending a working one. That goal is what most of the conventions below are
 protecting, so it is worth reading
 <a href="https://saxman.info/kokua/explanation/design-principles/#why-kokua-exists">why Kokua exists</a> before your first change:
 a contribution that makes the system harder to follow costs more than the capability it adds.</p>
@@ -1792,7 +1792,7 @@ rather than Python; <code>kokua skills install</code> copies them into a user's 
 <p>Read <a href="https://saxman.info/kokua/explanation/design-principles/">docs/explanation/design-principles.md</a> first. It opens
 with why Kokua exists, then the six principles that serve it: 1 and 2 keep Kokua readable, 3 and 4 keep
 it observable, 5 keeps it runnable by anyone who clones it, and 6 keeps its capability yours to bound. A change that serves none of them is
-probably a plugin rather than a core change, and principle 2 exists to make that an easy answer.</p>
+probably a plugin, and principle 2 exists to make that an easy answer.</p>
 <h2 id="where-does-it-go">Where does it go?<a class="headerlink" href="#where-does-it-go" title="Permanent link">&para;</a></h2>
 <p><code>src/kokua/</code> is grouped by subsystem, and <code>tests/</code> mirrors it exactly -- a test goes where its module
 does.</p>
@@ -1856,8 +1856,8 @@ at the package root: entry points and package-data paths point at them.</p>
   <code>[agents.*]</code> table in <code>config.toml</code> names it.</li>
 <li>A new <strong>runtime setting</strong> for a <em>toolset</em> is one <code>kokua.toolsets.Setting</code> on the toolset and nothing
   else. For one of Kokua's own it is one <code>CORE_RUNTIME_SETTINGS</code> entry in <code>config/table.py</code> and one
-  <code>AssistantConfig</code> field. If either takes more edits than that, fix the table rather than working
-  around it. <code>tests/config/test_table.py</code> enforces that a core entry is a real config field and is
+  <code>AssistantConfig</code> field. If either takes more edits than that, fix the table.
+  <code>tests/config/test_table.py</code> enforces that a core entry is a real config field and is
   documented in <code>config.example.toml</code> under its own section.</li>
 <li>Anything that writes <strong>state</strong> derives its path from <code>AssistantConfig</code>, never from a new function in
   <code>config/paths.py</code>.</li>

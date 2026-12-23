@@ -2343,8 +2343,7 @@ call on <code>load_tools</code> before it can use it. Each model call in the web
 count, which is residency as the model experienced it.</p>
 <h3 id="one-agent-one-context">One agent, one context<a class="headerlink" href="#one-agent-one-context" title="Permanent link">&para;</a></h3>
 <p>Shipping one agent that holds <code>web</code>, <code>fs</code>, <code>fs_write</code>, and <code>compute</code> puts everything those toolsets read
-into one context, beside everything they can do. Three consequences are worth stating rather than
-leaving to be discovered:</p>
+into one context, beside everything they can do. That has three consequences:</p>
 <ul>
 <li><strong>A fetched page sits beside the tools.</strong> Injected text in a page shares a context with <code>compute</code>,
   <code>fs_write</code>, <code>memory</code>, and <code>config</code>. The shipped approval policy keeps <code>run_command</code>, <code>execute_python</code>,
@@ -2518,7 +2517,7 @@ ask for one itself: the shipped config gates <code>lifecycle</code> in <code>con
 <code>never_auto_approve</code>, so a model reaching a new server's tools without you typing anything takes two
 calls you approved, and a later turn (see <a href="../lifecycle/#approval-is-blind">Reload and restart</a>). A
 bearer-token server's token is never written to disk, so no reload or restart brings it back, and nothing
-can name it until then. The flip side is worth stating plainly: for an <code>"all"</code> agent, approving
+can name it until then. The flip side: for an <code>"all"</code> agent, approving
 <code>add_mcp_server</code> for a persisted server <em>is</em> the grant, effective at the next reload or restart with no
 edit of yours in between, so approve it as one.</p>
 <p>Prior art agrees on both halves. Live skills are the norm: Claude Code hot-reloads skill directories and

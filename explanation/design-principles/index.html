@@ -1847,9 +1847,9 @@
 <h1 id="design-principles">Design principles<a class="headerlink" href="#design-principles" title="Permanent link">&para;</a></h1>
 <h2 id="why-kokua-exists">Why Kokua exists<a class="headerlink" href="#why-kokua-exists" title="Permanent link">&para;</a></h2>
 <p>Kokua exists so people can learn how agentic systems work.</p>
-<p>It is a real assistant, not a demo. It authors and runs its own skills, connects to tool services,
+<p>It is a working assistant. It authors and runs its own skills, connects to tool services,
 delegates to sub-agents, and schedules its own work, because a toy cannot teach what real work costs.
-It is designed to be understood: the machinery is meant to be followed, not taken on faith.</p>
+It is designed to be understood: the machinery is meant to be followed.</p>
 <p><strong>Read it.</strong> A core small enough to hold in your head, each module saying why it is shaped as it is.
 <strong>Run it.</strong> Reasoning, tool calls, results, and sub-agent cards are on by default, so you watch the
 loop instead of inferring it. <strong>Extend it.</strong> Capability arrives through the same seam Kokua's own
@@ -1894,7 +1894,7 @@ a built-in toolset worth reading as a template: the code you study is the code y
 entry would go in. <a href="https://github.com/saxman/kokua/blob/main/src/kokua/plugins.py"><code>plugins.py</code></a> is the only loader, and it treats
 every registration alike: a toolset that fails to import, or whose <code>build()</code> raises, takes startup down
 naming itself, whoever wrote it. Kokua ships no third-party code, so it carries no special handling for
-code it does not ship, and the symmetry above is what makes that defensible rather than harsh. <code>plugins</code> imports the
+code it does not ship, and the symmetry above is what makes that defensible. <code>plugins</code> imports the
 built-in front ends lazily, and <code>kokua/__init__.py</code> exposes <code>Assistant</code> through PEP 562, so
 <code>import kokua</code> never pulls in <code>aimu.aio</code> or starlette for a caller that only wanted to list plugins.
 <a href="https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/image.py"><code>toolsets/image.py</code></a> exists as the template.</p>
@@ -1906,7 +1906,7 @@ AIMU tool group or store (<code>web</code>, <code>fs</code>, <code>memory</code>
 of tools (<code>planning</code>, a named turn strategy an agent earns by declaring the toolset exactly the way it
 earns a tool -- see <a href="../architecture/#workflows">architecture.md</a>), and the rest are capabilities of
 Kokua's own (<code>benchmark</code>, <code>github_backup</code>, <code>image</code>, <code>aimu_agents</code>). Nothing in that list arrives by a
-different route than any other, which is what makes the claim above testable rather than aspirational.
+different route than any other, which is what makes the claim above testable.
 <code>kokua --list-toolsets</code> prints the namespace grouped by provider, and from the outside the grouping is
 the only way to tell a shipped toolset from a third party's, a configured server, or a skill: an agent's
 <code>available</code> list names <code>"scheduling"</code>, <code>"image"</code> and a skill's own name identically, so a capability can
@@ -1915,8 +1915,8 @@ Inside, no asymmetry remains: every toolset keeps the <code>build</code> its aut
 import or to build stops startup naming itself, whoever wrote it. Kokua ships no third-party code, so it
 carries no special handling for code it does not ship.</p>
 <p><em>Where this principle was hardest to hold:</em> auto-approval landed in <code>core/</code>, not in a toolset, and the
-argument for that is written out in <a href="../auto-approval/#is-this-a-core-change-or-a-plugin">Auto-approval</a>
-rather than assumed. The short version is that it contributes no capability: it changes how one
+argument for that is written out in <a href="../auto-approval/#is-this-a-core-change-or-a-plugin">Auto-approval</a>.
+The short version is that it contributes no capability: it changes how one
 existing human decision point behaves, inside the single function that owns that decision, and a
 toolset contributes tools and settings rather than a fork in the gate every tool passes through.</p>
 <h3 id="corollary-a-capability-is-declared-never-defaulted">Corollary: a capability is declared, never defaulted<a class="headerlink" href="#corollary-a-capability-is-declared-never-defaulted" title="Permanent link">&para;</a></h3>
@@ -1954,7 +1954,7 @@ and a worker built from the whole registry for one call is never less governed t
 <p><strong><code>cross_cutting</code> is not an authorization boundary,</strong> and reading it as one would be a false security
 conclusion. It decides exactly one sentence of prompt guidance (whether an agent is told it is a lean
 supervisor that must delegate) and nothing else. A worker whose table declares <code>available = ["config"]</code>
-really does get <code>update_config</code>; a worker declaring <code>compute</code> really does get <code>execute_python</code>. That is
+does get <code>update_config</code>; a worker declaring <code>compute</code> does get <code>execute_python</code>. That is
 intentional: filtering a declaration in code is precisely the behavior this design removes. The security
 boundary is elsewhere, and it is two things: <code>[agents.*]</code> is locked by default in
 <code>[security].locked_config_keys</code>, so a human writing the table <em>is</em> the consent under the shipped policy,
@@ -2028,8 +2028,7 @@ each turn opens, so a change applies from the next turn.</p>
 <p><code>$KOKUA_HOME</code> (default <code>~/.kokua</code>): <code>config.toml</code> at the root, content under <code>data/</code>. Nothing is
 written inside the installed package, into a hidden cache, or split across XDG directories. Which
 makes an agent's entire state inspectable with <code>ls</code>: the conversations it has had, the facts it
-remembers, the skills it wrote for itself, the images it made. Nothing the assistant knows is hidden
-in a store you cannot open.</p>
+remembers, the skills it wrote for itself, the images it made.</p>
 <p><em>How this cashes out:</em> <a href="https://github.com/saxman/kokua/blob/main/src/kokua/config/paths.py"><code>config/paths.py</code></a> holds exactly three
 locations -- the root, <code>data/</code>, and <code>config.toml</code> -- because those are the only ones that must resolve
 <em>before</em> the settings file can be read. Every leaf below <code>data/</code> is a derived property on
@@ -2064,12 +2063,12 @@ lock-guarded single slot, and each gated tool call waits under its own prompt id
 cannot clobber each other's prompt and none waits behind another's. The web front end refuses a second connection.
 <code>config/store.py</code> states last-writer-wins rather than adding file locking.</p>
 <h2 id="6-security-is-explicit-and-user-controlled">6. Security is explicit and user controlled<a class="headerlink" href="#6-security-is-explicit-and-user-controlled" title="Permanent link">&para;</a></h2>
-<p>Kokua's capability is real and stays real. It runs code as ordinary subprocesses with your privileges,
+<p>Kokua keeps its full capability. It runs code as ordinary subprocesses with your privileges,
 and it calls whatever tools the MCP servers you named expose. Taking that away would make the program
 safe and useless, and a toy cannot teach what real work costs. So safety here is never bought by
 removing capability. It is bought by putting a control beside every dangerous thing, and making that
 control yours: declared where you can see it, bounded by a value you wrote, and loud when it is doing
-nothing. That balance is the principle. Capability is not reduced; control is added next to it.</p>
+nothing.</p>
 <p><strong>A security control is a value in <code>config.toml</code>, never a constant in the source.</strong> Which tools need
 your confirmation before each call is <code>confirm</code> in <code>[assistant.tools]</code>, or in an agent's own
 <code>[agents.&lt;name&gt;.tools]</code>, and which ask a reviewer first is the <code>review</code> beside it. Which keys the
@@ -2105,15 +2104,15 @@ one through.</p>
 <code>[security.auto_approval]</code> (off by default) lets a declared reviewer answer the prompt for a call in a
 policy's <code>review</code> list in the user's place, and it is a convenience layer rather than a boundary: its whole security claim is that a
 review can only turn a prompt into an approval, never widen what the user could have approved
-themselves. The reason it belongs under this principle rather than beside it is that every part of it is
+themselves. The reason it belongs under this principle is that every part of it is
 a value in the file (which tools via each <code>review</code> list, which reviewers, which prompt, how long to wait, how many per turn),
 and a part that would do nothing is a startup error like any other control here. What a review can be
 about is one <em>action</em>, never a capability, so <code>[security].never_auto_approve</code> floors the four tools
 whose landing makes the reviewed arguments stop constraining anything. See
 <a href="../auto-approval/">Auto-approval</a> for the argument and its limits.</p>
 <p><strong>You may loosen, not only tighten.</strong> <code>locked_config_keys</code> is yours to empty. Strike <code>agents.*</code> from it
-and the assistant really can rewrite its own capability table on the next restart. The documentation
-states that consequence plainly rather than preventing it, because a control you cannot release is not
+and the assistant can rewrite its own capability table on the next restart. The documentation
+states that consequence rather than preventing it, because a control you cannot release is not
 yours. The one exception is the key holding that list, locked whatever the list says, since a policy the
 assistant can rewrite for itself is not a policy.</p>
 <p><em>How this cashes out:</em> <a href="https://github.com/saxman/kokua/blob/main/src/kokua/config/store.py"><code>config/store.py</code></a>'s <code>locked_by</code> matches a
@@ -2156,8 +2155,8 @@ behavior can only be discovered by running it, an abstraction that saves lines a
 reader's jump, a subsystem that grows what a newcomer must hold in their head without demonstrating
 anything new about agentic systems: each of those fails this question before any principle is
 consulted.</p>
-<p>Second: which principle does it serve? A change that serves none of them is probably a plugin, not a
-core change, and principle 2 exists to make that an easy answer rather than a rejection.</p>
+<p>Second: which principle does it serve? A change that serves none of them is probably a plugin, and
+principle 2 exists to make that an easy answer.</p>
 <p>The harder question is which principle a change <em>violates</em>. Some concrete forms that question takes
 here:</p>
 <ul>
@@ -2165,7 +2164,7 @@ here:</p>
   neither reaches an agent until an <code>[agents.*]</code> table names it.</li>
 <li>A new runtime setting for a <em>toolset</em> is one <code>Setting</code> on the toolset and nothing else. For Kokua's
   own it is one <code>CORE_RUNTIME_SETTINGS</code> entry and one <code>AssistantConfig</code> field. If either takes more
-  edits than that, the table needs fixing, not working around.</li>
+  edits than that, the table needs fixing.</li>
 <li>Anything that writes state derives its path from <code>AssistantConfig</code>, never from a new function in
   <code>config/paths.py</code>.</li>
 <li>Anything touching turn concurrency updates the invariants block in <code>core/turns.py</code>, in the same
@@ -2179,10 +2178,10 @@ failures it was first written about now hold to it: a malformed <code>config.tom
 unknown provider, or a model the provider does not have each stop Kokua with one line naming the
 problem and what is available instead. What nobody has established is that everything <em>after</em> startup
 does the same, and at least one case does not: an agent whose <code>available</code> list names a capability that
-builds no tools on this machine simply runs without it, with nothing said anywhere
+builds no tools on this machine runs without it, with nothing said anywhere
 (<a href="https://github.com/saxman/kokua/issues/16">#16</a>). Auditing the rest is on the
 <a href="https://github.com/saxman/kokua/issues/17">backlog</a> rather than done, which is why it is here and not
-above: six honest principles beat seven with one aspirational. It matters more than a
+above: six principles that hold beat seven with one aspirational. It matters more than a
 polish item under the vision at the top of this page, since a failure you cannot see is a failure you
 cannot learn from. When it lands, it becomes the seventh.</p>
 <h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>

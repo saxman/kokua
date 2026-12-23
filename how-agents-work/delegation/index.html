@@ -1707,10 +1707,10 @@ conversation. It does not know who you are, what was decided three turns ago, wh
 looking at" refers to, or what the caller already tried. It has its own instructions, its own tools, and
 the task string. Nothing else crosses.</p>
 <p>So the interface is two pieces of text and there is no third. The task going in has to be
-self-contained, because anything the caller knew and did not write down is simply absent. The answer
+self-contained, because anything the caller knew and did not write down is absent. The answer
 coming back is a message, which means it arrives with no provenance: the caller cannot tell a
 well-grounded answer from a fluent invention, and neither can you unless the run itself is shown.</p>
-<p>The other real gain is specialization. A worker with four tools chooses better than one with thirty,
+<p>The other gain is specialization. A worker with four tools chooses better than one with thirty,
 and its system message can be written for one job rather than for every job. And because independent
 subtasks have no shared state by construction, several can run concurrently, which a single agent's
 sequential rounds cannot do.</p>
@@ -1756,21 +1756,20 @@ the worker starts and fills in with its reasoning, its tool calls, and its answe
 draws. It also fills in with the boundary where the loop restarted the worker on its own rather than the
 worker's own model turn asking to continue: a nudge after an empty turn, or the forced wrap-up at the
 round cap, each entry carrying which one it was (<code>reason</code>, <code>"continuation"</code> or <code>"final_answer"</code>) and the
-exact words the worker was given (<code>text</code>), so a thinner answer near the cap reads as an explained outcome
-rather than a mystery.
+exact words the worker was given (<code>text</code>), so a thinner answer near the cap reads as an explained outcome.
 <code>ChannelUI.show_subagent</code> degrades to nothing where cards are not rendered, which is
 <a href="../../explanation/design-principles/#1-a-small-transport-agnostic-core">principle 1</a> working as
 designed and is also why this page cannot show you one from a CLI capture.</p>
 <p><strong>The choice was made from one line of prose per role.</strong> The model's reasoning lists what it can
 delegate to, and those two lines are verbatim the <code>description</code> fields of <code>[agents.coder]</code> and
 <code>[agents.researcher]</code> in the config file it ran on. (A roster with a third role lists three lines rather
-than two, and the point below holds for all of them.) Watch it reason honestly and still get stuck: <code>This seems
+than two, and the point below holds for all of them.) Watch it reason sensibly and still get stuck: <code>This seems
 like it could be handled by either sub-agent</code>. Neither role fits a request to summarize a concept, and
 there is no "none of these" option, so it picked one and justified it afterwards. A role menu always
 returns a role.</p>
 <p><strong>And the answer came back with nothing behind it but the model's own training.</strong> The three sentences
-are correct, and it is worth saying so plainly: a tool call really is invoking a function from an
-available toolset, and weather checks and Wikipedia lookups really are examples of one. The worker held
+are correct, and it is worth saying so: a tool call is invoking a function from an
+available toolset, and weather checks and Wikipedia lookups are examples of one. The worker held
 <code>web</code>, <code>misc</code>, and <code>time</code> and used none of them. It was handed nine words of task and no context at
 all, and it answered from the only thing it had, which for this question was enough.</p>
 <p>Now notice what the caller could tell about that, which is nothing. <code>Here's the summary from the
@@ -1830,7 +1829,7 @@ the <code>system_message</code>'s first line as that role's menu label, which is
 the model choosing between. Change a <code>description</code> in <code>config.toml</code> and you change how delegation is
 routed. Nesting is Kokua's own rather than AIMU's: a target that itself delegates gets its own spawn
 tool injected into its worker dict, and AIMU never recurses itself, which is why
-<code>validate_agents</code> proving the graph acyclic is a startup error and not a style complaint.</p>
+<code>validate_agents</code> proving the graph acyclic is a startup error.</p>
 <p><strong><code>capabilities</code> composes a worker instead of naming one.</strong> An agent declaring that toolset holds
 <code>list_capabilities</code> and <code>compose_subagent(name, task, tools, instructions)</code>
 (<a href="https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/capabilities.py"><code>toolsets/capabilities.py</code></a>),
@@ -1872,7 +1871,7 @@ is the outcome, so the model can tell the user what came back. A result that no 
 <em>owed</em>: saved in the conversation, and delivered as its own turn after the next turn that ends well, or
 when Kokua next starts or the conversation is selected. A result can be late, but a turn that ends badly or a
 reload in the way does not lose it.</p>
-<p>Two decisions keep that turn honest. The outcome is <strong>the worker's words, never the user's</strong>: the
+<p>Two decisions govern that turn. The outcome is <strong>the worker's words, never the user's</strong>: the
 completion turn is recorded as a background result, not as something the user said, so the page shows a
 compact marker (<code>Background task "&lt;label&gt;" finished</code>) with the body folded away, and an export labels it.
 And it is <strong>never the request a reviewer judges</strong>. <a href="../../explanation/auto-approval/">Auto-approval</a>
@@ -1887,7 +1886,7 @@ starts while a <code>/reload</code> or <code>/restart</code> is pending, because
 request already pending waits for running workers (and <code>/stop</code> during that wait cancels them). A worker is
 lost only when a shutdown or a web disconnect cancels it, and that leaves an owed "stopped" outcome.
 Deleting a conversation cancels its workers and drops their outcomes.
-The limits are real. A web disconnect cancels workers
+There are limits. A web disconnect cancels workers
 (<a href="https://github.com/saxman/kokua/issues/62">#62</a>); a background worker's model cost is not counted in any
 turn's metrics; images it generates are saved but not shown, since no turn publishes them. The
 bookkeeping lives in
@@ -1895,13 +1894,13 @@ bookkeeping lives in
 docstring says which per-turn state a worker must not inherit, and why.</p>
 <h2 id="what-it-costs">What it costs<a class="headerlink" href="#what-it-costs" title="Permanent link">&para;</a></h2>
 <p><strong>A vague delegation buys a confident answer, grounded or not.</strong> The worker cannot see what the caller
-knows, so anything the caller failed to write into the task string is simply absent, and a model handed
+knows, so anything the caller failed to write into the task string is absent, and a model handed
 an under-specified task does not stop and ask. It answers in the register you requested, from whatever
 it has. When what it has is enough, as in the transcript above, the answer is right and the shortfall
 costs nothing. When it is not, the reply does not change shape: same length, same fluency, same absence
 of hedging, and the delegating model has no basis for doubt, so it relays. The failure mode's defining
 property is that its good case and its bad case are indistinguishable at the interface, which is why
-the fix is not to trust the relay harder but to add an independent check: Kokua's plan workflow uses a separate reviewer
+the fix is an independent check: Kokua's plan workflow uses a separate reviewer
 agent (<a href="https://github.com/saxman/kokua/blob/main/src/kokua/workflows/critics.py"><code>workflows/critics.py</code></a>)
 rather than asking the delegator to grade what came back.</p>
 <p><strong>Token spend multiplies, and the caller's transcript hides it.</strong> The worker runs its own loop under
@@ -1927,7 +1926,7 @@ routed to you under that worker's own approval policy, so delegation cannot laun
 gate. The corollary is that an
 unattended turn, such as a scheduled one, auto-denies those calls, so a delegation that works when you
 are watching can come back empty-handed at 3am with no error.</p>
-<p><strong>And the depth question is a real one.</strong> A worker that delegates in turn multiplies all of the above
+<p><strong>And depth compounds it.</strong> A worker that delegates in turn multiplies all of the above
 again, one level down, where you are two removes from the transcript. That is what
 <code>[capabilities].max_depth</code> and the acyclicity check exist to bound.</p>
 <h2 id="go-deeper">Go deeper<a class="headerlink" href="#go-deeper" title="Permanent link">&para;</a></h2>

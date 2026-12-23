@@ -1685,11 +1685,11 @@ tool raises and the exception escapes the loop, the turn is over and the user ge
 instead the loop catches it and appends something like <code>Tool 'X' raised an error: unknown timezone
 'Tokyo'</code>, the model reads that on the next round and gets to respond to it: fix the argument, try a
 different tool, or tell the user it cannot do this. That single design choice is most of what people
-mean when they say an agent "recovers". The failure becomes information rather than an exit.</p>
+mean when they say an agent "recovers".</p>
 <p>The freedom in "whether and how to run it" is the other half. Between the request and the call, your
 code can refuse, can rewrite the arguments, can ask a human first, can log it, or can run it somewhere
 isolated. The model has no say in any of that, and cannot tell the difference from the inside: to it, a
-denied tool is simply a tool that returned "denied".</p>
+denied tool is a tool that returned "denied".</p>
 <h2 id="watch-it">Watch it<a class="headerlink" href="#watch-it" title="Permanent link">&para;</a></h2>
 <p>The simplest possible case: one question, one tool the assistant holds directly, one round trip. Quoted
 exactly as the terminal printed it (<a href="../get-it-running/"><code>qwen3.5:9b</code> on Ollama</a>, Kokua commit
@@ -1797,7 +1797,7 @@ client still cannot be built, the opposite condition from the one the docstring 
 it, because nothing mechanical can: the sentence was well-formed, accurate-sounding, and described a
 state the model could never be in. The version above fixes it by naming the two conditions separately,
 one per sentence: the tool's presence already implies the variable is set, and "unavailable" is confined
-to the one path that can actually produce it. That is still a promise made in prose to a reader who
+to the one path that can produce it. That is still a promise made in prose to a reader who
 cannot check it against the code; this one just happens to hold.</p>
 <p>The parsing is <a href="https://saxman.info/aimu/how-to/add-custom-tool/">AIMU's <code>@tool</code> decorator</a>, which
 inspects the signature and the Google-style docstring at import time and attaches the resulting schema
@@ -1807,8 +1807,8 @@ to the function. Nothing in Kokua writes a schema by hand.</p>
 one flat namespace of named capabilities; <code>build_tools</code> concatenates the functions from the toolsets an
 agent declared, and <code>select</code> raises on a name no toolset provides rather than quietly handing the agent
 a shorter list. So a tool exists for a given agent because a table in <code>config.toml</code> named the toolset
-it lives in. Two of the entry agent's own tools arrive by another route, and both are named out loud
-rather than glossed: <code>spawn_subagent</code> is earned by a non-empty <code>delegates_to</code> rather than by any
+it lives in. Two of the entry agent's own tools arrive by another route, and both are named
+here: <code>spawn_subagent</code> is earned by a non-empty <code>delegates_to</code> rather than by any
 toolset, and <code>activate_skill</code> plus one tool per installed skill script are injected by AIMU's
 <code>SkillAgent</code> whether the table asked for them or not. <a href="../capability-is-declared/">Capability is
 declared</a> is that rule, and those exceptions, in full.</p>
@@ -1826,7 +1826,7 @@ model filled in, lives in <code>aimu.tools.builtin</code>:</p>
 </span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="sd">    """</span>
 </span></code></pre></div>
 <p>That is the general case, not an exception. Twenty-eight of the 60 tools the shipped assistant can reach
-are AIMU's rather than Kokua's, nearly half, and more once skills are installed, since AIMU injects a
+are AIMU's, nearly half, and more once skills are installed, since AIMU injects a
 tool per skill script on top of that set. <a href="../../explanation/architecture/#how-an-agents-tools-resolve">How an agent's tools
 resolve</a> carries the full inventory, and a
 test pins it as an exact set, so adding a tool to a declared toolset fails the suite until that table is
@@ -1864,7 +1864,7 @@ and a forced wrap-up.</p>
 <code>review</code> lists of <code>[assistant.tools]</code> or of an agent's own <code>[agents.&lt;name&gt;.tools]</code>) names the tools that
 stop and ask before running, each with the toolset that provides it in front, and the shipped default
 includes <code>compute.execute_python</code>, <code>compute.run_command</code>, and <code>config.update_config</code>, since those run
-with full access to your machine. A bare <code>compute</code> there would gate that whole capability instead. The cost is real and it is human
+with full access to your machine. A bare <code>compute</code> there would gate that whole capability instead. The cost is human
 latency, not compute: the turn is blocked on you. A turn nobody asked for, such as a scheduled one,
 denies rather than hanging forever, and a turn you switched away from waits for you to come back to it.
 <em>Humans in the loop</em>, later in this catalogue, is that mechanism in full.</p>

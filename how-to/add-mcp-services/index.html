@@ -1874,7 +1874,7 @@ plugin toolset, or another server. A collision is a startup error naming both cl
 here cannot quietly produce an agent with fewer tools than you wrote. Unknown keys and wrong types in
 <code>[[mcp.server]]</code> are hard startup errors that name the offending server, as they always were.</p>
 <p>The server's tools are resolved from the live connections when the agent is built, so a server that is
-configured but not currently connected simply contributes nothing rather than failing the build. The
+configured but not currently connected contributes nothing rather than failing the build. The
 exception is a server the agent loads on demand (left out of its <code>resident</code> list): that one refuses to
 load while it is disconnected, and stays loadable, because a load is recorded as done and an empty one
 would stay empty after the server came back.</p>
@@ -1937,8 +1937,8 @@ own is decided by Claude Code's permission settings, not by Kokua's approval gat
   manage secrets. It is read at connect time, so the token never enters <code>config.toml</code>.</li>
 </ul>
 <p>Some servers require authentication but cannot use the automatic OAuth flow, because they do not support
-dynamic client registration. <code>add_mcp_server</code> detects this and returns a message asking for a token
-rather than failing opaquely; the assistant relays that request to you.</p>
+dynamic client registration. <code>add_mcp_server</code> detects this and returns a message asking for a token;
+the assistant relays that request to you.</p>
 <p>A server already on file at startup has no chat turn to relay that into, so it reports to the log
 instead: <code>Could not connect MCP server &lt;url&gt;; continuing without it</code>, with the underlying failure
 beneath it, in <code>data/logs/kokua.log</code>. Look there when a server you configured turns up with no tools.
@@ -1999,7 +1999,7 @@ the next connect.</p>
 <p><code>add_mcp_server(url, bearer_token=None)</code> connects, reports the tool names it found, and rebuilds every
 live agent's <code>spawn_subagent</code>. It is gated by <code>[assistant.tools].confirm</code>, so it waits for your approval
 first.</p>
-<p><strong>What that connection can actually reach depends on whether the server was already in <code>config.toml</code> at
+<p><strong>What that connection can reach depends on whether the server was already in <code>config.toml</code> at
 startup, and the difference is the whole story of this section:</strong></p>
 <ul>
 <li><strong>A server already declared in <code>[[mcp.server]]</code></strong> (even one that was unreachable at startup, or that
@@ -2018,7 +2018,7 @@ startup, and the difference is the whole story of this section:</strong></p>
   <code>add_mcp_server</code> has recorded the server for you; the remaining two steps are yours.</li>
 </ul>
 <p>This is why the tool's own reply tells the model it cannot use the new tools itself, and it is worth
-knowing before you ask the assistant to "connect to X and use it": for a genuinely new X, it can do the
+knowing before you ask the assistant to "connect to X and use it": for an X new to this session, it can do the
 first half and not the second.</p>
 <p>What persists differs by auth mode, and this is the one asymmetry to remember:</p>
 <table>
@@ -2051,7 +2051,7 @@ first half and not the second.</p>
 nothing can name it even this session. To keep it, add a <code>[[mcp.server]]</code> table with <code>url</code>, <code>name</code>, and
 <code>token_env</code> by hand, name the server in an agent's <code>available</code> list (or use an <code>"all"</code> agent), and
 restart.</p>
-<p>Two consequences of the runtime path being real:</p>
+<p>Two consequences of adding a server at runtime:</p>
 <ul>
 <li><strong>Finishing a runtime add takes a restart, and for an agent with a list, an edit too.</strong> Since every
   server needs a name, the write derives one from the server's host (<code>broker.example.com</code> becomes
@@ -2078,7 +2078,7 @@ credential its <code>token_env</code> names, whether or not any <code>[agents.*]
 <p>Kokua used to log a line about it. That warning is gone, along with the equivalent one for an unnamed
 toolset, because telling the two cases apart meant keeping a provenance rule for every capability in the
 namespace, and a toolset nobody declares costs nothing to leave unnamed. The cost of dropping it lands
-here rather than there: a server does cost something. So check your own work, by asking the assistant to
+on servers, because a server does cost something. So check your own work, by asking the assistant to
 delegate to the agent that should have it and list its tools.</p>
 <h2 id="the-mcp-flag">The <code>--mcp</code> flag<a class="headerlink" href="#the-mcp-flag" title="Permanent link">&para;</a></h2>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>uv<span class="w"> </span>run<span class="w"> </span>kokua<span class="w"> </span>--mcp<span class="w"> </span>https://broker.example.com/mcp<span class="w"> </span>--mcp<span class="w"> </span>https://other.example.com/mcp
@@ -2106,7 +2106,7 @@ server an injection vector as well as an ordinary trust decision.</p>
   new server unattended, and even an approved connection cannot reach an agent without your hand-edit.</li>
 <li>A server reaches only the agents that name it. Prefer a narrow agent, or a worker composed for the one
   task, over adding the server to a broad role every delegation can reach: that is the practical use of
-  the "an agent must name it" rule, rather than an obstacle to work around.</li>
+  the "an agent must name it" rule.</li>
 </ul>
 <h2 id="write-your-own-server">Write your own server<a class="headerlink" href="#write-your-own-server" title="Permanent link">&para;</a></h2>
 <p>Kokua consumes MCP over HTTP and has no opinion about how a server is built. AIMU's

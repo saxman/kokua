@@ -1872,8 +1872,7 @@ about a run rather than a file about it. Ask in plain words:</p>
 and what did it return?</p>
 </blockquote>
 <p>The assistant finds the conversation (<code>list_conversations</code> or <code>search_conversations</code>), exports it, and
-gets back a path plus how long the file is. The file includes each agent's system prompt (at its first occurrence and whenever it changes, capped like any payload unless <code>full</code>), since the export is the artifact an evaluation reads. What happens next depends on the length, and that is the
-part worth understanding.</p>
+gets back a path plus how long the file is. The file includes each agent's system prompt (at its first occurrence and whenever it changes, capped like any payload unless <code>full</code>), since the export is the artifact an evaluation reads. What happens next depends on the length.</p>
 <p><strong>A path, not the transcript.</strong> The tool answers with a file path on purpose. <code>read_file</code> returns 2,000
 lines per call and names the offset that continues the read, so a long file is reachable whole, in
 pages, and every page is paid for out of the context doing the paging. A tool that returned the Markdown

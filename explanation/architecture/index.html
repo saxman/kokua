@@ -2546,10 +2546,10 @@
 <p>Kokua wraps <a href="https://saxman.info/aimu/">AIMU</a> primitives into a single-user, always-on personal
 assistant. The design goal is a small core with capability pushed into plugins, and behind that goal is
 the reason the project exists: people should be able to learn how an agentic system works by reading,
-running, and extending a real one. See
+running, and extending a working one. See
 <a href="../design-principles/#why-kokua-exists">why Kokua exists</a> and the six principles that serve it.</p>
-<p>This page is the reading path for the first of those three. It goes in dependency order rather than
-alphabetically, so each section can assume the one above it.</p>
+<p>This page is the reading path for the first of those three. It goes in dependency order, so each
+section can assume the one above it.</p>
 <p>The AIMU pieces Kokua is built from are its
 <a href="https://saxman.info/aimu/how-to/build-personal-assistant/">personal-assistant primitives</a>: a <code>Channel</code>
 transport, a <code>Scheduler</code>, and a <code>SkillAgent</code> that authors its own
@@ -2805,7 +2805,7 @@ not earlier: it takes the sink and the turn's start time, calls <code>TurnMetric
 itself, and hands the result to <code>ConversationBook.record_turn_provenance</code> as <code>usage</code>, stored under
 <code>session.metadata["usage"][str(user_index)]</code>. Every exit branch of a turn (success, cancellation, a
 connection error, a generic error) calls it with the same two arguments, which is what makes the
-wall-clock figure honest on the paths a reader most wants to examine: a turn that raised still cost
+wall-clock figure accurate on the paths a reader most wants to examine: a turn that raised still cost
 what it cost up to the point it stopped. <code>record()</code> returns <code>None</code> when the turn made no model call, and
 <code>record_turn_provenance</code> then writes nothing, so a turn that never reached the model is not misrecorded
 as a free one.</p>
@@ -2814,7 +2814,7 @@ family <code>agent.model_client.events</code> reaches: without their own wiring,
 be invisible to <code>TurnMetrics</code> and a heavily delegating turn would read as cheap. Both take <code>record_event</code>
 directly rather than a <code>LiveState</code> field or a threaded parameter, for the same reason the top-level
 wiring does: <code>record_event</code> is a module-level constant with no turn state of its own, so a tool or agent
-built once, at composition time, reports into whichever turn is actually running when an event fires,
+built once, at composition time, reports into whichever turn is running when an event fires,
 with nothing to plumb back to the caller. <code>core.agents._spawn_tool</code> and <code>make_delegation_tool</code> pass it as
 <code>make_async_subagent_tool(events=record_event)</code>, and
 <code>workflows.critics.reviewer_agent</code> passes it as both <code>aio.Agent(events=record_event)</code> and
@@ -2855,7 +2855,7 @@ cursor: <code>ENTRY_SOURCE</code> opens the bus's <em>entry</em> cursor and goes
 agent, while <code>WORKER_SOURCE</code> opens an independent one and goes to every worker Kokua spawns,
 whether <code>build_agent_specs</code> wrote that worker for a declared agent or <code>compose_subagent</code> built it per
 call. The distinction
-is load-bearing rather than tidy, because <code>close()</code> measures what is left over from the entry cursor's
+is load-bearing, because <code>close()</code> measures what is left over from the entry cursor's
 position. Hand the entry agent a worker-shaped source and that position never moves, so every message
 the turn actually <em>delivered</em> would also run again as a turn of its own. A worker having read a message
 is not the conversation having read it, which is the same fact from the other side: a message only a
@@ -2905,7 +2905,7 @@ not spinning, which is what the cap exists to catch. (AIMU caps the extensions, 
 cursor never advanced would otherwise lift the bound entirely.) <strong>An agent's message is not that
 evidence and gets the same extension</strong>, including a run's message to itself, which <code>matches</code> allows
 because a sender is a reader like any other. The extension cap is what keeps that bounded, at a number
-worth knowing rather than assuming: at most <code>max_iterations</code> extensions, each moving the base rather
+worth knowing: at most <code>max_iterations</code> extensions, each moving the base rather
 than adding a round, so the worst case is on the order of <code>max_iterations</code> times the cap.
 <a href="../../how-agents-work/agent-messaging/#what-it-costs">Agent messaging</a> carries the argument, and the
 lever on the record there closes a run messaging <em>itself</em> rather than the extension: two agents
@@ -2918,7 +2918,7 @@ already replaced. That amendment rides the bus rather than the contextvar beside
 offer arrives on the serve loop's task while <code>current_review_context</code> is set inside the turn's own and
 is therefore invisible from where the offer lands.</p>
 <p>Five run shapes can receive a message mid-turn, and the differences between them follow from their
-shapes rather than from different rules. A plain reactive turn is the simple case. Every entry-agent
+shapes. A plain reactive turn is the simple case. Every entry-agent
 run inside a <code>/plan</code> turn shares the one entry cursor, since a cursor belongs to a turn and not to a
 run, so a message one of those runs delivered is not re-submitted by the one after it. A spawned worker
 reads through the source <code>build_worker</code> hands its agent, which <code>build_agent_specs</code> writes unconditionally: a stated
@@ -2927,7 +2927,7 @@ capability is declared, never defaulted", because the value is not a per-worker 
 process-wide source that resolves whichever turn is running when a reader is opened, and a worker with
 no turn around it gets a drain that returns nothing. A worker <code>toolsets/capabilities.py</code>'s
 <code>compose_subagent</code> builds per call reaches the same place by a different route, and is the one run
-shape whose source was added for two reasons rather than one: that tool builds its own spawn tool
+shape whose source was added for two reasons: that tool builds its own spawn tool
 instead of going through <code>build_agent_specs</code>, and for a while passed no <code>inbox</code> (nor <code>events</code>, the same
 omission one subsystem over), so a composed worker could not receive a message mid-turn. Both reach it
 now through <code>build_worker</code>, and delivery is only half of why <code>inbox</code> is unconditional there: a run that opens no
@@ -2935,7 +2935,7 @@ reader mints
 no address, which leaves <code>current_address</code> holding whatever its caller set, so <code>send_message</code> would
 have attributed a composed worker's message to the agent that composed it. <code>capabilities</code> and
 <code>messaging</code> are both in the shipped default <code>[agents.assistant.tools].available</code>, so that was reachable on a
-default install rather than hypothetical. A scheduled firing opens its bus in <code>_run_unattended</code>
+default install. A scheduled firing opens its bus in <code>_run_unattended</code>
 rather than in the body that reads it, because the body runs in a child task that copies the context at
 creation, and reaches <code>close()</code> outside the gate hold, because a follow-up turn takes a hold of its own
 (invariant 1). What deliberately cannot receive a message mid-turn is an independent reviewer
@@ -2966,7 +2966,7 @@ reaches, where a mid-turn delivery cannot be paired with the message it became a
 for the whole turn at once rather than guess (<code>TurnRunner._tag_agent_messages</code>). Neither is left
 undefended on the model's side (the words an agent contributed were already rendered attributed
 inside its own context by the drain, before AIMU ever joined them into the message) or, where the
-mixing can actually be told apart, on the transcript's: a mixed delivery carries
+mixing can be told apart, on the transcript's: a mixed delivery carries
 <code>messages.PROVENANCE_MIXED</code> instead, a narrower tag <code>is_user_turn</code> does not look for, which is what
 lets <code>replay_items</code> mark it <code>from: "mixed"</code> and the Markdown export sign it <strong>Mixed (mid-turn)</strong>
 rather than crediting an agent's half to the user. Only the fallback's own complete under-tag, reached
@@ -3065,7 +3065,7 @@ sibling's by accident, and there is no mode to branch on.</p>
   recurses over <code>delegates_to</code> and builds each worker through <code>build_agent</code>, so AIMU never recurses itself.
   <code>validate_agents</code>
   proving the graph acyclic is what makes that recursion terminate, which is why a cycle is a startup
-  error and not a style complaint.</li>
+  error.</li>
 <li><strong>A runtime MCP change is applied by rebuilding the delegate.</strong> A worker's tools are snapshotted when
   <code>spawn_subagent</code> is built, so <code>add_mcp_server</code> fans <code>rebuild_delegation_tool</code> across every live agent
   rather than appending to any <code>agent.tools</code>.</li>
@@ -3281,7 +3281,7 @@ toolset as resident and writes its guidance instead. A built prompt is otherwise
 (<code>toolsets/profile.py</code>), so that conversation's next turn sees the new profile, a turn already queued behind
 the write included, while another conversation's agent reads the file when it is next built. In place
 rather than by dropping the agent for a rebuild, which would repeat the hazard turn invariant 1 describes
-for <code>truncate</code>. Guidance travelling with the capability is the point: installing a toolset brings the
+for <code>truncate</code>. Guidance travelling with the capability is deliberate: installing a toolset brings the
 instructions that make the model use it, and removing one takes them away, with no prompt constant to
 keep in step by hand.</p>
 <p>A restored conversation sends its system message again: <code>restore</code> strips the stored system entry, and the
@@ -3343,7 +3343,7 @@ A spawned worker is a plain <code>Agent</code>, so its skill tools come from the
 passes the env to <code>build_skills_server</code> when it builds that server. The entry agent is a <code>SkillAgent</code>,
 which builds its <em>own</em> skills server (on first run, and again on <code>reload_skills</code>), so nothing outside it
 can reach that call; <code>wire_agent</code> hands the same map to <code>SkillAgent(script_env=...)</code> instead. A route that
-forgets raises nothing anywhere: the script simply runs with the settings missing and reports itself
+forgets raises nothing anywhere: the script runs with the settings missing and reports itself
 unconfigured, which is what <code>email-report</code> did on the entry agent until the second route was wired.
 <code>tests/core/test_build.py</code> pins it, because nothing else would notice.</p>
 <h4 id="the-shipped-entry-agents-inventory">The shipped entry agent's inventory<a class="headerlink" href="#the-shipped-entry-agents-inventory" title="Permanent link">&para;</a></h4>
@@ -3481,7 +3481,7 @@ of the 60 plus those two loaders. Measured as the JSON of every tool spec it is 
 19,578 bytes, against 54,720 bytes once every deferred toolset is loaded: 64.2% smaller, on every round of
 every turn that loads nothing. It declares no <code>delegates_to</code>, so it holds no <code>spawn_subagent</code>; an agent
 that does gets one, built by AIMU's <code>make_async_subagent_tool</code> and gated as <code>core.spawn_subagent</code>.</p>
-<p>Two conventions keep this honest. Every Kokua-side agent tool lives under <code>toolsets/</code> and nowhere else,
+<p>Two conventions keep this accurate. Every Kokua-side agent tool lives under <code>toolsets/</code> and nowhere else,
 so <code>grep -rl '@tool' src/kokua/</code> finds only files in that one directory. And
 <code>test_entry_agent_toolset_is_exactly_the_documented_inventory</code> in
 <code>tests/core/test_build.py</code> asserts the built agent's tool names as an <strong>exact set</strong> mirroring this
@@ -3547,9 +3547,9 @@ ordering live: one call to <code>list_summaries()</code>, not one <code>get()</c
 it into the shape the sidebar wants, and <code>most_recent_or_new</code> (and <code>cli.py</code>'s <code>_export</code>, for <code>kokua
 export latest</code>) takes its head and fetches only that one winning conversation's messages with a single
 <code>get</code>. That is what makes a switch, a sidebar repaint, or an export independent of how many other
-conversations are stored: none of them costs more than the one conversation actually being shown.
+conversations are stored: none of them costs more than the one conversation being shown.
 <code>sessions()</code> is the one method still paying for every conversation's messages, because it is the one
-question that genuinely needs all of them: <code>search_conversations</code> has to read what was actually said in
+question that needs all of them: <code>search_conversations</code> has to read what was actually said in
 each conversation to match a query against it, ids belong on <code>matching_ids</code>/the store's <code>list_keys</code>
 instead.</p>
 <h3 id="analyzing-another-conversation">Analyzing another conversation<a class="headerlink" href="#analyzing-another-conversation" title="Permanent link">&para;</a></h3>
@@ -3613,7 +3613,7 @@ invariant 7 gives about the store closing under a task nobody is watching.</p>
 <p><code>[assistant] generate_titles</code> (default <code>true</code>) turns the second half off, leaving the placeholder as the
 title. It is one of two entries in <code>CORE_RUNTIME_SETTINGS</code> (the other is <code>[assistant].capture_requests</code>), and it is
 there rather than in a toolset because no capability owns it: <code>TitleWriter.spawn</code> is the only reader. It is hot
-rather than startup-only because that read happens per conversation, so a change genuinely applies without a restart,
+rather than startup-only because that read happens per conversation, so a change applies without a restart,
 which is the test the model itself fails. There is no setting for <em>which</em> model writes the title, because the
 conversation already answers that.</p>
 <h3 id="renaming-a-conversation">Renaming a conversation<a class="headerlink" href="#renaming-a-conversation" title="Permanent link">&para;</a></h3>
@@ -3650,12 +3650,12 @@ cluster covers what it no longer takes: grouping the two ways of naming under on
 the hovered row readable, and a sixth control here would still want a menu rather than a place in the
 line.</p>
 <p><strong>By the assistant.</strong> <code>rename_conversation</code> is a tool, and it is the one place in this repository where
-turn invariant 1 shows up as a visible design constraint rather than a rule to obey. A tool runs inside
+turn invariant 1 shows up as a visible design constraint. A tool runs inside
 its turn, that turn holds its conversation's turn slot for its whole length, and <code>retitle</code> takes the same
 slot, so awaiting the write from inside the tool would wait on a lock the waiting task itself holds. The
 tool therefore hands the write to <code>TitleWriter.schedule_rename</code>, which queues it as a background task the
 way a title is queued; the gate's per-conversation lock is a plain <code>asyncio.Lock</code> with no owning task, so
-the queued write simply waits the turn out. Two consequences are stated rather than hidden. The tool's
+the queued write waits the turn out. Two consequences follow. The tool's
 own reply says the rename lands when the turn finishes, since a <code>read_conversation</code> later in the same
 turn still shows the old title and a model told nothing would "correct" itself in a second call. And the
 queued write passes <code>replacing=None</code>: the only title it could read when queued is the one from before
@@ -3672,7 +3672,7 @@ user sent to <em>start</em> a turn. Three kinds of <code>user</code>-role messag
 skips all of them: the nudges the agent loop injects between tool-calling iterations, a message one of
 the turn's own agents sent to another run on it, which carries <code>messages.PROVENANCE_AGENT</code>, and a
 message the user typed while the turn was running, which carries no
-tag because it genuinely is user input. The first two carry a provenance tag <code>messages.is_user_turn</code>
+tag because it is user input. The first two carry a provenance tag <code>messages.is_user_turn</code>
 recognises; the third has no tell at all, so <code>turn_end</code> takes the recorded
 indices (<code>metadata["messages"]</code>, flattened by <code>mid_turn_indices</code>) as an argument; a transcript stored
 before that record existed passes none and behaves exactly as it always did. Stopping at a mid-turn
@@ -3696,7 +3696,7 @@ in the parent rather than cancelling it, exactly as <code>select</code> does.</p
 <p>The web page names a turn by the position of its user message, which <code>replay_items</code> already stamps on
 replayed items and which the <code>turn_saved</code> frame supplies for a turn that just finished live. That frame
 is published by <code>TurnRunner._persist</code>, after the store write and only when <code>ConversationBook.branchable</code>
-says the stored transcript really has a user turn there, so the page is never offered a branch point the
+says the stored transcript has a user turn there, so the page is never offered a branch point the
 store cannot serve.</p>
 <p>The control itself sits on the bubble that <em>opens</em> the turn, beside the delete-from-here control, and
 <code>stampTurnControls</code> places the pair together so they cannot drift apart. Anchoring both on the turn's
@@ -3733,7 +3733,7 @@ tolerate a fork point that no longer resolves.</p>
 <p>Concurrency splits into two halves that answer different questions. The write is held under the
 conversation's own <code>gate.turn</code> slot, like <code>delete</code> and <code>retitle</code>, because the store saves whole sessions
 and a read-modify-write racing a turn's <code>persist</code> would revert one of them. A conversation with a turn
-actually <em>in flight</em> is then refused, in <code>Assistant.truncate_conversation</code>, and the refusal is worth
+<em>in flight</em> is then refused, in <code>Assistant.truncate_conversation</code>, and the refusal is worth
 reading in two parts. What the hold already covers: a turn holds the same slot across its own persist,
 so the cut can never be interleaved with a turn's save, and the tempting rationale for the refusal (a
 turn's save would undo the cut) is false. What the refusal adds: a bounded wait (the web front end
@@ -3841,7 +3841,7 @@ conversation-minting method with no <code>_activate</code> and therefore no poin
 so nothing here can fail on a model client. And it is reached from a <strong>sidebar row</strong> rather than from a
 turn, which is why not switching is the right default: the row you copy is often not the conversation
 you are reading, and moving the view onto the copy would take you out of it. What tells you it worked is
-the new row, not a jump.</p>
+the new row.</p>
 <p>The web control follows from that. <code>duplicate</code> is handled in <code>frontends/web.py</code> beside <code>export</code> and the
 settings and task controls, in the group that answers <em>without</em> the sidebar-and-history refresh the
 switching controls get: it pushes a fresh conversation list, because the copy has to appear, and skips
@@ -3851,8 +3851,8 @@ the history replay, because the page is still displaying what it was already dis
 (a <code>Toolset</code> with <code>build(ctx)</code>). The built-in <code>cli</code>/<code>web</code> front ends and every toolset Kokua ships are
 registered in Kokua's own <code>pyproject.toml</code> exactly as a third party would register theirs;
 <code>plugins.py</code> discovers them at runtime, and <code>kokua.plugins</code> re-exports <code>Toolset</code> and <code>ToolsetContext</code>
-as the public surface a third party imports. Add a transport or new tools as a plugin, not by editing
-the core; see <a href="https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/image.py">toolsets/image.py</a>.</p>
+as the public surface a third party imports. Add a transport or new tools as a plugin;
+see <a href="https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/image.py">toolsets/image.py</a>.</p>
 <p>A third party's toolset is distinguished from one Kokua ships by exactly one thing: its provider label
 in <code>--list-toolsets</code>, which comes from which distribution registered the entry point. Nothing branches on
 it. Both arrive through the same group, both keep the <code>build</code> their author wrote, and either one failing
@@ -3902,7 +3902,7 @@ from <code>AIMU_LANGUAGE_MODEL</code>, or from a probe of the local servers when
 one <code>config.toml</code> be shared across machines that serve different models. <code>AssistantConfig.default_model</code>
 is where that resolution happens, once per process, and <code>model_for</code> falls back to it, so <strong><code>model_for</code> is
 total: it answers with a string whatever the file says.</strong></p>
-<p>That totality is the point, not a convenience. The alternative is to hand <code>None</code> to AIMU at client
+<p>That totality is load-bearing. The alternative is to hand <code>None</code> to AIMU at client
 construction and ask the built client afterwards what it became, and a client cannot answer: <code>client.model</code>
 is a resolved <code>Model</code> enum, which names a catalogued id and carries nothing else. A default may be an
 extended string -- <code>ollama:qwen3.8:27b@http://gpu-box:11434</code> (see
@@ -3970,7 +3970,7 @@ level. What differs:</p>
    record has to say what the turn did, not what it would have done. A workflow turn resolves to the
    config regardless, so a request that reaches one is neither applied nor recorded.</li>
 </ol>
-<p>One consequence worth knowing: <code>false</code> also selects a model card's instruct-mode sampling profile where
+<p>One consequence: <code>false</code> also selects a model card's instruct-mode sampling profile where
 the card declares one (<code>select_profile</code> in AIMU). Only the Qwen 3.5/3.6/3.8 cards do today; every other
 model has a single profile and is unaffected. Any key <code>[assistant.generation]</code> or an agent's own
 <code>[agents.&lt;name&gt;.generation]</code> sets still applies over that profile -- it is a tier above whichever profile
@@ -4179,7 +4179,7 @@ tokens; a bearer-token connect and an unauthenticated probe never touch the lock
 fully, so the common case of one bearer server plus one OAuth server keeps essentially the whole win.
 The lock exists because an interactive authorization's callback listener binds one pinned port, so two
 servers each needing a fresh authorization at once would collide on the bind and have that collision
-misreported as either server being unreachable; when the call it holds really is interactive, the wait
+misreported as either server being unreachable; when the call it holds is interactive, the wait
 is however long the person takes to approve it, not network time, so a second server's own authorization
 link is not even posted until the first server's flow completes.</p>
 <p>A server is remote (<code>url</code>) or a local command (<code>command</code>), which Kokua launches as a child process and
@@ -4301,7 +4301,7 @@ on a plain string, and the commonest message of all is the one that most needs n
 converge on one <code>ChannelMessage</code> in <code>receive</code>, so nothing downstream knows which path a message took,
 and a frame's text is read exactly as a bare one's, commands and all.</p>
 <p>A bare reply that matches no outstanding request is not an error, it is an ordinary message, so a
-control that outlives its question is a real hazard rather than a dead button: a plan review's Approve on
+control that outlives its question is a hazard, not just a dead button: a plan review's Approve on
 a closed prompt would become a turn saying "approve". An approval's reply names its prompt instead, and is
 consumed whether or not that prompt is still waiting, so a stale Allow does nothing. The <code>prompt_retired</code>
 frame is what closes a card, carrying the prompt id for an approval. It is sent from the <code>finally</code> in
@@ -4345,7 +4345,7 @@ reading its socket is another tab, and is refused at once as before.</p>
 each resyncs the view rather than describing what changed, so the applying task never has to reason
 about a diff. <code>delete</code> takes that same path even when the conversation it removes is not the one on
 screen, where the resync only refreshes the sidebar; the four share one mechanism regardless of which of
-them actually changes what the user sees.
+them changes what the user sees.
 Among the frames the server pushes, <code>turn_saved</code> (<code>{"conversation_id", "message_index", "token"?, "turn"?}</code>)
 takes no such resync, because it names one turn that already rendered rather than replacing anything: it
 exists only to say where that turn now lives in the store, so a bubble already on screen can grow a
@@ -4360,14 +4360,14 @@ mid-turn messaging landed the page did that by <em>counting</em>: a queue of bub
 <code>turn_saved</code> consuming the oldest. Counting forced the page to predict server behavior before it sent,
 deciding for itself which composer text would be answered as a command and run no turn at all, and to
 keep that prediction in step with <code>Assistant._serve_channel</code>'s dispatch. Every wrong guess cost a
-control, and one direction of wrongness was destructive rather than untidy: an entry nothing ever
+control, and one direction of wrongness was destructive: an entry nothing ever
 consumed stranded at the head, so the <em>next</em> turn's save took it and stamped an older bubble with a newer
 turn's index, and clicking delete-from-here on one message then took that message and the one before it.</p>
 <p>A message able to join a running turn made counting impossible rather than merely fragile, because a
 message now has two frames it can be named by in sequence instead of one. So the page mints a <code>token</code>
 per composer message, the server echoes it on whichever frame reports that message's fate, and <code>app.js</code>
 keys its pending bubbles on it. Matching is also what makes an unclaimed entry harmless: text answered
-as a command, or consumed as the reply to a pending approval, is simply never named, and its entry is
+as a command, or consumed as the reply to a pending approval, is never named, and its entry is
 dropped at the next repaint along with the bubble it points at. Tokens carry a per-load random prefix,
 because a turn outlives the page that started it: reload while one is running and its save still
 arrives, and a counter starting over at 1 would let that frame name a bubble this load drew.</p>
@@ -4394,13 +4394,13 @@ shows one notice for the whole outage rather than one per attempt.</p>
 indistinguishable from a page that has given up. Its label is rewritten in place on a 250ms tick (faster
 than the second it counts in, so a tick lands near each rounded boundary instead of drifting against the
 deadline and skipping numbers): a countdown while an attempt is pending, and the bare wording while one is
-actually open. The seconds are rounded <em>up</em>, since the first wait is 500ms and would otherwise read "in
+open. The seconds are rounded <em>up</em>, since the first wait is 500ms and would otherwise read "in
 0s" for its whole life, which says the attempt has already been made. Beside the label sits a <strong>Retry now</strong>
 button, and both it and the expiring timer call the same <code>attemptReconnect</code>, so an impatient reader takes
 exactly the path the backoff would have. What the click does not do is reset the backoff: <code>ws.onopen</code> is
 what resets it, on a connection that actually succeeded, so a manual attempt that fails falls back onto the
 schedule it was already on rather than restarting at 500ms and letting a held mouse hammer a server that is
-genuinely down.</p>
+down.</p>
 <p>Almost none of the work is on the client, because the server was already written for this: it resyncs its
 entire view on every connection (<code>_sync_view</code> sends the conversation list and the active conversation's
 history, followed by the settings, then the models, the tasks, and a closing <code>ready</code> once the assistant
@@ -4430,7 +4430,7 @@ seconds, since the web front end starts an assistant on every page load. Past th
 and how long startup took. Its delay runs on a thread, not the event loop, because <code>building</code> can block
 the loop for as long as it takes. The web front end also sends each step to the page as a <code>starting</code>
 frame (see below). A <code>progress</code> that raises is logged and startup carries on.</p>
-<p>The page shows that state rather than pretending to be ready: until the <code>ready</code> frame lands it marks
+<p>The page shows that state: until the <code>ready</code> frame lands it marks
 itself as starting, dimming the conversation and task rows and disabling clicks on them, so a row that
 cannot act yet is visibly inert instead of silently ignoring you. Its notice names the step a <code>starting</code>
 frame last reported (<code>Starting up: connecting to MCP servers: github...</code>), so a slow start reads as
@@ -4473,7 +4473,7 @@ explains it under repetitions of itself. So a refused page says to reload, and s
 <p><code>ready</code>, not the <code>history</code> frame, is what marks a connection synced, precisely because a config error can
 now arrive <em>after</em> the history: the model is resolved in the half of boot that runs once the transcript
 is already on screen, so a page keyed on the transcript would treat that refusal as a drop and retry it
-forever. The honest cost of that choice is the same rule catching a case that is not a refusal at all: a
+forever. The cost of that choice is the same rule catching a case that is not a refusal at all: a
 server that dies partway through its own start, for any reason, looks identical from the socket's side to
 one that refused on purpose, so the page asks you to reload rather than retrying on its own. A drop
 before any frame arrives is still unambiguous and still retries.</p>
@@ -4483,7 +4483,7 @@ view derived from it. <code>renderStreaming</code> reparses that whole buffer an
 <code>innerHTML</code>, on a 50ms timer coalesced by <code>scheduleStreamRender</code>, so a reader watches structure appear
 (headings, lists, tables, code) instead of waiting for <code>done</code>.</p>
 <p>Reparsing the whole buffer looks wasteful next to committing each finished block as it arrives, and the
-waste is the point. <strong>A newline is not a block boundary in CommonMark</strong>, so there is no cheap
+waste is deliberate. <strong>A newline is not a block boundary in CommonMark</strong>, so there is no cheap
 "everything before here is settled" mark to commit at:</p>
 <ul>
 <li>With <code>breaks:false</code>, a lone newline continues the paragraph. Committing there splits one <code>&lt;p&gt;</code> in two.</li>
@@ -4552,7 +4552,7 @@ were rendered as bubbles in whichever conversation the user happened to be readi
 conversation, or inside 'Digest' itself, where it names the thing already on screen.</p>
 <p>They now share one route, <code>ChannelUI.alert</code>, and one frame, <code>notification</code>, which the page draws as a
 card in a fixed layer over the whole UI. <code>notification</code> is not in <code>_TURN_FRAMES</code>, so it is never muted:
-being about work the user is <em>not</em> watching is the entire point of it.</p>
+it exists to report work the user is <em>not</em> watching.</p>
 <p>Two methods sit on that one frame, and the split is deliberate. <code>ChannelUI.notify</code> keeps its old
 no-op fallback, because a background turn's completion is worth nothing on a channel that never
 backgrounds one: the terminal has already printed the reply where the user is. <code>ChannelUI.alert</code> falls
@@ -4658,7 +4658,7 @@ stop is told apart from a shutdown (both arrive as a cancellation) and why a fir
 inside itself. Three surfaces reach it and all three go through <code>TaskService.stop</code>: the panel's Stop
 button, the <code>stop_scheduled_task</code> tool, and -- because the firing is now tracked like any other turn --
 <code>/stop</code> on a channel with no conversation list, where a firing runs in the conversation being viewed.</p>
-<p><code>task_action</code> is the seam that keeps the panel honest. Every task mutation pairs a write to the task's
+<p><code>task_action</code> is the seam that keeps the panel consistent. Every task mutation pairs a write to the task's
 <code>[scheduling.task.&lt;name&gt;]</code> table with the scheduler (un)arming that must accompany it, and both the
 agent's tools and the panel go through the one <code>scheduling.TaskService</code> on <code>LiveState</code>, so the two cannot
 drift: a front end that edited config.toml's task table directly would leave the in-memory scheduler
@@ -4892,7 +4892,7 @@ rows: a kind word (<code>inbox</code>, <code>agent</code>, <code>mixed</code>) a
 <code>app.css</code>'s dimmed machine-event group (<code>loop</code>, <code>thinking</code>, <code>tool</code>, <code>subagent</code>, <code>plan</code>), because the
 plain case is a person's own words and dimming them would read as the opposite; <code>.inbox.agent</code> folds
 back into that group, because nobody typed it; and <code>.inbox.mixed</code> keeps the undimmed default, since
-part of that one message really is the user's own words. So the kind word is the only thing separating
+part of that one message is the user's own words. So the kind word is the only thing separating
 <code>mixed</code> from the plain case, which is why the end-to-end suite asserts the label, the class, and the
 computed colour rather than any one of them. A live sub-agent card uses the same renderer for a
 delivery it received, and recovers only the unambiguous half: the card frame carries no <code>from</code> field

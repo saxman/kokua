@@ -1828,7 +1828,7 @@
 <p>A <em>toolset</em> is one <strong>named capability</strong> an agent can ask for: a <code>Toolset</code> object carrying a name, a
 description, and a <code>build(ctx)</code> that returns tool callables. Every toolset an install offers, wherever it
 came from, lives in one namespace. An agent's <code>available</code> list names toolsets from that namespace, and the
-tools the agent can actually call are whatever those toolsets built.</p>
+tools the agent can call are whatever those toolsets built.</p>
 <p>A toolset can also carry a <code>Workflow</code> instead of, or alongside, its tools: a turn strategy the user
 invokes with a <code>/</code>-command (<code>/plan</code> is the shipped example -- see
 <a href="../../explanation/architecture/#workflows">Architecture</a>). Declaring the toolset is what grants the
@@ -2079,7 +2079,7 @@ agent holds to manage itself: memory, documents, skills, config, <code>mcp</code
 conversations, <code>planning</code>, <code>capabilities</code>, the clock). Give that agent one domain toolset and the lean clause disappears, since it
 would then contradict the tools the model can see.</p>
 <p>Note what <code>cross_cutting</code> is <strong>not</strong>: it is not a permission boundary. An agent whose table says
-<code>available = ["config"]</code> really does get <code>update_config</code>. See
+<code>available = ["config"]</code> does get <code>update_config</code>. See
 <a href="../../explanation/design-principles/#corollary-a-capability-is-declared-never-defaulted">design principles</a>
 for why that is the intended shape, and what the actual security boundary is.</p>
 <h3 id="agents-is-locked-by-default"><code>[agents.*]</code> is locked by default<a class="headerlink" href="#agents-is-locked-by-default" title="Permanent link">&para;</a></h3>
@@ -2197,14 +2197,14 @@ the <code>kokua.toolsets</code> entry-point group, so your package needs no chan
 </span></code></pre></div>
 <p><code>pip install</code> it, confirm with <code>kokua --list-toolsets</code>, then name it in an agent's <code>[agents.&lt;name&gt;.tools].available</code>.
 Installing it is not enough, for the reason at the top of this guide.</p>
-<p><strong>Every toolset Kokua ships is written exactly this way</strong>, which is the point: the shape above is not a
+<p><strong>Every toolset Kokua ships is written exactly this way</strong>: the shape above is not a
 simplified illustration, it is what is in the repository. Kokua's own 24 are one file each under
 <a href="https://github.com/saxman/kokua/tree/main/src/kokua/toolsets/"><code>src/kokua/toolsets/</code></a>, named for the toolset, with one line each in
 <a href="https://github.com/saxman/kokua/blob/main/pyproject.toml">Kokua's own <code>pyproject.toml</code></a> in the same <code>kokua.toolsets</code> table your package
 writes into. So the useful thing to do next is read one:</p>
 <ul>
-<li><a href="https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/benchmark.py"><code>toolsets/benchmark.py</code></a> is the smallest complete one with real
-  work in it: one tool, no arguments, no dependencies beyond what Kokua already has.</li>
+<li><a href="https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/benchmark.py"><code>toolsets/benchmark.py</code></a> is the smallest complete one that does useful
+  work: one tool, no arguments, no dependencies beyond what Kokua already has.</li>
 <li><a href="https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/image.py"><code>toolsets/image.py</code></a> shows a <code>build</code> that returns <em>nothing</em> when its
   prerequisite is missing, so the model is never offered a tool it cannot satisfy, and offers only the\n  arguments the configured image model honours (<code>reference_image</code>, <code>strength</code>).</li>
 <li><a href="https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/github_backup.py"><code>toolsets/github_backup.py</code></a> shows a toolset that owns
@@ -2216,7 +2216,7 @@ writes into. So the useful thing to do next is read one:</p>
 </ul>
 <p>If you add one to Kokua itself rather than to your own package, note that
 <code>tests/toolsets/test_registration.py</code> will fail until the file, the entry-point line, and
-<code>TOOLSET.name</code> all agree, which is deliberate: it is what keeps that table honest as the only index.</p>
+<code>TOOLSET.name</code> all agree, which is deliberate: it is what keeps that table accurate as the only index.</p>
 <p>Five things to know about <code>build</code>:</p>
 <ul>
 <li><strong>It creates closures, not process state.</strong> <code>build</code> runs once per agent, so anything it constructs is
@@ -2225,7 +2225,7 @@ writes into. So the useful thing to do next is read one:</p>
   built at most once (<code>ctx.state.memory_store</code>, for one, is opened only because some agent declared the
   toolset that needs it). A toolset that needs its own expensive object should build it inside the
   tool call, as <a href="https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/aimu_agents.py"><code>toolsets/aimu_agents.py</code></a> does and explains.</li>
-<li><strong><code>ctx.agent</code> is the live agent, and is <code>None</code> for a spawned worker.</strong> A toolset that genuinely needs
+<li><strong><code>ctx.agent</code> is the live agent, and is <code>None</code> for a spawned worker.</strong> A toolset that needs
   the agent object should be marked <code>entry_point_only=True</code>, which makes declaring it on any other agent
   a startup error instead of a <code>None</code> at build time. <code>skills</code> is the one built-in in that position.</li>
 <li><strong><code>ctx.agent_name</code> names the agent you are being built for, always.</strong> Unlike the object it is never

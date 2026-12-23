@@ -1711,19 +1711,19 @@ Ollama</a>, Kokua commit <code>934dd02</code>, the change that added <code>/new<
 </span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>[thinking] Your favorite colour is **teal**.The user asked about their favourite colour, and I found it in memory. My search returned that their favourite colour is teal. Now I can provide the final answer directly without needing any more tools.
 </span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>Your favourite colour is teal.
 </span></code></pre></div>
-<p><strong>What <code>/new</code> does, plainly.</strong> It mints an empty session, points the active conversation at it, and
+<p><strong>What <code>/new</code> does.</strong> It mints an empty session, points the active conversation at it, and
 builds that conversation its own agent: a fresh model client whose message list starts at zero. The
 first conversation is untouched and still there (<code>/conversations</code> lists it, <code>/switch &lt;id&gt;</code> goes back).
-What is emphatically <em>not</em> touched is <code>$KOKUA_HOME/data/memory</code>, and that gap is the whole point. The
+What is <em>not</em> touched is <code>$KOKUA_HOME/data/memory</code>. The
 second turn's context is one user message. The teal is somewhere else.</p>
 <p>That separation is not staging arranged for the demonstration. It <em>is</em> the mechanism, in the crudest
 possible form: the conversation and the fact store are different files with different lifetimes, and
 starting a new conversation leaves the other standing.</p>
-<p>The second turn's reasoning is the evidence that this is real rather than a transcript trick. The model
+<p>The second turn's reasoning shows where the answer came from. The model
 does not answer from what it can see; it says it should check, calls <code>search_memories(query='favourite
 colour', n_results=5)</code>, and reads the answer out of the result. Its context contained one user message
 and nothing else. Everything else came back through a tool.</p>
-<p>Where the fact actually went, in a further run of the same first prompt against a fresh <code>$KOKUA_HOME</code>,
+<p>Where the fact went, in a further run of the same first prompt against a fresh <code>$KOKUA_HOME</code>,
 followed by a plain shell session against that same directory. The stored sentence reads differently
 from the one above because the model writes it afresh each time, which is itself the judgment this page
 describes. The parenthesised paragraph in the middle is the capture author's annotation, not terminal
@@ -1801,7 +1801,7 @@ into message content as a base64 data URL, which would bloat <code>sessions.json
 <a href="https://github.com/saxman/kokua/blob/main/src/kokua/core/messages.py"><code>core/messages.py</code></a> rewrites those
 to short <code>/images/&lt;name&gt;</code> references on the way to disk and re-inlines the actual bytes before every
 restore, because a localhost URL is not something the provider can fetch. What the model sees is
-assembled for each request, never simply recalled.</p>
+assembled for each request, never recalled.</p>
 <p><strong>The stores.</strong> Memory and documents are two toolsets that define no tools of their own. Each names an
 AIMU store and binds it to the one instance this process opened:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">TOOLSET</span> <span class="o">=</span> <span class="n">Toolset</span><span class="p">(</span>
@@ -1833,13 +1833,12 @@ property on the config rather than a new path function: <code>data/sessions.json
 <code>data/documents/</code>, <code>data/images/</code>, <code>data/pages/</code>. <a href="../../explanation/design-principles/#4-all-state-under-one-directory-the-user-owns">Principle
 4</a> is why.</p>
 <p>Kokua's README says that state is "plain files under <code>~/.kokua</code>, so you can read what it remembers while
-it is still running", and the transcript above is the honest reading of that. <code>sessions.json</code> is JSON.
+it is still running", and the transcript above shows what that means in practice. <code>sessions.json</code> is JSON.
 <code>documents/</code> is a folder of Markdown, text, and PDF files, and <code>index/</code> beside it is the search index
 built from them, a SQLite database you can delete and Kokua will rebuild. <code>data/memory/</code> is not a plain file: it is a SQLite
 database plus binary index directories, and <code>cat</code> on it prints <code>SQLite format 3</code> and then garbage.
-Local, inspectable, and yours, all three of which are the point, and <code>sqlite3</code> is the tool rather than
-<code>cat</code>. It does not mean readable in a text editor, and this page would rather say so than repeat the
-friendlier sentence.</p>
+It is local, inspectable, and yours, but <code>sqlite3</code> is the tool rather than
+<code>cat</code>. It does not mean readable in a text editor.</p>
 <h2 id="what-it-costs">What it costs<a class="headerlink" href="#what-it-costs" title="Permanent link">&para;</a></h2>
 <p><strong>A profile is the other way to remember.</strong> Memory above is retrieved: the model searches it when it
 thinks to, and a fact it does not think to look for is a fact it does not have. The <code>profile</code> toolset is
@@ -1857,14 +1856,14 @@ the <code>available_tools</code> / <code>load_tools</code> pair that loads the r
 and a described parameter list on <em>every</em> round of <em>every</em> turn (<a href="../tool-calling/">Tool calling</a>),
 before a single word of conversation: 19,578 bytes of JSON, against 54,720 with every toolset loaded.
 That block is a fixed subtraction from the budget
-(larger by whatever a turn loads), and a long working session on a real task is how you spend what is
+(larger by whatever a turn loads), and a long working session is how you spend what is
 left.</p>
 <p><strong>What overflow looks like depends on the backend, which is the nasty part.</strong> <code>context_length</code> is
 applied per request only on Ollama's native API; everywhere else the window is fixed at model load, at
 server launch (<code>--ctx-size</code>, <code>--max-model-len</code>), or by the vendor, and the key is dropped with a warning
 that goes to the rotating log at <code>data/logs/kokua.log</code> and nowhere else. So the symptom is not
 reliably an exception. A server may silently drop the oldest messages, in which case the assistant
-simply stops knowing how the conversation started, mid-task, with no marker; a provider may reject the
+stops knowing how the conversation started, mid-task, with no marker; a provider may reject the
 request, in which case the turn fails outright; and a turn may be cut short with the answer half
 written. That last one only became visible everywhere recently: AIMU 0.27.0 made every provider report
 how a turn ended, so a truncation raises outside Ollama for the first time rather than returning a

@@ -2145,8 +2145,8 @@ scheduler. Two things stay as the process started.</p>
 <code>paths.data_dir</code> are read once, outside the call tree that builds an assistant: the listening socket, the
 front end itself, the log handler, and the state directory. <code>lifecycle.keep_process_level</code> holds each at
 its running value, and the report names any that changed as needing <code>/restart</code>. <code>data_dir</code> is in the set
-by decision as well as by that rule: moving the session store out from under a live page is a surprise,
-not a feature. These are compared against the file the process <em>started</em> with, not the last one a reload
+by decision as well as by that rule: moving the session store out from under a live page is a surprise.
+These are compared against the file the process <em>started</em> with, not the last one a reload
 read, so a port you changed three reloads ago is still reported until a restart applies it. After a
 restart, the same keys come back in its note as "Applied by the restart".</p>
 <p><strong>New code.</strong> A plugin installed since startup is not loaded, for the reason the check pins toolsets: a
@@ -2324,8 +2324,8 @@ with auto-approval on, and a reviewer can approve one. Both are hand-edits (<cod
 from the entry agent. So an entry agent declaring <code>available = "all"</code> holds <code>reload</code> and <code>restart</code> from the
 first start after upgrading, and both are <strong>ungated</strong> unless that config's own <code>confirm</code> names <code>lifecycle</code>.
 Leaving out the <code>[assistant.tools]</code> table does not help: the code default for <code>confirm</code> does not name it
-either, because that default must fit a config whose agents do not declare <code>lifecycle</code>. This was accepted
-rather than closed with a mechanism, and the fix is one line in your <code>confirm</code>. An entry agent with an
+either, because that default must fit a config whose agents do not declare <code>lifecycle</code>. No mechanism
+closes this gap; the fix is one line in your <code>confirm</code>. An entry agent with an
 explicit <code>available</code> list is unaffected, since it holds <code>lifecycle</code> only once the list names it.</p>
 <h2 id="what-this-does-not-do">What this does not do<a class="headerlink" href="#what-this-does-not-do" title="Permanent link">&para;</a></h2>
 <ul>
@@ -2346,7 +2346,7 @@ explicit <code>available</code> list is unaffected, since it holds <code>lifecyc
 is pending. Waiting for turns is core because the turn gate is. The model's half is an ordinary toolset,
 one file and one entry-point line, which is why the shipped config can grant it, gate it, or leave it out.
 And the front-end half is an optional seam rather than a branch on the front end's type, so a third-party
-front end that offers no host still works, and simply answers that it cannot reload.</p>
+front end that offers no host still works, and answers that it cannot reload.</p>
 <h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="../../reference/configuration/#which-keys-apply-live">Configuration reference: which keys apply live</a>:

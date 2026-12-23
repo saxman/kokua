@@ -1819,7 +1819,7 @@ forget to copy.</p>
 <strong>private</strong> GitHub repository as a git commit. You can ask for a backup in chat, or let a scheduled task
 run one at 3am. When nothing has changed since the last run it makes no commit at all, so a daily task
 does not fill the history with identical entries.</p>
-<p>This guide sets that up end to end. By the end you will have a private repository holding a real commit
+<p>This guide sets that up end to end. By the end you will have a private repository holding a commit
 of your state, and a task that adds to it unattended.</p>
 <h2 id="what-is-copied-and-what-is-not">What is copied, and what is not<a class="headerlink" href="#what-is-copied-and-what-is-not" title="Permanent link">&para;</a></h2>
 <p>The list is an explicit allowlist in
@@ -2005,7 +2005,7 @@ and <code>data/</code> laid out exactly as they are on disk.</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>Nothing to back up: Kokua's state is unchanged since the last backup (3f2a1bc).
 </span></code></pre></div>
 <p>That is the empty-diff check working. A history where every entry is identical cannot answer the one
-question a backup history exists to answer, which is when something actually changed.</p>
+question a backup history exists to answer, which is when something changed.</p>
 <p>Occasionally you will see a third answer instead:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>Kokua's state is unchanged, but commit 3f2a1bc had not reached you/kokua-backup@main; pushed it now.
 </span></code></pre></div>
@@ -2023,7 +2023,7 @@ commit as a completed backup. If the push fails again you get the failure, not t
 web sidebar, so the one-line result is there to read whenever you look. (Asking the assistant to
 schedule it works too, if its table names <code>scheduling</code>: <code>schedule_task</code> writes the same block and arms
 it there and then, with no restart.)</p>
-<p>This works because <strong><code>backup_kokua_state</code> takes no arguments</strong>, and that is the whole design. A
+<p>This works because <strong><code>backup_kokua_state</code> takes no arguments</strong>. A
 scheduled task fires a <em>proactive</em> turn, and a proactive turn auto-denies every approval-gated tool,
 since there is nobody watching to answer the prompt. A backup tool that took a <code>repo</code> or a <code>path</code>
 argument would have to be gated (it could be pointed anywhere), and a gated backup tool cannot be
@@ -2100,7 +2100,7 @@ sentences say.</p>
 </tr>
 <tr>
 <td><code>no repository is configured. Set [github_backup].repo</code></td>
-<td><code>repo</code> is blank. What you are more likely to hit is no backup tool at all, since a blank <code>repo</code> at startup means the toolset builds nothing and the assistant will simply say it has no such tool. Either way, step 4, and restart: the key is not hot.</td>
+<td><code>repo</code> is blank. What you are more likely to hit is no backup tool at all, since a blank <code>repo</code> at startup means the toolset builds nothing and the assistant will say it has no such tool. Either way, step 4, and restart: the key is not hot.</td>
 </tr>
 <tr>
 <td><code>[github_backup].repo is '...', not a valid 'owner/name' repository</code></td>
@@ -2120,7 +2120,7 @@ sentences say.</p>
 </tr>
 <tr>
 <td><code>GitHub redirected '...' instead of answering</code></td>
-<td><strong>Your repository was probably renamed</strong> (or transferred), and GitHub is answering with a redirect to its new location. Update <code>[github_backup].repo</code> to the new <code>owner/name</code>, delete <code>data/backup</code>, and restart. Kokua refuses to follow the redirect rather than following it: the default redirect handling replays every header, <code>Authorization</code> included, at whatever host the response names, which is a credential leak waiting for a bad <code>Location</code>.</td>
+<td><strong>Your repository was probably renamed</strong> (or transferred), and GitHub is answering with a redirect to its new location. Update <code>[github_backup].repo</code> to the new <code>owner/name</code>, delete <code>data/backup</code>, and restart. Kokua refuses to follow the redirect: the default redirect handling replays every header, <code>Authorization</code> included, at whatever host the response names, which is a credential leak waiting for a bad <code>Location</code>.</td>
 </tr>
 <tr>
 <td><code>the backup working tree ... pushes to ..., but [github_backup].repo now names ...</code></td>
@@ -2152,7 +2152,7 @@ sentences say.</p>
 </tr>
 </tbody>
 </table>
-<p>Three more things that are working as intended rather than broken:</p>
+<p>Three more things that are working as intended:</p>
 <ul>
 <li><strong><code>Nothing to back up</code></strong> is a success. Nothing changed, so nothing was committed.</li>
 <li><strong>Your machine's git configuration is ignored</strong> for these commands, by design. Beyond

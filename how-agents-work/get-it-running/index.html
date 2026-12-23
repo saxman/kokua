@@ -1699,14 +1699,13 @@ back, quoted exactly as the terminal printed it (<code>qwen3.5:9b</code> on Olla
 </span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>[thinking] The user is asking me to say hello and briefly explain what I can do in one sentence. This is a straightforward conversational request that doesn't require any tools - I should just respond directly with a friendly greeting and a concise summary of my capabilities.
 </span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>Hello! I'm your personal assistant—I can help you manage tasks, organize information, run code, schedule work, store knowledge, read/write files, search documents and conversations, delegate specialized work to sub-agents, and automate routines with skills and scheduled tasks.
 </span></code></pre></div>
-<p>The <code>[thinking]</code> line is not decoration. It is the model's own reasoning, printed before it answers,
-because watching the loop is the point: you see what it decided and why, not just the reply it settled
-on. This particular reply needed no tool, so the loop ran once; later pages show what appears when it
+<p>The <code>[thinking]</code> line is the model's own reasoning, printed before it answers, so you see what it
+decided and why, not just the reply it settled on. This particular reply needed no tool, so the loop ran once; later pages show what appears when it
 needs several.</p>
 <h2 id="where-it-lives">Where it lives<a class="headerlink" href="#where-it-lives" title="Permanent link">&para;</a></h2>
 <p>Everything this run touched sits under <code>~/.kokua</code>: <code>config.toml</code>, the file you just scaffolded, and a
 <code>data/</code> directory holding conversation history, memory, and documents. It is plain files, readable
-while Kokua is running, not a hidden store behind an API. <em>State you can read</em>, later in this
+while Kokua is running. <em>State you can read</em>, later in this
 catalogue, opens that directory up; for now it is enough to know the assistant you just ran has nothing
 to show you that is not sitting in a file on your own disk.</p>
 <p>That <code>[thinking]</code> block is your first look at the mechanism the next page in this catalogue takes
