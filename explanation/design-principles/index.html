@@ -1882,8 +1882,8 @@ resolves it to exactly one documented fallback, so no caller asks <code>getattr(
 for itself. <a href="https://github.com/saxman/kokua/blob/main/src/kokua/channels/protocol.py"><code>channels/protocol.py</code></a> declares the rich surface
 for documentation and typing, and nothing does <code>isinstance</code> against it. There is no
 <code>isinstance(channel, WebChannel)</code> anywhere in <code>core/</code> or <code>workflows/</code>. Where a capability changes what
-the core <em>does</em> rather than how it renders, it is a named boolean -- <code>supports_conversations</code>,
-<code>supports_phases</code>, <code>supports_streamed_activity</code> -- not an inline <code>getattr</code>.</p>
+the core <em>does</em> rather than how it renders, it is a named boolean (<code>supports_conversations</code>,
+<code>supports_phases</code>, <code>supports_streamed_activity</code>), not an inline <code>getattr</code>.</p>
 <h2 id="2-grow-by-plugin-not-by-core-change">2. Grow by plugin, not by core change<a class="headerlink" href="#2-grow-by-plugin-not-by-core-change" title="Permanent link">&para;</a></h2>
 <p>Capability arrives as an entry-point-registered <code>FrontEnd</code> or <code>Toolset</code>, from any installed package.
 Kokua's own front ends and toolsets register exactly the way a third party's would; if the built-in
@@ -1904,7 +1904,7 @@ same <code>kokua.toolsets</code> entry-point table a third party writes into. So
 subsystems as agent tools (<code>capabilities</code>, <code>config</code>, <code>conversations</code>, <code>mcp</code>, <code>scheduling</code>), some wrap an
 AIMU tool group or store (<code>web</code>, <code>fs</code>, <code>memory</code>, <code>skills</code>, and the rest), one wraps a <code>Workflow</code> instead
 of tools (<code>planning</code>, a named turn strategy an agent earns by declaring the toolset exactly the way it
-earns a tool -- see <a href="../architecture/#workflows">architecture.md</a>), and the rest are capabilities of
+earns a tool; see <a href="../architecture/#workflows">architecture.md</a>), and the rest are capabilities of
 Kokua's own (<code>benchmark</code>, <code>github_backup</code>, <code>image</code>, <code>aimu_agents</code>). Nothing in that list arrives by a
 different route than any other, which is what makes the claim above testable.
 <code>kokua --list-toolsets</code> prints the namespace grouped by provider, and from the outside the grouping is
@@ -2009,7 +2009,7 @@ ordinary and hot-appliable; only the per-task tables route through the schedulin
 <a href="https://github.com/saxman/kokua/blob/main/src/kokua/config/table.py"><code>config/table.py</code></a>'s <code>CORE_RUNTIME_SETTINGS</code>; a toolset's is one
 <code>Setting</code> on the toolset itself, in its own <code>[&lt;name&gt;]</code> section. <code>SettingsTable</code>, built at startup from
 both, is what drives the TOML schema, the incoming-payload sanitizer, the hot-apply set, the live-apply
-loop, and the persist path at once -- and <code>tests/config/test_table.py</code> fails if a
+loop, and the persist path at once; <code>tests/config/test_table.py</code> fails if a
 <code>CORE_RUNTIME_SETTINGS</code> entry is not also a real config field and documented in <code>config.example.toml</code>
 under its own <code>[section]</code>.</p>
 <p><code>CORE_RUNTIME_SETTINGS</code> holds exactly <strong>two</strong> entries, and the bar it had to clear says what the section
@@ -2030,7 +2030,7 @@ written inside the installed package, into a hidden cache, or split across XDG d
 makes an agent's entire state inspectable with <code>ls</code>: the conversations it has had, the facts it
 remembers, the skills it wrote for itself, the images it made.</p>
 <p><em>How this cashes out:</em> <a href="https://github.com/saxman/kokua/blob/main/src/kokua/config/paths.py"><code>config/paths.py</code></a> holds exactly three
-locations -- the root, <code>data/</code>, and <code>config.toml</code> -- because those are the only ones that must resolve
+locations (the root, <code>data/</code>, and <code>config.toml</code>) because those are the only ones that must resolve
 <em>before</em> the settings file can be read. Every leaf below <code>data/</code> is a derived property on
 <code>AssistantConfig</code> (<code>sessions_path</code>, <code>skills_dir</code>, <code>memory_path</code>, <code>images_path</code>, <code>logs_path</code>, ...), so
 a single <code>[paths] data_dir</code> override moves all of them; adding a leaf function to <code>config/paths.py</code> would
@@ -2039,7 +2039,7 @@ silently bypass that, which is why the module docstring says not to. <code>tests
 <p>Scheduled tasks are the one stated exception to "all state under <code>data/</code>": a <code>[scheduling.task.&lt;name&gt;]</code>
 table lives in <code>config.toml</code> itself, not in <code>data/</code>. A task is a declaration, the same kind of thing an
 <code>[agents.*]</code> table or <code>[[mcp.server]]</code> entry already is, and a user should be able to write and comment
-one the same way -- which content under <code>data/</code> is not meant to be.</p>
+one the same way, which content under <code>data/</code> is not meant to be.</p>
 <h2 id="5-a-single-user-one-process-with-concurrency-rules-written-down">5. A single user, one process, with concurrency rules written down<a class="headerlink" href="#5-a-single-user-one-process-with-concurrency-rules-written-down" title="Permanent link">&para;</a></h2>
 <p>One process serving one person is what makes a live scheduler, per-conversation agents, and
 last-writer-wins config writes reasonable. Kokua is not multi-tenant and does not pretend to be. But
@@ -2139,7 +2139,7 @@ dependencies at core-import time. Its corollary, <strong>declared and never defa
 a tool an agent gets without asking, a flag that grants capability, and a code path that filters a
 declaration it disagrees with; the composed worker qualified under that corollary is the one exception,
 and it is entered by declaration. <strong><code>config.toml</code> as the single source</strong> rules out a second settings
-store and rules out environment variables as a settings mechanism -- the three that exist
+store and rules out environment variables as a settings mechanism. The three that exist
 (<code>KOKUA_HOME</code>, <code>KOKUA_CONFIG</code>, <code>KOKUA_EMAIL_PASSWORD</code>) are exactly the ones that <em>cannot</em> live in the
 file: the file's own location, twice, and a secret. <strong>One directory the user owns</strong> rules out writing
 inside the package, XDG-split state, and per-feature configurable paths. <strong>Single user, one process</strong>

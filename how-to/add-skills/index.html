@@ -1833,7 +1833,7 @@ agent:</p>
 startup listing the ones that are.</p>
 <p><strong>Give a script-carrying skill an agent that can run scripts.</strong> A worker declaring a skill gets that
 skill's <code>{skill}__{stem}</code> script tools and <code>activate_skill</code> through the registry, and the skill's own
-instructions usually tell it to run something -- so <code>fs</code> and <code>compute</code> belong in the same <code>available</code> list.</p>
+instructions usually tell it to run something, so <code>fs</code> and <code>compute</code> belong in the same <code>available</code> list.</p>
 <p><strong>One rule:</strong> an agent holding the <code>skills</code> authoring toolset sees <em>every</em> skill on disk,
 not just the ones it declares. Scoping an author's catalogue would hide the skill it just wrote, and
 <code>add_skill_script</code> promises the script is callable in the same turn. A non-authoring agent's catalogue is

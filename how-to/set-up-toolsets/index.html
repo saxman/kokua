@@ -1830,7 +1830,7 @@ description, and a <code>build(ctx)</code> that returns tool callables. Every to
 came from, lives in one namespace. An agent's <code>available</code> list names toolsets from that namespace, and the
 tools the agent can call are whatever those toolsets built.</p>
 <p>A toolset can also carry a <code>Workflow</code> instead of, or alongside, its tools: a turn strategy the user
-invokes with a <code>/</code>-command (<code>/plan</code> is the shipped example -- see
+invokes with a <code>/</code>-command (<code>/plan</code> is the shipped example; see
 <a href="../../explanation/architecture/#workflows">Architecture</a>). Declaring the toolset is what grants the
 command, exactly as declaring it grants its tools, and only the <strong>entry</strong> agent's declaration counts,
 since a command arrives on the channel and only the entry agent has one. The command word must be a
@@ -1880,7 +1880,7 @@ from (<code>"stocks"</code>, not <code>"mcp:stocks"</code>), so this command is 
 </tr>
 <tr>
 <td><strong>plugin</strong></td>
-<td>every other <code>Toolset</code> installed under the <code>kokua.toolsets</code> entry-point group -- i.e. one a third party's package registered</td>
+<td>every other <code>Toolset</code> installed under the <code>kokua.toolsets</code> entry-point group, i.e. one a third party's package registered</td>
 </tr>
 <tr>
 <td><strong>MCP server</strong></td>
@@ -2249,35 +2249,35 @@ silently taking over the core setting behind it.</p>
 <p><code>hot=True</code> marks a setting the user can change without restarting, and the change reaches whatever reads
 it in the same session. <code>update_config</code> is the one path that does this, and it works off the declared
 table rather than any hand-written markup, so a third party's hot setting is live the moment it is
-declared -- nothing to add to a front end. (The web UI has no settings window; the theme button in its
+declared, with nothing to add to a front end. (The web UI has no settings window; the theme button in its
 header is a per-browser preference, not a <code>RuntimeSetting</code>.) Leave <code>hot</code> off (the default) for a
-value read once, with no live surface to offer it --
+value read once, with no live surface to offer it;
 <code>[planning].review_rounds</code> is that case, since a round budget is read once per turn. A <code>Setting</code>'s
 <code>kind</code> must be <code>bool</code>, <code>int</code>, or <code>str</code>; anything else fails at startup, naming the toolset and the
 unsupported type.</p>
 <p>How you read a declared value back depends on what you are writing. A workflow gets
 <code>WorkflowContext.settings</code>, attribute access over its carrying toolset's section
 (<code>ctx.settings.review_rounds</code>), always complete because every declared default is seeded before any
-workflow or toolset runs. A plain toolset's <code>build(ctx)</code> has no view of its own that way -- a
-<code>ToolsetContext</code> is one agent's handle onto the tools it builds, not onto one toolset's settings -- so
+workflow or toolset runs. A plain toolset's <code>build(ctx)</code> has no view of its own that way (a
+<code>ToolsetContext</code> is one agent's handle onto the tools it builds, not onto one toolset's settings), so
 it reads <code>ctx.config.toolset_settings["&lt;name&gt;"]</code> directly, the same dict a workflow's view wraps.</p>
 <h3 id="or-carry-a-workflow-instead-of-tools">Or carry a workflow instead of tools<a class="headerlink" href="#or-carry-a-workflow-instead-of-tools" title="Permanent link">&para;</a></h3>
 <p>Set <code>workflow=</code> on your <code>Toolset</code> and <code>build</code> can return no tools at all: the toolset exists solely to
 grant a turn strategy, the way <a href="https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/planning.py"><code>toolsets/planning.py</code></a> does for
 <code>/plan</code>. A workflow's <code>build</code> returns an <code>aimu.aio.AsyncRunner</code>. <strong>Base tier</strong> is any <code>AsyncRunner</code>, so
 AIMU's own <code>aimu.aio.workflows</code> (<code>Chain</code>, <code>Parallel</code>, <code>Router</code>, <code>EvaluatorOptimizer</code>,
-<code>PlanExecuteEvaluator</code>) work with just the declaration above and no adapter -- Kokua streams <code>run()</code>
+<code>PlanExecuteEvaluator</code>) work with just the declaration above and no adapter: Kokua streams <code>run()</code>
 into the reply. <strong>Rich tier</strong> additionally implements <code>run_turn()</code> and is handed the channel, a slot for
 a human decision, and control of the agent's transcript, which is what deep planning needs to show
 phases and reviewer cards and save a clean turn.</p>
 <p>Three things to know before choosing a tier. A base-tier turn is <strong>not persisted</strong> when the runner is
 self-contained: it appends nothing to the agent's own transcript, so the exchange is gone after a
-reload (a runner that closes over <code>ctx.agent</code> and calls it directly is the exception -- see
+reload (a runner that closes over <code>ctx.agent</code> and calls it directly is the exception; see
 <code>_drive_base_tier</code> in <a href="https://github.com/saxman/kokua/blob/main/src/kokua/core/turns.py"><code>core/turns.py</code></a>). Reaching the model as a
 callable tool via <code>AsyncRunner.as_tool()</code> needs your runner to actually <em>inherit</em> <code>aio.AsyncRunner</code>, not
-merely match its shape -- <code>as_tool()</code> is a concrete method the base class provides, not a name Kokua
+merely match its shape: <code>as_tool()</code> is a concrete method the base class provides, not a name Kokua
 looks up. And <code>WorkflowContext.settings</code> is attribute access over the carrying toolset's own <code>[&lt;name&gt;]</code>
-section -- see <a href="#own-a-config-section">own a config section</a> above for how to declare what is in it. See
+section (see <a href="#own-a-config-section">own a config section</a> above for how to declare what is in it). See
 <a href="https://github.com/saxman/kokua/blob/main/src/kokua/workflows/protocol.py"><code>workflows/protocol.py</code></a> for the full contract.</p>
 <p>Kokua's own three toolsets register exactly this way in its
 <a href="https://github.com/saxman/kokua/blob/main/pyproject.toml"><code>pyproject.toml</code></a>. If the built-in path and the plugin path ever diverge, the
