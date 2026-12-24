@@ -2299,6 +2299,9 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 <h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>A turn's cost record and the export show prompt-cache use.</strong> When a provider reports them, the tokens read
+  from and written to its cache are stored with the turn and printed inside the input figure:
+  <code>3,205 in (3,000 read from cache, 200 written to cache) / 10 out tokens</code>. Turns recorded earlier are unchanged.</li>
 <li><strong>Prompt caching is on for Anthropic models.</strong> The client <code>build_model_client</code> makes for an <code>anthropic:</code>
   model now passes <code>cache_prompt=True</code>, so the system prompt and tool definitions resent on every round are
   read from Anthropic's cache. Other providers' clients are built as before. On AIMU 0.48.0 a turn's recorded
