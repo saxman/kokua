@@ -2299,6 +2299,10 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 <h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>Prompt caching is on for Anthropic models.</strong> The client <code>build_model_client</code> makes for an <code>anthropic:</code>
+  model now passes <code>cache_prompt=True</code>, so the system prompt and tool definitions resent on every round are
+  read from Anthropic's cache. Other providers' clients are built as before. On AIMU 0.48.0 a turn's recorded
+  input tokens leave out the cached ones; later AIMU versions count them.</li>
 <li><strong>An error report keeps up to 600 characters, not 300.</strong> A scheduled task's failure alert and a turn's
   "the request failed" message cut the error at 300 characters, which dropped the second of the two fixes
   AIMU's <code>TruncatedTurnError</code> now names (shorten the conversation, advertise fewer tools, or raise
