@@ -50,6 +50,10 @@ def record_event(event) -> None:
 # included, since its own sink is wired), so this marks a call made outside any run.
 UNATTRIBUTED = "unattributed"
 
+# The usage figures a record sums, under AIMU's own names. The two cache figures are the part of
+# ``input_tokens`` that was written to or read from a prompt cache, never tokens on top of it.
+TOKEN_KEYS = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+
 
 class TurnMetrics:
     """One turn's model calls, accumulated as they finish.
@@ -71,8 +75,7 @@ class TurnMetrics:
                 "agent": event.agent or UNATTRIBUTED,
                 "model": str(event.model or ""),
                 "seconds": float(event.duration_s or 0.0),
-                "input_tokens": _int_or_none(usage, "input_tokens"),
-                "output_tokens": _int_or_none(usage, "output_tokens"),
+                **{key: _int_or_none(usage, key) for key in TOKEN_KEYS},
             }
         )
 
@@ -127,7 +130,7 @@ def _totals(calls: list[dict]) -> dict:
     reported = [call for call in calls if call["input_tokens"] is not None or call["output_tokens"] is not None]
     if reported:
         totals["reported_calls"] = len(reported)
-        for key in ("input_tokens", "output_tokens"):
+        for key in TOKEN_KEYS:
             figures = [call[key] for call in reported if call[key] is not None]
             if figures:
                 totals[key] = sum(figures)

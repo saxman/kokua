@@ -99,6 +99,11 @@ what a run cost. The same rule covers delegation: a turn that spawned a sub-agen
 record carries no per-agent breakdown says the delegated cost was not counted, rather than showing
 the entry agent's own total as if it were the whole turn's.
 
+**Cache figures appear only when the provider reports them,** as Anthropic does. They are the part of the
+input that was read from or written to its prompt cache, already counted in the input figure:
+`3,205 in (3,000 read from cache, 200 written to cache) / 10 out tokens`. A `0` here is a reported zero, so
+`0 read from cache` means that turn reused nothing.
+
 **A truncated payload says so.** A tool call's arguments or result is arbitrary text a model or a
 tool produced, and can be large enough to bury the turn being judged under it. Past
 `kokua.transcript_export.DEFAULT_MAX_PAYLOAD_CHARS` (4000 characters), the export cuts a payload and

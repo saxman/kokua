@@ -24,6 +24,30 @@ def test_counts_calls_and_sums_tokens_and_seconds():
     assert record["wall_seconds"] == 5.0
 
 
+def test_cache_tokens_are_summed_beside_the_input_they_are_part_of():
+    metrics = TurnMetrics()
+    for written, read in ((3000, 0), (200, 3000)):
+        usage = {
+            "input_tokens": 3205,
+            "output_tokens": 10,
+            "cache_creation_input_tokens": written,
+            "cache_read_input_tokens": read,
+        }
+        metrics(ModelTurnFinished(model="m", usage=usage, duration_s=1.0))
+    record = metrics.record(wall_seconds=2.0)
+    assert record["input_tokens"] == 6410
+    assert record["cache_creation_input_tokens"] == 3200
+    assert record["cache_read_input_tokens"] == 3000
+
+
+def test_a_provider_reporting_no_cache_figures_leaves_them_absent():
+    metrics = TurnMetrics()
+    metrics(_finished(input_tokens=100, output_tokens=10))
+    record = metrics.record(wall_seconds=1.0)
+    assert "cache_creation_input_tokens" not in record
+    assert "cache_read_input_tokens" not in record
+
+
 def test_unreported_usage_leaves_the_keys_absent_rather_than_zero():
     """A provider reporting no usage must not be recorded as having used none.
 

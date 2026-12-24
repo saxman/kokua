@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **A turn's cost record and the export show prompt-cache use.** When a provider reports them, the tokens read
+  from and written to its cache are stored with the turn and printed inside the input figure:
+  `3,205 in (3,000 read from cache, 200 written to cache) / 10 out tokens`. Turns recorded earlier are unchanged.
 - **Prompt caching is on for Anthropic models.** The client `build_model_client` makes for an `anthropic:`
   model now passes `cache_prompt=True`, so the system prompt and tool definitions resent on every round are
   read from Anthropic's cache. Other providers' clients are built as before. On AIMU 0.48.0 a turn's recorded

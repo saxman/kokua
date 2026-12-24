@@ -267,7 +267,9 @@ because every other provider's client refuses the argument. Each round resends t
 block, and a cached prefix is billed at a fraction of the input price when it is read back, and at a premium
 when it is written. The recorded input is meant to be the whole prompt, cached part included, so it is not
 proportional to the bill. AIMU supplies that figure; AIMU 0.48.0 left cached tokens out of it, so a turn run
-on that release records less input than the model read. Clients built elsewhere (spawned workers, titles,
+on that release records less input than the model read. The cached part is recorded beside it, as
+`cache_read_input_tokens` and `cache_creation_input_tokens`, and `kokua export` prints both. A conversation that
+writes the cache turn after turn and reads little back is paying the premium for nothing. Clients built elsewhere (spawned workers, titles,
 reviewers) do not set the flag.
 
 The wiring follows `subagent_events`'s own split between a durable hook and a per-turn scope:

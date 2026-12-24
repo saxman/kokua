@@ -61,6 +61,7 @@ from kokua.core.messages import (
     derive_title,
     message_text,
 )
+from kokua.core.metrics import TOKEN_KEYS
 from kokua.core.transcripts import replay_items, short_time
 
 # The rendered size of a tool call's arguments or result, a sub-agent's own text, or a failure
@@ -310,7 +311,16 @@ def _format_tokens(record: dict) -> str:
         return "tokens not reported"
     in_text = f"{input_tokens:,}" if input_tokens is not None else "not reported"
     out_text = f"{output_tokens:,}" if output_tokens is not None else "not reported"
-    text = f"{in_text} in / {out_text} out tokens"
+    cache_parts = [
+        f"{record[key]:,} {label}"
+        for key, label in (
+            ("cache_read_input_tokens", "read from cache"),
+            ("cache_creation_input_tokens", "written to cache"),
+        )
+        if record.get(key) is not None
+    ]
+    cache_text = f" ({', '.join(cache_parts)})" if cache_parts else ""
+    text = f"{in_text} in{cache_text} / {out_text} out tokens"
     calls = record.get("calls", 0)
     reported_calls = _reported_calls(record)
     if reported_calls and reported_calls < calls:
@@ -348,12 +358,10 @@ def _sum_usage(records: list[dict]) -> dict:
     reported_calls = sum(_reported_calls(record) for record in records)
     if reported_calls:
         total["reported_calls"] = reported_calls
-        input_figures = [record["input_tokens"] for record in records if record.get("input_tokens") is not None]
-        output_figures = [record["output_tokens"] for record in records if record.get("output_tokens") is not None]
-        if input_figures:
-            total["input_tokens"] = sum(input_figures)
-        if output_figures:
-            total["output_tokens"] = sum(output_figures)
+        for key in TOKEN_KEYS:
+            figures = [record[key] for record in records if record.get(key) is not None]
+            if figures:
+                total[key] = sum(figures)
     return total
 
 

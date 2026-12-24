@@ -8,8 +8,10 @@ from aimu.sessions import Session
 from kokua.core.messages import PROVENANCE_AGENT, PROVENANCE_BACKGROUND, PROVENANCE_MIXED, PROVENANCE_OPENING
 from kokua.transcript_export import (
     _approval_line,
+    _format_tokens,
     _render_item,
     _render_subagent,
+    _sum_usage,
     render_markdown,
     render_turn_markdown,
 )
@@ -608,6 +610,36 @@ def test_a_turns_cost_is_reported_beside_it():
     # The call count as a standalone token. Asserting a bare "4" would pass on the fixture's own
     # "14:00" timestamp (from _session's default created_at) without the count ever rendering.
     assert re.search(r"\b4\b\s*(model )?calls?", out), "the number of model calls should be stated"
+
+
+def _cached_usage(written, read):
+    return {
+        "calls": 1,
+        "input_tokens": 3205,
+        "output_tokens": 10,
+        "cache_creation_input_tokens": written,
+        "cache_read_input_tokens": read,
+        "model_seconds": 1.0,
+        "wall_seconds": 1.0,
+    }
+
+
+def test_token_figures_show_how_much_of_the_input_was_cached():
+    text = _format_tokens(_cached_usage(written=200, read=3000))
+    assert text == "3,205 in (3,000 read from cache, 200 written to cache) / 10 out tokens"
+
+
+def test_a_reported_zero_cache_read_is_shown():
+    """A turn that wrote the cache and read none of it is the case worth noticing."""
+    text = _format_tokens(_cached_usage(written=3200, read=0))
+    assert text == "3,205 in (0 read from cache, 3,200 written to cache) / 10 out tokens"
+
+
+def test_the_conversation_total_sums_cache_figures_from_the_turns_that_have_them():
+    uncached = {"calls": 1, "input_tokens": 100, "output_tokens": 10}
+    total = _sum_usage([_cached_usage(written=3200, read=0), _cached_usage(written=5, read=3200), uncached])
+    assert total["cache_creation_input_tokens"] == 3205
+    assert total["cache_read_input_tokens"] == 3200
 
 
 def test_a_turn_whose_provider_reported_no_tokens_says_not_reported():
