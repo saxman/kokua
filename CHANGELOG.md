@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Prompt caching is on for Anthropic models.** The client `build_model_client` makes for an `anthropic:`
+  model now passes `cache_prompt=True`, so the system prompt and tool definitions resent on every round are
+  read from Anthropic's cache. Other providers' clients are built as before. On AIMU 0.48.0 a turn's recorded
+  input tokens leave out the cached ones; later AIMU versions count them.
 - **An error report keeps up to 600 characters, not 300.** A scheduled task's failure alert and a turn's
   "the request failed" message cut the error at 300 characters, which dropped the second of the two fixes
   AIMU's `TruncatedTurnError` now names (shorten the conversation, advertise fewer tools, or raise

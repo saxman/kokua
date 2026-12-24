@@ -1052,6 +1052,26 @@ def test_an_agents_client_is_built_with_the_request_timeout(tmp_path, monkeypatc
     assert seen == [{"timeout": 42.0}]
 
 
+@pytest.mark.parametrize(
+    ("model", "expected"),
+    [
+        ("anthropic:claude-opus-5", {"cache_prompt": True}),
+        ("ollama:qwen3:8b", {}),
+        ("openai-compat:anthropic@http://localhost:8000/v1", {}),
+    ],
+)
+def test_only_an_anthropic_client_is_built_with_prompt_caching(tmp_path, monkeypatch, model, expected):
+    """Every other provider's client raises TypeError on the argument, so it must be absent, not False."""
+    from aimu import aio
+
+    from kokua.core.build import build_model_client
+
+    seen = []
+    monkeypatch.setattr(aio, "client", lambda model, system=None, timeout=None, **kwargs: seen.append(kwargs))
+    build_model_client(_config(tmp_path, model=model), "system", "assistant")
+    assert seen == [expected]
+
+
 def test_a_workers_client_is_built_with_the_request_timeout(tmp_path, monkeypatch):
     """AIMU builds a spawned worker's client, so the timeout reaches it only through the spawn factory."""
     from kokua.core import agents as agents_mod

@@ -262,6 +262,14 @@ how many seconds of model time, and (when a provider reports them) input and out
 itself an AIMU event sink, one callable reading `ModelTurnFinished` and ignoring every other event, so
 an AIMU upgrade that adds a new event member cannot turn this sink into an outage.
 
+`build_model_client` turns on Anthropic's prompt cache (`cache_prompt=True`) for `anthropic:` models only,
+because every other provider's client refuses the argument. Each round resends the system prompt and the tool
+block, and a cached prefix is billed at a fraction of the input price when it is read back, and at a premium
+when it is written. The recorded input is meant to be the whole prompt, cached part included, so it is not
+proportional to the bill. AIMU supplies that figure; AIMU 0.48.0 left cached tokens out of it, so a turn run
+on that release records less input than the model read. Clients built elsewhere (spawned workers, titles,
+reviewers) do not set the flag.
+
 The wiring follows `subagent_events`'s own split between a durable hook and a per-turn scope:
 `core.metrics.record_event` is a module-level forwarder with no turn state of its own, so it is safe to
 assign to `agent.model_client.events` (AIMU's own words are "the durable, always-shared setting")

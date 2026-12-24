@@ -67,8 +67,11 @@ def build_model_client(config: AssistantConfig, system_message: str, agent_name:
     ``thinking`` is applied there regardless: reasoning effort is a field on the agent, and these are a
     standing property of the client a caller may have built itself.
     """
+    model = config.model_for(agent_name)
+    # Passed only where it exists: every other provider's client raises TypeError on it.
+    provider_options = {"cache_prompt": True} if model.startswith("anthropic:") else {}
     try:
-        client = aio.client(config.model_for(agent_name), system=system_message, timeout=config.request_timeout_seconds)
+        client = aio.client(model, system=system_message, timeout=config.request_timeout_seconds, **provider_options)
     except (ValueError, TypeError) as e:
         raise ModelClientError(str(e)) from e
     # Only when something is declared, and only the keys that are: this is AIMU's third precedence
