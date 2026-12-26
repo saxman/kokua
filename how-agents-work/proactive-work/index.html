@@ -13,10 +13,10 @@
         <link rel="canonical" href="https://saxman.info/kokua/how-agents-work/proactive-work/">
       
       
-        <link rel="prev" href="../agent-messaging/">
+        <link rel="prev" href="../humans-in-the-loop/">
       
       
-        <link rel="next" href="../../how-to/">
+        <link rel="next" href="../when-it-goes-wrong/">
       
       
         
@@ -473,6 +473,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -786,6 +790,34 @@
                 
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../humans-in-the-loop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Humans in the loop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
     
   
   
@@ -907,6 +939,34 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../when-it-goes-wrong/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    When it goes wrong
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -1775,7 +1835,7 @@ messages, some reasoning, and parts of the answers left out):</p>
 </span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>[tool] scheduling.schedule_task(name='notes-digest', schedule_type='once', at_datetime='2026-12-26T06:49:30', prompt='Read the user\'s "notes" document collection in full (load the documents too...)
 </span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>[tool] scheduling.get_scheduled_task(name='notes-digest')
 </span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>
-</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>I scheduled **notes-digest** to run once at 06:49:30 today (Phoenix time), about a minute from now. But it probably won't be able to save the file.
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>I scheduled **notes-digest** to run once at 06:49:30 today [...], about a minute from now. But it probably won't be able to save the file.
 </span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>
 </span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>**The problem:** A scheduled task runs with nobody there to approve things, so any action that normally needs your OK is blocked. Saving a document is one of those (`documents.save_document`). [...]
 </span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>[assistant] ended: answered at round 3 of 25
@@ -1803,9 +1863,9 @@ saved. "Completed" means the turn ended normally. Whether the job got done is in
 <p><strong>A run that knows about the last one.</strong> A second task, <code>notes-changes</code>, was asked to report "what changed in my notes
 collection since the last run". Its stored prompt tells the run to call <code>get_task_runs</code> and start from the previous
 completed run. Run twice in a row, its reports began:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>This is the first run, so there's no earlier run to start from. It covers the 24 hours up to 26 Dec, 06:51 MST.
+<div class="language-text highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>This is the first run, so there's no earlier run to start from. It covers the 24 hours up to 26 Dec, 06:51 [...].
 </span></code></pre></div>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>**Changes to your notes since 26 Dec, 06:51 MST (when the last run started) up to 06:51:41**
+<div class="language-text highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>**Changes to your notes since 26 Dec, 06:51 [...] (when the last run started) up to 06:51:41**
 </span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
 </span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>Nothing changed in your notes since the last run.
 </span></code></pre></div>
@@ -1863,7 +1923,7 @@ refusals included.</p>
   auto-approved</a>.</li>
 <li><a href="../../reference/configuration/#schedulingtaskname">Configuration reference</a>: every task key.</li>
 <li><a href="../../how-to/back-up-to-github/#7-run-it-on-a-schedule">Back up to GitHub</a>: a useful task, set up from start to finish.</li>
-<li><em>Humans in the loop</em>, later in this catalogue, is the approval prompt when you are there.</li>
+<li><a href="../humans-in-the-loop/">Humans in the loop</a>: the approval prompt when you are there.</li>
 <li>AIMU: <a href="https://saxman.info/aimu/how-to/build-personal-assistant/">Build a personal assistant</a>, which covers the
   <code>Scheduler</code>.</li>
 </ul>

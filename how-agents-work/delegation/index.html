@@ -473,6 +473,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -908,6 +912,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../humans-in-the-loop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Humans in the loop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../proactive-work/" class="md-nav__link">
         
   
@@ -916,6 +948,34 @@
     
   
     Proactive work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../when-it-goes-wrong/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    When it goes wrong
   
 
     
@@ -1810,67 +1870,44 @@ worker's several model calls, a relay) costs more than answering would have. And
 verify the answer more cheaply than it could have produced it, delegation has not saved work, it has
 only moved it somewhere unaudited and added a relay that sounds confident.</p>
 <h2 id="watch-it">Watch it<a class="headerlink" href="#watch-it" title="Permanent link">&para;</a></h2>
-<p>One prompt, one delegation, quoted exactly as the terminal printed it (<a href="../get-it-running/"><code>qwen3.5:9b</code> on
-Ollama</a>, Kokua commit <code>34831a1</code>). This run used the earlier default config, whose
-assistant delegated to declared specialists; to reproduce it now, declare the specialists from <a href="../../how-to/add-a-sub-agent/">Add a
-sub-agent</a> (the shipped assistant composes a sub-agent instead, which draws
-the same kind of card under its own label):</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>[notice] This assistant can author and run Python/shell scripts with full access to this machine (no sandbox), and can connect to remote MCP servers and run whatever tools they expose. Only use it with a model, inputs, and MCP servers you trust.
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>&gt; Delegate this to a sub-agent: summarise what a tool call is in three sentences.
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>&gt; 
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>[thinking] The user wants me to delegate a task to a sub-agent. The task is to "summarise what a tool call is in three sentences". 
-</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>
-</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>Looking at the available sub-agent types, I have:
-</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>- coder — Coding specialist: read/write files and run code to complete a task.
-</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>- researcher — Research specialist: gather and verify information from the web.
-</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>
-</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>This task is about explaining a technical concept (tool calls) in a concise way. This seems like it could be handled by either sub-agent, but since it's more of an explanation/teaching task rather than coding or web research, I'll use the researcher agent as they might have better knowledge about tools and concepts.
+<p>We asked for a sub-agent by name, over a folder of three short notes (<code>anthropic:claude-opus-5-5</code>, Kokua commit
+<code>4b3297a</code>; startup messages and some of the reasoning and answer are left out):</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>&gt; Use a sub-agent to find out which of my notes mention a temperature, and tell me what it found.
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>[turn 1]
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>[tool] core.available_tools()
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>[tool] core.load_tools(name='capabilities')
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>[tool] capabilities.list_capabilities()
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>[thinking] I'm guessing "notes" refers to the notes section of documents, so I'll give read-only access to that.
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>[tool] capabilities.compose_subagent(name='temperature-note-finder', tools=['notes'], instructions="You search the user's notes collection read-only. Report findings precisely ..., task='Find every note in the user\'s notes collection that mentions a temperature ...)
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>[subagent-temperature-note-finder] ended: answered at round 3 of 10
 </span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>
-</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>Let me call spawn_subagent with:
-</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>- agent_type: "researcher"
-</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>- task: "summarise what a tool call is in three sentences"
-</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>[tool] spawn_subagent(agent_type='researcher', task='summarise what a tool call is in three sentences')
-</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>
-</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>[thinking] The sub-agent has completed the task and provided a concise three-sentence summary of what a tool call is. I'll relay this answer back to the user.
-</span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>Here's the summary from the sub-agent:
-</span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>
-</span><span id="__span-0-20"><a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>A tool call is when an AI assistant invokes a function from its available toolset to perform a specific action or retrieve information. It involves sending parameters such as location names, URLs, or search queries to execute functions like weather checks, web searches, or Wikipedia lookups. The results returned from the tool call are then used to construct the final response provided to the user.
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>The sub-agent found that **2 of your 3 notes** mention a temperature:
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>
+</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>**1. `/flat.md`, Heating section**
+</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>&gt; "The thermostat drops the radiators to 14 degrees at 23:00 and brings them back to 19 at 06:30."
+</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>[...]
+</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>**2. `/reading.md`, Sleep section**
+</span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>&gt; "A cool bedroom helps most people fall asleep faster. The book suggests 16 to 18 degrees."
+</span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>[...]
+</span><span id="__span-0-20"><a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>The search index for your notes was still being built, so the searches missed things. Even a search for "temperature" came up empty. Because of that, the sub-agent read all three notes in full, so this list is complete.
+</span><span id="__span-0-21"><a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>[assistant] ended: answered at round 5 of 25
 </span></code></pre></div>
-<p><strong>The whole delegation is one line.</strong> <code>[tool] spawn_subagent(agent_type='researcher', task='summarise
-what a tool call is in three sentences')</code>, and then a blank line, and then the caller reasoning about a
-result that is not shown. The worker's own rounds happened between those two <code>[thinking]</code> blocks, and
-none of them are in this transcript. That is what isolation looks like from outside: a whole agent's
-work, rendered as a tool call.</p>
-<p>Kokua <em>does</em> have a richer rendering, and the terminal is not it. A sub-agent card, which opens when
-the worker starts and fills in with its reasoning, its tool calls, and its answer, is a frame the web UI
-draws. It also fills in with the boundary where the loop restarted the worker on its own rather than the
-worker's own model turn asking to continue: a nudge after an empty turn, or the forced wrap-up at the
-round cap, each entry carrying which one it was (<code>reason</code>, <code>"continuation"</code> or <code>"final_answer"</code>) and the
-exact words the worker was given (<code>text</code>), so a thinner answer near the cap reads as an explained outcome.
-<code>ChannelUI.show_subagent</code> degrades to nothing where cards are not rendered, which is
-<a href="../../explanation/design-principles/#1-a-small-transport-agnostic-core">principle 1</a> working as
-designed and is also why this page cannot show you one from a CLI capture.</p>
-<p><strong>The choice was made from one line of prose per role.</strong> The model's reasoning lists what it can
-delegate to, and those two lines are verbatim the <code>description</code> fields of <code>[agents.coder]</code> and
-<code>[agents.researcher]</code> in the config file it ran on. (A roster with a third role lists three lines rather
-than two, and the point below holds for all of them.) Watch it reason sensibly and still get stuck: <code>This seems
-like it could be handled by either sub-agent</code>. Neither role fits a request to summarize a concept, and
-there is no "none of these" option, so it picked one and justified it afterwards. A role menu always
-returns a role.</p>
-<p><strong>And the answer came back with nothing behind it but the model's own training.</strong> The three sentences
-are correct, and it is worth saying so: a tool call is invoking a function from an
-available toolset, and weather checks and Wikipedia lookups are examples of one. The worker held
-<code>web</code>, <code>misc</code>, and <code>time</code> and used none of them. It was handed nine words of task and no context at
-all, and it answered from the only thing it had, which for this question was enough.</p>
-<p>Now notice what the caller could tell about that, which is nothing. <code>Here's the summary from the
-sub-agent:</code> relays a string. Nothing in what came back says whether anything was looked up, whether a
-tool ran, or what the answer rests on. This run is harmless because a question about a general concept
-needs no grounding, so a model answering from training data is fine. The interface does not
-know that. Ask a worker what a page says today, or what a file on this machine contains, and a model
-with no context still returns three fluent sentences in the same register, and the relay looks
-identical from here.</p>
-<p>It is also a task that never needed a sub-agent. A three-sentence summary is the case where the round
-trip costs more than the answer, and both of that trip's ends are visible above.</p>
+<p><strong>The caller wrote the worker's whole world.</strong> It chose a name, instructions, a task, and one tool grant: <code>notes</code>, which
+is read-only access to a single folder. The worker had no web access, no memory, and no way to write. It received nothing
+from the conversation except the text of the call.</p>
+<p><strong>The work is not in the transcript.</strong> Between the <code>compose_subagent</code> line and its <code>ended:</code> line, the worker ran three
+rounds of its own: it listed the folder, tried six searches, found the index unfinished, and read all three files. None of
+that entered the caller's context. The terminal shows only the ending. The web UI draws a card for each worker, with its
+reasoning, tool calls, and answer.</p>
+<p><strong>The answer carried its own evidence.</strong> The worker quoted the lines it relied on, named what it ruled out, and said how it
+had checked. The caller could pass that on because the instructions had asked for exact quotes. A worker told only "find
+temperatures in the notes" could have sent back "two notes mention one", and nothing in that sentence would say whether it
+had read them. The interface is text, so an answer is only as checkable as the caller asked it to be.</p>
+<p><strong>This was too small a job to delegate.</strong> Three short files would have fitted in the caller's own context, and setting up
+the worker took three rounds before it began. Delegation pays when the reading would be large, or when several independent
+pieces can run at once.</p>
 <h2 id="in-kokua">In Kokua<a class="headerlink" href="#in-kokua" title="Permanent link">&para;</a></h2>
 <p>There are two routes, and the difference between them is the whole design.</p>
 <p><strong><code>delegates_to</code> names declared agents.</strong> A non-empty list earns the agent
@@ -1915,8 +1952,7 @@ one of the capabilities Kokua's AIMU floor exists to guarantee.</p>
 </span></code></pre></div>
 <p>The <code>"tool_approval"</code> line binds that worker's gate to its own name, so its calls are judged by its own
 approval policy rather than its delegator's; <code>build_worker</code> passes it to the agent it builds. AIMU reads
-the <code>system_message</code>'s first line as that role's menu label, which is the line the transcript above shows
-the model choosing between. Change a <code>description</code> in <code>config.toml</code> and you change how delegation is
+the <code>system_message</code>'s first line as that role's menu label, which is all the calling model has to choose by. Change a <code>description</code> in <code>config.toml</code> and you change how delegation is
 routed. Nesting is Kokua's own rather than AIMU's: a target that itself delegates gets its own spawn
 tool injected into its worker dict, and AIMU never recurses itself, which is why
 <code>validate_agents</code> proving the graph acyclic is a startup error.</p>
@@ -1986,7 +2022,7 @@ docstring says which per-turn state a worker must not inherit, and why.</p>
 <p><strong>A vague delegation buys a confident answer, grounded or not.</strong> The worker cannot see what the caller
 knows, so anything the caller failed to write into the task string is absent, and a model handed
 an under-specified task does not stop and ask. It answers in the register you requested, from whatever
-it has. When what it has is enough, as in the transcript above, the answer is right and the shortfall
+it has. When what it has is enough, the answer is right and the shortfall
 costs nothing. When it is not, the reply does not change shape: same length, same fluency, same absence
 of hedging, and the delegating model has no basis for doubt, so it relays. The failure mode's defining
 property is that its good case and its bad case are indistinguishable at the interface, which is why

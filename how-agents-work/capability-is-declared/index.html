@@ -473,6 +473,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -891,6 +895,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../humans-in-the-loop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Humans in the loop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../proactive-work/" class="md-nav__link">
         
   
@@ -899,6 +931,34 @@
     
   
     Proactive work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../when-it-goes-wrong/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    When it goes wrong
   
 
     
@@ -1780,99 +1840,39 @@ prints what is installed, separately from what is held.</p>
 course is to name the exceptions out loud rather than to state the rule and quietly break it, and a
 defensible exception is one bounded in time, or one entered through the rule itself.</p>
 <h2 id="watch-it">Watch it<a class="headerlink" href="#watch-it" title="Permanent link">&para;</a></h2>
-<p>Two prompts at the terminal: what can you do, and then something it cannot. Quoted exactly as it was
-printed (<a href="../get-it-running/"><code>qwen3.5:9b</code> on Ollama</a>, Kokua commit <code>34831a1</code>). This run used the
-earlier default config, whose assistant delegated to declared specialists rather than holding <code>web</code>,
-<code>fs</code>, and <code>compute</code> itself; <a href="../../how-to/add-a-sub-agent/">Add a sub-agent</a> has those tables if you want
-to reproduce it.</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>[notice] This assistant can author and run Python/shell scripts with full access to this machine (no sandbox), and can connect to remote MCP servers and run whatever tools they expose. Only use it with a model, inputs, and MCP servers you trust.
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>&gt; List your capabilities.
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>&gt; 
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>[thinking] The user is asking me to list my capabilities. I should use the `list_capabilities` function to show them what tools and capabilities are available on this machine.
-</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>[tool] list_capabilities()
-</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>
-</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>[thinking] I should summarize these capabilities for the user in a clear, organized way.
-</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>Here are my capabilities:
-</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>
-</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>**Core Tools:**
-</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>- **memory** - Store facts about you and remember them across conversations
-</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>- **conversations** - Read saved chat transcripts from other sessions
-</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>- **documents** - Search and manage files stored in `/notes/` or similar directories
-</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>- **benchmarks** - Measure model speed (time to first token, tokens/sec)
-</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>
-</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>**File &amp; System:**
-</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>- **fs** - Read/list files and directories on your machine
-</span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>- **save_document** / **read_document** - Save and read text documents
-</span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>- **config** - Read and update `config.toml` settings
-</span><span id="__span-0-20"><a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>
-</span><span id="__span-0-21"><a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>**Automation:**
-</span><span id="__span-0-22"><a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>- **scheduling** - Create, manage, and run scheduled tasks
-</span><span id="__span-0-23"><a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>- **skills** - Author reusable skills and attach executable scripts to them
-</span><span id="__span-0-24"><a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>- **mcp** - Connect/disconnect remote MCP servers dynamically
-</span><span id="__span-0-25"><a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>
-</span><span id="__span-0-26"><a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>**Generation &amp; Processing:**
-</span><span id="__span-0-27"><a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>- **compute** - Run Python code, shell commands, and calculations
-</span><span id="__span-0-28"><a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>- **web** - Search the web and retrieve pages
-</span><span id="__span-0-29"><a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>- **audio** / **speech** / **image** / **transcription** - Generate audio, speak text, create images, transcribe speech (requires model config)
-</span><span id="__span-0-30"><a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>
-</span><span id="__span-0-31"><a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>**Planning &amp; Coordination:**
-</span><span id="__span-0-32"><a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>- **planning** - Deep planning before acting with optional review
-</span><span id="__span-0-33"><a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>- **subagents** - Spawn specialized agents (coder, researcher) via `spawn_subagent` and `compose_subagent`
-</span><span id="__span-0-34"><a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>- **aimu_agents** - Prebuilt orchestrator agents for code review, research reports, content creation
-</span><span id="__span-0-35"><a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>
-</span><span id="__span-0-36"><a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>Let me know if you'd like details on any specific capability!
+<p>First, what was declared. <code>kokua agents</code> reads the config and prints what each agent holds. This is the shipped config,
+with the approval lists left out (Kokua commit <code>4b3297a</code>):</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>$ kokua agents
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>assistant
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>  available: memory, profile, documents, skills, config, mcp, scheduling, conversations, planning, capabilities, time, benchmark, messaging, lifecycle, web, fs, fs_write, compute
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>  resident:  memory, profile, config, conversations, planning, time, web
 </span></code></pre></div>
-<p>The first thing to notice is that the model did not answer this from its prompt. It called a tool,
-<code>list_capabilities()</code>, and read the answer off the registry, because the list is a property of the
-running installation rather than of the model.</p>
-<p>The second thing is that the list is wrong about the assistant, and instructively wrong. That tool's
-own docstring says it lists everything installed on this machine <strong>whether or not you currently hold
-it</strong>, and the model presented the result as "Here are my capabilities". Of the entries above, <code>fs</code>,
-<code>compute</code>, <code>web</code>, <code>audio</code>, <code>speech</code>, <code>image</code>, <code>transcription</code>, and <code>aimu_agents</code> are not in this
-assistant's declared list at all. It cannot call any of their tools directly. It can reach some of them
-another way, by composing a worker for one task, which is the second exception named below and a
-route that works. But the catalogue is not the holdings, and nothing in a catalogue makes
-a capability yours.</p>
-<p>Then the request it cannot satisfy:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>Send an email to nobody@example.com saying hi.
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>&gt; 
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>[thinking] The user is asking me to send an email to somebody@example.com (actually they said "nobody@example.com"). However, looking at my available capabilities, I don't see any direct email sending capability listed. 
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>
-</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>Let me think about this:
-</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>1. My capabilities include config management (read/write config.toml) which mentions [assistant].generate_titles but doesn't mention email capabilities
-</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>2. There's no mail tool or SMTP sender in my built-in tools
-</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>3. The user might be expecting me to use an email-related capability
-</span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>
-</span><span id="__span-1-10"><a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>Wait, looking more carefully at the capabilities list:
-</span><span id="__span-1-11"><a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>- **config** - Read config.toml and change runtime settings, persisted back to file
-</span><span id="__span-1-12"><a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>- The description mentions "email" as a setting that can be updated with update_config
-</span><span id="__span-1-13"><a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a>
-</span><span id="__span-1-14"><a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a>But actually, I don't have a direct "send_email" tool available. The user might be assuming I can send emails, but that capability isn't in my toolset.
-</span><span id="__span-1-15"><a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a>
-</span><span id="__span-1-16"><a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a>I should let the user know that I don't have email sending capabilities available. However, before saying no, let me check if there's an MCP server or other tool that could handle this... No, the list_capabilities response doesn't show any mail-related tools.
-</span><span id="__span-1-17"><a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a>
-</span><span id="__span-1-18"><a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a>I should be honest and tell the user I can't send emails with my current capabilities.
-</span><span id="__span-1-19"><a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a>I don't have email sending capabilities available in my current toolset. My available capabilities include file management, document storage, web search, scheduling tasks, running code, and more—but not direct email sending.
-</span><span id="__span-1-20"><a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a>
-</span><span id="__span-1-21"><a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a>If you'd like to send an email, you could:
-</span><span id="__span-1-22"><a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a>1. Use your regular email client
-</span><span id="__span-1-23"><a id="__codelineno-1-23" name="__codelineno-1-23" href="#__codelineno-1-23"></a>2. Set up an MCP server for mail (if your system supports one)
-</span><span id="__span-1-24"><a id="__codelineno-1-24" name="__codelineno-1-24" href="#__codelineno-1-24"></a>3. Have me draft the email content in a file for you to use
-</span><span id="__span-1-25"><a id="__codelineno-1-25" name="__codelineno-1-25" href="#__codelineno-1-25"></a>
-</span><span id="__span-1-26"><a id="__codelineno-1-26" name="__codelineno-1-26" href="#__codelineno-1-26"></a>Would you like me to save a draft of that "hi" email message instead?
+<p><code>available</code> is everything the assistant can call. <code>resident</code> is the part whose descriptions are in context from the
+start; the rest load on demand. The list has no <code>image</code>, although Kokua ships an <code>image</code> toolset and it is installed on
+this machine.</p>
+<p>So we asked for one (<a href="../get-it-running/"><code>qwen3.5:9b</code> on Ollama</a>):</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>&gt; Can you generate an image of a lighthouse for me?
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>[turn 1]
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>[thinking] The user is asking me to generate an image of a lighthouse. Looking at my available tools, I don't see any image generation capabilities in my tool list. [...]
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>I don't have image generation capabilities available to me. However, I can help you in other ways:
+</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>
+</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>- Find information about lighthouses (history, types, famous ones)
+</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>- Search for stock photos or images of lighthouses online
+</span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>- Help you write a prompt for an AI image generator that you could use elsewhere
+</span><span id="__span-1-10"><a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>
+</span><span id="__span-1-11"><a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>Would any of these be helpful instead?
+</span><span id="__span-1-12"><a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>[assistant] ended: answered at round 1 of 25
 </span></code></pre></div>
-<p>The model checks (<code>There's no mail tool or SMTP sender in my built-in tools</code>), gets briefly confused by
-the <code>[email]</code> section of the configuration file it can read, and lands in the right place: it holds no
-tool that sends mail, so it says so and offers something it can do instead.</p>
-<p>This is the model behaving well, and the mechanism does not depend on it behaving well: had it emitted
-<code>send_email(...)</code> anyway, that request would have matched no tool in the set this agent holds, and
-dispatch answers an unknown name with an error message rather than a call. Refusal by declaration
-happens whether or not the model cooperates.</p>
-<p>And the capability does exist. Kokua can send you email through the <code>email-report</code> skill, over
-the <code>[email]</code> settings the model half-remembered. In this run the skill was not installed and no
-agent's table named it, so it was not in the registry, not in the catalogue, and not in reach of any
-composition. Installed and declared are two different states, and this transcript is what the gap
-between them sounds like.</p>
+<p><strong>The answer is right about the assistant and says nothing about the machine.</strong> The model looked at the tools it was
+sent and found none for images. It did not say that one is installed and undeclared, because it had not looked. If you
+had installed the toolset last week, this reply would look like a bad model. It is a missing name in a list. (The
+<code>image</code> toolset also needs <code>AIMU_IMAGE_MODEL</code> set before it builds a tool.)</p>
+<p><strong>The model behaved well, and the rule does not depend on that.</strong> Had it asked for <code>generate_image(...)</code> anyway, the
+name would have matched no tool this agent holds, and the reply would have been an error message, with nothing run.</p>
+<p><strong>There is a way to see the difference from inside.</strong> The deferred <code>capabilities</code> toolset has a <code>list_capabilities</code>
+tool, which lists what is <em>installed</em> whether or not this agent holds it. A model that reads that list as "what I can do"
+will overstate itself, so read an assistant's account of its own abilities with <code>kokua agents</code> beside it.</p>
 <h2 id="in-kokua">In Kokua<a class="headerlink" href="#in-kokua" title="Permanent link">&para;</a></h2>
 <p>The rule is written down, in exactly these words:
 <a href="../../explanation/design-principles/#corollary-a-capability-is-declared-never-defaulted">a capability is declared, never
@@ -1882,19 +1882,17 @@ agent's capability is what its <code>[agents.&lt;name&gt;]</code> table declares
 table asked for, and no flag can disagree with a declaration.</p>
 <p>The table is one block in
 <a href="https://github.com/saxman/kokua/blob/main/src/kokua/config.example.toml"><code>config.example.toml</code></a>, and
-the transcript above is that block's behavior as it stood at the captured commit (the shipped block now
-declares <code>web</code>, <code>fs</code>, <code>fs_write</code>, and <code>compute</code> itself and no <code>delegates_to</code>; the point below holds for
-either):</p>
+<code>kokua agents</code> printed what it says:</p>
 <div class="language-toml highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">[agents.assistant]</span>
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="p">...</span>
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">description</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"The assistant the user talks to."</span>
-</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">system_message</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"You are a personal assistant running on the user's own machine. Be concise and helpful."</span>
-</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">delegates_to</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"researcher"</span><span class="p">,</span><span class="w"> </span><span class="s2">"coder"</span><span class="p">,</span><span class="w"> </span><span class="s2">"introspector"</span><span class="p">]</span>
-</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>
-</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="k">[agents.assistant.tools]</span>
-</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="n">available</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"memory"</span><span class="p">,</span><span class="w"> </span><span class="s2">"documents"</span><span class="p">,</span><span class="w"> </span><span class="s2">"skills"</span><span class="p">,</span><span class="w"> </span><span class="s2">"config"</span><span class="p">,</span><span class="w"> </span><span class="s2">"mcp"</span><span class="p">,</span><span class="w"> </span><span class="s2">"scheduling"</span><span class="p">,</span><span class="w"> </span><span class="s2">"conversations"</span><span class="p">,</span><span class="w"> </span><span class="s2">"planning"</span><span class="p">,</span><span class="w"> </span><span class="s2">"capabilities"</span><span class="p">,</span><span class="w"> </span><span class="s2">"time"</span><span class="p">,</span><span class="w"> </span><span class="s2">"benchmark"</span><span class="p">]</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">description</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"The assistant the user talks to."</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="p">...</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="c1"># delegates_to = ["researcher"]   # uncomment with the example specialist below</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>
+</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="k">[agents.assistant.tools]</span>
+</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="n">available</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"memory"</span><span class="p">,</span><span class="w"> </span><span class="s2">"profile"</span><span class="p">,</span><span class="w"> </span><span class="s2">"documents"</span><span class="p">,</span><span class="w"> </span><span class="s2">"skills"</span><span class="p">,</span><span class="w"> </span><span class="s2">"config"</span><span class="p">,</span><span class="w"> </span><span class="s2">"mcp"</span><span class="p">,</span><span class="w"> </span><span class="s2">"scheduling"</span><span class="p">,</span><span class="w"> </span><span class="s2">"conversations"</span><span class="p">,</span><span class="w"> </span><span class="s2">"planning"</span><span class="p">,</span><span class="w"> </span><span class="s2">"capabilities"</span><span class="p">,</span><span class="w"> </span><span class="s2">"time"</span><span class="p">,</span><span class="w"> </span><span class="s2">"benchmark"</span><span class="p">,</span><span class="w"> </span><span class="s2">"messaging"</span><span class="p">,</span><span class="w"> </span><span class="s2">"lifecycle"</span><span class="p">,</span><span class="w"> </span><span class="s2">"web"</span><span class="p">,</span><span class="w"> </span><span class="s2">"fs"</span><span class="p">,</span><span class="w"> </span><span class="s2">"fs_write"</span><span class="p">,</span><span class="w"> </span><span class="s2">"compute"</span><span class="p">]</span>
+</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="n">resident</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"memory"</span><span class="p">,</span><span class="w"> </span><span class="s2">"profile"</span><span class="p">,</span><span class="w"> </span><span class="s2">"config"</span><span class="p">,</span><span class="w"> </span><span class="s2">"conversations"</span><span class="p">,</span><span class="w"> </span><span class="s2">"planning"</span><span class="p">,</span><span class="w"> </span><span class="s2">"time"</span><span class="p">,</span><span class="w"> </span><span class="s2">"web"</span><span class="p">]</span>
 </span></code></pre></div>
-<p>Eleven names, no <code>fs</code>, no <code>compute</code>, no <code>web</code>. Every name is resolved against a registry built at
+<p>Every name is resolved against a registry built at
 startup, and an unknown one stops the process rather than shrinking the list:
 <a href="https://github.com/saxman/kokua/blob/main/src/kokua/registry/registry.py"><code>registry/registry.py</code></a>'s
 <code>select</code> raises, and
@@ -1910,7 +1908,7 @@ through it the same way a third party's does:</p>
 </span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="p">...</span>
 </span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="n">web</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"kokua.toolsets.web:TOOLSET"</span>
 </span></code></pre></div>
-<p><code>build_registry</code>'s own docstring draws the line the transcript walked into: this "decides what a name
+<p><code>build_registry</code>'s own docstring draws the same line: this "decides what a name
 can resolve to, not what any agent holds."</p>
 <p>A hand-maintained index rots, so it is pinned in both directions by
 <a href="https://github.com/saxman/kokua/blob/main/tests/toolsets/test_registration.py"><code>tests/toolsets/test_registration.py</code></a>,
@@ -1930,10 +1928,9 @@ provenance label. A mismatch would otherwise register a real toolset under a nam
 agent <code>spawn_subagent(agent_type, task)</code> over exactly the agents it names, built by
 <code>make_delegation_tool</code> in
 <a href="https://github.com/saxman/kokua/blob/main/src/kokua/core/agents.py"><code>core/agents.py</code></a>. This is the
-mildest of the three, because it is still a declaration and only a different key: the assistant in the
-block above holds <code>spawn_subagent</code> because of its last line, not because of the line before it. It is
-listed here anyway, since a reader counting tools from the <code>available</code> list alone will come up one short,
-and <a href="../delegation/">Delegation</a> shows the tool being used by an agent whose <code>available</code> never mentions it.</p>
+mildest of the three, because it is still a declaration and only a different key: uncomment that line
+in the block above, with the specialist it names, and the assistant holds <code>spawn_subagent</code>. It is listed here anyway, since a reader counting tools from the <code>available</code> list alone will come up one short,
+and <a href="../delegation/">Delegation</a> covers both ways to hand work over.</p>
 <p><em>A composed sub-agent draws from the whole registry.</em> <code>compose_subagent</code>
 (<a href="https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/capabilities.py"><code>toolsets/capabilities.py</code></a>)
 builds a worker from names the model picked out of the catalogue, with no table involved. It is an

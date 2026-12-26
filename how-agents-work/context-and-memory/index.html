@@ -473,6 +473,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -891,6 +895,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../humans-in-the-loop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Humans in the loop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../proactive-work/" class="md-nav__link">
         
   
@@ -899,6 +931,34 @@
     
   
     Proactive work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../when-it-goes-wrong/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    When it goes wrong
   
 
     
@@ -1919,9 +1979,9 @@ that goes to the rotating log at <code>data/logs/kokua.log</code> and nowhere el
 reliably an exception. A server may silently drop the oldest messages, in which case the assistant
 stops knowing how the conversation started, mid-task, with no marker; a provider may reject the
 request, in which case the turn fails outright; and a turn may be cut short with the answer half
-written. That last one only became visible everywhere recently: AIMU 0.27.0 made every provider report
-how a turn ended, so a truncation raises outside Ollama for the first time rather than returning a
-plausible-looking short answer.</p>
+written. A turn cut off before it wrote anything usable raises an error naming the fix. A reply that was cut
+off partway counts as an answer, so you may be the one to notice (<a href="../when-it-goes-wrong/">When it goes wrong</a>
+shows one).</p>
 <p><strong>The store has its own failure, and it is quieter.</strong> <code>search_topics</code> ranks entries by shared words and by
 meaning, and returns the best five. "What is my favourite colour" finds an entry about a favourite colour; "what
 should I paint the shed" has no such guarantee. A fact the search ranked sixth and a fact that was never stored
