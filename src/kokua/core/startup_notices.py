@@ -16,6 +16,7 @@ from kokua.registry.registry import RESERVED_GATE_NAMESPACE
 
 if TYPE_CHECKING:
     from kokua.config import AssistantConfig
+    from kokua.core.memory_import import MemoryImport
     from kokua.registry.context import LiveState
 
 logger = logging.getLogger(__name__)
@@ -28,6 +29,35 @@ def startup_notices(config: AssistantConfig, state: LiveState) -> Iterator[str]:
             yield from list(notices(config, state))
         except Exception:
             logger.warning("Could not compute the startup notices from %s.", notices.__name__, exc_info=True)
+
+
+def memory_import_notice(result: MemoryImport) -> str:
+    """What the user is told, once, after memories from an older Kokua were imported, or could not be."""
+    if result.error:
+        return (
+            f"Your memories from before this version could not be imported into topic files: {result.error}. "
+            "Nothing was lost, and the next start tries again."
+        )
+    memories = "1 memory" if result.count == 1 else f"{result.count} memories"
+    text = (
+        f"Memory is now kept in files you can open and edit. {memories} from before this version were copied to "
+        f"{result.path}, and the old store was left as it is. To tidy up, ask the assistant to sort the imported "
+        "entries into topics."
+    )
+    if result.retired_names:
+        names = ", ".join(f"`{name}`" for name in result.retired_names)
+        text += (
+            f"\n\nconfig.toml still mentions {names}, which no longer exist. A scheduled task or an agent's prompt "
+            "may be asking for them, so look for the name there and use "
+            + ", ".join(f"`{agents.RETIRED_MEMORY_TOOLS[name]}`" for name in result.retired_names)
+            + " instead."
+        )
+    if result.stale_skill:
+        text += (
+            "\n\nYour installed `about-you` skill uses the old tools too. `kokua skills install about-you --force` "
+            "replaces it, along with any changes you made to it."
+        )
+    return text
 
 
 def _quoted(names) -> str:

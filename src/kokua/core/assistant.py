@@ -465,7 +465,8 @@ class Assistant:
         # Imported here, not at module level, for the cycle `create` documents above.
         from kokua.core.agents import configured_but_undeclared
         from kokua.core.approval import resolve_approval_policies
-        from kokua.core.startup_notices import startup_notices
+        from kokua.core.memory_import import import_semantic_memories
+        from kokua.core.startup_notices import memory_import_notice, startup_notices
 
         config, state = self._config, self._state
         if config.mcp_servers:
@@ -491,6 +492,8 @@ class Assistant:
                 config.entry_agent,
             )
 
+        # Before the first agent is built, whose system message lists the topics there are.
+        imported = await asyncio.to_thread(import_semantic_memories, config, state.registry)
         await self._report_startup(progress, StartupStep("building"))
         entry_agent = self._registry.get(self._active_id)
         # Here, because building the entry agent (and its delegation tool) is when every startup tool first
@@ -505,7 +508,8 @@ class Assistant:
 
         # After every startup build, when `tools_by_toolset` is complete. Guarded because `_started` is already
         # set: a channel that raises must not leave the tasks below unarmed with no way to retry `start`.
-        for notice in startup_notices(config, state):
+        upgraded = [memory_import_notice(imported)] if imported else []
+        for notice in (*upgraded, *startup_notices(config, state)):
             try:
                 await self._ui.alert(notice)
             except Exception:

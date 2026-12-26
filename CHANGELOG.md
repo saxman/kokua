@@ -9,6 +9,10 @@
   coming back beside it, and the assistant's instructions name the topics there are (up to 40), so it knows what
   it can look up. Search matches words and meaning with `[documents].embedding_model`, the model document
   collections use, and `github_backup` copies `data/topics`.
+- **Old memories are carried over on the first start.** Every distinct memory in `data/memory` is copied to
+  `data/topics/imported.md`, before the first agent is built, and one notice says so. `data/memory` is left as it
+  was. The notice also names any old memory tool your `config.toml` still mentions, and an installed `about-you`
+  skill that still uses one. If the import fails, the notice gives the error and the next start tries again.
 - **Requires [AIMU](https://github.com/saxman/aimu) 0.49.0 or newer.** Today the floor is **0.49.0**, for
   `make_topic_memory_tools`. An older AIMU fails at import, so the preflight's probe stays on `SemanticMemoryStore.close`.
 - **A turn's cost record and the export show prompt-cache use.** When a provider reports them, the tokens read

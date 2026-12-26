@@ -1279,6 +1279,14 @@ def toolset_of(state: LiveState, agent_name: Optional[str], tool: str) -> Option
     return None
 
 
+#: The `memory` tools before topic files, and what does each one's job now.
+RETIRED_MEMORY_TOOLS = {
+    "store_memory": "remember",
+    "search_memories": "search_topics",
+    "list_memories": "read_topic",
+}
+
+
 def gate_entry_grammar_fault(entry: str) -> str:
     """What is malformed about ``entry``'s shape, or an empty string when it is well formed.
 
