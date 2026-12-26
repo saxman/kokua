@@ -67,23 +67,23 @@ def test_system_override_does_not_reach_a_worker():
 
 def test_a_toolsets_guidance_is_appended():
     agents = {"assistant": AgentConfig(system_message="Opener.", available=["memory"])}
-    assert "store_memory" in _assemble(agents)
+    assert "`remember`" in _assemble(agents)
 
 
 def test_guidance_follows_declared_order():
     agents = {"assistant": AgentConfig(system_message="Opener.", available=["documents", "memory"])}
     message = _assemble(agents)
-    assert message.index("save_document") < message.index("store_memory")
+    assert message.index("save_document") < message.index("`remember`")
 
 
 def test_a_toolset_declared_twice_contributes_guidance_once():
     agents = {"assistant": AgentConfig(system_message="Opener.", available=["memory", "memory"])}
-    assert _assemble(agents).count("store_memory") == 1
+    assert _assemble(agents).count("`remember`") == 1
 
 
 def test_an_undeclared_toolsets_guidance_is_absent():
     agents = {"assistant": AgentConfig(system_message="Opener.", available=["time"])}
-    assert "store_memory" not in _assemble(agents)
+    assert "`remember`" not in _assemble(agents)
 
 
 def test_a_non_delegating_agent_gets_no_delegation_guidance():

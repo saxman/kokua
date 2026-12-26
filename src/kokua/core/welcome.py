@@ -85,11 +85,11 @@ def build_welcome(config: AssistantConfig, registry: ToolsetRegistry) -> Welcome
 
     Every fact is read on its own, and a failure reading one is said on its own line rather than raised:
     the welcome is built during startup, and a broken ``config.toml`` task table must not turn the first
-    screen a user sees into a crash. It opens no lazy store; memory is reported by whether its directory
-    exists, since counting would open Chroma.
+    screen a user sees into a crash. It opens no lazy store; memory is reported by whether any topic
+    file exists.
     """
     collections = ", ".join([BUILTIN_COLLECTION, *(collection.name for collection in config.document_collections)])
-    memory = "in use" if config.memory_path.exists() else "nothing stored yet"
+    memory = "in use" if any(config.topics_path.glob("*.md")) else "nothing stored yet"
     profile = "present" if config.profile_path.exists() else "not written yet"
     requests = "\n".join(f"- {suggestion}" for suggestion in SUGGESTIONS)
     text = f"""Welcome to Kokua. It is an assistant you learn from by using it: what it does, what it is \

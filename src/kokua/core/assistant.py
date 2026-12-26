@@ -549,10 +549,8 @@ class Assistant:
 
     @property
     def _memory_store(self):
-        """The shared semantic memory store, or None until something has built it.
-
-        Read from ``LiveState.__dict__`` so that asking does not build the store."""
-        return self._state.__dict__.get("memory_store") if self._state else None
+        """The topic files' store, or None until something has built it."""
+        return self._state.built_memory_store if self._state else None
 
     @property
     def _document_store(self):

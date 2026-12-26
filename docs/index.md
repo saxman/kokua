@@ -16,7 +16,7 @@ and modular, and built on the [AIMU](https://saxman.info/aimu/) library.
 You only learn what an agent costs in tokens, time, failures, and risk by running one on real tasks, so
 Kokua is a working assistant, and every mechanism above is there to be read, run, and extended.
 
-Install from PyPI (Python 3.14; [AIMU](https://saxman.info/aimu/) 0.48.0 or newer comes with it). Python 3.15
+Install from PyPI (Python 3.14; [AIMU](https://saxman.info/aimu/) 0.49.0 or newer comes with it). Python 3.15
 is not supported yet: AIMU's `memory` extra, which Kokua installs, needs `onnxruntime`, and onnxruntime
 publishes no 3.15 wheels so far. `--python 3.14` makes `uv` use 3.14 even when 3.15 is your default:
 

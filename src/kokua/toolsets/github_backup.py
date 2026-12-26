@@ -186,6 +186,7 @@ def backup_paths(config: AssistantConfig) -> list[tuple[Path, str]]:
         (config.config_path, "config.toml"),
         (config.sessions_path, "data/sessions.json"),
         (config.memory_path, "data/memory"),
+        (config.topics_path, "data/topics"),
         (config.documents_path, "data/documents"),
         (config.skills_dir, "data/skills"),
     ]
@@ -468,7 +469,7 @@ def run_backup(config: AssistantConfig, *, verify: Callable[[str, str], None] = 
             # Every git command raises BackupError of its own (_git catches OSError as well as a
             # timeout), but ensure_clone's tree.mkdir and mirror_state's copytree/rmtree/copy2 do not:
             # mkdir can collide with a stray file at `tree` or a read-only data_dir, and mirror_state
-            # copies out of a live Chroma directory, where a WAL or temp file can vanish between the
+            # copies out of live folders, where a file being replaced can vanish between the
             # copytree scan and the copy (shutil.Error, itself an OSError, is copytree's own way of
             # reporting that). Left uncaught, either would escape backup_kokua_state, whose only handler
             # is for BackupError, and cost the user the sentence that says what to fix.

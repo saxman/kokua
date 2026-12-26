@@ -4,8 +4,8 @@ No registry is defined here. ``ToolsetRegistry`` already indexes every capabilit
 description and a provider label, and reaches this module as ``ctx.state.registry``; what was missing
 was a view of it a model can read and a way to act on what the view shows.
 
-Discovery never calls ``Toolset.build``. Building has real side effects -- ``memory`` instantiates a
-``SemanticMemoryStore`` and loads an embedding model, an MCP toolset touches live connections, a
+Discovery never calls ``Toolset.build``. Building has real side effects -- ``memory`` opens a
+store and creates its folder, an MCP toolset touches live connections, a
 plugin's build may fail -- and none of them should be paid to answer a question about what exists. That
 is also why ``Toolset`` grows no field listing its tool names: a second declaration of what a toolset
 contains could drift from what ``build`` returns, and the description is what the model picks by

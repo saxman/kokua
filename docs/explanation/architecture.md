@@ -873,9 +873,9 @@ unconfigured, which is what `email-report` did on the entry agent until the seco
 
 #### The shipped entry agent's inventory
 
-All 60 tools the shipped `[agents.assistant]` table resolves to, and where each comes from. This is what
+All 61 tools the shipped `[agents.assistant]` table resolves to, and where each comes from. This is what
 `config.example.toml` declares; a different `available` list produces a different set.
-Twenty-eight of the 60 come from AIMU, nearly half, and so are not greppable in this repository (more
+Twenty-nine of the 61 come from AIMU, nearly half, and so are not greppable in this repository (more
 once skills are installed, since AIMU injects a tool per skill script on top of this set), which is why
 a naming convention alone is not enough and this table exists. The table declares a `resident` list too, so
 only part of the inventory is in the agent's tools from its first turn; the rest arrives when the model
@@ -883,7 +883,7 @@ loads it:
 
 | Tools | Built by | Declared as | Shipped |
 |---|---|---|---|
-| `store_memory`, `search_memories`, `list_memories` | AIMU `make_memory_tools` | `memory` | resident |
+| `remember`, `search_topics`, `read_topic`, `edit_topic` | AIMU `make_topic_memory_tools` | `memory` | resident |
 | `read_profile`, `update_profile` | `toolsets/profile.py` | `profile` | resident |
 | `read_config`, `update_config` | `toolsets/config.py` | `config` | resident |
 | `list_conversations`, `read_conversation`, `search_conversations`, `rename_conversation`, `export_conversation`, `start_conversation` | `toolsets/conversations.py` | `conversations` | resident |
@@ -904,9 +904,9 @@ loads it:
 
 `planning` is resident too and contributes no tools, only its `/plan` workflow and its guidance. Holding
 anything deferred adds AIMU's `available_tools` and `load_tools`, which no toolset provides (a gate names
-them `core.available_tools` and `core.load_tools`). So the agent starts each conversation with twenty-three
-of the 60 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
-19,578 bytes, against 54,720 bytes once every deferred toolset is loaded: 64.2% smaller, on every round of
+them `core.available_tools` and `core.load_tools`). So the agent starts each conversation with twenty-four
+of the 61 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
+21,091 bytes, against 57,016 bytes once every deferred toolset is loaded: 63.0% smaller, on every round of
 every turn that loads nothing. It declares no `delegates_to`, so it holds no `spawn_subagent`; an agent
 that does gets one, built by AIMU's `make_async_subagent_tool` and gated as `core.spawn_subagent`.
 
@@ -2543,8 +2543,7 @@ card would need the same treatment per answer block to match.
 
 ## Which AIMU Kokua needs
 
-The floor is now **`aimu>=0.48.0`**, for `make_async_subagent_tool(timeout=...)`, which `core/agents.py` passes so
-every worker's client gets `[assistant].request_timeout_seconds`. Workers are built through that factory's
+The floor is now **`aimu>=0.49.0`**, for `make_topic_memory_tools`, which the `memory` toolset is made of. Workers are built through that factory's
 `build_agent` (0.47.0): AIMU makes the client from the spec's `model` and `generate_kwargs` and hands it to
 `build_worker`, which assembles the agent, so a worker's gate, inbox, tool groups, round cap, and compaction are not
 spec keys (builder mode refuses them).
@@ -2553,9 +2552,9 @@ spec keys (builder mode refuses them).
 sibling `../aimu` as an editable path source, which uv does not check against the specifier, so `kokua.aimu_compat`
 checks at startup and prints the fix. It makes two checks: the version floor, for capabilities that are not
 importable symbols (a changed default, a bug fix), and one capability probe, for a checkout whose version string
-reads new enough while its code does not. The probe is `SemanticMemoryStore.close`, which `LiveState.close()` calls
-so the memory store gives back its share of a Chroma system; on an older AIMU, teardown would raise partway through
-releasing everything after it. The rules for choosing a probe are in `aimu_compat`'s docstring, what a probe cannot
+reads new enough while its code does not. The probe is `SemanticMemoryStore.close`, which the import of old
+memories calls so the old store gives back its share of a Chroma system; on an older AIMU, an import that had read
+every memory would be reported as a failure at each start. The rules for choosing a probe are in `aimu_compat`'s docstring, what a probe cannot
 see is pinned by behavior in `tests/test_aimu_compat.py`, and each release's reason for moving the floor is in
 `CHANGELOG.md`.
 

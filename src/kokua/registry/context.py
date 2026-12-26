@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Awaitable, Callable, Mapping, Optional
 
 from aimu.aio import Scheduler
-from aimu.memory import DocumentStore, SemanticMemoryStore
+from aimu.memory import DocumentStore
 from aimu.models import EmbeddingClient
 from aimu.skills import SkillManager
 
@@ -253,19 +253,51 @@ class LiveState:
     # store its map after one, handing every worker the pre-refresh skills until the next write.
     _skill_tools_lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
     _document_stores: Optional[dict[str, DocumentStore]] = field(default=None, init=False, repr=False)
-    # Guards building `_document_stores`, for `_skill_tools_lock`'s reason: a
-    # deferred documents toolset builds in a worker thread, and two first builds racing would open two
-    # stores over one folder, each with an index writer of its own.
+    _memory_store: Optional[DocumentStore] = field(default=None, init=False, repr=False)
+    # Guards building `_document_stores`, `_memory_store`, and the embedding client they share, for
+    # `_skill_tools_lock`'s reason: a deferred toolset builds in a worker thread, and two first builds
+    # racing would open two stores over one folder, each with an index writer of its own.
     _documents_lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
     _embedding_client: Optional[LazyEmbeddingClient] = field(default=None, init=False, repr=False)
+    # Its own flag, since None is a client's value when the setting asks for keyword search alone.
+    _embedding_client_made: bool = field(default=False, init=False, repr=False)
     # Held by the add tool across its config.toml write and `core.build.add_collection`, so adds run whole and
     # one at a time: two overlapping would lose one's entry from the file, or both pass the running-state
     # check and open two stores over one folder.
     collection_add_lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False, repr=False)
 
-    @cached_property
-    def memory_store(self) -> SemanticMemoryStore:
-        return SemanticMemoryStore(persist_path=str(self.config.memory_path))
+    @property
+    def memory_store(self) -> DocumentStore:
+        """The topic files, built on the first read and shared by every agent that declares ``memory``."""
+        with self._documents_lock:
+            if self._memory_store is None:
+                self._memory_store = DocumentStore(
+                    persist_path=str(self.config.topics_path),
+                    index_path=str(self.config.index_dir / "memory"),
+                    embedding_client=self._shared_embedding_client(),
+                    extensions=(".md",),
+                )
+            return self._memory_store
+
+    @property
+    def built_memory_store(self) -> Optional[DocumentStore]:
+        """The topic files' store if something has built it, else None, without building it."""
+        return self._memory_store
+
+    def _shared_embedding_client(self) -> Optional[LazyEmbeddingClient]:
+        """The client ``[documents].embedding_model`` names, made once for the topic files and every collection,
+        including one added later, so one model is loaded. Call it holding ``_documents_lock``."""
+        if not self._embedding_client_made:
+            from kokua.toolsets.documents import DEFAULT_EMBEDDING_MODEL, TOOLSET_NAME
+
+            # The fallback covers a config built without ``resolve_config``, the only thing that seeds a
+            # section for every declared toolset, as `tasks` does for its own.
+            settings = self.config.toolset_settings.get(TOOLSET_NAME, {})
+            self._embedding_client = embedding_client_for(
+                settings.get("embedding_model", DEFAULT_EMBEDDING_MODEL), on_failure=self._alert_embedding_failure
+            )
+            self._embedding_client_made = True
+        return self._embedding_client
 
     def document_stores(self) -> Mapping[str, DocumentStore]:
         """Every document collection's store by name: Kokua's own first, then each declared one in order.
@@ -279,16 +311,6 @@ class LiveState:
         """
         with self._documents_lock:
             if self._document_stores is None:
-                from kokua.toolsets.documents import DEFAULT_EMBEDDING_MODEL, TOOLSET_NAME
-
-                # The fallback covers a config built without ``resolve_config``, the only thing that seeds a
-                # section for every declared toolset, as `tasks` does for its own.
-                settings = self.config.toolset_settings.get(TOOLSET_NAME, {})
-                # One client shared by every collection's index, so one model is loaded however many there are,
-                # including a collection added later (`add_document_collection`).
-                self._embedding_client = embedding_client_for(
-                    settings.get("embedding_model", DEFAULT_EMBEDDING_MODEL), on_failure=self._alert_embedding_failure
-                )
                 folders = [(BUILTIN_COLLECTION, self.config.documents_path)]
                 folders += [(collection.name, collection.path) for collection in self.config.document_collections]
                 self._document_stores = {name: self._document_store_for(name, path) for name, path in folders}
@@ -298,7 +320,7 @@ class LiveState:
         return DocumentStore(
             persist_path=str(path),
             index_path=str(self.config.index_dir / name),
-            embedding_client=self._embedding_client,
+            embedding_client=self._shared_embedding_client(),
             extensions=DOCUMENT_EXTENSIONS,
         )
 
@@ -333,7 +355,7 @@ class LiveState:
         user, who would otherwise learn it only by reading a tool result.
         """
         if self.alert_soon is not None:
-            self.alert_soon(f"Semantic document search is off, so search matches keywords only: {text}")
+            self.alert_soon(f"Semantic search of documents and memory is off, so search matches keywords only: {text}")
 
     @property
     def built_document_stores(self) -> Optional[Mapping[str, DocumentStore]]:
@@ -481,20 +503,17 @@ class LiveState:
     def close(self) -> None:
         """Release what this state owns that outlives garbage collection. Idempotent.
 
-        Three things need it. Each skills MCP client owns a blocking portal on a background thread, and a
+        Two things need it. Each skills MCP client owns a blocking portal on a background thread, and a
         portal released during interpreter finalization cannot be stopped, so the process never exits.
-        Each document store's index runs a background worker, which is stopped and its database released
-        (a store closed this way stays usable, and its next search reopens the index). The memory store
-        holds a share of a Chroma system, about seventeen native threads that stop only when the last
-        client on that path is closed; the web front end builds a state per connection, so an unclosed
-        store kept the system alive for the life of the process. Everything else here is either a plain
-        object or holds no OS resource of its own.
+        Each document collection's index, and the topic files', runs a background worker, which is stopped
+        and its database released (a store closed this way stays usable, and its next search reopens the
+        index). The web front end builds a state per connection, so unclosed ones would pile up for the life
+        of the process. Everything else here is either a plain object or holds no OS resource of its own.
 
-        Blocks until all three are done. On an event loop, call :meth:`aclose` instead.
+        Blocks until all are done. On an event loop, call :meth:`aclose` instead.
         """
         self._close_skills_clients()
         self._close_document_stores()
-        self._close_memory_store()
 
     async def aclose(self) -> None:
         """:meth:`close`, with the document stores closed off the event loop.
@@ -503,23 +522,10 @@ class LiveState:
         AIMU's ten-second limit, and a first build of a large vault keeps one busy. The web front end
         holds a ``LiveState`` per connection on the server's one loop, so closing stores there on a
         reload would stall every other connection for that long. The skills clients close here, on the
-        loop, as they always have: stopping one is quick. The memory store closes off the loop too, since
-        releasing the last client on a path stops a Chroma system and joins its threads.
+        loop, as they always have: stopping one is quick.
         """
         self._close_skills_clients()
         await asyncio.to_thread(self._close_document_stores)
-        await asyncio.to_thread(self._close_memory_store)
-
-    def _close_memory_store(self) -> None:
-        """Close the memory store if one was built, and forget it so a later read opens a fresh one.
-
-        Read from the instance ``__dict__`` rather than through :attr:`memory_store`, which would build a
-        store only to close it. AIMU's ``SemanticMemoryStore`` raises ``RuntimeError`` once closed rather
-        than reopening, so dropping the cached one is what keeps a read after close working.
-        """
-        store = self.__dict__.pop("memory_store", None)
-        if store is not None:
-            store.close()
 
     def _close_skills_clients(self) -> None:
         with self._skill_tools_lock:
@@ -528,9 +534,13 @@ class LiveState:
             client.close()
 
     def _close_document_stores(self) -> None:
-        """Close every document store, each on a thread of its own, so the waits overlap rather than add."""
+        """Close the topic files' store and every document store, each on a thread of its own, so the waits
+        overlap rather than add."""
         with self._documents_lock:
             stores = list((self._document_stores or {}).values())
+            if self._memory_store is not None:
+                stores.append(self._memory_store)
+                self._memory_store = None
         if not stores:
             return
         with ThreadPoolExecutor(max_workers=len(stores), thread_name_prefix="kokua-store-close") as pool:

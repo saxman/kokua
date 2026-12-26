@@ -570,7 +570,13 @@ class AssistantConfig:
         return self.data_dir / "lifecycle-note.json"
 
     @property
+    def topics_path(self) -> Path:
+        """What the `memory` toolset remembers: one Markdown file per topic."""
+        return self.data_dir / "topics"
+
+    @property
     def memory_path(self) -> Path:
+        """The vector store `memory` used before topic files. Read once, to import it, and never changed."""
         return self.data_dir / "memory"
 
     @property
@@ -579,7 +585,8 @@ class AssistantConfig:
 
     @property
     def index_dir(self) -> Path:
-        """Each document collection's search index, at ``<name>/``. A cache derived from the folder it
+        """Each document collection's search index, at ``<name>/``, and the topic files', at ``memory/`` (which
+        no collection can be called, since it is a toolset's name). A cache derived from the folder it
         indexes, so it lives here and never inside a collection, where a vault would sync and show it."""
         return self.data_dir / "index"
 

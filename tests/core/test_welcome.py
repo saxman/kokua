@@ -184,8 +184,17 @@ def test_build_welcome_does_not_open_memory(tmp_path):
 
     note = _built(config)
 
-    assert not config.memory_path.exists()
+    assert not config.topics_path.exists()
     assert "nothing stored yet" in note.text
+
+
+def test_welcome_says_memory_is_in_use_once_a_topic_is_saved(tmp_path):
+    config = _config(tmp_path)
+    config.topics_path.mkdir(parents=True)
+    assert "Memory: nothing stored yet" in _built(config).text
+
+    (config.topics_path / "travel.md").write_text("# travel\n", encoding="utf-8")
+    assert "Memory: in use" in _built(config).text
 
 
 def test_build_welcome_links_published_pages(tmp_path):

@@ -1,6 +1,6 @@
 """Startup preflight: confirm the installed AIMU is new enough to run Kokua.
 
-The ``aimu>=0.48.0`` requirement in ``pyproject.toml`` constrains a normal install and nothing else: uv
+The ``aimu>=0.49.0`` requirement in ``pyproject.toml`` constrains a normal install and nothing else: uv
 installs a ``[tool.uv.sources]`` path source without checking it against the specifier, so in a
 development checkout the pin says nothing about the AIMU actually running. Left unchecked, an old sibling
 fails as an ``ImportError`` or ``TypeError`` deep inside the composition root, naming a symbol rather
@@ -49,16 +49,14 @@ import inspect
 from importlib.metadata import PackageNotFoundError, version
 from typing import Optional
 
-# The floor is 0.48.0, for `make_async_subagent_tool(timeout=...)`, which `core/agents.py` passes so every
-# delegated and composed worker's client gets `[assistant].request_timeout_seconds`. An older AIMU raises
-# `TypeError` for the unknown argument while a conversation's agent is wired, which is loud, so it does not
-# take the probe (rule 1).
-MINIMUM_AIMU = (0, 48, 0)
+# The floor is 0.49.0, for `make_topic_memory_tools`, which the `memory` toolset is made of, and for `list_topics`
+# and `render_topic` beside it. An older AIMU raises `ImportError` when that toolset is loaded, which is loud,
+# so it does not take the probe (rule 1).
+MINIMUM_AIMU = (0, 49, 0)
 
-# The probe is `SemanticMemoryStore.close` (0.42.0), which `LiveState.close()` calls so a memory store gives
-# back its share of a Chroma system. Without it, teardown raises `AttributeError` and skips releasing whatever
-# follows; a `getattr` guard would turn that into a silent leak instead, so the probe moves the failure to
-# startup. Later floors have not displaced it: each was loud (rule 1) or had no public handle (rule 2).
+# The probe is `SemanticMemoryStore.close` (0.42.0), which `core/memory_import.py` calls so the old memory store
+# gives back its share of a Chroma system, about seventeen native threads. Without it, an import that had read
+# every memory would raise `AttributeError` and be reported as a failure, at every start. Later floors have not displaced it: each was loud (rule 1) or had no public handle (rule 2).
 _PROBE_MODULE = "aimu.memory"
 _PROBE_CLASS: Optional[str] = "SemanticMemoryStore"
 _PROBE_SYMBOL = "close"

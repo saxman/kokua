@@ -131,6 +131,7 @@ def _seed_state(config: AssistantConfig) -> None:
     config.sessions_path.write_text("{}", encoding="utf-8")
     for directory, name in (
         (config.memory_path, "chroma.sqlite3"),
+        (config.topics_path, "travel.md"),
         (config.documents_path, "notes.md"),
         (config.skills_dir, "dice-roller/SKILL.md"),
     ):
@@ -145,6 +146,7 @@ def test_the_allowlist_mirrors_the_state_layout(tmp_path):
         "config.toml",
         "data/sessions.json",
         "data/memory",
+        "data/topics",
         "data/documents",
         "data/skills",
     ]
@@ -161,6 +163,7 @@ def test_mirror_copies_every_allowlisted_path(tmp_path):
     assert (tree / "config.toml").read_text(encoding="utf-8") == "[assistant]\n"
     assert (tree / "data/sessions.json").read_text(encoding="utf-8") == "{}"
     assert (tree / "data/memory/chroma.sqlite3").is_file()
+    assert (tree / "data/topics/travel.md").is_file()
     assert (tree / "data/documents/notes.md").is_file()
     assert (tree / "data/skills/dice-roller/SKILL.md").is_file()
 
@@ -284,7 +287,7 @@ def test_first_run_against_an_empty_remote_creates_the_branch_and_pushes(tmp_pat
 
     assert result is not None
     sha, changed = result
-    assert changed == 5  # config.toml, sessions.json, and one file in each of the three folders
+    assert changed == 6  # config.toml, sessions.json, and one file in each of the four folders
     assert _run_git("rev-parse", "--short", "main", cwd=bare) == sha
 
 
@@ -858,7 +861,7 @@ def test_a_backup_reports_the_repository_the_branch_and_the_commit(tmp_path, mon
     message = run_backup(config, verify=_accepts_anything)
 
     assert message.startswith("Backed up to you/kokua-backup@main:")
-    assert "5 files changed" in message
+    assert "6 files changed" in message
 
 
 @needs_git

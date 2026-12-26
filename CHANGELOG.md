@@ -2,13 +2,22 @@
 
 ## Unreleased
 
+- **Memory is now Markdown files you can open and edit, one per topic.** The `memory` toolset stores each fact as
+  a dated entry in `data/topics/<topic>.md`, where it used to add to a vector database nobody could read or
+  correct. Its tools are `remember`, `search_topics`, `read_topic`, and `edit_topic`; `store_memory`,
+  `search_memories`, and `list_memories` are gone. A changed fact is corrected in place, so the old one stops
+  coming back beside it, and the assistant's instructions name the topics there are (up to 40), so it knows what
+  it can look up. Search matches words and meaning with `[documents].embedding_model`, the model document
+  collections use, and `github_backup` copies `data/topics`.
+- **Requires [AIMU](https://github.com/saxman/aimu) 0.49.0 or newer.** Today the floor is **0.49.0**, for
+  `make_topic_memory_tools`. An older AIMU fails at import, so the preflight's probe stays on `SemanticMemoryStore.close`.
 - **A turn's cost record and the export show prompt-cache use.** When a provider reports them, the tokens read
   from and written to its cache are stored with the turn and printed inside the input figure:
   `3,205 in (3,000 read from cache, 200 written to cache) / 10 out tokens`. Turns recorded earlier are unchanged.
 - **Prompt caching is on for Anthropic models.** The client `build_model_client` makes for an `anthropic:`
   model now passes `cache_prompt=True`, so the system prompt and tool definitions resent on every round are
-  read from Anthropic's cache. Other providers' clients are built as before. On AIMU 0.48.0 a turn's recorded
-  input tokens leave out the cached ones; later AIMU versions count them.
+  read from Anthropic's cache. Other providers' clients are built as before. A turn's recorded input
+  tokens count the cached ones too.
 - **An error report keeps up to 600 characters, not 300.** A scheduled task's failure alert and a turn's
   "the request failed" message cut the error at 300 characters, which dropped the second of the two fixes
   AIMU's `TruncatedTurnError` now names (shorten the conversation, advertise fewer tools, or raise
@@ -148,9 +157,9 @@
   agent, so each fallback (the global cap, the global window) lives in one function you can read instead of
   in a factory tier. No behavior changes: workers keep the `subagent-<type>` names their cards and
   transcripts key on. New: `build_worker`, `aimu_spec`, `make_worker_spawn_tool` in `kokua.core.agents`.
-- **Requires [AIMU](https://github.com/saxman/aimu) 0.48.0 or newer.** Today the floor is **0.48.0**, for
+- **Requires [AIMU](https://github.com/saxman/aimu) 0.48.0.** That release added
   `make_async_subagent_tool(timeout=...)`, which gives every worker's client `[assistant].request_timeout_seconds`
-  (see the first entry above); 0.47.0 brought the `build_agent=` the above builds through. An older AIMU fails
+  (see its entry above); 0.47.0 brought the `build_agent=` the above builds through. An older AIMU fails
   loudly (a `TypeError` for the unknown argument while a conversation's agent is wired), so the preflight's probe
   stays on `SemanticMemoryStore.close`; `tests/test_aimu_compat.py` pins that builder mode refuses the spec
   keys Kokua stopped sending, and that the timeout reaches the client a builder receives.

@@ -181,12 +181,12 @@ def test_the_probe_catches_a_sibling_whose_base_class_alone_was_updated(monkeypa
     require_aimu()
 
 
-def test_the_probe_targets_the_memory_store_close_live_state_calls():
-    """The surface today is ``aimu.memory.SemanticMemoryStore.close``, published in 0.42.0, the floor.
+def test_the_probe_targets_the_memory_store_close_the_import_calls():
+    """The surface today is ``aimu.memory.SemanticMemoryStore.close``, published in 0.42.0.
 
     A name lookup resolved on the class: neither ``SemanticMemoryStore`` nor its ``MemoryStore`` base had
-    a ``close`` before 0.42.0, and without the probe an older store raises ``AttributeError`` from
-    ``LiveState.close()`` during teardown rather than at startup.
+    a ``close`` before 0.42.0, and without the probe an older store fails ``core/memory_import.py`` after it
+    has read every memory, rather than at startup.
     """
     import importlib
 
@@ -217,8 +217,8 @@ def test_the_floor_covers_the_collection_tools_the_documents_toolset_builds():
 
 def test_the_floor_covers_a_memory_store_close_that_releases_and_then_refuses(tmp_path):
     """What the probe's name cannot see: closing releases the store's Chroma client, a second close does
-    nothing, and a closed store refuses use rather than quietly reopening. ``LiveState._close_memory_store``
-    drops its cached store because of that last one."""
+    nothing, and the facts are still there for another store to read. The import of old memories closes the
+    store it opened and leaves it as it was."""
     from aimu.memory import SemanticMemoryStore
     from chromadb.api.shared_system_client import SharedSystemClient
 
@@ -680,10 +680,10 @@ def test_the_floor_covers_the_skill_agent_parameter_the_probe_no_longer_grips():
     assert "steering" not in inspect.signature(SkillAgent.run).parameters
 
 
-def test_the_floor_is_0_48_0():
+def test_the_floor_is_0_49_0():
     from kokua.aimu_compat import MINIMUM_AIMU
 
-    assert MINIMUM_AIMU == (0, 48, 0)
+    assert MINIMUM_AIMU == (0, 49, 0)
 
 
 @pytest.mark.parametrize("awaited", [False, True], ids=["plain", "coroutine"])
@@ -860,8 +860,23 @@ def test_the_floor_covers_the_note_on_a_worker_cut_off_at_its_cap():
     assert result.endswith("partial findings")
 
 
+def test_the_floor_covers_the_topic_memory_tools_the_memory_toolset_is_made_of():
+    """0.49.0's capability. An older AIMU raises ``ImportError`` when ``toolsets/memory.py`` loads: loud, so the
+    probe slot stays where it is. What no import shows is the entry format, which the import of old memories
+    writes and the agent then has to be able to correct."""
+    from aimu.memory import DocumentStore, list_topics, render_topic
+    from aimu.tools.builtin import make_topic_memory_tools
+
+    store = DocumentStore()
+    store.write("/imported.md", render_topic("imported", ["Lives in Oslo."]))
+    remember, search_topics, read_topic, edit_topic = make_topic_memory_tools(store)
+    assert edit_topic("imported", "Oslo", "Bergen") == "Edited imported."
+    assert "Lives in Bergen." in search_topics("Bergen") and "Undated" not in read_topic("imported")
+    assert list_topics(store) == ["imported"]
+
+
 def test_the_floor_covers_the_timeout_a_workers_client_is_built_with():
-    """0.48.0's capability: ``make_async_subagent_tool(timeout=...)``, which ``core/agents.py`` passes so a
+    """0.48.0's capability, below today's floor: ``make_async_subagent_tool(timeout=...)``, which ``core/agents.py`` passes so a
     worker's client gets ``[assistant].request_timeout_seconds``. An older AIMU raises ``TypeError`` for the
     unknown argument while a conversation's agent is wired: loud, so the probe slot stays where it is. What no
     signature shows is that the value reaches the client a builder receives, which is how Kokua builds every

@@ -232,7 +232,7 @@ def test_prepare_opens_nothing(monkeypatch):
         raise AssertionError("prepare must open nothing")
 
     monkeypatch.setattr("kokua.registry.context.LiveState", boom)
-    monkeypatch.setattr("kokua.registry.context.SemanticMemoryStore", boom)
+    monkeypatch.setattr("kokua.registry.context.DocumentStore", boom)
     monkeypatch.setattr("kokua.mcp.servers.connect_mcp", boom)
     assert check(STARTUP).errors == ()
 

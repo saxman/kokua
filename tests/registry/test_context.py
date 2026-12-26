@@ -28,8 +28,8 @@ def test_memory_store_is_one_object_across_two_agent_contexts(tmp_path):
 
 def test_memory_store_is_not_constructed_until_asked_for(tmp_path):
     state = _state(tmp_path)
-    assert "memory_store" not in state.__dict__
-    assert not (tmp_path / "memory").exists()
+    assert state.built_memory_store is None
+    assert not (tmp_path / "topics").exists()
 
 
 def test_context_passes_config_through(tmp_path):
@@ -143,40 +143,55 @@ def test_close_closes_every_document_store_together(tmp_path):
     assert time.monotonic() - started < 0.6
 
 
-def test_close_releases_a_built_memory_store_and_a_later_read_opens_a_fresh_one(tmp_path):
-    """The web front end builds a state per connection, and an unclosed memory store kept its Chroma
-    system alive for the life of the process. A closed AIMU store refuses use, so close also drops the
-    cached one: a read after close opens a new store on the same facts."""
-    from chromadb.api.shared_system_client import SharedSystemClient
-
+def test_close_stops_a_built_memory_store_and_a_later_read_opens_a_fresh_one(tmp_path):
+    """The store's index runs a worker thread, and the web front end builds a state per connection."""
     state = _state(tmp_path)
     first = state.memory_store
-    first.store("the user prefers tea")
-    path = str(state.config.memory_path)
-    assert path in SharedSystemClient._identifier_to_system
+    first.write("/drinks.md", "# drinks\n\n## 2026-01-02\nThe user prefers tea.\n")
+    assert first.search_passages("tea", 1)
 
     state.close()
     state.close()
 
-    assert path not in SharedSystemClient._identifier_to_system
-    second = state.memory_store
-    assert second is not first
-    assert second.search("tea", n_results=1) == ["the user prefers tea"]
+    assert state.built_memory_store is None
+    assert state.memory_store is not first
+    assert state.memory_store.search_passages("tea", 1)[0].path == "/drinks.md"
 
 
 def test_close_does_not_build_a_memory_store_nobody_used(tmp_path):
     state = _state(tmp_path)
     state.close()
-    assert "memory_store" not in state.__dict__
+    assert state.built_memory_store is None
 
 
 async def test_aclose_releases_the_memory_store_too(tmp_path):
     state = _state(tmp_path)
-    store = state.memory_store
+    assert state.memory_store is not None
     await state.aclose()
-    assert "memory_store" not in state.__dict__
-    with pytest.raises(RuntimeError):
-        store.search("anything")
+    assert state.built_memory_store is None
+
+
+def test_memory_store_is_a_topic_folder_with_its_index_outside_it(tmp_path):
+    state = _state(tmp_path)
+    state.memory_store.write("/travel.md", "# travel\n\n## 2026-01-02\nLikes trains.\n")
+    assert (tmp_path / "topics" / "travel.md").is_file()
+    assert state.memory_store.search_passages("trains", 1)[0].path == "/travel.md"
+    assert (tmp_path / "index" / "memory").is_dir()
+    assert [path.name for path in (tmp_path / "topics").iterdir()] == ["travel.md"]
+    state.close()
+
+
+@pytest.mark.parametrize("memory_first", [True, False])
+def test_memory_and_documents_share_one_embedding_client(tmp_path, monkeypatch, memory_first):
+    built = []
+    client = object()
+    monkeypatch.setattr("kokua.registry.context.embedding_client_for", lambda model, **_: built.append(model) or client)
+    state = _state(tmp_path)
+    reads = [lambda: state.memory_store, state.document_stores]
+    for read in reads if memory_first else reversed(reads):
+        read()
+    assert len(built) == 1
+    assert state.memory_store._embedding_client is state.document_store._embedding_client is client
 
 
 def test_tasks_reads_lifecycle_pending_when_a_run_is_asked_for(tmp_path):

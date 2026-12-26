@@ -318,6 +318,16 @@ def test_a_configured_section_for_a_declared_toolset_is_not_reported():
     assert configured_but_undeclared(config, build_registry(config)) == []
 
 
+def test_a_documents_section_is_used_when_only_memory_is_declared():
+    """[documents].embedding_model is the model memory is searched with too."""
+    from kokua.core.agents import configured_but_undeclared
+
+    agents = {"assistant": AgentConfig(available=["memory"])}
+    config = AssistantConfig(agents=agents, entry_agent="assistant", configured_sections=("documents",))
+
+    assert configured_but_undeclared(config, build_registry(config)) == []
+
+
 def test_a_defaulted_section_the_file_never_had_is_not_reported():
     """`toolset_settings` carries a bucket for every declared setting once seeding has run, so a
     section that was only ever defaulted (never in configured_sections) must not be reported even

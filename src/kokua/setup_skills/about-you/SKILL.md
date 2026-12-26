@@ -22,8 +22,9 @@ Work one question at a time. Wait for each answer before asking the next. Say up
    essentials, and with what each of their folders is for if they have named any. This asks the user
    first. The profile is read at the start of every conversation, so keep it short.
 
-3. For anything else they mention (family, projects, preferences, routines), call `store_memory` with one
-   fact per call. Do not put these in the profile.
+3. For anything else they mention (family, projects, preferences, routines), call `remember` with one fact
+   per call, naming its subject ("The user's sister is Ana", not "Sister is Ana"). Put related facts under one
+   topic, such as `family` or `work`. Do not put these in the profile, or save them as documents.
 
 4. Ask which folders hold documents they want Kokua to search. For each one, load the `documents` toolset
    with `load_tools`, then call `add_document_collection` with a short name, the folder path, and a one-line
@@ -38,4 +39,5 @@ Work one question at a time. Wait for each answer before asking the next. Say up
    themselves. The email password is never stored in the file. It is read from the `KOKUA_EMAIL_PASSWORD`
    environment variable.
 
-7. Finish with a two-sentence summary of what you saved and where (profile or memory).
+7. Finish with a two-sentence summary of what you saved and where (the profile, or which memory topics).
+   Say they can open and edit the topic files themselves, in the `topics` folder of Kokua's data directory.

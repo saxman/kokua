@@ -783,6 +783,9 @@ def configured_but_undeclared(config: AssistantConfig, registry: ToolsetRegistry
         for name in config.agents
         for toolset in canonical_names(available_for(config, registry, name), registry)
     }
+    if "memory" in declared:
+        # Topic files are searched with [documents].embedding_model too.
+        declared.add("documents")
     return sorted(name for name in config.configured_sections if name not in declared)
 
 

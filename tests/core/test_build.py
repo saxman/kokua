@@ -26,9 +26,10 @@ from tests.helpers import MockAsyncModelClient, allow_all_gates
 
 
 _MEMORY_TOOL_NAMES = {
-    "store_memory",
-    "search_memories",
-    "list_memories",
+    "remember",
+    "search_topics",
+    "read_topic",
+    "edit_topic",
     "save_document",
     "read_document",
     "edit_document",
@@ -338,7 +339,7 @@ ENTRY_AGENT_TOOLS = {
 # Present because the shipped entry agent declares the `memory` and `documents` toolsets, so they are
 # asserted separately from the rest below.
 STORE_TOOLS = {
-    "aimu make_memory_tools": {"store_memory", "search_memories", "list_memories"},
+    "aimu make_topic_memory_tools": {"remember", "search_topics", "read_topic", "edit_topic"},
     "aimu make_collection_tools": {
         "save_document",
         "read_document",
@@ -718,7 +719,7 @@ def test_memory_stores_are_not_built_until_a_toolset_asks(tmp_path):
     """The laziness is the mechanism, so it is asserted directly: nothing constructs a store on disk
     just because a LiveState exists."""
     state = LiveState(config=_config(tmp_path))
-    assert "memory_store" not in state.__dict__
+    assert state.built_memory_store is None
     assert state.built_document_stores is None
 
 
@@ -857,7 +858,7 @@ def test_make_agent_builder_wires_and_restores(tmp_path):
     agent = build("c1")
     assert agent.tool_approval is not None
     tool_names = {getattr(t, "__name__", None) for t in agent.tools}
-    assert "store_memory" in tool_names
+    assert "remember" in tool_names
     # Messages for this conversation were restored onto the fresh agent's client.
     assert any(m.get("content") == "hello" for m in agent.model_client.messages)
 
