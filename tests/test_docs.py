@@ -176,7 +176,8 @@ def test_catalogue_pages_follow_the_template():
         text = page.read_text()
         rel = page.relative_to(REPO_ROOT)
 
-        headings = [line.strip() for line in text.splitlines() if line.startswith("## ")]
+        prose = re.sub(r"^```.*?^```", "", text, flags=re.DOTALL | re.MULTILINE)  # a capture may show Markdown
+        headings = [line.strip() for line in prose.splitlines() if line.startswith("## ")]
         problem = _template_heading_violation(headings)
         if problem:
             violations.append(f"{rel}: {problem}")

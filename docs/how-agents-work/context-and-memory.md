@@ -44,87 +44,50 @@ model happens to search for resembling what it happened to store.
 ## Watch it
 
 One session, two conversations. A fact is stored, `/new` starts a conversation with no history at
-all, and the fact comes back. Quoted exactly as the terminal printed it ([`qwen3.5:9b` on
-Ollama](get-it-running.md), Kokua commit `934dd02`, the change that added `/new`).
+all, and the fact comes back. This is what the terminal printed, with the startup messages left out
+(`anthropic:claude-opus-5-5`, Kokua commit `97859b5`).
 
 ```text
-[notice] This assistant can author and run Python/shell scripts with full access to this machine (no sandbox), and can connect to remote MCP servers and run whatever tools they expose. Only use it with a model, inputs, and MCP servers you trust.
 > Remember that my favourite colour is teal.
-> 
-[thinking] The user wants me to remember that their favorite color is teal. This is a durable fact about them that I should store in memory using the store_memory function.
-[tool] store_memory(content='My favourite colour is teal.')
-Got it! Teal is your favorite colour. 😊
-/new
-Started a new conversation (46a088). It is empty: nothing earlier is in view.
+[turn 1]
+[tool] memory.remember(topic='preferences', fact="The user's favourite colour is teal.")
+I've saved that your favourite colour is teal.
+[assistant] ended: answered at round 2 of 25
+> /new
+Started a new conversation (a44a95). It is empty: nothing earlier is in view.
 > What is my favourite colour?
-> 
-[thinking] The user is asking about their favourite colour. I should check if this information has been stored in memory before, as that would be the most reliable source for personal preferences like this.
-
-Let me search my memories to see if there's any information about their favourite colour.
-[tool] search_memories(query='favourite colour', n_results=5)
-
-[thinking] Your favorite colour is **teal**.The user asked about their favourite colour, and I found it in memory. My search returned that their favourite colour is teal. Now I can provide the final answer directly without needing any more tools.
-Your favourite colour is teal.
+[turn 1]
+[tool] memory.search_topics(query='favourite colour')
+Your favourite colour is teal. That's from a note in my memory dated 25 December 2026.
+[assistant] ended: answered at round 2 of 25
 ```
 
 **What `/new` does.** It mints an empty session, points the active conversation at it, and
 builds that conversation its own agent: a fresh model client whose message list starts at zero. The
 first conversation is untouched and still there (`/conversations` lists it, `/switch <id>` goes back).
-What is *not* touched is `$KOKUA_HOME/data/memory`. The
-second turn's context is one user message. The teal is somewhere else.
+Nor does it touch `$KOKUA_HOME/data/topics`, where the fact is. The conversation and the memory are different
+files with different lifetimes, and starting a new conversation leaves the other standing.
 
-That separation is not staging arranged for the demonstration. It *is* the mechanism, in the crudest
-possible form: the conversation and the fact store are different files with different lifetimes, and
-starting a new conversation leaves the other standing.
+The second conversation's messages held one user message and nothing about a colour. What the model did have was
+its system message, which names the topics there are, `preferences` among them. It called
+`search_topics(query='favourite colour')` and read the answer, and its date, out of the result.
 
-The second turn's reasoning shows where the answer came from. The model
-does not answer from what it can see; it says it should check, calls `search_memories(query='favourite
-colour', n_results=5)`, and reads the answer out of the result. Its context contained one user message
-and nothing else. Everything else came back through a tool.
-
-Where the fact went, in a further run of the same first prompt against a fresh `$KOKUA_HOME`,
-followed by a plain shell session against that same directory. The stored sentence reads differently
-from the one above because the model writes it afresh each time, which is itself the judgment this page
-describes. The parenthesised paragraph in the middle is the capture author's annotation, not terminal
-output; everything else is:
+Where the fact went, from a shell in the same `$KOKUA_HOME`:
 
 ```text
-[notice] This assistant can author and run Python/shell scripts with full access to this machine (no sandbox), and can connect to remote MCP servers and run whatever tools they expose. Only use it with a model, inputs, and MCP servers you trust.
-> Remember that my favourite colour is teal.
->
-[thinking] The user wants me to remember that their favorite color is teal. This is a personal preference worth remembering using store_memory.
-[tool] store_memory(content="User's favorite colour is teal.")
-Got it! I've remembered that your favourite colour is teal. 🟦
+$ ls "$KOKUA_HOME/data/topics"
+preferences.md
 
-$ find "$KOKUA_HOME/data/memory" -maxdepth 2
-/tmp/kokua-docs-home/data/memory
-/tmp/kokua-docs-home/data/memory/chroma.sqlite3
-/tmp/kokua-docs-home/data/memory/3402d950-ecf0-466c-9dea-6241cc59388b
-/tmp/kokua-docs-home/data/memory/3402d950-ecf0-466c-9dea-6241cc59388b/data_level0.bin
-/tmp/kokua-docs-home/data/memory/3402d950-ecf0-466c-9dea-6241cc59388b/length.bin
-/tmp/kokua-docs-home/data/memory/3402d950-ecf0-466c-9dea-6241cc59388b/link_lists.bin
-/tmp/kokua-docs-home/data/memory/3402d950-ecf0-466c-9dea-6241cc59388b/header.bin
+$ cat "$KOKUA_HOME/data/topics/preferences.md"
+# preferences
 
-$ cat "$KOKUA_HOME/data/memory/chroma.sqlite3"
-SQLite format 3
-(binary; not readable with cat: this is a Chroma vector store, not a plain text file. It is one
-SQLite database of metadata plus an HNSW index directory of raw float vectors, per collection.
-The store_memory call above created the numbered directory and wrote a new row for the fact.)
-
-$ sqlite3 "$KOKUA_HOME/data/memory/chroma.sqlite3" \
-    "SELECT * FROM embedding_metadata WHERE string_value LIKE '%teal%';"
-1|chroma:document|User's favorite colour is teal.|||
-
-$ sqlite3 "$KOKUA_HOME/data/memory/chroma.sqlite3" \
-    "SELECT * FROM embedding_fulltext_search_content;"
-1|User's favorite colour is teal.
+## 2026-12-25
+The user's favourite colour is teal.
 ```
 
-`cat` fails because the fact is not in a text file. `$KOKUA_HOME/data/memory` is a Chroma vector store:
-one SQLite database holding the text and its metadata, plus a directory per collection of raw
-HNSW index binaries, which is what makes a similarity search fast. The `store_memory` call created that
-numbered directory; the two `sqlite3` queries pull the stored string back out, byte for byte as the
-model wrote it.
+The whole memory is that file. The model chose the topic name and worded the sentence, which is the judgment this
+page describes, and Kokua added the date. Change `teal` to `green` in an editor and the next search returns green.
+The search index lives apart from it, in `$KOKUA_HOME/data/index/memory`, and can be deleted and rebuilt.
 
 In the web UI the context itself is one click away. After each model call a small **ⓘ button**
 appears on that round's output when you point at it. A round is one request and the one response it got. Clicking the button
