@@ -20,13 +20,6 @@ from tests.channels import AlertCapturingChannel
 from tests.helpers import MockAsyncModelClient
 
 
-class _OneVector:
-    """Embeds everything alike. Chroma's own model would load onnxruntime, which can abort Python as it exits."""
-
-    def embed(self, texts, **_):
-        return [[1.0, 0.0] for _ in texts]
-
-
 def _config(tmp_path, *facts, available=("memory",)) -> AssistantConfig:
     """A config whose old store holds *facts*."""
     config = AssistantConfig(
@@ -36,9 +29,10 @@ def _config(tmp_path, *facts, available=("memory",)) -> AssistantConfig:
         default_confirm=[],
         default_review=[],
     )
-    old = SemanticMemoryStore(persist_path=str(config.memory_path), embedding_client=_OneVector())
-    for fact in facts:
-        old.store(fact)
+    old = SemanticMemoryStore(persist_path=str(config.memory_path))
+    for number, fact in enumerate(facts):
+        # With its vector given, since Chroma's own model would load onnxruntime, which can abort Python as it exits.
+        old._collection.add(ids=[str(number)], documents=[fact], embeddings=[[1.0, 0.0]])
     old.close()
     return config
 
