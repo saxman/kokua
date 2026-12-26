@@ -1732,12 +1732,13 @@ application's own state, here the set of conversations, only at a point where do
   that every turn pays for it in tokens; a stable prefix like this is a good fit for the provider's prompt
   caching where it is offered, which makes repeated tokens cheaper but not free. So the profile holds only
   essentials.</li>
-<li><strong>Memory</strong> holds everything else. It is retrieved: the model searches it when it thinks to, and gets back
-  the best few matches. Nothing costs a token until it is fetched, and nothing is guaranteed to be fetched.</li>
+<li><strong>Memory</strong> holds everything else, in one Markdown file per topic under <code>data/topics/</code>. It is retrieved: the
+  system message carries only the topic names, and the model searches or reads a topic when it thinks to. A
+  fact costs no tokens until it is fetched, and nothing is guaranteed to be fetched.</li>
 </ul>
-<p><code>update_profile</code> asks first in the shipped config, because its text lands in every later prompt. The
-built-in default policy does not name it, so a config without the entry gets the startup warning described
-below. A write updates the live agent's
+<p><code>update_profile</code> asks first in the shipped config, because its text lands in every later prompt, and so does
+<code>edit_topic</code>, because it can erase a memory for good. The built-in default policy names neither, so a config
+without the entries gets the startup warning described below. A write updates the live agent's
 system message in place, so the next turn sees it; other conversations see it when their agent is next
 built.</p>
 <h2 id="a-collection-is-a-capability-gated-and-on-the-floor">A collection is a capability, gated and on the floor<a class="headerlink" href="#a-collection-is-a-capability-gated-and-on-the-floor" title="Permanent link">&para;</a></h2>

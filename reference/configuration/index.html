@@ -1862,6 +1862,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#memory" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Memory
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-profile" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3001,6 +3012,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#memory" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Memory
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-profile" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3268,7 +3290,7 @@ assistant, because the shipped <code>security.*</code> pattern was the only thin
 </tr>
 <tr>
 <td><code>documents.embedding_model</code></td>
-<td>lets the assistant point the model that embeds your document collections at a remote endpoint, which would receive every passage of every collection at the next restart's indexing</td>
+<td>lets the assistant point the model that embeds your document collections at a remote endpoint, which would receive every passage of every collection, and every remembered fact, at the next restart's indexing</td>
 </tr>
 </tbody>
 </table>
@@ -3636,12 +3658,13 @@ worker (see <a href="#capabilities"><code>[capabilities]</code></a>) always uses
 </span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="w">    </span><span class="s2">"mcp.add_mcp_server"</span><span class="p">,</span>
 </span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="w">    </span><span class="s2">"config.update_config"</span><span class="p">,</span>
 </span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="w">    </span><span class="s2">"profile.update_profile"</span><span class="p">,</span>
-</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="w">    </span><span class="s2">"documents.save_document"</span><span class="p">,</span>
-</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="w">    </span><span class="s2">"documents.edit_document"</span><span class="p">,</span>
-</span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="w">    </span><span class="s2">"documents.add_document_collection"</span><span class="p">,</span>
-</span><span id="__span-8-10"><a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a><span class="w">    </span><span class="s2">"lifecycle"</span><span class="p">,</span>
-</span><span id="__span-8-11"><a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a><span class="p">]</span>
-</span><span id="__span-8-12"><a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a><span class="n">review</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"compute.run_command"</span><span class="p">,</span><span class="w"> </span><span class="s2">"compute.execute_python"</span><span class="p">,</span><span class="w"> </span><span class="s2">"fs_write"</span><span class="p">]</span>
+</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="w">    </span><span class="s2">"memory.edit_topic"</span><span class="p">,</span>
+</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="w">    </span><span class="s2">"documents.save_document"</span><span class="p">,</span>
+</span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="w">    </span><span class="s2">"documents.edit_document"</span><span class="p">,</span>
+</span><span id="__span-8-10"><a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a><span class="w">    </span><span class="s2">"documents.add_document_collection"</span><span class="p">,</span>
+</span><span id="__span-8-11"><a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a><span class="w">    </span><span class="s2">"lifecycle"</span><span class="p">,</span>
+</span><span id="__span-8-12"><a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a><span class="p">]</span>
+</span><span id="__span-8-13"><a id="__codelineno-8-13" name="__codelineno-8-13" href="#__codelineno-8-13"></a><span class="n">review</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"compute.run_command"</span><span class="p">,</span><span class="w"> </span><span class="s2">"compute.execute_python"</span><span class="p">,</span><span class="w"> </span><span class="s2">"fs_write"</span><span class="p">]</span>
 </span></code></pre></div>
 <table>
 <thead>
@@ -3669,10 +3692,10 @@ worker (see <a href="#capabilities"><code>[capabilities]</code></a>) always uses
 </table>
 <p>The block above is what <code>config.example.toml</code> ships. A config that sets neither key gets the code
 default instead: nine entries, all in <code>confirm</code> (the six <code>confirm</code> entries above other than
-<code>profile.update_profile</code> and <code>lifecycle</code>, plus <code>compute.execute_python</code>, <code>compute.run_command</code>, and
-<code>fs_write</code>), and an empty <code>review</code>. The code default names neither <code>profile</code> nor <code>lifecycle</code>, because it
+<code>profile.update_profile</code>, <code>memory.edit_topic</code>, and <code>lifecycle</code>, plus <code>compute.execute_python</code>, <code>compute.run_command</code>, and
+<code>fs_write</code>), and an empty <code>review</code>. The code default names none of <code>profile</code>, <code>memory</code>, and <code>lifecycle</code>, because it
 must fit a config whose agents do not declare those toolsets, so an entry agent holding one of them under
-that default calls it without asking (for <code>profile</code>, startup raises a notice saying so). Writing the table
+that default calls it without asking (for <code>profile</code> and <code>memory</code>, startup raises a notice saying so). Writing the table
 replaces the code default whole, never per entry, so to gate one of them, write all nine default entries
 into <code>confirm</code> along with it; a <code>confirm</code> naming only <code>"profile.update_profile"</code> would stop asking before
 <code>update_config</code>, <code>fs_write</code>, and the rest. An entry
@@ -3703,7 +3726,10 @@ and <code>mcp.add_mcp_server</code> each install something that will run later, 
 <code>documents.edit_document</code> change a file in a folder that may be your own vault,
 <code>documents.add_document_collection</code> makes a folder readable, and
 <code>profile.update_profile</code> writes text into the system message of every later turn, so a poisoned page the
-assistant read could otherwise plant instructions that outlive the conversation. <code>lifecycle</code>
+assistant read could otherwise plant instructions that outlive the conversation. <code>memory.edit_topic</code>
+changes or removes what is remembered about you, with no undo; <code>remember</code>, which only adds, does not ask. An
+entry naming one of the tools memory had before topic files (<code>memory.store_memory</code> and the like) stops
+startup, and the error names the tool that replaced it. <code>lifecycle</code>
 applies whatever <code>config.toml</code> says when the request runs, and the prompt does not show the file. Being in
 <code>confirm</code> is also what keeps a scheduled task from reloading or restarting. The gate decides by tool
 name, so it cannot tell a write to Kokua's own <code>kokua</code> collection from one to a vault you marked
@@ -4537,15 +4563,17 @@ Locked by default.</p>
 </span><span id="__span-19-4"><a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a>    sessions.json        conversations
 </span><span id="__span-19-5"><a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a>    task_runs.json       each scheduled task's last 20 runs, for get_task_runs
 </span><span id="__span-19-6"><a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a>    profile.md           your profile, embedded in every turn (see `profile` below)
-</span><span id="__span-19-7"><a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a>    memory/              the memory store
-</span><span id="__span-19-8"><a id="__codelineno-19-8" name="__codelineno-19-8" href="#__codelineno-19-8"></a>    documents/           the built-in `kokua` document collection
-</span><span id="__span-19-9"><a id="__codelineno-19-9" name="__codelineno-19-9" href="#__codelineno-19-9"></a>    index/&lt;collection&gt;/  each document collection's search index, a cache rebuilt from the folder
-</span><span id="__span-19-10"><a id="__codelineno-19-10" name="__codelineno-19-10" href="#__codelineno-19-10"></a>    skills/              installed skills
-</span><span id="__span-19-11"><a id="__codelineno-19-11" name="__codelineno-19-11" href="#__codelineno-19-11"></a>    images/              uploaded and generated images, served at /images
-</span><span id="__span-19-12"><a id="__codelineno-19-12" name="__codelineno-19-12" href="#__codelineno-19-12"></a>    attachments/         documents attached to a message, served at /attachments
-</span><span id="__span-19-13"><a id="__codelineno-19-13" name="__codelineno-19-13" href="#__codelineno-19-13"></a>    payloads/            oversized sub-agent tool responses, served at /payloads
-</span><span id="__span-19-14"><a id="__codelineno-19-14" name="__codelineno-19-14" href="#__codelineno-19-14"></a>    downloads/           generated artifacts (PDFs, exported conversation Markdown), served at /download
-</span><span id="__span-19-15"><a id="__codelineno-19-15" name="__codelineno-19-15" href="#__codelineno-19-15"></a>    logs/kokua.log       the rotating diagnostic log
+</span><span id="__span-19-7"><a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a>    topics/              what `memory` remembers, one Markdown file per topic (see [Memory](#memory))
+</span><span id="__span-19-8"><a id="__codelineno-19-8" name="__codelineno-19-8" href="#__codelineno-19-8"></a>    memory/              the memory store from before topic files, read once to import it
+</span><span id="__span-19-9"><a id="__codelineno-19-9" name="__codelineno-19-9" href="#__codelineno-19-9"></a>    documents/           the built-in `kokua` document collection
+</span><span id="__span-19-10"><a id="__codelineno-19-10" name="__codelineno-19-10" href="#__codelineno-19-10"></a>    index/&lt;collection&gt;/  each document collection's search index, a cache rebuilt from the folder
+</span><span id="__span-19-11"><a id="__codelineno-19-11" name="__codelineno-19-11" href="#__codelineno-19-11"></a>    index/memory/        the topic files' search index, likewise
+</span><span id="__span-19-12"><a id="__codelineno-19-12" name="__codelineno-19-12" href="#__codelineno-19-12"></a>    skills/              installed skills
+</span><span id="__span-19-13"><a id="__codelineno-19-13" name="__codelineno-19-13" href="#__codelineno-19-13"></a>    images/              uploaded and generated images, served at /images
+</span><span id="__span-19-14"><a id="__codelineno-19-14" name="__codelineno-19-14" href="#__codelineno-19-14"></a>    attachments/         documents attached to a message, served at /attachments
+</span><span id="__span-19-15"><a id="__codelineno-19-15" name="__codelineno-19-15" href="#__codelineno-19-15"></a>    payloads/            oversized sub-agent tool responses, served at /payloads
+</span><span id="__span-19-16"><a id="__codelineno-19-16" name="__codelineno-19-16" href="#__codelineno-19-16"></a>    downloads/           generated artifacts (PDFs, exported conversation Markdown), served at /download
+</span><span id="__span-19-17"><a id="__codelineno-19-17" name="__codelineno-19-17" href="#__codelineno-19-17"></a>    logs/kokua.log       the rotating diagnostic log
 </span></code></pre></div>
 <p>Process-level: a <code>/reload</code> keeps the running value, and only <code>/restart</code> applies a new one, writing its
 outcome note to the new location.</p>
@@ -4863,7 +4891,7 @@ the shipped list locks only two toolset keys, <code>compute.command_env_passthro
 token already writes. Scope the token, a fine-grained GitHub PAT with <code>contents: write</code>, to the backup
 repository alone.</p>
 <p>The repository must be private. Kokua checks before it ever pushes and refuses to back up into a public
-one. A backup copies <code>config.toml</code>, the memory store, saved documents, authored skills, and the
+one. A backup copies <code>config.toml</code>, the memory topics, saved documents, authored skills, and the
 conversation transcripts, as a single git commit.</p>
 <h2 id="compute"><code>[compute]</code><a class="headerlink" href="#compute" title="Permanent link">&para;</a></h2>
 <p>Declared by the <code>compute</code> toolset: an agent's <code>available</code> must list <code>compute</code> to get <code>calculate</code>,
@@ -4918,8 +4946,9 @@ alongside threads. Neither tool confines the filesystem, the network, or process
 runs as you, reads what you can read, and can signal Kokua's own process. The approval gate is the
 control; reach for a container if you need containment.</p>
 <h2 id="documents"><code>[documents]</code><a class="headerlink" href="#documents" title="Permanent link">&para;</a></h2>
-<p>Declared by the <code>documents</code> toolset, so read only when some agent declares <code>documents</code> or one of its
-parts. Both keys are startup-only: they decide how every collection's index is built.</p>
+<p>Declared by the <code>documents</code> toolset. Read when some agent declares <code>documents</code> or one of its parts, and
+<code>embedding_model</code> also when one declares <code>memory</code>, whose topic files are searched with the same model. Both keys
+are startup-only: they decide how every index is built.</p>
 <table>
 <thead>
 <tr>
@@ -4936,7 +4965,7 @@ parts. Both keys are startup-only: they decide how every collection's index is b
 <td>string</td>
 <td><code>"hf:BAAI/bge-base-en-v1.5"</code></td>
 <td>no</td>
-<td>the embedding model every collection's index uses for semantic search; <code>""</code> for keyword search only</td>
+<td>the embedding model every collection's index, and the memory topics' index, uses for semantic search; <code>""</code> for keyword search only</td>
 </tr>
 <tr>
 <td><code>rerank</code></td>
@@ -4956,14 +4985,14 @@ runs locally: nothing is fetched at startup, and the first search downloads the 
 while indexing begins in the background, so early searches say their results may be incomplete. Set it to
 <code>""</code> to search by keyword alone: no model, no download, and no vectors. The model's libraries also load on
 the first search, so the first search can take noticeably longer (seconds for an
-<code>hf:</code> model). A string naming no provider fails when the documents toolset is first built. Any other
+<code>hf:</code> model). A string naming no provider fails when the <code>memory</code> or <code>documents</code> toolset is first built. Any other
 string AIMU cannot build as an embedding model (an unknown provider, a missing <code>[hf]</code> extra) is found
 on the first search instead: search runs by keyword, one alert names the value and both fixes, and the
 build is not retried. One AIMU can build but not load (the download fails, say) also leaves keyword
 search working, and each search says so in its result.
-Changing it re-embeds every collection on the next search.</p>
+Changing it re-embeds every collection, and the memory topics, on the next search.</p>
 <p>A remote embedding model (AIMU accepts <code>openai:</code> ones) reads every passage of every collection while it
-indexes, not just what a search returns, which is why this key is locked by default in
+indexes, and everything <code>memory</code> holds about you, not just what a search returns, which is why this key is locked by default in
 <a href="#locked_config_keys"><code>locked_config_keys</code></a>: <code>update_config</code> refuses it, so only a hand-edit changes
 where your collections are embedded. A <code>config.toml</code> scaffolded before that lock writes the list out in
 full, so add <code>"documents.embedding_model"</code> to it. <a href="../../explanation/retrieval/#privacy">Retrieval</a> covers
@@ -5094,6 +5123,30 @@ named after a toolset is how <em>any</em> toolset ships its settings, including 
   section no installed toolset owns at all is the ordinary unknown-key error.</li>
 </ul>
 <p>Writing one is covered in <a href="../../how-to/set-up-toolsets/">set up a toolset</a>.</p>
+<h2 id="memory">Memory<a class="headerlink" href="#memory" title="Permanent link">&para;</a></h2>
+<p>The <code>memory</code> toolset keeps <code>$KOKUA_HOME/data/topics/</code>, one Markdown file per topic. It has no section of its own;
+its search uses <a href="#documents"><code>[documents].embedding_model</code></a>. Each fact is a section headed by the day it was last
+written:</p>
+<div class="language-markdown highlight"><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="gh"># travel</span>
+</span><span id="__span-24-2"><a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a>
+</span><span id="__span-24-3"><a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a><span class="gu">## 2026-12-25</span>
+</span><span id="__span-24-4"><a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a>The user prefers trains to flights for trips under five hours.
+</span></code></pre></div>
+<p>You may open, edit, rename, or delete these files, and the change shows up in the next search. Text you write
+outside a dated section is left alone. An agent that declares <code>memory</code> holds <code>remember</code>, <code>search_topics</code>,
+<code>read_topic</code>, and <code>edit_topic</code>, and its system message lists up to 40 topic names, read when the agent is built.
+<code>remember</code> only adds and does not ask. <code>edit_topic</code> changes or removes an entry, with no undo, and the shipped
+config gates it as <code>memory.edit_topic</code>; when an agent holds <code>memory</code> and its policy names none of <code>memory</code>,
+<code>memory.*</code>, or <code>memory.edit_topic</code>, startup raises a notice naming the table to add the entry to. Other tools can
+write the files too, as they can the profile, and that gate does not cover them.</p>
+<p><strong>Coming from a version that kept memories in <code>data/memory/</code>:</strong> the first start copies each distinct one into
+<code>data/topics/imported.md</code> (<code>imported-2.md</code> if you already have a topic called that), under <code>## Undated</code>, and tells
+you. <code>data/memory-import.json</code> records that the import is done, so sorting or deleting the entries does not bring
+them back. Ask the assistant to sort them into topics, or do it yourself. <code>data/memory/</code> is not changed: a fact you
+later remove from a topic is still in there until you delete that folder, which nothing reads again.</p>
+<p>Memory did not use <code>[documents].embedding_model</code> before topic files. If yours names a remote service, that service
+receives what is remembered from the first search on, and the notice says so. If it is the default, an install
+that only used memory now downloads that model (about 440 MB) on its first search. <code>""</code> avoids both.</p>
 <h2 id="the-profile">The profile<a class="headerlink" href="#the-profile" title="Permanent link">&para;</a></h2>
 <p>The <code>profile</code> toolset keeps <code>$KOKUA_HOME/data/profile.md</code>, a short file of what the user wants the
 assistant to always know (name, timezone, how they like answers). It has no section and no keys: the file
@@ -5115,7 +5168,8 @@ It is a notice, not an error: an ungated profile is a choice a policy may make.<
 <code>available = "all"</code> leaves it out on a worker. A worker's write would update the file but never the entry
 agent's system message. If <code>profile</code> is deferred (not <code>resident</code>), a write is saved but this conversation keeps
 the text it loaded until its agent is rebuilt (for example by <code>/reload</code>), and the reply says so; other
-conversations see the new text when their agent is next built.
+conversations see the new text when their agent is next built. A deferred profile is also missing from every turn
+that has not loaded the toolset, so startup and <code>kokua config check</code> say so when there is a profile to miss.
 The tag marking the end of the <code>&lt;profile&gt;</code> block is a convention the model reads, not a boundary: a literal
 <code>&lt;/profile&gt;</code> in the text is rewritten as <code>&lt;/ profile&gt;</code> when it is embedded. Other tools can write the file too
 (<code>fs_write.write_file</code>, <code>compute.execute_python</code>, <code>compute.run_command</code>), and none of them goes through
@@ -5223,10 +5277,10 @@ report names any key you changed in the file that a flag overrides.</p>
 </tbody>
 </table>
 <p>Introspection, which exits without running the assistant:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>kokua<span class="w"> </span>--list-frontends<span class="w">    </span><span class="c1"># installed front ends</span>
-</span><span id="__span-24-2"><a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a>kokua<span class="w"> </span>--list-toolsets<span class="w">     </span><span class="c1"># every name an available list may use, grouped by provider</span>
-</span><span id="__span-24-3"><a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a>kokua<span class="w"> </span>agents<span class="w">              </span><span class="c1"># each declared agent's availability, residency, and approval lists, from the config alone</span>
-</span><span id="__span-24-4"><a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a>kokua<span class="w"> </span>config<span class="w"> </span>check<span class="w">        </span><span class="c1"># whether this file is valid, and where it is behind the shipped defaults</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>kokua<span class="w"> </span>--list-frontends<span class="w">    </span><span class="c1"># installed front ends</span>
+</span><span id="__span-25-2"><a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a>kokua<span class="w"> </span>--list-toolsets<span class="w">     </span><span class="c1"># every name an available list may use, grouped by provider</span>
+</span><span id="__span-25-3"><a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a>kokua<span class="w"> </span>agents<span class="w">              </span><span class="c1"># each declared agent's availability, residency, and approval lists, from the config alone</span>
+</span><span id="__span-25-4"><a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a>kokua<span class="w"> </span>config<span class="w"> </span>check<span class="w">        </span><span class="c1"># whether this file is valid, and where it is behind the shipped defaults</span>
 </span></code></pre></div>
 <h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
 <ul>

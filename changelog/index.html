@@ -2299,13 +2299,36 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 <h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>Memory is now Markdown files you can open and edit, one per topic.</strong> The <code>memory</code> toolset stores each fact as
+  a dated entry in <code>data/topics/&lt;topic&gt;.md</code>, where it used to add to a vector database nobody could read or
+  correct. Its tools are <code>remember</code>, <code>search_topics</code>, <code>read_topic</code>, and <code>edit_topic</code>; <code>store_memory</code>,
+  <code>search_memories</code>, and <code>list_memories</code> are gone. A changed fact is corrected in place, so the old one stops
+  coming back beside it, and the assistant's instructions name the topics there are (up to 40), so it knows what
+  it can look up. Search matches words and meaning with <code>[documents].embedding_model</code>, the model document
+  collections use, and <code>github_backup</code> copies <code>data/topics</code>. That is new for memory: if the key names a remote
+  service, the service now receives what is remembered (the import notice says so), and with the default an install
+  that never searched documents downloads the model, about 440 MB, on the first memory search. <code>""</code> avoids both.</li>
+<li><strong>Old memories are carried over on the first start.</strong> Every distinct memory in <code>data/memory</code> is copied to
+  <code>data/topics/imported.md</code>, before the first agent is built, and one notice says so. <code>data/memory</code> is left as it
+  was, still holding every old fact, until you delete it. The notice repeats at each start until it has been shown.
+  It also names any old memory tool your <code>config.toml</code> still mentions, and an installed <code>about-you</code>
+  skill that still uses one. If the import fails, the notice gives the error and the next start tries again.</li>
+<li><strong><code>memory.edit_topic</code> asks before it runs in a new config</strong>, because it can erase what is remembered and there is
+  no undo. A <code>config.toml</code> written earlier does not name it, so startup and <code>kokua config check</code> say so and give
+  the line to add. A scheduled task cannot make such an edit, since a gated call is denied when nobody is there
+  to ask. An approval entry naming one of the old memory tools stops startup, naming the replacement.</li>
+<li><strong>Startup and <code>kokua config check</code> say when your profile is not in context.</strong> An agent that lists <code>profile</code> in
+  <code>available</code> but not in its <code>resident</code> list sees the profile only after loading the toolset, though the
+  toolset's description promises it is always there. This does not change the check's exit code.</li>
+<li><strong>Requires <a href="https://github.com/saxman/aimu">AIMU</a> 0.49.0 or newer.</strong> Today the floor is <strong>0.49.0</strong>, for
+  <code>make_topic_memory_tools</code>. An older AIMU fails at import, so the preflight's probe stays on <code>SemanticMemoryStore.close</code>.</li>
 <li><strong>A turn's cost record and the export show prompt-cache use.</strong> When a provider reports them, the tokens read
   from and written to its cache are stored with the turn and printed inside the input figure:
   <code>3,205 in (3,000 read from cache, 200 written to cache) / 10 out tokens</code>. Turns recorded earlier are unchanged.</li>
 <li><strong>Prompt caching is on for Anthropic models.</strong> The client <code>build_model_client</code> makes for an <code>anthropic:</code>
   model now passes <code>cache_prompt=True</code>, so the system prompt and tool definitions resent on every round are
-  read from Anthropic's cache. Other providers' clients are built as before. On AIMU 0.48.0 a turn's recorded
-  input tokens leave out the cached ones; later AIMU versions count them.</li>
+  read from Anthropic's cache. Other providers' clients are built as before. A turn's recorded input
+  tokens count the cached ones too.</li>
 <li><strong>An error report keeps up to 600 characters, not 300.</strong> A scheduled task's failure alert and a turn's
   "the request failed" message cut the error at 300 characters, which dropped the second of the two fixes
   AIMU's <code>TruncatedTurnError</code> now names (shorten the conversation, advertise fewer tools, or raise
@@ -2453,9 +2476,9 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
   in a factory tier. No behavior changes: workers keep the <code>subagent-&lt;type&gt;</code> names their cards and
   transcripts key on. New: <code>build_worker</code>, <code>aimu_spec</code>, <code>make_worker_spawn_tool</code> in <code>kokua.core.agents</code>.</p>
 </li>
-<li><strong>Requires <a href="https://github.com/saxman/aimu">AIMU</a> 0.48.0 or newer.</strong> Today the floor is <strong>0.48.0</strong>, for
+<li><strong>Requires <a href="https://github.com/saxman/aimu">AIMU</a> 0.48.0.</strong> That release added
   <code>make_async_subagent_tool(timeout=...)</code>, which gives every worker's client <code>[assistant].request_timeout_seconds</code>
-  (see the first entry above); 0.47.0 brought the <code>build_agent=</code> the above builds through. An older AIMU fails
+  (see its entry above); 0.47.0 brought the <code>build_agent=</code> the above builds through. An older AIMU fails
   loudly (a <code>TypeError</code> for the unknown argument while a conversation's agent is wired), so the preflight's probe
   stays on <code>SemanticMemoryStore.close</code>; <code>tests/test_aimu_compat.py</code> pins that builder mode refuses the spec
   keys Kokua stopped sending, and that the timeout reaches the client a builder receives.</li>

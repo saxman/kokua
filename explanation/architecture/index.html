@@ -2589,61 +2589,63 @@ questions (which providers, which tools, which models support vision) are answer
 </span><span id="__span-0-29"><a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>              inline in assistant._serve_channel; a workflow's own command (e.g. /plan) dispatches
 </span><span id="__span-0-30"><a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>              through self._workflows, built from the toolset registry
 </span><span id="__span-0-31"><a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>    diagnostics.py       the /diag report
-</span><span id="__span-0-32"><a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>    conversation_commands.py  what /new, /conversations, and /switch print
-</span><span id="__span-0-33"><a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>    lifecycle.py         reload and restart: the check that opens nothing (prepare), the change report,
-</span><span id="__span-0-34"><a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>                          the front-end seam (LifecycleHost, RequestHolder), and carry_out, which both
-</span><span id="__span-0-35"><a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>                          front ends call once the assistant has drained (explanation/lifecycle.md)
-</span><span id="__span-0-36"><a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>    lifecycle_commands.py  what /reload and /restart accept, and every sentence a reload or restart reports
-</span><span id="__span-0-37"><a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>    lifecycle_runner.py  LifecycleRunner: the pending reload or restart, the drain, the note the next
-</span><span id="__span-0-38"><a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>                          assistant delivers
-</span><span id="__span-0-39"><a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>    build.py             free functions that assemble a model client and wire one declared agent
-</span><span id="__span-0-40"><a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>    agents.py            assembles the registry from every provider; resolves, validates, and
-</span><span id="__span-0-41"><a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>                         prompts one declared agent, and builds its delegation tool
-</span><span id="__span-0-42"><a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>    subagents.py         SubagentReporter: sub-agent activity as display frames + recorded events
-</span><span id="__span-0-43"><a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a>    agent_registry.py    per-conversation agent cache with LRU eviction and pinning
-</span><span id="__span-0-44"><a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a>    background.py        BackgroundWorkers: sub-agents that outlive their turn, the outcome each hands back,
-</span><span id="__span-0-45"><a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>                         and what is owed when no turn read it
-</span><span id="__span-0-46"><a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a>    turn_gate.py         writer-preferring readers-writer gate
-</span><span id="__span-0-47"><a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a>    turn_registry.py     in-flight turn bookkeeping
-</span><span id="__span-0-48"><a id="__codelineno-0-48" name="__codelineno-0-48" href="#__codelineno-0-48"></a>    messages.py          transcript helpers: text extraction, the placeholder title, image compaction
-</span><span id="__span-0-49"><a id="__codelineno-0-49" name="__codelineno-0-49" href="#__codelineno-0-49"></a>    titles.py            conversation titles: the context-free model calls, and TitleWriter, which runs
-</span><span id="__span-0-50"><a id="__codelineno-0-50" name="__codelineno-0-50" href="#__codelineno-0-50"></a>                          them and a rename in background tasks outside every turn
-</span><span id="__span-0-51"><a id="__codelineno-0-51" name="__codelineno-0-51" href="#__codelineno-0-51"></a>    frames.py            FrameSender: alerts and sidebar redraws from any thread; the collection list's records
-</span><span id="__span-0-52"><a id="__codelineno-0-52" name="__codelineno-0-52" href="#__codelineno-0-52"></a>    errors.py            describe_error: root-cause extraction for user-facing messages
-</span><span id="__span-0-53"><a id="__codelineno-0-53" name="__codelineno-0-53" href="#__codelineno-0-53"></a>    metrics.py           TurnMetrics + record_event: what a turn cost, accumulated from AIMU's
-</span><span id="__span-0-54"><a id="__codelineno-0-54" name="__codelineno-0-54" href="#__codelineno-0-54"></a>                          ModelTurnFinished events into calls/tokens/seconds
-</span><span id="__span-0-55"><a id="__codelineno-0-55" name="__codelineno-0-55" href="#__codelineno-0-55"></a>
-</span><span id="__span-0-56"><a id="__codelineno-0-56" name="__codelineno-0-56" href="#__codelineno-0-56"></a>  config/        settings: the schema, the file, the writers
-</span><span id="__span-0-57"><a id="__codelineno-0-57" name="__codelineno-0-57" href="#__codelineno-0-57"></a>    schema.py      AssistantConfig, AgentConfig, MCPServerConfig, the default prompt
-</span><span id="__span-0-58"><a id="__codelineno-0-58" name="__codelineno-0-58" href="#__codelineno-0-58"></a>    paths.py       the three locations that must resolve before config.toml can be read
-</span><span id="__span-0-59"><a id="__codelineno-0-59" name="__codelineno-0-59" href="#__codelineno-0-59"></a>    file.py        TOML discovery, parsing, schema validation
-</span><span id="__span-0-60"><a id="__codelineno-0-60" name="__codelineno-0-60" href="#__codelineno-0-60"></a>    store.py       comment-preserving tomlkit writes, the write policy, and apply_setting
-</span><span id="__span-0-61"><a id="__codelineno-0-61" name="__codelineno-0-61" href="#__codelineno-0-61"></a>    table.py       SettingsTable, built from CORE_RUNTIME_SETTINGS plus every toolset's declared hot
-</span><span id="__span-0-62"><a id="__codelineno-0-62" name="__codelineno-0-62" href="#__codelineno-0-62"></a>                   settings: the one declaration of what is changeable at runtime
-</span><span id="__span-0-63"><a id="__codelineno-0-63" name="__codelineno-0-63" href="#__codelineno-0-63"></a>    settings_sources.py  joins a toolset's declared settings into the table; the one module under
-</span><span id="__span-0-64"><a id="__codelineno-0-64" name="__codelineno-0-64" href="#__codelineno-0-64"></a>                   config/ that imports upward, so the rest of the layer stays at the bottom
-</span><span id="__span-0-65"><a id="__codelineno-0-65" name="__codelineno-0-65" href="#__codelineno-0-65"></a>
-</span><span id="__span-0-66"><a id="__codelineno-0-66" name="__codelineno-0-66" href="#__codelineno-0-66"></a>  workflows/     protocol.py (Workflow, WorkflowContext, WorkflowResult, is_rich), critics.py (the
-</span><span id="__span-0-67"><a id="__codelineno-0-67" name="__codelineno-0-67" href="#__codelineno-0-67"></a>                 shared context-free reviewer), planning/ (runner.py's PlanningWorkflow, prompts.py,
-</span><span id="__span-0-68"><a id="__codelineno-0-68" name="__codelineno-0-68" href="#__codelineno-0-68"></a>                 critics.py's thin wrappers over the shared reviewer)
-</span><span id="__span-0-69"><a id="__codelineno-0-69" name="__codelineno-0-69" href="#__codelineno-0-69"></a>  mcp/           servers.py (connect, attach, reconnect, runtime add/remove), auth.py (ChatOAuth)
-</span><span id="__span-0-70"><a id="__codelineno-0-70" name="__codelineno-0-70" href="#__codelineno-0-70"></a>  scheduling/    recurrence.py (pure schedule math), tasks.py (TaskService, over the `[scheduling.task.*]`
-</span><span id="__span-0-71"><a id="__codelineno-0-71" name="__codelineno-0-71" href="#__codelineno-0-71"></a>                 tables in config.toml), history.py (each task's recent runs, in data/task_runs.json)
-</span><span id="__span-0-72"><a id="__codelineno-0-72" name="__codelineno-0-72" href="#__codelineno-0-72"></a>  channels/      ui.py (ChannelUI), protocol.py (RichChannel), cli.py, web.py
-</span><span id="__span-0-73"><a id="__codelineno-0-73" name="__codelineno-0-73" href="#__codelineno-0-73"></a>  frontends/     cli.py, web.py -- registered as plugins, exactly like a third party's
-</span><span id="__span-0-74"><a id="__codelineno-0-74" name="__codelineno-0-74" href="#__codelineno-0-74"></a>  registry/      the machinery a toolset is built against, and no toolsets
-</span><span id="__span-0-75"><a id="__codelineno-0-75" name="__codelineno-0-75" href="#__codelineno-0-75"></a>    registry.py    the Toolset and Setting dataclasses, `register`, `with_parts`, `select`, `build_tools`
-</span><span id="__span-0-76"><a id="__codelineno-0-76" name="__codelineno-0-76" href="#__codelineno-0-76"></a>    context.py     LiveState (process-wide shared state) and the per-agent ToolsetContext
-</span><span id="__span-0-77"><a id="__codelineno-0-77" name="__codelineno-0-77" href="#__codelineno-0-77"></a>  toolsets/      the named capabilities themselves, and nothing else: one file per toolset, each file
-</span><span id="__span-0-78"><a id="__codelineno-0-78" name="__codelineno-0-78" href="#__codelineno-0-78"></a>                 named for the toolset it declares, each exporting a module-level TOOLSET, and each
-</span><span id="__span-0-79"><a id="__codelineno-0-79" name="__codelineno-0-79" href="#__codelineno-0-79"></a>                 listed in pyproject.toml's kokua.toolsets entry-point table, which is the only index
-</span><span id="__span-0-80"><a id="__codelineno-0-80" name="__codelineno-0-80" href="#__codelineno-0-80"></a>    audio.py, compute.py, documents.py, fs.py, fs_write.py, memory.py, misc.py, skills.py, speech.py,
-</span><span id="__span-0-81"><a id="__codelineno-0-81" name="__codelineno-0-81" href="#__codelineno-0-81"></a>                   time.py, transcription.py, web.py -- wrappers over AIMU's tool groups and stores
-</span><span id="__span-0-82"><a id="__codelineno-0-82" name="__codelineno-0-82" href="#__codelineno-0-82"></a>    capabilities.py, config.py, conversations.py, lifecycle.py, mcp.py, messaging.py, scheduling.py --
-</span><span id="__span-0-83"><a id="__codelineno-0-83" name="__codelineno-0-83" href="#__codelineno-0-83"></a>                   one Kokua subsystem's logic each, as agent tools (capabilities wraps the registry
-</span><span id="__span-0-84"><a id="__codelineno-0-84" name="__codelineno-0-84" href="#__codelineno-0-84"></a>                   itself)
-</span><span id="__span-0-85"><a id="__codelineno-0-85" name="__codelineno-0-85" href="#__codelineno-0-85"></a>    planning.py    a Workflow instead of tools: the only toolset that contributes no tool at all
-</span><span id="__span-0-86"><a id="__codelineno-0-86" name="__codelineno-0-86" href="#__codelineno-0-86"></a>    aimu_agents.py, benchmark.py, github_backup.py, image.py -- Kokua's own, needing only the config
+</span><span id="__span-0-32"><a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>    memory_import.py     copies the memories of an older Kokua into topic files, once, before the first agent
+</span><span id="__span-0-33"><a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>    startup_notices.py   what the user is told once startup is done: a shadowed tool, a write nothing asks about
+</span><span id="__span-0-34"><a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>    conversation_commands.py  what /new, /conversations, and /switch print
+</span><span id="__span-0-35"><a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>    lifecycle.py         reload and restart: the check that opens nothing (prepare), the change report,
+</span><span id="__span-0-36"><a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>                          the front-end seam (LifecycleHost, RequestHolder), and carry_out, which both
+</span><span id="__span-0-37"><a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>                          front ends call once the assistant has drained (explanation/lifecycle.md)
+</span><span id="__span-0-38"><a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>    lifecycle_commands.py  what /reload and /restart accept, and every sentence a reload or restart reports
+</span><span id="__span-0-39"><a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>    lifecycle_runner.py  LifecycleRunner: the pending reload or restart, the drain, the note the next
+</span><span id="__span-0-40"><a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>                          assistant delivers
+</span><span id="__span-0-41"><a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>    build.py             free functions that assemble a model client and wire one declared agent
+</span><span id="__span-0-42"><a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>    agents.py            assembles the registry from every provider; resolves, validates, and
+</span><span id="__span-0-43"><a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a>                         prompts one declared agent, and builds its delegation tool
+</span><span id="__span-0-44"><a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a>    subagents.py         SubagentReporter: sub-agent activity as display frames + recorded events
+</span><span id="__span-0-45"><a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>    agent_registry.py    per-conversation agent cache with LRU eviction and pinning
+</span><span id="__span-0-46"><a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a>    background.py        BackgroundWorkers: sub-agents that outlive their turn, the outcome each hands back,
+</span><span id="__span-0-47"><a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a>                         and what is owed when no turn read it
+</span><span id="__span-0-48"><a id="__codelineno-0-48" name="__codelineno-0-48" href="#__codelineno-0-48"></a>    turn_gate.py         writer-preferring readers-writer gate
+</span><span id="__span-0-49"><a id="__codelineno-0-49" name="__codelineno-0-49" href="#__codelineno-0-49"></a>    turn_registry.py     in-flight turn bookkeeping
+</span><span id="__span-0-50"><a id="__codelineno-0-50" name="__codelineno-0-50" href="#__codelineno-0-50"></a>    messages.py          transcript helpers: text extraction, the placeholder title, image compaction
+</span><span id="__span-0-51"><a id="__codelineno-0-51" name="__codelineno-0-51" href="#__codelineno-0-51"></a>    titles.py            conversation titles: the context-free model calls, and TitleWriter, which runs
+</span><span id="__span-0-52"><a id="__codelineno-0-52" name="__codelineno-0-52" href="#__codelineno-0-52"></a>                          them and a rename in background tasks outside every turn
+</span><span id="__span-0-53"><a id="__codelineno-0-53" name="__codelineno-0-53" href="#__codelineno-0-53"></a>    frames.py            FrameSender: alerts and sidebar redraws from any thread; the collection list's records
+</span><span id="__span-0-54"><a id="__codelineno-0-54" name="__codelineno-0-54" href="#__codelineno-0-54"></a>    errors.py            describe_error: root-cause extraction for user-facing messages
+</span><span id="__span-0-55"><a id="__codelineno-0-55" name="__codelineno-0-55" href="#__codelineno-0-55"></a>    metrics.py           TurnMetrics + record_event: what a turn cost, accumulated from AIMU's
+</span><span id="__span-0-56"><a id="__codelineno-0-56" name="__codelineno-0-56" href="#__codelineno-0-56"></a>                          ModelTurnFinished events into calls/tokens/seconds
+</span><span id="__span-0-57"><a id="__codelineno-0-57" name="__codelineno-0-57" href="#__codelineno-0-57"></a>
+</span><span id="__span-0-58"><a id="__codelineno-0-58" name="__codelineno-0-58" href="#__codelineno-0-58"></a>  config/        settings: the schema, the file, the writers
+</span><span id="__span-0-59"><a id="__codelineno-0-59" name="__codelineno-0-59" href="#__codelineno-0-59"></a>    schema.py      AssistantConfig, AgentConfig, MCPServerConfig, the default prompt
+</span><span id="__span-0-60"><a id="__codelineno-0-60" name="__codelineno-0-60" href="#__codelineno-0-60"></a>    paths.py       the three locations that must resolve before config.toml can be read
+</span><span id="__span-0-61"><a id="__codelineno-0-61" name="__codelineno-0-61" href="#__codelineno-0-61"></a>    file.py        TOML discovery, parsing, schema validation
+</span><span id="__span-0-62"><a id="__codelineno-0-62" name="__codelineno-0-62" href="#__codelineno-0-62"></a>    store.py       comment-preserving tomlkit writes, the write policy, and apply_setting
+</span><span id="__span-0-63"><a id="__codelineno-0-63" name="__codelineno-0-63" href="#__codelineno-0-63"></a>    table.py       SettingsTable, built from CORE_RUNTIME_SETTINGS plus every toolset's declared hot
+</span><span id="__span-0-64"><a id="__codelineno-0-64" name="__codelineno-0-64" href="#__codelineno-0-64"></a>                   settings: the one declaration of what is changeable at runtime
+</span><span id="__span-0-65"><a id="__codelineno-0-65" name="__codelineno-0-65" href="#__codelineno-0-65"></a>    settings_sources.py  joins a toolset's declared settings into the table; the one module under
+</span><span id="__span-0-66"><a id="__codelineno-0-66" name="__codelineno-0-66" href="#__codelineno-0-66"></a>                   config/ that imports upward, so the rest of the layer stays at the bottom
+</span><span id="__span-0-67"><a id="__codelineno-0-67" name="__codelineno-0-67" href="#__codelineno-0-67"></a>
+</span><span id="__span-0-68"><a id="__codelineno-0-68" name="__codelineno-0-68" href="#__codelineno-0-68"></a>  workflows/     protocol.py (Workflow, WorkflowContext, WorkflowResult, is_rich), critics.py (the
+</span><span id="__span-0-69"><a id="__codelineno-0-69" name="__codelineno-0-69" href="#__codelineno-0-69"></a>                 shared context-free reviewer), planning/ (runner.py's PlanningWorkflow, prompts.py,
+</span><span id="__span-0-70"><a id="__codelineno-0-70" name="__codelineno-0-70" href="#__codelineno-0-70"></a>                 critics.py's thin wrappers over the shared reviewer)
+</span><span id="__span-0-71"><a id="__codelineno-0-71" name="__codelineno-0-71" href="#__codelineno-0-71"></a>  mcp/           servers.py (connect, attach, reconnect, runtime add/remove), auth.py (ChatOAuth)
+</span><span id="__span-0-72"><a id="__codelineno-0-72" name="__codelineno-0-72" href="#__codelineno-0-72"></a>  scheduling/    recurrence.py (pure schedule math), tasks.py (TaskService, over the `[scheduling.task.*]`
+</span><span id="__span-0-73"><a id="__codelineno-0-73" name="__codelineno-0-73" href="#__codelineno-0-73"></a>                 tables in config.toml), history.py (each task's recent runs, in data/task_runs.json)
+</span><span id="__span-0-74"><a id="__codelineno-0-74" name="__codelineno-0-74" href="#__codelineno-0-74"></a>  channels/      ui.py (ChannelUI), protocol.py (RichChannel), cli.py, web.py
+</span><span id="__span-0-75"><a id="__codelineno-0-75" name="__codelineno-0-75" href="#__codelineno-0-75"></a>  frontends/     cli.py, web.py -- registered as plugins, exactly like a third party's
+</span><span id="__span-0-76"><a id="__codelineno-0-76" name="__codelineno-0-76" href="#__codelineno-0-76"></a>  registry/      the machinery a toolset is built against, and no toolsets
+</span><span id="__span-0-77"><a id="__codelineno-0-77" name="__codelineno-0-77" href="#__codelineno-0-77"></a>    registry.py    the Toolset and Setting dataclasses, `register`, `with_parts`, `select`, `build_tools`
+</span><span id="__span-0-78"><a id="__codelineno-0-78" name="__codelineno-0-78" href="#__codelineno-0-78"></a>    context.py     LiveState (process-wide shared state) and the per-agent ToolsetContext
+</span><span id="__span-0-79"><a id="__codelineno-0-79" name="__codelineno-0-79" href="#__codelineno-0-79"></a>  toolsets/      the named capabilities themselves, and nothing else: one file per toolset, each file
+</span><span id="__span-0-80"><a id="__codelineno-0-80" name="__codelineno-0-80" href="#__codelineno-0-80"></a>                 named for the toolset it declares, each exporting a module-level TOOLSET, and each
+</span><span id="__span-0-81"><a id="__codelineno-0-81" name="__codelineno-0-81" href="#__codelineno-0-81"></a>                 listed in pyproject.toml's kokua.toolsets entry-point table, which is the only index
+</span><span id="__span-0-82"><a id="__codelineno-0-82" name="__codelineno-0-82" href="#__codelineno-0-82"></a>    audio.py, compute.py, documents.py, fs.py, fs_write.py, memory.py, misc.py, skills.py, speech.py,
+</span><span id="__span-0-83"><a id="__codelineno-0-83" name="__codelineno-0-83" href="#__codelineno-0-83"></a>                   time.py, transcription.py, web.py -- wrappers over AIMU's tool groups and stores
+</span><span id="__span-0-84"><a id="__codelineno-0-84" name="__codelineno-0-84" href="#__codelineno-0-84"></a>    capabilities.py, config.py, conversations.py, lifecycle.py, mcp.py, messaging.py, scheduling.py --
+</span><span id="__span-0-85"><a id="__codelineno-0-85" name="__codelineno-0-85" href="#__codelineno-0-85"></a>                   one Kokua subsystem's logic each, as agent tools (capabilities wraps the registry
+</span><span id="__span-0-86"><a id="__codelineno-0-86" name="__codelineno-0-86" href="#__codelineno-0-86"></a>                   itself)
+</span><span id="__span-0-87"><a id="__codelineno-0-87" name="__codelineno-0-87" href="#__codelineno-0-87"></a>    planning.py    a Workflow instead of tools: the only toolset that contributes no tool at all
+</span><span id="__span-0-88"><a id="__codelineno-0-88" name="__codelineno-0-88" href="#__codelineno-0-88"></a>    aimu_agents.py, benchmark.py, github_backup.py, image.py -- Kokua's own, needing only the config
 </span></code></pre></div>
 <p><code>tests/</code> mirrors this layout.</p>
 <h2 id="the-core">The core<a class="headerlink" href="#the-core" title="Permanent link">&para;</a></h2>
@@ -2789,8 +2791,8 @@ an AIMU upgrade that adds a new event member cannot turn this sink into an outag
 because every other provider's client refuses the argument. Each round resends the system prompt and the tool
 block, and a cached prefix is billed at a fraction of the input price when it is read back, and at a premium
 when it is written. The recorded input is meant to be the whole prompt, cached part included, so it is not
-proportional to the bill. AIMU supplies that figure; AIMU 0.48.0 left cached tokens out of it, so a turn run
-on that release records less input than the model read. The cached part is recorded beside it, as
+proportional to the bill. AIMU supplies that figure; AIMU 0.48.0 left cached tokens out of it, so a turn recorded
+on that release shows less input than the model read. The cached part is recorded beside it, as
 <code>cache_read_input_tokens</code> and <code>cache_creation_input_tokens</code>, and <code>kokua export</code> prints both. A conversation that
 writes the cache turn after turn and reads little back is paying the premium for nothing. Clients built elsewhere (spawned workers, titles,
 reviewers) do not set the flag.</p>
@@ -3225,7 +3227,7 @@ and step 6 its <em>approval</em> axis:</p>
    a toolset scopes itself to its own holder (<code>benchmark</code> asks the config what <code>agent_name</code> runs on).
    At wiring this runs over the resident toolsets only; a deferred one reaches the same function later,
    through its group. <code>build</code> must create only closures, never process state: every shared singleton
-   (the memory store, each document collection's store, the <code>SkillManager</code>, the <code>TaskService</code>) is lazy on
+   (the topic files' store, each document collection's store, the <code>SkillManager</code>, the <code>TaskService</code>) is lazy on
    <code>LiveState</code>, so two agents declaring one toolset share one instance, and the
    stores are opened only because some agent declared them (and, for a deferred toolset, loaded it). The
    document stores are built together on the first documents build, whatever parts that agent was
@@ -3355,9 +3357,9 @@ forgets raises nothing anywhere: the script runs with the settings missing and r
 unconfigured, which is what <code>email-report</code> did on the entry agent until the second route was wired.
 <code>tests/core/test_build.py</code> pins it, because nothing else would notice.</p>
 <h4 id="the-shipped-entry-agents-inventory">The shipped entry agent's inventory<a class="headerlink" href="#the-shipped-entry-agents-inventory" title="Permanent link">&para;</a></h4>
-<p>All 60 tools the shipped <code>[agents.assistant]</code> table resolves to, and where each comes from. This is what
+<p>All 61 tools the shipped <code>[agents.assistant]</code> table resolves to, and where each comes from. This is what
 <code>config.example.toml</code> declares; a different <code>available</code> list produces a different set.
-Twenty-eight of the 60 come from AIMU, nearly half, and so are not greppable in this repository (more
+Twenty-nine of the 61 come from AIMU, nearly half, and so are not greppable in this repository (more
 once skills are installed, since AIMU injects a tool per skill script on top of this set), which is why
 a naming convention alone is not enough and this table exists. The table declares a <code>resident</code> list too, so
 only part of the inventory is in the agent's tools from its first turn; the rest arrives when the model
@@ -3373,8 +3375,8 @@ loads it:</p>
 </thead>
 <tbody>
 <tr>
-<td><code>store_memory</code>, <code>search_memories</code>, <code>list_memories</code></td>
-<td>AIMU <code>make_memory_tools</code></td>
+<td><code>remember</code>, <code>search_topics</code>, <code>read_topic</code>, <code>edit_topic</code></td>
+<td>AIMU <code>make_topic_memory_tools</code></td>
 <td><code>memory</code></td>
 <td>resident</td>
 </tr>
@@ -3484,9 +3486,9 @@ loads it:</p>
 </table>
 <p><code>planning</code> is resident too and contributes no tools, only its <code>/plan</code> workflow and its guidance. Holding
 anything deferred adds AIMU's <code>available_tools</code> and <code>load_tools</code>, which no toolset provides (a gate names
-them <code>core.available_tools</code> and <code>core.load_tools</code>). So the agent starts each conversation with twenty-three
-of the 60 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
-19,578 bytes, against 54,720 bytes once every deferred toolset is loaded: 64.2% smaller, on every round of
+them <code>core.available_tools</code> and <code>core.load_tools</code>). So the agent starts each conversation with twenty-four
+of the 61 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
+21,091 bytes, against 57,016 bytes once every deferred toolset is loaded: 63.0% smaller, on every round of
 every turn that loads nothing. It declares no <code>delegates_to</code>, so it holds no <code>spawn_subagent</code>; an agent
 that does gets one, built by AIMU's <code>make_async_subagent_tool</code> and gated as <code>core.spawn_subagent</code>.</p>
 <p>Two conventions keep this accurate. Every Kokua-side agent tool lives under <code>toolsets/</code> and nowhere else,
@@ -4066,9 +4068,9 @@ with it: reaching for the writer when a single slot, or none, would do is how an
 built out of bounded parts.</p>
 <h2 id="state">State<a class="headerlink" href="#state" title="Permanent link">&para;</a></h2>
 <p>Everything lives under <code>~/.kokua</code> (override with <code>KOKUA_HOME</code>). <code>config.toml</code> sits at the root;
-<code>data/</code> holds only content: <code>sessions.json</code>, <code>task_runs.json</code>, <code>skills/</code>, <code>memory/</code>, <code>documents/</code>, <code>downloads/</code>,
-<code>images/</code>, <code>payloads/</code>, and <code>index/</code>, one search index per document collection. The index is the one
-leaf that is a cache rather than content: derived from a collection's folder, rebuilt if deleted, and
+<code>data/</code> holds only content: <code>sessions.json</code>, <code>task_runs.json</code>, <code>skills/</code>, <code>topics/</code>, <code>documents/</code>, <code>downloads/</code>,
+<code>images/</code>, <code>payloads/</code>, and <code>index/</code>, one search index per document collection and one for the topic files. The
+index is the one leaf that is a cache rather than content: derived from the files it covers, rebuilt if deleted, and
 kept here, outside the folder, so nothing Kokua derives ever lands in your vault (see
 <a href="../retrieval/#the-index-is-a-cache-and-never-lives-in-a-vault">Retrieval</a>). Scheduled tasks are the one declared, user-editable exception to that split:
 they live in <code>config.toml</code> as <code>[scheduling.task.&lt;name&gt;]</code> tables, outside <code>data/</code>.</p>
@@ -4946,18 +4948,17 @@ lands on the same DOM. This is the one render the page still defers to a termina
 assistant's own reply renders as it streams (see <a href="#streaming-the-answer">Streaming the answer</a>), and a
 card would need the same treatment per answer block to match.</p>
 <h2 id="which-aimu-kokua-needs">Which AIMU Kokua needs<a class="headerlink" href="#which-aimu-kokua-needs" title="Permanent link">&para;</a></h2>
-<p>The floor is now <strong><code>aimu&gt;=0.48.0</code></strong>, for <code>make_async_subagent_tool(timeout=...)</code>, which <code>core/agents.py</code> passes so
-every worker's client gets <code>[assistant].request_timeout_seconds</code>. Workers are built through that factory's
-<code>build_agent</code> (0.47.0): AIMU makes the client from the spec's <code>model</code> and <code>generate_kwargs</code> and hands it to
+<p>The floor is now <strong><code>aimu&gt;=0.49.0</code></strong>, for <code>make_topic_memory_tools</code>, which the <code>memory</code> toolset is made
+of. Workers are built through <code>make_async_subagent_tool</code>'s <code>build_agent</code> (0.47.0): AIMU makes the client from the spec's <code>model</code> and <code>generate_kwargs</code> and hands it to
 <code>build_worker</code>, which assembles the agent, so a worker's gate, inbox, tool groups, round cap, and compaction are not
 spec keys (builder mode refuses them).</p>
 <p><code>pyproject.toml</code>'s requirement governs an installed Kokua and nothing else. A development checkout installs the
 sibling <code>../aimu</code> as an editable path source, which uv does not check against the specifier, so <code>kokua.aimu_compat</code>
 checks at startup and prints the fix. It makes two checks: the version floor, for capabilities that are not
 importable symbols (a changed default, a bug fix), and one capability probe, for a checkout whose version string
-reads new enough while its code does not. The probe is <code>SemanticMemoryStore.close</code>, which <code>LiveState.close()</code> calls
-so the memory store gives back its share of a Chroma system; on an older AIMU, teardown would raise partway through
-releasing everything after it. The rules for choosing a probe are in <code>aimu_compat</code>'s docstring, what a probe cannot
+reads new enough while its code does not. The probe is <code>SemanticMemoryStore.close</code>, which the import of old
+memories calls so the old store gives back its share of a Chroma system; on an older AIMU, an import that had read
+every memory would be reported as a failure at each start. The rules for choosing a probe are in <code>aimu_compat</code>'s docstring, what a probe cannot
 see is pinned by behavior in <code>tests/test_aimu_compat.py</code>, and each release's reason for moving the floor is in
 <code>CHANGELOG.md</code>.</p>
 <h2 id="testing">Testing<a class="headerlink" href="#testing" title="Permanent link">&para;</a></h2>
@@ -4982,7 +4983,7 @@ not errored, when those are absent, and it does not gate the default suite.</p>
   <a href="https://saxman.info/aimu/how-to/switch-providers/">providers and model strings</a>,
   <a href="https://saxman.info/aimu/reference/api/tools/">tools</a>,
   <a href="https://saxman.info/aimu/how-to/use-mcp-tools/">MCP</a>,
-  <a href="https://saxman.info/aimu/how-to/use-semantic-memory/">memory</a>,
+  <a href="https://saxman.info/aimu/how-to/use-topic-memory/">memory</a>,
   <a href="https://saxman.info/aimu/how-to/spawn-subagents/">sub-agents</a>, and the
   <a href="https://saxman.info/aimu/reference/env-vars/">environment variables</a> Kokua inherits.</li>
 </ul>

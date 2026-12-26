@@ -1811,7 +1811,7 @@
 
 
 <h1 id="back-up-to-github">Back up to GitHub<a class="headerlink" href="#back-up-to-github" title="Permanent link">&para;</a></h1>
-<p>Kokua accumulates state you would not want to lose: the memory store it writes facts into, the
+<p>Kokua accumulates state you would not want to lose: the topic files it remembers things in, the
 documents it saves, the skills you taught it, and every conversation transcript. All of it lives under
 one directory you own (<code>$KOKUA_HOME</code>, by default <code>~/.kokua</code>), which makes it easy to copy and easy to
 forget to copy.</p>
@@ -1846,9 +1846,19 @@ nothing to interpret.</p>
 <td>every conversation transcript, task conversations included</td>
 </tr>
 <tr>
+<td><code>data/topics/</code></td>
+<td><code>data/topics/</code></td>
+<td>what Kokua remembers about you, one Markdown file per topic</td>
+</tr>
+<tr>
 <td><code>data/memory/</code></td>
 <td><code>data/memory/</code></td>
-<td>the memory store (a Chroma database)</td>
+<td>the memory store of a Kokua from before topic files, if you had one</td>
+</tr>
+<tr>
+<td><code>data/memory-import.json</code></td>
+<td><code>data/memory-import.json</code></td>
+<td>that the store above was imported, so a restore does not import it again</td>
 </tr>
 <tr>
 <td><code>data/documents/</code></td>
@@ -1917,13 +1927,10 @@ repository has to be private. Your memory, your documents, and your transcripts 
 <p>A copy that only ever grows is not a copy, so each run <em>replaces</em> the destinations above rather than
 merging into them: delete a document and it disappears from the next backup too. Anything else you put
 at the repository root, a <code>README.md</code> of your own for instance, is never touched.</p>
-<p>About the memory store in particular: nothing pauses it for the copy, so a memory written while the
-backup is running can land in the repository as an internally inconsistent snapshot of the database; a
-restore from that commit may lose the most recent facts, or in the worst case need the store rebuilt. Run
-the task at an hour when you are not using Kokua, and treat any single commit as likely-good rather than
-guaranteed-good. It is also a binary file: git cannot store a small delta of it, so every day the memory
-changes recommits the whole database. A store of 50 MB backed up daily is roughly 50 MB of repository
-growth per changed day, which is worth a glance at your repository size after a few months.</p>
+<p>Nothing pauses Kokua for the copy, so a file written while the backup runs may be in that commit or in the
+next one. Topic files are small text files, so git shows what changed in each one. If you have a <code>data/memory/</code>
+from an older version, Kokua no longer writes to it, so it is committed once and then unchanged. Once your
+memories are imported and you have checked them, you can delete it.</p>
 <h2 id="1-create-a-private-repository">1. Create a private repository<a class="headerlink" href="#1-create-a-private-repository" title="Permanent link">&para;</a></h2>
 <p>On GitHub, create a new repository and set its visibility to <strong>Private</strong>. Initializing it with a README
 is fine, and so is leaving it empty; Kokua fetches first and fast-forwards either way.</p>
@@ -2046,8 +2053,8 @@ file it is already tracking, ignore rule or not, so excluding something after th
 <code>git rm --cached</code> in <code>data/backup</code>.</p>
 <p>The exclusions you write in the repository are honoured. The ones you wrote years ago for your own
 development machine are not, and that is deliberate: Kokua clears <code>core.excludesFile</code> for its own git
-calls, so a pattern in your <em>global</em> ignore file (a stray <code>*.sqlite3</code>, say) cannot silently drop part
-of the memory store from a backup that still reports success with a plausible-looking file count.
+calls, so a pattern in your <em>global</em> ignore file (a stray <code>*.md</code>, say) cannot silently drop your
+memories from a backup that still reports success with a plausible-looking file count.
 Git's own per-repository <code>.git/info/exclude</code> is untouched and still applies, if you use it.</p>
 <h2 id="restoring">Restoring<a class="headerlink" href="#restoring" title="Permanent link">&para;</a></h2>
 <p>Restore is <strong>manual, and deliberately so.</strong> Overwriting your live state is not something an assistant
@@ -2059,14 +2066,12 @@ repository somewhere scratch:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>cp<span class="w"> </span>/tmp/kokua-restore/config.toml<span class="w"> </span>~/.kokua/config.toml
 </span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>cp<span class="w"> </span>-R<span class="w"> </span>/tmp/kokua-restore/data/.<span class="w"> </span>~/.kokua/data/
 </span></code></pre></div>
-<p>Start Kokua and the documents, skills, and conversations are as they were at that commit. The memory
-store is too, with the caveat above: it was copied live, so a commit written during a memory write can
-hold a database missing its most recent writes. If Kokua reports a memory problem after a restore, try
-the previous commit.</p>
+<p>Start Kokua and its memories, documents, skills, and conversations are as they were at that commit. The search
+indexes are not in the backup, so they are rebuilt on the first search.</p>
 <p>When you restore:</p>
 <ul>
-<li><strong>Stop Kokua first.</strong> The memory store is a live database; copying over it in place while a process
-  has it open is how you corrupt it.</li>
+<li><strong>Stop Kokua first.</strong> A running Kokua holds conversations in memory and would write them back over the
+  files you restored.</li>
 <li><strong><code>cp -R</code> merges.</strong> Your <code>data/logs/</code>, <code>data/images/</code>, and <code>data/downloads/</code> are untouched, since the
   backup has no copy of them to write over yours. If you want an exact restore, move the old <code>data/</code>
   aside first instead.</li>
@@ -2135,7 +2140,7 @@ sentences say.</p>
 </tr>
 <tr>
 <td><code>could not prepare the backup working tree: ...</code></td>
-<td>A filesystem error while cloning or mirroring. Only one cause is transient: a live Chroma write-ahead file that vanished between being listed and being copied, where the next run usually succeeds. A permission problem, a full disk, or a stray file where <code>data/backup</code> should be will fail every run until you fix it, so if you see this twice, read the rest of the message rather than waiting. (A dangling symlink under <code>data/documents</code> or <code>data/skills</code> used to belong on this list; it is now skipped, since one stale link should not stop your backups.)</td>
+<td>A filesystem error while cloning or mirroring. Only one cause is transient: a file that vanished between being listed and being copied, where the next run usually succeeds. A permission problem, a full disk, or a stray file where <code>data/backup</code> should be will fail every run until you fix it, so if you see this twice, read the rest of the message rather than waiting. (A dangling symlink under <code>data/documents</code> or <code>data/skills</code> used to belong on this list; it is now skipped, since one stale link should not stop your backups.)</td>
 </tr>
 <tr>
 <td><code>git push failed: ! [rejected] ...</code></td>

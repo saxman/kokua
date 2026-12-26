@@ -2244,7 +2244,7 @@ to load it, for the toolset whose name alone cannot say when not to. The shipped
 </span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>sub-agent costs extra model calls and tokens.
 </span></code></pre></div>
 <p>This is what <code>available_tools</code> returns for the shipped entry agent, abridged:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>memory [resident]: Facts about the user, remembered across conversations.
+<div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>memory [resident]: Facts about the user, kept in topic files they can read and edit. Asks first: edit_topic.
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>config [resident]: Read config.toml and change a runtime setting, persisted back to the file. Asks first: update_config.
 </span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>...
 </span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>skills [loadable]: Author skills, revise them, and attach runnable scripts to them. Asks first: add_skill_script.
@@ -2335,9 +2335,9 @@ when it is.</p>
 <p>The shipped entry agent keeps <code>memory</code>, <code>profile</code>, <code>config</code>, <code>conversations</code>, <code>planning</code>, <code>time</code>, and <code>web</code>
 resident, the toolsets it reaches for on most turns, and loads <code>documents</code>, <code>skills</code>, <code>mcp</code>,
 <code>scheduling</code>, <code>capabilities</code>, <code>benchmark</code>, <code>messaging</code>, <code>lifecycle</code>, <code>fs</code>, <code>fs_write</code>, and <code>compute</code> on
-demand. Measured as the JSON of every tool spec the model is sent, its tool block is 19,578 bytes for
-twenty-five tools (twenty-three resident, plus the two loaders), against 54,720 bytes with everything loaded:
-64.2% smaller, on every round of every turn that loads nothing. The approval gate covers the same tools whether they are
+demand. Measured as the JSON of every tool spec the model is sent, its tool block is 21,091 bytes for
+twenty-six tools (twenty-four resident, plus the two loaders), against 57,016 bytes with everything loaded:
+63.0% smaller, on every round of every turn that loads nothing. The approval gate covers the same tools whether they are
 resident or deferred. What it costs is a round: a turn that needs a deferred toolset spends one model
 call on <code>load_tools</code> before it can use it. Each model call in the web UI still shows its <code>N tools</code>
 count, which is residency as the model experienced it.</p>
@@ -2347,7 +2347,8 @@ into one context, beside everything they can do. That has these consequences:</p
 <ul>
 <li><strong>A fetched page sits beside the tools.</strong> Injected text in a page shares a context with <code>compute</code>,
   <code>fs_write</code>, <code>memory</code>, and <code>config</code>. The shipped approval policy keeps <code>run_command</code>, <code>execute_python</code>,
-  and the <code>fs_write</code> tools in <code>review</code>, so they still ask first; <code>memory</code> writes do not. The earlier
+  and the <code>fs_write</code> tools in <code>review</code>, so they still ask first, and <code>edit_topic</code> asks you; <code>remember</code>, which only adds to memory,
+  does not. The earlier
   split, a researcher fetching for the entry agent, protected less than it looked: the worker's summary
   of a page entered the entry agent's context as a tool result anyway.</li>
 <li><strong>A file could leave in a URL.</strong> Ungated <code>read_file</code> and ungated web fetches in one context mean a

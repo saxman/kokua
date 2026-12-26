@@ -1935,8 +1935,8 @@ let deduplication quietly pick one.</p>
 </tr>
 <tr>
 <td><code>memory</code></td>
-<td><code>store_memory</code>, <code>search_memories</code>, <code>list_memories</code></td>
-<td>one store shared by every agent that declares it</td>
+<td><code>remember</code>, <code>search_topics</code>, <code>read_topic</code>, <code>edit_topic</code></td>
+<td>one folder of topic files, shared by every agent that declares it</td>
 </tr>
 <tr>
 <td><code>documents</code></td>
@@ -2061,7 +2061,7 @@ access</a>.</p>
 <h3 id="guidance-travels-with-the-capability">Guidance travels with the capability<a class="headerlink" href="#guidance-travels-with-the-capability" title="Permanent link">&para;</a></h3>
 <p>A toolset can carry a <code>guidance</code> string, and it is appended to the system message of <strong>any</strong> agent that
 declares that toolset. Declaring <code>memory</code> therefore brings the paragraph that tells the model to call
-<code>store_memory</code> for durable facts; undeclaring it takes that paragraph away. There is no prompt constant
+<code>remember</code> for lasting facts, and names the topics there are; undeclaring it takes that paragraph away. There is no prompt constant
 listing capabilities that has to be kept in step by hand.</p>
 <p>Three of the toolsets wrapping AIMU's built-in groups carry guidance, and all three exist for one
 failure: a model answering from itself when it holds a tool that would answer better. <code>web</code> tells whoever

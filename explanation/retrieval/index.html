@@ -2107,7 +2107,8 @@ what leaves the machine is decided by which models you configure.</p>
   sub-agent granted a collection sends its excerpts to whichever model <em>it</em> runs on.</li>
 <li><strong>The embedding model reads every passage of every collection.</strong> <code>hf:</code> models run locally. Naming a
   remote embedding model instead (AIMU accepts <code>openai:</code> ones) would send the whole of every collection
-  to that provider during indexing, not only what a search turns up.</li>
+  to that provider during indexing, not only what a search turns up. The same model embeds what the <code>memory</code>
+  toolset remembers about you.</li>
 <li><strong>Anything a collection holds can be steered out of the machine.</strong> A passage is text the model reads,
   and text can carry instructions: a note clipped from the web, a PDF someone sent you, or a page fetched
   mid-turn can ask the model to send what it found somewhere. Any tool that reaches the network is a

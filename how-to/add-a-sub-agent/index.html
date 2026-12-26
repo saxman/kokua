@@ -1961,7 +1961,8 @@ and coding is the work the evidence above says splits worst.</p>
 <ul>
 <li><strong>Injected text sits beside the tools.</strong> A fetched page is in the same context as <code>compute</code>,
   <code>fs_write</code>, <code>memory</code>, and <code>config</code>. The shipped approval policy puts <code>run_command</code>, <code>execute_python</code>,
-  and the <code>fs_write</code> tools in <code>review</code>, so those still ask first; <code>memory</code> writes do not. The old
+  and the <code>fs_write</code> tools in <code>review</code>, so those still ask first, and <code>edit_topic</code> asks you; <code>remember</code>, which only adds to
+  memory, does not. The old
   researcher split was weaker protection than it looked, because the worker's summary of a page entered
   the delegator's context anyway.</li>
 <li><strong>Files can leave in a URL.</strong> Ungated <code>read_file</code> (any file this process can read) and ungated web
