@@ -24,7 +24,14 @@ logger = logging.getLogger(__name__)
 
 def startup_notices(config: AssistantConfig, state: LiveState) -> Iterator[str]:
     """Every notice this config calls for. A kind that cannot be computed is logged, and the rest still come."""
-    for notices in (_shadowed_tools, _document_writes, _profile_writes, _collection_adds):
+    for notices in (
+        _shadowed_tools,
+        _document_writes,
+        _profile_writes,
+        _memory_edits,
+        _collection_adds,
+        _deferred_profiles,
+    ):
         try:
             yield from list(notices(config, state))
         except Exception:
@@ -98,6 +105,17 @@ def _profile_writes(config: AssistantConfig, state: LiveState) -> Iterator[str]:
         )
 
 
+def _memory_edits(config: AssistantConfig, state: LiveState) -> Iterator[str]:
+    for ungated in approval.ungated_memory_edits(config, state.registry):
+        advice = approval.confirm_advice(
+            ungated.source, approval.MEMORY_EDIT_ENTRY, on_code_default=ungated.on_code_default
+        )
+        yield (
+            f"Memory edits are not gated for {_quoted(ungated.agents)}: each can change or remove what is remembered "
+            f"about you without asking, and there is no undo, since {ungated.source} does not name the tool. {advice}"
+        )
+
+
 def _collection_adds(config: AssistantConfig, state: LiveState) -> Iterator[str]:
     for ungated in approval.ungated_collection_adds(config, state.registry):
         advice = approval.confirm_advice(
@@ -107,3 +125,8 @@ def _collection_adds(config: AssistantConfig, state: LiveState) -> Iterator[str]
             f"Adding document collections is not gated for {_quoted(ungated.agents)}: each can add a read-only "
             f"folder to config.toml without asking, since {ungated.source} does not name it. {advice}"
         )
+
+
+def _deferred_profiles(config: AssistantConfig, state: LiveState) -> Iterator[str]:
+    for agent in agents.deferred_profile_agents(config, state.registry):
+        yield agents.deferred_profile_advice(agent)

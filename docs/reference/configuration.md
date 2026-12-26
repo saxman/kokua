@@ -517,6 +517,7 @@ confirm = [
     "mcp.add_mcp_server",
     "config.update_config",
     "profile.update_profile",
+    "memory.edit_topic",
     "documents.save_document",
     "documents.edit_document",
     "documents.add_document_collection",
@@ -532,10 +533,10 @@ review = ["compute.run_command", "compute.execute_python", "fs_write"]
 
 The block above is what `config.example.toml` ships. A config that sets neither key gets the code
 default instead: nine entries, all in `confirm` (the six `confirm` entries above other than
-`profile.update_profile` and `lifecycle`, plus `compute.execute_python`, `compute.run_command`, and
-`fs_write`), and an empty `review`. The code default names neither `profile` nor `lifecycle`, because it
+`profile.update_profile`, `memory.edit_topic`, and `lifecycle`, plus `compute.execute_python`, `compute.run_command`, and
+`fs_write`), and an empty `review`. The code default names none of `profile`, `memory`, and `lifecycle`, because it
 must fit a config whose agents do not declare those toolsets, so an entry agent holding one of them under
-that default calls it without asking (for `profile`, startup raises a notice saying so). Writing the table
+that default calls it without asking (for `profile` and `memory`, startup raises a notice saying so). Writing the table
 replaces the code default whole, never per entry, so to gate one of them, write all nine default entries
 into `confirm` along with it; a `confirm` naming only `"profile.update_profile"` would stop asking before
 `update_config`, `fs_write`, and the rest. An entry
@@ -571,7 +572,10 @@ and `mcp.add_mcp_server` each install something that will run later, and `docume
 `documents.edit_document` change a file in a folder that may be your own vault,
 `documents.add_document_collection` makes a folder readable, and
 `profile.update_profile` writes text into the system message of every later turn, so a poisoned page the
-assistant read could otherwise plant instructions that outlive the conversation. `lifecycle`
+assistant read could otherwise plant instructions that outlive the conversation. `memory.edit_topic`
+changes or removes what is remembered about you, with no undo; `remember`, which only adds, does not ask. An
+entry naming one of the tools memory had before topic files (`memory.store_memory` and the like) stops
+startup, and the error names the tool that replaced it. `lifecycle`
 applies whatever `config.toml` says when the request runs, and the prompt does not show the file. Being in
 `confirm` is also what keeps a scheduled task from reloading or restarting. The gate decides by tool
 name, so it cannot tell a write to Kokua's own `kokua` collection from one to a vault you marked

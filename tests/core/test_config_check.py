@@ -315,3 +315,29 @@ def test_a_section_no_agent_declares_is_reported(tmp_path):
 
     assert report.undeclared_sections == ("github_backup",)
     assert report.advisories == 1
+
+
+def test_a_gate_on_a_retired_memory_tool_is_malformed(tmp_path):
+    def old(text: str) -> str:
+        return text.replace('    "memory.edit_topic",\n', '    "memory.store_memory",\n', 1)
+
+    (malformed,) = _checked(tmp_path, old).malformed
+    assert malformed.entry == "memory.store_memory" and "memory.remember" in malformed.fault
+
+
+def test_an_ungated_memory_edit_is_a_gap(tmp_path):
+    report = _checked(tmp_path, _without("confirm", "memory.edit_topic"))
+    assert [found.agents for found in report.memory_edits] == [("assistant",)]
+    assert report.gaps == 1
+
+
+def test_a_deferred_profile_is_an_advisory_and_not_a_gap(tmp_path, monkeypatch):
+    """It costs the user something they were promised, but nothing is unsafe, so a script's exit code stays 0."""
+    monkeypatch.setenv("KOKUA_HOME", str(tmp_path))
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "profile.md").write_text("Name: Ana")
+    report = _checked(
+        tmp_path, lambda text: text.replace('resident = ["memory", "profile", ', 'resident = ["memory", ')
+    )
+    assert report.deferred_profiles == ("assistant",)
+    assert report.advisories == 1 and report.gaps == 0

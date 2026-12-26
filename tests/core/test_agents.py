@@ -898,3 +898,45 @@ def test_a_gate_entry_fault_ending_in_a_full_stop_is_not_doubled_in_the_refusal(
     message = str(refused.value)
     assert "provides. Fix it." in message
     assert ".." not in message
+
+
+@pytest.mark.parametrize(
+    ("entry", "replacement"),
+    [
+        ("memory.store_memory", "memory.remember"),
+        ("memory.search_memories", "memory.search_topics"),
+        ("memory.list_memories", "memory.read_topic"),
+    ],
+)
+def test_a_gate_entry_naming_a_retired_memory_tool_is_told_the_new_name(entry, replacement):
+    from kokua.core.agents import gate_entry_grammar_fault
+
+    assert repr(replacement) in gate_entry_grammar_fault(entry)
+
+
+@pytest.mark.parametrize("entry", ["memory", "memory.*", "memory.edit_topic", "other.store_memory"])
+def test_other_gate_entries_are_not_taken_for_retired_names(entry):
+    from kokua.core.agents import gate_entry_grammar_fault
+
+    assert gate_entry_grammar_fault(entry) == ""
+
+
+@pytest.mark.parametrize(
+    ("resident", "text", "expected"),
+    [
+        (["time"], "Name: Ana", ["assistant"]),
+        (["time"], None, []),
+        (["time"], " \n", []),
+        (["time", "profile"], "Name: Ana", []),
+        (None, "Name: Ana", []),
+    ],
+    ids=["deferred", "no file", "blank", "resident", "everything resident"],
+)
+def test_deferred_profile_agents(tmp_path, resident, text, expected):
+    from kokua.core.agents import deferred_profile_agents
+
+    agents = {"assistant": AgentConfig(available=["time", "profile"], resident=resident)}
+    config = AssistantConfig(data_dir=tmp_path, agents=agents, entry_agent="assistant")
+    if text is not None:
+        config.profile_path.write_text(text)
+    assert deferred_profile_agents(config, build_registry(config)) == expected

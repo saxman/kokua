@@ -13,6 +13,13 @@
   `data/topics/imported.md`, before the first agent is built, and one notice says so. `data/memory` is left as it
   was. The notice also names any old memory tool your `config.toml` still mentions, and an installed `about-you`
   skill that still uses one. If the import fails, the notice gives the error and the next start tries again.
+- **`memory.edit_topic` asks before it runs in a new config**, because it can erase what is remembered and there is
+  no undo. A `config.toml` written earlier does not name it, so startup and `kokua config check` say so and give
+  the line to add. A scheduled task cannot make such an edit, since a gated call is denied when nobody is there
+  to ask. An approval entry naming one of the old memory tools stops startup, naming the replacement.
+- **Startup and `kokua config check` say when your profile is not in context.** An agent that lists `profile` in
+  `available` but not in its `resident` list sees the profile only after loading the toolset, though the
+  toolset's description promises it is always there. This does not change the check's exit code.
 - **Requires [AIMU](https://github.com/saxman/aimu) 0.49.0 or newer.** Today the floor is **0.49.0**, for
   `make_topic_memory_tools`. An older AIMU fails at import, so the preflight's probe stays on `SemanticMemoryStore.close`.
 - **A turn's cost record and the export show prompt-cache use.** When a provider reports them, the tokens read

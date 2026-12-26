@@ -31,7 +31,12 @@ async def test_approve_allows_ungated_tool_without_prompting(tmp_path):
     assistant = await Assistant.create(
         _config(
             tmp_path,
-            default_confirm=["skills.add_skill_script", "profile.update_profile", "documents.add_document_collection"],
+            default_confirm=[
+                "skills.add_skill_script",
+                "profile.update_profile",
+                "memory.edit_topic",
+                "documents.add_document_collection",
+            ],
         ),
         channel,
         client=MockAsyncModelClient([]),
@@ -376,7 +381,7 @@ async def test_switch_away_withdraws_a_pending_decision(tmp_path):
 
 
 async def test_the_shipped_gates_all_name_tools_that_exist(tmp_path):
-    """The default tier's entries (the code default plus the profile entry) have to pass the check that
+    """The default tier's entries (the code default plus the profile and memory entries) have to pass the check that
     rejects a gate holding nothing back, or the default install would not start.
 
     Pinned as an exact resolved set, not just "it started", because the entries are a mix of forms and
@@ -385,7 +390,7 @@ async def test_the_shipped_gates_all_name_tools_that_exist(tmp_path):
     on arrival, and a regression to naming its two tools would still start and still pass a
     smoke test."""
     config = _config(tmp_path)
-    assert config.default_confirm == [*AssistantConfig().default_confirm, "profile.update_profile"]
+    assert config.default_confirm == [*AssistantConfig().default_confirm, "profile.update_profile", "memory.edit_topic"]
     assistant = await Assistant.create(config, FakeChannel(), client=MockAsyncModelClient([]))
     await assistant.start()
     # Four of the entries name toolsets the shipped entry agent defers, so they resolve as it loads them.
@@ -400,6 +405,7 @@ async def test_the_shipped_gates_all_name_tools_that_exist(tmp_path):
         "edit_file",
         "update_config",
         "update_profile",
+        "edit_topic",
     }
     # And the benign member of a toolset one of those entries names is deliberately not gated.
     assert "calculate" not in assistant._human.policies.default.gated
@@ -639,7 +645,7 @@ async def test_background_waiting_calls_raise_one_alert_each(tmp_path):
     cfg = _config(
         tmp_path,
         agents=delegating_agents(),
-        default_confirm=["compute.execute_python", "documents.add_document_collection"],
+        default_confirm=["compute.execute_python", "documents.add_document_collection", "memory.edit_topic"],
     )
     channel = AlertCapturingChannel()
     assistant = await Assistant.create(cfg, channel, client_factory=lambda cid: MockAsyncModelClient([]))
@@ -688,7 +694,7 @@ async def test_proactive_auto_deny_stays_silent(tmp_path):
     cfg = _config(
         tmp_path,
         agents=delegating_agents(),
-        default_confirm=["compute.execute_python", "documents.add_document_collection"],
+        default_confirm=["compute.execute_python", "documents.add_document_collection", "memory.edit_topic"],
     )
     channel = AlertCapturingChannel()
     assistant = await Assistant.create(cfg, channel, client_factory=lambda cid: MockAsyncModelClient([]))
@@ -899,7 +905,7 @@ async def test_the_shipped_example_resolves_to_todays_gate(tmp_path):
     # agent, and no other agent builds them, so the entries naming their tools wait for the build instead of
     # resolving at startup.
     at_startup = assistant._human.policies.default
-    assert at_startup.confirm == {"update_config", "update_profile"}
+    assert at_startup.confirm == {"update_config", "update_profile", "edit_topic"}
     assert at_startup.review == frozenset()
     assert at_startup.pending_confirm == {
         "skills.add_skill_script",
@@ -910,7 +916,7 @@ async def test_the_shipped_example_resolves_to_todays_gate(tmp_path):
         "lifecycle",
     }
     assert at_startup.pending_review == {"compute.run_command", "compute.execute_python", "fs_write"}
-    assert at_startup.gated == {"update_config", "update_profile"}
+    assert at_startup.gated == {"update_config", "update_profile", "edit_topic"}
 
     for toolset in ("skills", "mcp", "documents", "lifecycle", "compute", "fs_write"):
         await assistant._agent.load_tool_group(toolset)
@@ -925,6 +931,7 @@ async def test_the_shipped_example_resolves_to_todays_gate(tmp_path):
         "add_mcp_server",
         "update_config",
         "update_profile",
+        "edit_topic",
         "save_document",
         "edit_document",
         "add_document_collection",
@@ -941,6 +948,7 @@ async def test_the_shipped_example_resolves_to_todays_gate(tmp_path):
         "edit_file",
         "update_config",
         "update_profile",
+        "edit_topic",
         "save_document",
         "edit_document",
         "add_document_collection",
@@ -1125,7 +1133,7 @@ async def test_a_workers_declared_policy_decides_its_calls(tmp_path):
     from kokua.channels.web import streaming_conversation
 
     config = _declaring(_config(tmp_path, agents=delegating_agents()), coder=(["compute.run_command"], []))
-    confirm = ["fs_write", "documents.add_document_collection"]
+    confirm = ["fs_write", "documents.add_document_collection", "memory.edit_topic"]
     config = dataclasses.replace(config, default_confirm=confirm, default_review=[])
     channel = FakeChannel()
     assistant = await Assistant.create(config, channel, client_factory=lambda cid: MockAsyncModelClient([]))
@@ -1639,7 +1647,7 @@ async def test_a_real_mcp_tool_shadowed_by_fs_is_reported_at_startup(tmp_path, m
         tmp_path,
         agents=agents,
         mcp_servers=[MCPServerConfig(url="https://files.example/mcp", name="files")],
-        default_confirm=[],
+        default_confirm=["memory.edit_topic"],
         default_review=[],
     )
     channel = AlertCapturingChannel()
@@ -1701,7 +1709,9 @@ async def test_a_resident_mcp_load_tools_on_a_deferring_worker_is_dropped_and_re
         "assistant": AgentConfig(available=["time"], delegates_to=["explorer"]),
         "explorer": AgentConfig(description="Explores.", available=ALL_TOOLSETS, resident=["files"]),
     }
-    config = _config(tmp_path, agents=agents, mcp_servers=_files_server(), default_confirm=[], default_review=[])
+    config = _config(
+        tmp_path, agents=agents, mcp_servers=_files_server(), default_confirm=["memory.edit_topic"], default_review=[]
+    )
     channel = AlertCapturingChannel()
     assistant = await Assistant.create(config, channel, client=MockAsyncModelClient([]))
     await assistant.start()
@@ -2270,6 +2280,94 @@ async def test_no_profile_notice_when_no_agent_holds_profile(tmp_path):
     agents = {"assistant": AgentConfig(available=["time"])}
     config = _config(tmp_path, agents=agents, default_confirm=[], default_review=[])
     assert await _profile_notices_after_start(config) == []
+
+
+# --- An install whose own policy leaves memory edits ungated is told so -----------------------------
+
+
+async def _memory_notices_after_start(config) -> list[str]:
+    channel = AlertCapturingChannel()
+    assistant = await Assistant.create(config, channel, client=MockAsyncModelClient([]))
+    try:
+        await assistant.start()
+    finally:
+        assistant._state.close()
+    return [text for text, *_ in channel.alerts if "Memory edits are not gated" in text]
+
+
+async def test_an_agent_holding_memory_with_no_edit_gate_raises_a_notice_naming_the_table(tmp_path):
+    agents = {"assistant": AgentConfig(available=["time", "memory"])}
+    config = _config(tmp_path, agents=agents, default_confirm=[], default_review=[])
+    (notice,) = await _memory_notices_after_start(config)
+    assert "'assistant'" in notice
+    assert 'add "memory.edit_topic" to [assistant.tools].confirm.' in notice
+
+
+async def test_on_the_code_default_the_memory_notice_names_the_whole_list_to_write(tmp_path):
+    from kokua.config.schema import DEFAULT_CONFIRM
+
+    tableless = tmp_path / "config.toml"
+    tableless.write_text("[assistant]\nmodel = 'ollama:x'\n", encoding="utf-8")
+    config = _config(tmp_path, default_confirm=list(DEFAULT_CONFIRM), config_path=tableless)
+    (notice,) = await _memory_notices_after_start(config)
+    written = notice.split("confirm = [\n", 1)[1].split("\n]", 1)[0]
+    assert [line.strip().strip(",").strip('"') for line in written.splitlines()] == [
+        *DEFAULT_CONFIRM,
+        "memory.edit_topic",
+    ]
+
+
+async def test_the_shipped_example_raises_no_memory_notice(tmp_path):
+    import shutil
+    from importlib.resources import files
+
+    from kokua.config.file import load
+    from tests.helpers import core_table
+
+    path = tmp_path / "config.toml"
+    shutil.copyfile(str(files("kokua").joinpath("config.example.toml")), path)
+    loaded = load(str(path), table=core_table())
+    config = _config(tmp_path, default_confirm=loaded["default_confirm"], default_review=loaded["default_review"])
+    assert await _memory_notices_after_start(config) == []
+
+
+@pytest.mark.parametrize("entry", ["memory", "memory.*", "memory.edit_topic"])
+async def test_no_memory_notice_when_the_policy_names_the_toolset_or_tool(tmp_path, entry):
+    agents = {"assistant": AgentConfig(available=["time", "memory"])}
+    config = _config(tmp_path, agents=agents, default_confirm=[entry], default_review=[])
+    assert await _memory_notices_after_start(config) == []
+
+
+async def test_no_memory_notice_when_no_agent_holds_memory(tmp_path):
+    agents = {"assistant": AgentConfig(available=["time"])}
+    config = _config(tmp_path, agents=agents, default_confirm=[], default_review=[])
+    assert await _memory_notices_after_start(config) == []
+
+
+async def test_a_gate_on_a_retired_memory_tool_stops_startup_naming_its_replacement(tmp_path):
+    agents = {"assistant": AgentConfig(available=["memory"])}
+    config = _config(tmp_path, agents=agents, default_confirm=["memory.store_memory"], default_review=[])
+    assistant = await Assistant.create(config, AlertCapturingChannel(), client=MockAsyncModelClient([]))
+    with pytest.raises(ConfigError, match=r"'memory\.remember'"):
+        await assistant.start()
+
+
+# --- A profile written but not in context is reported -----------------------------------------------
+
+
+async def test_a_deferred_profile_raises_a_notice_saying_how_to_keep_it_in_context(tmp_path):
+    agents = {"assistant": AgentConfig(available=["time", "profile"], resident=["time"])}
+    config = _config(tmp_path, agents=agents, default_confirm=["profile"], default_review=[])
+    config.profile_path.parent.mkdir(parents=True, exist_ok=True)
+    config.profile_path.write_text("Name: Ana\n")
+    channel = AlertCapturingChannel()
+    assistant = await Assistant.create(config, channel, client=MockAsyncModelClient([]))
+    try:
+        await assistant.start()
+    finally:
+        assistant._state.close()
+    (notice,) = [text for text, *_ in channel.alerts if "profile is not in context" in text]
+    assert "'assistant'" in notice and '"profile"' in notice and "[agents.assistant.tools].resident" in notice
 
 
 # --- An install whose own policy leaves add_document_collection ungated is told so ------------------

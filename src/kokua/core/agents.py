@@ -880,6 +880,33 @@ def split_by_residency(
     return resident, deferred
 
 
+def deferred_profile_agents(config: AssistantConfig, registry: ToolsetRegistry) -> list[str]:
+    """The agents that may load ``profile`` but do not start with it, when there is a profile to miss.
+
+    The profile's text travels in its toolset's guidance, so for these agents it is absent from every turn that
+    does not load the toolset, while the user was told it is always there.
+    """
+    try:
+        written = config.profile_path.read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        written = ""
+    if not written:
+        return []
+    return [
+        name
+        for name in config.agents
+        if "profile" in available_for(config, registry, name) and "profile" not in resident_for(config, registry, name)
+    ]
+
+
+def deferred_profile_advice(agent: str) -> str:
+    """What a startup notice and ``kokua config check`` both say about one of :func:`deferred_profile_agents`."""
+    return (
+        f"The user's profile is not in context for {agent!r}: its text reaches the agent only once it loads the "
+        f'profile toolset. To have it there from the first turn, add "profile" to [agents.{agent}.tools].resident.'
+    )
+
+
 def approval_note(confirm: list[str], review: list[str], toolset: str) -> str:
     """What the model is told about which of ``toolset``'s tools ask before they run, or "" for none.
 
@@ -1303,6 +1330,12 @@ def gate_entry_grammar_fault(entry: str) -> str:
             f"{entry!r} uses {_GATE_WILDCARD!r} inside a name. It is legal only as the whole tool, as in "
             f"'compute.{_GATE_WILDCARD}', because a pattern matching fewer tools than its author meant "
             "is the same silent gap as a name matching none."
+        )
+    if toolset == "memory" and tool in RETIRED_MEMORY_TOOLS:
+        renamed = f"memory.{RETIRED_MEMORY_TOOLS[tool]}"
+        return (
+            f"{entry!r} names a tool that no longer exists: memory is kept in topic files now, and {renamed!r} does "
+            "that job. Only 'memory.edit_topic' changes or removes what is stored."
         )
     return ""
 

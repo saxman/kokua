@@ -397,6 +397,34 @@ def ungated_profile_writes(config: AssistantConfig, registry: ToolsetRegistry) -
     ]
 
 
+MEMORY_EDIT_ENTRY = "memory.edit_topic"
+_MEMORY_GATING_ENTRIES = _covering_entries(MEMORY_EDIT_ENTRY)
+
+
+@dataclass(frozen=True)
+class UngatedMemoryEdits:
+    """Agents that hold ``memory`` with no entry gating ``edit_topic``. The fields mean what they mean on
+    ``UngatedProfileWrites``."""
+
+    source: str
+    agents: tuple[str, ...]
+    on_code_default: bool
+
+
+def ungated_memory_edits(config: AssistantConfig, registry: ToolsetRegistry) -> list[UngatedMemoryEdits]:
+    """Every policy leaving ``edit_topic`` callable without asking, by its table.
+
+    A notice rather than an error, like ``ungated_profile_writes``. Memory's other writer only adds, but this
+    one can erase what the user told Kokua and there is no undo, and a config written before it existed cannot
+    name it. The code default leaves it out for the reason it leaves out ``update_profile``.
+    """
+    by_source = _ungated_by_source(config, registry, "memory", _MEMORY_GATING_ENTRIES)
+    return [
+        UngatedMemoryEdits(source, tuple(agents), on_code_default(config, source))
+        for source, agents in by_source.items()
+    ]
+
+
 COLLECTION_ADD_ENTRY = "documents.add_document_collection"
 _COLLECTION_ADD_GATING_ENTRIES = _covering_entries(COLLECTION_ADD_ENTRY)
 

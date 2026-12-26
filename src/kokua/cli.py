@@ -299,9 +299,9 @@ def _init_config(args: argparse.Namespace) -> int:
 
 
 def _check_config(args: argparse.Namespace) -> int:
-    """Report on the config file: 0 clean or drift only, 1 with safety gaps, 2 when it would not start.
+    """Report on the config file: 0 when nothing is unsafe, 1 with safety gaps, 2 when it would not start.
 
-    Drift alone exits 0 because a list shortened on purpose (design principle 6: loosening is the user's
+    Drift alone, or a profile that is not in context, exits 0. Drift does because a list shortened on purpose (design principle 6: loosening is the user's
     call) is drift for good, and a check that could never pass for a deliberate choice teaches a script
     to ignore its exit code.
 
@@ -384,10 +384,12 @@ def format_check(report: "ConfigCheck") -> list[str]:
     from kokua.core.approval import (
         COLLECTION_ADD_ENTRY,
         DOCUMENT_WRITE_ENTRIES,
+        MEMORY_EDIT_ENTRY,
         PROFILE_WRITE_ENTRY,
         confirm_advice,
         toml_list_block,
     )
+    from kokua.core.agents import deferred_profile_advice
     from kokua.core.config_check import LIFECYCLE_TOOLSET
 
     lines = [f"Checked {report.path}", ""]
@@ -415,6 +417,13 @@ def format_check(report: "ConfigCheck") -> list[str]:
             f"system message, so one page the model reads can leave instructions that outlive the "
             f"conversation. "
             + confirm_advice(ungated.source, PROFILE_WRITE_ENTRY, on_code_default=ungated.on_code_default)
+        )
+    for ungated in report.memory_edits:
+        agents = ", ".join(repr(agent) for agent in ungated.agents)
+        gaps.append(
+            f"Memory edits are not gated for {agents}, so each can change or remove what is remembered about you "
+            f"without asking, and there is no undo. "
+            + confirm_advice(ungated.source, MEMORY_EDIT_ENTRY, on_code_default=ungated.on_code_default)
         )
     for ungated in report.collection_adds:
         agents = ", ".join(repr(agent) for agent in ungated.agents)
@@ -453,7 +462,7 @@ def format_check(report: "ConfigCheck") -> list[str]:
             f"scaffolded today would have. {_DRIFT_COST[missing.setting]} {advice}"
         )
 
-    if not gaps and not drift:
+    if not report.advisories:
         lines.append("Nothing to report: no safety gaps, and no drift from the shipped defaults.")
         return lines
 
@@ -466,6 +475,11 @@ def format_check(report: "ConfigCheck") -> list[str]:
         lines.append(f"Drift from the shipped defaults ({len(drift)})")
         for entry in drift:
             lines += _bullet(entry)
+        lines.append("")
+    if report.deferred_profiles:
+        lines.append(f"Not in context ({len(report.deferred_profiles)})")
+        for agent in report.deferred_profiles:
+            lines += _bullet(deferred_profile_advice(agent))
         lines.append("")
     lines.append("Nothing was written: this check never edits config.toml, and there is no migration command.")
     return lines

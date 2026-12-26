@@ -412,6 +412,29 @@ def test_config_check_names_the_lines_to_add_for_an_ungated_profile(monkeypatch,
     assert 'add "profile.update_profile" to [assistant.tools].confirm.' in out
 
 
+def test_config_check_names_the_line_to_add_for_ungated_memory_edits(monkeypatch, tmp_path, capsys):
+    code = _check(monkeypatch, tmp_path, lambda text: text.replace('    "memory.edit_topic",\n', "", 1))
+
+    out = capsys.readouterr().out
+    assert code == 1
+    assert 'add "memory.edit_topic" to [assistant.tools].confirm.' in out
+
+
+def test_config_check_says_a_deferred_profile_is_not_in_context_and_exits_0(monkeypatch, tmp_path, capsys):
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "profile.md").write_text("Name: Ana", encoding="utf-8")
+
+    def defer(text: str) -> str:
+        assert text.count('resident = ["memory", "profile", ') == 1
+        return text.replace('resident = ["memory", "profile", ', 'resident = ["memory", ', 1)
+
+    code = _check(monkeypatch, tmp_path, defer)
+
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "profile is not in context" in out and "[agents.assistant.tools].resident" in out
+
+
 def test_config_check_exits_2_naming_what_would_fail_startup(monkeypatch, tmp_path, capsys):
     code = _check(monkeypatch, tmp_path, lambda text: text.replace('"benchmark",', '"nope",', 1))
 
@@ -745,7 +768,7 @@ def test_agents_command_prints_each_agents_three_axes(monkeypatch, tmp_path, cap
     assert "  resident:  memory, profile, config, conversations, planning, time, web" in out
     confirm = (
         "skills.add_skill_script, mcp.add_mcp_server, config.update_config, profile.update_profile, "
-        "documents.save_document, documents.edit_document, documents.add_document_collection, lifecycle"
+        "memory.edit_topic, documents.save_document, documents.edit_document, documents.add_document_collection, lifecycle"
     )
     review = "compute.run_command, compute.execute_python, fs_write"
     assert f"  confirm:   {confirm}  (from [assistant.tools])" in out

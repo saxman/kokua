@@ -48,6 +48,7 @@ from kokua.core.agents import (
     available_for,
     certain_overlap,
     configured_but_undeclared,
+    deferred_profile_agents,
     gate_entry_grammar_fault,
     is_skill,
     validated_registry,
@@ -55,10 +56,12 @@ from kokua.core.agents import (
 from kokua.core.approval import (
     UngatedCollectionAdds,
     UngatedDocumentWrites,
+    UngatedMemoryEdits,
     UngatedProfileWrites,
     on_code_default,
     ungated_collection_adds,
     ungated_document_writes,
+    ungated_memory_edits,
     ungated_profile_writes,
 )
 from kokua.registry.registry import RESERVED_GATE_NAMESPACE, ToolsetError, canonical_names
@@ -135,8 +138,10 @@ class ConfigCheck:
     unheld: tuple[UnheldGateEntry, ...] = ()
     document_writes: tuple[UngatedDocumentWrites, ...] = ()
     profile_writes: tuple[UngatedProfileWrites, ...] = ()
+    memory_edits: tuple[UngatedMemoryEdits, ...] = ()
     collection_adds: tuple[UngatedCollectionAdds, ...] = ()
     undeclared_sections: tuple[str, ...] = ()
+    deferred_profiles: tuple[str, ...] = ()
     drift: tuple[MissingEntries, ...] = ()
 
     @property
@@ -154,14 +159,16 @@ class ConfigCheck:
         return (
             len(self.document_writes)
             + len(self.profile_writes)
+            + len(self.memory_edits)
             + len(self.collection_adds)
             + len(self.undeclared_sections)
         )
 
     @property
     def advisories(self) -> int:
-        """How many things are worth telling the user about a config that still starts, drift included."""
-        return self.gaps + len(self.drift)
+        """How many things are worth telling the user about a config that still starts, drift and a profile that is
+        not in context included: neither leaves anything unsafe."""
+        return self.gaps + len(self.drift) + len(self.deferred_profiles)
 
 
 def check_config(config: AssistantConfig) -> ConfigCheck:
@@ -183,8 +190,10 @@ def check_config(config: AssistantConfig) -> ConfigCheck:
         path=config.config_path,
         document_writes=tuple(ungated_document_writes(config, registry)),
         profile_writes=tuple(ungated_profile_writes(config, registry)),
+        memory_edits=tuple(ungated_memory_edits(config, registry)),
         collection_adds=tuple(ungated_collection_adds(config, registry)),
         undeclared_sections=tuple(configured_but_undeclared(config, registry)),
+        deferred_profiles=tuple(deferred_profile_agents(config, registry)),
         drift=tuple(_drift(config, registry, gate_lists)),
     )
 
