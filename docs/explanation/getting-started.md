@@ -64,12 +64,13 @@ The `about-you` conversation sorts what it learns into two places, and the diffe
   that every turn pays for it in tokens; a stable prefix like this is a good fit for the provider's prompt
   caching where it is offered, which makes repeated tokens cheaper but not free. So the profile holds only
   essentials.
-- **Memory** holds everything else. It is retrieved: the model searches it when it thinks to, and gets back
-  the best few matches. Nothing costs a token until it is fetched, and nothing is guaranteed to be fetched.
+- **Memory** holds everything else, in one Markdown file per topic under `data/topics/`. It is retrieved: the
+  system message carries only the topic names, and the model searches or reads a topic when it thinks to. A
+  fact costs no tokens until it is fetched, and nothing is guaranteed to be fetched.
 
-`update_profile` asks first in the shipped config, because its text lands in every later prompt. The
-built-in default policy does not name it, so a config without the entry gets the startup warning described
-below. A write updates the live agent's
+`update_profile` asks first in the shipped config, because its text lands in every later prompt, and so does
+`edit_topic`, because it can erase a memory for good. The built-in default policy names neither, so a config
+without the entries gets the startup warning described below. A write updates the live agent's
 system message in place, so the next turn sees it; other conversations see it when their agent is next
 built.
 

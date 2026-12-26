@@ -187,7 +187,8 @@ One agent holding everything means one context holding everything:
 
 - **Injected text sits beside the tools.** A fetched page is in the same context as `compute`,
   `fs_write`, `memory`, and `config`. The shipped approval policy puts `run_command`, `execute_python`,
-  and the `fs_write` tools in `review`, so those still ask first; `memory` writes do not. The old
+  and the `fs_write` tools in `review`, so those still ask first, and `edit_topic` asks you; `remember`, which only adds to
+  memory, does not. The old
   researcher split was weaker protection than it looked, because the worker's summary of a page entered
   the delegator's context anyway.
 - **Files can leave in a URL.** Ungated `read_file` (any file this process can read) and ungated web

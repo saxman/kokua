@@ -96,6 +96,18 @@ def test_skills_builds_against_a_none_agent_without_complaining(tmp_path):
     assert names == {"author_skill", "update_skill", "add_skill_script"}
 
 
+def test_documents_guidance_keeps_facts_about_the_user_out_of_documents():
+    """A second copy of a fact is the one nobody corrects."""
+    assert "Do not save facts about the user as documents" in DOCUMENTS.guidance
+
+
+def test_the_setup_skill_saves_facts_as_topics():
+    from importlib.resources import files
+
+    text = files("kokua").joinpath("setup_skills/about-you/SKILL.md").read_text(encoding="utf-8")
+    assert "`remember`" in text and "store_memory" not in text
+
+
 def test_documents_guidance_names_the_tools_that_discover_user_supplied_files():
     """The regression this guards: the guidance used to name only `save_document` and
     `search_documents`, framing the store as write-then-search (documents get in because the model

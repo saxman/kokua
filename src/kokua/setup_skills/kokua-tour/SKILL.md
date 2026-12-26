@@ -23,6 +23,7 @@ The user can see every step you take. Do the first two calls so they can watch, 
    - **Approvals**: some tools ask the user first. Which ones is declared in `config.toml`, not in code.
      Read more: https://saxman.info/kokua/explanation/tool-access/
    - **Profile versus memory**: the profile is a short note read every conversation. Memory holds many
-     facts, searched when relevant. Read more: https://saxman.info/kokua/how-agents-work/context-and-memory/
+     facts in topic files, searched when relevant, that the user can open and edit.
+     Read more: https://saxman.info/kokua/how-agents-work/context-and-memory/
 
 4. Ask what they would like to try first, and offer the `about-you` and `daily-tasks` skills.

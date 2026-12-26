@@ -268,8 +268,8 @@ an AIMU upgrade that adds a new event member cannot turn this sink into an outag
 because every other provider's client refuses the argument. Each round resends the system prompt and the tool
 block, and a cached prefix is billed at a fraction of the input price when it is read back, and at a premium
 when it is written. The recorded input is meant to be the whole prompt, cached part included, so it is not
-proportional to the bill. AIMU supplies that figure; AIMU 0.48.0 left cached tokens out of it, so a turn run
-on that release records less input than the model read. The cached part is recorded beside it, as
+proportional to the bill. AIMU supplies that figure; AIMU 0.48.0 left cached tokens out of it, so a turn recorded
+on that release shows less input than the model read. The cached part is recorded beside it, as
 `cache_read_input_tokens` and `cache_creation_input_tokens`, and `kokua export` prints both. A conversation that
 writes the cache turn after turn and reads little back is paying the premium for nothing. Clients built elsewhere (spawned workers, titles,
 reviewers) do not set the flag.
@@ -735,7 +735,7 @@ and step 6 its *approval* axis:
    a toolset scopes itself to its own holder (`benchmark` asks the config what `agent_name` runs on).
    At wiring this runs over the resident toolsets only; a deferred one reaches the same function later,
    through its group. `build` must create only closures, never process state: every shared singleton
-   (the memory store, each document collection's store, the `SkillManager`, the `TaskService`) is lazy on
+   (the topic files' store, each document collection's store, the `SkillManager`, the `TaskService`) is lazy on
    `LiveState`, so two agents declaring one toolset share one instance, and the
    stores are opened only because some agent declared them (and, for a deferred toolset, loaded it). The
    document stores are built together on the first documents build, whatever parts that agent was
@@ -1565,9 +1565,9 @@ built out of bounded parts.
 ## State
 
 Everything lives under `~/.kokua` (override with `KOKUA_HOME`). `config.toml` sits at the root;
-`data/` holds only content: `sessions.json`, `task_runs.json`, `skills/`, `memory/`, `documents/`, `downloads/`,
-`images/`, `payloads/`, and `index/`, one search index per document collection. The index is the one
-leaf that is a cache rather than content: derived from a collection's folder, rebuilt if deleted, and
+`data/` holds only content: `sessions.json`, `task_runs.json`, `skills/`, `topics/`, `documents/`, `downloads/`,
+`images/`, `payloads/`, and `index/`, one search index per document collection and one for the topic files. The
+index is the one leaf that is a cache rather than content: derived from the files it covers, rebuilt if deleted, and
 kept here, outside the folder, so nothing Kokua derives ever lands in your vault (see
 [Retrieval](retrieval.md#the-index-is-a-cache-and-never-lives-in-a-vault)). Scheduled tasks are the one declared, user-editable exception to that split:
 they live in `config.toml` as `[scheduling.task.<name>]` tables, outside `data/`.
@@ -2544,8 +2544,8 @@ card would need the same treatment per answer block to match.
 
 ## Which AIMU Kokua needs
 
-The floor is now **`aimu>=0.49.0`**, for `make_topic_memory_tools`, which the `memory` toolset is made of. Workers are built through that factory's
-`build_agent` (0.47.0): AIMU makes the client from the spec's `model` and `generate_kwargs` and hands it to
+The floor is now **`aimu>=0.49.0`**, for `make_topic_memory_tools`, which the `memory` toolset is made
+of. Workers are built through `make_async_subagent_tool`'s `build_agent` (0.47.0): AIMU makes the client from the spec's `model` and `generate_kwargs` and hands it to
 `build_worker`, which assembles the agent, so a worker's gate, inbox, tool groups, round cap, and compaction are not
 spec keys (builder mode refuses them).
 
@@ -2584,6 +2584,6 @@ not errored, when those are absent, and it does not gate the default suite.
   [providers and model strings](https://saxman.info/aimu/how-to/switch-providers/),
   [tools](https://saxman.info/aimu/reference/api/tools/),
   [MCP](https://saxman.info/aimu/how-to/use-mcp-tools/),
-  [memory](https://saxman.info/aimu/how-to/use-semantic-memory/),
+  [memory](https://saxman.info/aimu/how-to/use-topic-memory/),
   [sub-agents](https://saxman.info/aimu/how-to/spawn-subagents/), and the
   [environment variables](https://saxman.info/aimu/reference/env-vars/) Kokua inherits.

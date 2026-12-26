@@ -85,7 +85,7 @@ None of these is a mode. Each is the same declared machinery pointed at a differ
 - **A market watch.** *"Every weekday at 4:30, check my positions, flag anything that moved more than 3%, and email me the digest."* A scheduled task fans out to sub-agents, one per ticker (independent lookups, the case delegation is for; declare a [`researcher`](https://saxman.info/kokua/how-to/add-a-sub-agent/) to give them a fixed role), delivers through the [`email-report`](https://github.com/saxman/kokua/tree/main/skills/email-report/) skill, and can have an independent reviewer check its numbers first. A scheduled run denies every gated tool, so it reaches only what you granted.
 - **A job hunt.** *"Here is the posting. Tailor my resume and draft the cover letter."* [jobme](https://github.com/saxman/jobme) is a separate package that registers a Kokua toolset through the same entry point Kokua's own 24 use. [Install a third-party toolset](https://saxman.info/kokua/how-to/install-a-third-party-toolset/) uses it as the worked example.
 - **A machine that looks after itself.** *"Check disk every morning, and back yourself up nightly."* Running commands and writing files ask first, while [`github_backup`](https://saxman.info/kokua/how-to/back-up-to-github/) takes no arguments at all, which is what lets it run ungated on a schedule.
-- **A reading desk that remembers.** *"Read these six papers and tell me where they disagree."* Search your own folders by passage, keep facts in semantic memory, and pull in past conversations. The [`synthesize-documents`](https://github.com/saxman/kokua/tree/main/skills/synthesize-documents/) skill reads past the first page of each paper.
+- **A reading desk that remembers.** *"Read these six papers and tell me where they disagree."* Search your own folders by passage, keep what it learns about you in files you can edit, and pull in past conversations. The [`synthesize-documents`](https://github.com/saxman/kokua/tree/main/skills/synthesize-documents/) skill reads past the first page of each paper.
 
 ## Key features
 
@@ -116,7 +116,7 @@ None of these is a mode. Each is the same declared machinery pointed at a differ
 
 ### Memory and context
 
-- **Persistent memory.** AIMU's semantic store for facts and document store for text, shared across conversations and agents, and kept as plain files under `~/.kokua/data/`.
+- **Persistent memory.** Facts about you are kept in Markdown files, one per topic, that the assistant searches and corrects and you can open and edit. Documents hold longer texts. Both are shared across conversations and agents, under `~/.kokua/data/`.
 - **Your folders, searched by passage.** Declare a folder (an Obsidian vault, say) as a `[[documents.collection]]` and `search_documents` ranks passages across it with hybrid keyword and embedding search, citing file and heading. [Retrieval](https://saxman.info/kokua/explanation/retrieval/) explains the machinery.
 - **Context is a budget.** Every tool schema is resent on every model call, so the shipped agent you talk to holds only what it uses on most turns and loads the rest on demand, and it hands work to a sub-agent with a fresh context only when the material would flood its own, since delegating costs several times the tokens ([why](https://saxman.info/kokua/how-to/add-a-sub-agent/#what-it-costs)).
 - **It looks things up.** Anything that could have changed since training (prices, releases, who holds a role) goes to the web or a worker, "even when you think you know".
@@ -186,9 +186,9 @@ All state lives under `~/.kokua`:
     sessions.json        # conversations
     task_runs.json       # each scheduled task's recent runs
     skills/              # authored skills
-    memory/              # semantic facts
+    topics/              # what it remembers about you, one Markdown file per topic
     documents/           # saved documents
-    index/               # document search indexes, rebuilt from your folders
+    index/               # search indexes for documents and topics, rebuilt from the files
     downloads/           # generated files, served at /download
     images/              # uploaded and generated images, served at /images
     attachments/         # documents attached to a message, served at /attachments

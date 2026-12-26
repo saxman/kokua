@@ -147,7 +147,7 @@ sub-agent costs extra model calls and tokens.
 This is what `available_tools` returns for the shipped entry agent, abridged:
 
 ```text
-memory [resident]: Facts about the user, remembered across conversations.
+memory [resident]: Facts about the user, kept in topic files they can read and edit. Asks first: edit_topic.
 config [resident]: Read config.toml and change a runtime setting, persisted back to the file. Asks first: update_config.
 ...
 skills [loadable]: Author skills, revise them, and attach runnable scripts to them. Asks first: add_skill_script.
@@ -268,7 +268,8 @@ into one context, beside everything they can do. That has these consequences:
 
 - **A fetched page sits beside the tools.** Injected text in a page shares a context with `compute`,
   `fs_write`, `memory`, and `config`. The shipped approval policy keeps `run_command`, `execute_python`,
-  and the `fs_write` tools in `review`, so they still ask first; `memory` writes do not. The earlier
+  and the `fs_write` tools in `review`, so they still ask first, and `edit_topic` asks you; `remember`, which only adds to memory,
+  does not. The earlier
   split, a researcher fetching for the entry agent, protected less than it looked: the worker's summary
   of a page entered the entry agent's context as a tool result anyway.
 - **A file could leave in a URL.** Ungated `read_file` and ungated web fetches in one context mean a

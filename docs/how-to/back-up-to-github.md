@@ -1,6 +1,6 @@
 # Back up to GitHub
 
-Kokua accumulates state you would not want to lose: the memory store it writes facts into, the
+Kokua accumulates state you would not want to lose: the topic files it remembers things in, the
 documents it saves, the skills you taught it, and every conversation transcript. All of it lives under
 one directory you own (`$KOKUA_HOME`, by default `~/.kokua`), which makes it easy to copy and easy to
 forget to copy.
@@ -24,7 +24,8 @@ nothing to interpret.
 | --- | --- | --- |
 | `config.toml` | `config.toml` | your whole configuration, including `[agents.*]` and your scheduled tasks |
 | `data/sessions.json` | `data/sessions.json` | every conversation transcript, task conversations included |
-| `data/memory/` | `data/memory/` | the memory store (a Chroma database) |
+| `data/topics/` | `data/topics/` | what Kokua remembers about you, one Markdown file per topic |
+| `data/memory/` | `data/memory/` | the memory store of a Kokua from before topic files, if you had one |
 | `data/documents/` | `data/documents/` | the document store |
 | `data/skills/` | `data/skills/` | your skills, both authored and installed |
 
@@ -56,13 +57,10 @@ A copy that only ever grows is not a copy, so each run *replaces* the destinatio
 merging into them: delete a document and it disappears from the next backup too. Anything else you put
 at the repository root, a `README.md` of your own for instance, is never touched.
 
-About the memory store in particular: nothing pauses it for the copy, so a memory written while the
-backup is running can land in the repository as an internally inconsistent snapshot of the database; a
-restore from that commit may lose the most recent facts, or in the worst case need the store rebuilt. Run
-the task at an hour when you are not using Kokua, and treat any single commit as likely-good rather than
-guaranteed-good. It is also a binary file: git cannot store a small delta of it, so every day the memory
-changes recommits the whole database. A store of 50 MB backed up daily is roughly 50 MB of repository
-growth per changed day, which is worth a glance at your repository size after a few months.
+Nothing pauses Kokua for the copy, so a file written while the backup runs may be in that commit or in the
+next one. Topic files are small text files, so git shows what changed in each one. If you have a `data/memory/`
+from an older version, Kokua no longer writes to it, so it is committed once and then unchanged. Once your
+memories are imported and you have checked them, you can delete it.
 
 ## 1. Create a private repository
 
@@ -235,8 +233,8 @@ file it is already tracking, ignore rule or not, so excluding something after th
 
 The exclusions you write in the repository are honoured. The ones you wrote years ago for your own
 development machine are not, and that is deliberate: Kokua clears `core.excludesFile` for its own git
-calls, so a pattern in your *global* ignore file (a stray `*.sqlite3`, say) cannot silently drop part
-of the memory store from a backup that still reports success with a plausible-looking file count.
+calls, so a pattern in your *global* ignore file (a stray `*.md`, say) cannot silently drop your
+memories from a backup that still reports success with a plausible-looking file count.
 Git's own per-repository `.git/info/exclude` is untouched and still applies, if you use it.
 
 ## Restoring
@@ -256,15 +254,13 @@ cp /tmp/kokua-restore/config.toml ~/.kokua/config.toml
 cp -R /tmp/kokua-restore/data/. ~/.kokua/data/
 ```
 
-Start Kokua and the documents, skills, and conversations are as they were at that commit. The memory
-store is too, with the caveat above: it was copied live, so a commit written during a memory write can
-hold a database missing its most recent writes. If Kokua reports a memory problem after a restore, try
-the previous commit.
+Start Kokua and its memories, documents, skills, and conversations are as they were at that commit. The search
+indexes are not in the backup, so they are rebuilt on the first search.
 
 When you restore:
 
-- **Stop Kokua first.** The memory store is a live database; copying over it in place while a process
-  has it open is how you corrupt it.
+- **Stop Kokua first.** A running Kokua holds conversations in memory and would write them back over the
+  files you restored.
 - **`cp -R` merges.** Your `data/logs/`, `data/images/`, and `data/downloads/` are untouched, since the
   backup has no copy of them to write over yours. If you want an exact restore, move the old `data/`
   aside first instead.
@@ -294,7 +290,7 @@ sentences say.
 | `the backup working tree ... pushes to ..., but [github_backup].repo now names ...` | **You repointed `repo`, and `data/backup` still tracks the old repository.** Kokua refuses rather than pushing to one repository while checking that a different one is private, which would report the new name, push to the old one, and leave the move silently undone. Delete `data/backup` and the next backup clones the new repository from scratch. It will not carry the old repository's history across; if you want that, push it yourself before you delete the tree. |
 | `GitHub's response for '...' could not be read` | The response was truncated, stalled past 30 seconds, or was not valid JSON. Nearly always transient; try again. Kokua treats an unreadable answer as a refusal rather than reading it charitably, since this is the check standing between your transcripts and a public repository. |
 | `could not reach api.github.com: ...` | Network or DNS. The reason from the socket layer is included. |
-| `could not prepare the backup working tree: ...` | A filesystem error while cloning or mirroring. Only one cause is transient: a live Chroma write-ahead file that vanished between being listed and being copied, where the next run usually succeeds. A permission problem, a full disk, or a stray file where `data/backup` should be will fail every run until you fix it, so if you see this twice, read the rest of the message rather than waiting. (A dangling symlink under `data/documents` or `data/skills` used to belong on this list; it is now skipped, since one stale link should not stop your backups.) |
+| `could not prepare the backup working tree: ...` | A filesystem error while cloning or mirroring. Only one cause is transient: a file that vanished between being listed and being copied, where the next run usually succeeds. A permission problem, a full disk, or a stray file where `data/backup` should be will fail every run until you fix it, so if you see this twice, read the rest of the message rather than waiting. (A dangling symlink under `data/documents` or `data/skills` used to belong on this list; it is now skipped, since one stale link should not stop your backups.) |
 | `git push failed: ! [rejected] ...` | **The remote has commits your backup tree does not.** Kokua never passes `--force`: a mirror that can overwrite remote history is not a backup, and reconciling a divergence is your call, not a tool's. Sort it out by hand in `data/backup` (`git pull --rebase`, or inspect and reset), or, if you would rather start clean, delete `data/backup` and let the next run re-clone. |
 | `git <step> timed out after 300 seconds` | A very large first push, or a stalled network. The step is named so you can tell a fetch from a push. |
 | `the backup working tree ... does not exist` | Something removed `data/backup` mid-run. The next run re-creates it. |

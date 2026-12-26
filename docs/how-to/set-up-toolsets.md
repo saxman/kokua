@@ -70,7 +70,7 @@ What the AIMU-provided toolsets hold:
 | `compute` | `calculate`, `execute_python`, `run_command` | both execution tools are approval-gated by default; `[compute] command_env_passthrough` decides what a command's environment holds |
 | `time` | `get_current_date_and_time`, `convert_time` | not implicit; declare it |
 | `misc` | `echo` | |
-| `memory` | `store_memory`, `search_memories`, `list_memories` | one store shared by every agent that declares it |
+| `memory` | `remember`, `search_topics`, `read_topic`, `edit_topic` | one folder of topic files, shared by every agent that declares it |
 | `documents` | `save_document`, `read_document`, `edit_document`, `list_documents`, `search_documents` | likewise, over Kokua's own folder and every [`[[documents.collection]]`](../reference/configuration.md#documentscollection) you declare; name one collection (`work`, or `work_write` to write it) instead of `documents` to grant only that one, and see [Retrieval](../explanation/retrieval.md) for how search ranks passages. `read_document` windows a long document; change one with `edit_document`, since `save_document` replaces the whole thing and refuses to replace one it has not shown the model in full. Both writers ask first in the shipped config |
 | `skills` | `author_skill`, `add_skill_script` | entry agent only; see [Add a skill](add-skills.md) |
 | `audio` | `generate_audio` | needs `$AIMU_AUDIO_MODEL` |
@@ -181,7 +181,7 @@ Restart Kokua after editing. Agents are read at startup and the new declaration 
 
 A toolset can carry a `guidance` string, and it is appended to the system message of **any** agent that
 declares that toolset. Declaring `memory` therefore brings the paragraph that tells the model to call
-`store_memory` for durable facts; undeclaring it takes that paragraph away. There is no prompt constant
+`remember` for lasting facts, and names the topics there are; undeclaring it takes that paragraph away. There is no prompt constant
 listing capabilities that has to be kept in step by hand.
 
 Three of the toolsets wrapping AIMU's built-in groups carry guidance, and all three exist for one

@@ -183,7 +183,7 @@ Everything else is yours to remove, and here is what removing each shipped patte
 | `reviewers.*` | changes the error message only. `update_config` refuses `[reviewers.*]` whatever the list says, for the reason it is listed here: a reviewer's prompt and model decide how the assistant's own work is judged, including (with [`[security.auto_approval]`](#securityauto_approval) on) whether a gated call reaches you at all. Hand-edit to change one. |
 | `scheduling.task.*` | changes the error message only. `update_config` still cannot write a task: the scheduling tools are the write path, because a task write has to be paired with the scheduler arming or disarming to match, and a bare config write would leave the running scheduler firing the old schedule. |
 | `compute.command_env_passthrough` | lets the assistant name its own credentials for a `run_command` child to see; because the key is cold, that exposure is persistent, surviving into every later session |
-| `documents.embedding_model` | lets the assistant point the model that embeds your document collections at a remote endpoint, which would receive every passage of every collection at the next restart's indexing |
+| `documents.embedding_model` | lets the assistant point the model that embeds your document collections at a remote endpoint, which would receive every passage of every collection, and every remembered fact, at the next restart's indexing |
 
 A flat agent key (`model`, `thinking`, `system_message`, `description`, `delegates_to`) is
 checked before it is saved by the same `validate_agents` that runs at startup, so an unknown toolset
@@ -1270,9 +1270,11 @@ $KOKUA_HOME/
     sessions.json        conversations
     task_runs.json       each scheduled task's last 20 runs, for get_task_runs
     profile.md           your profile, embedded in every turn (see `profile` below)
-    memory/              the memory store
+    topics/              what `memory` remembers, one Markdown file per topic (see [Memory](#memory))
+    memory/              the memory store from before topic files, read once to import it
     documents/           the built-in `kokua` document collection
     index/<collection>/  each document collection's search index, a cache rebuilt from the folder
+    index/memory/        the topic files' search index, likewise
     skills/              installed skills
     images/              uploaded and generated images, served at /images
     attachments/         documents attached to a message, served at /attachments
@@ -1502,7 +1504,7 @@ token already writes. Scope the token, a fine-grained GitHub PAT with `contents:
 repository alone.
 
 The repository must be private. Kokua checks before it ever pushes and refuses to back up into a public
-one. A backup copies `config.toml`, the memory store, saved documents, authored skills, and the
+one. A backup copies `config.toml`, the memory topics, saved documents, authored skills, and the
 conversation transcripts, as a single git commit.
 
 ## `[compute]`
@@ -1549,12 +1551,13 @@ control; reach for a container if you need containment.
 
 ## `[documents]`
 
-Declared by the `documents` toolset, so read only when some agent declares `documents` or one of its
-parts. Both keys are startup-only: they decide how every collection's index is built.
+Declared by the `documents` toolset. Read when some agent declares `documents` or one of its parts, and
+`embedding_model` also when one declares `memory`, whose topic files are searched with the same model. Both keys
+are startup-only: they decide how every index is built.
 
 | Key | Type | Default | Hot | Meaning |
 | --- | --- | --- | --- | --- |
-| `embedding_model` | string | `"hf:BAAI/bge-base-en-v1.5"` | no | the embedding model every collection's index uses for semantic search; `""` for keyword search only |
+| `embedding_model` | string | `"hf:BAAI/bge-base-en-v1.5"` | no | the embedding model every collection's index, and the memory topics' index, uses for semantic search; `""` for keyword search only |
 | `rerank` | bool | `false` | no | rerank each search's fused results with a cross-encoder |
 
 ```toml
@@ -1568,15 +1571,15 @@ runs locally: nothing is fetched at startup, and the first search downloads the 
 while indexing begins in the background, so early searches say their results may be incomplete. Set it to
 `""` to search by keyword alone: no model, no download, and no vectors. The model's libraries also load on
 the first search, so the first search can take noticeably longer (seconds for an
-`hf:` model). A string naming no provider fails when the documents toolset is first built. Any other
+`hf:` model). A string naming no provider fails when the `memory` or `documents` toolset is first built. Any other
 string AIMU cannot build as an embedding model (an unknown provider, a missing `[hf]` extra) is found
 on the first search instead: search runs by keyword, one alert names the value and both fixes, and the
 build is not retried. One AIMU can build but not load (the download fails, say) also leaves keyword
 search working, and each search says so in its result.
-Changing it re-embeds every collection on the next search.
+Changing it re-embeds every collection, and the memory topics, on the next search.
 
 A remote embedding model (AIMU accepts `openai:` ones) reads every passage of every collection while it
-indexes, not just what a search returns, which is why this key is locked by default in
+indexes, and everything `memory` holds about you, not just what a search returns, which is why this key is locked by default in
 [`locked_config_keys`](#locked_config_keys): `update_config` refuses it, so only a hand-edit changes
 where your collections are embedded. A `config.toml` scaffolded before that lock writes the list out in
 full, so add `"documents.embedding_model"` to it. [Retrieval](../explanation/retrieval.md#privacy) covers
@@ -1681,6 +1684,32 @@ named after a toolset is how *any* toolset ships its settings, including a third
 
 Writing one is covered in [set up a toolset](../how-to/set-up-toolsets.md).
 
+## Memory
+
+The `memory` toolset keeps `$KOKUA_HOME/data/topics/`, one Markdown file per topic. It has no section of its own;
+its search uses [`[documents].embedding_model`](#documents). Each fact is a section headed by the day it was last
+written:
+
+```markdown
+# travel
+
+## 2026-12-25
+The user prefers trains to flights for trips under five hours.
+```
+
+You may open, edit, rename, or delete these files, and the change shows up in the next search. Text you write
+outside a dated section is left alone. An agent that declares `memory` holds `remember`, `search_topics`,
+`read_topic`, and `edit_topic`, and its system message lists up to 40 topic names, read when the agent is built.
+`remember` only adds and does not ask. `edit_topic` changes or removes an entry, with no undo, and the shipped
+config gates it as `memory.edit_topic`; when an agent holds `memory` and its policy names none of `memory`,
+`memory.*`, or `memory.edit_topic`, startup raises a notice naming the table to add the entry to. Other tools can
+write the files too, as they can the profile, and that gate does not cover them.
+
+**Coming from a version that kept memories in `data/memory/`:** the first start copies each distinct one into
+`data/topics/imported.md`, under `## Undated`, and tells you. `data/memory/` is not changed, and a hidden
+`data/topics/.imported` file records that the import is done. Ask the assistant to sort the imported entries into
+topics, or do it yourself.
+
 ## The profile
 
 The `profile` toolset keeps `$KOKUA_HOME/data/profile.md`, a short file of what the user wants the
@@ -1704,7 +1733,8 @@ It is a notice, not an error: an ungated profile is a choice a policy may make.
 `available = "all"` leaves it out on a worker. A worker's write would update the file but never the entry
 agent's system message. If `profile` is deferred (not `resident`), a write is saved but this conversation keeps
 the text it loaded until its agent is rebuilt (for example by `/reload`), and the reply says so; other
-conversations see the new text when their agent is next built.
+conversations see the new text when their agent is next built. A deferred profile is also missing from every turn
+that has not loaded the toolset, so startup and `kokua config check` say so when there is a profile to miss.
 The tag marking the end of the `<profile>` block is a convention the model reads, not a boundary: a literal
 `</profile>` in the text is rewritten as `</ profile>` when it is embedded. Other tools can write the file too
 (`fs_write.write_file`, `compute.execute_python`, `compute.run_command`), and none of them goes through

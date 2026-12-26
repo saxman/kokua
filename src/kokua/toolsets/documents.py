@@ -82,13 +82,15 @@ GUIDANCE = (
     "document, call `edit_document` with the exact text to replace, never `save_document`: saving replaces "
     "the whole document with what you pass, so saving back a document you read only part of would destroy "
     "the rest, and it is refused for that reason. Where you can write, save longer reference material the "
-    "user gives you with `save_document` under a descriptive path ending in `.md`. Documents "
+    "user gives you with `save_document` under a descriptive path ending in `.md`. Do not save facts about the "
+    "user as documents: they belong in memory or the profile, where they are kept up to date. Documents "
     "are Markdown, plain text, or PDF files, and PDFs are read-only: you can search and read one, never "
     "save or edit it. If `list_documents` reports a file it could not read, tell the user why; for one "
     "that is not text, ask them to export it to Markdown or plain text."
 )
 
-#: Cold: the embedding model decides how every collection's index is built, so a change needs a restart.
+#: Cold: the embedding model decides how every collection's index is built, and the memory topics' index beside
+#: them, so a change needs a restart.
 #: An empty ``embedding_model`` means keyword-only search: no model is built, and nothing downloads.
 DOCUMENTS_SETTINGS: tuple[Setting, ...] = (
     Setting("embedding_model", str, DEFAULT_EMBEDDING_MODEL),

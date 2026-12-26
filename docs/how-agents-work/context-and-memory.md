@@ -38,8 +38,8 @@ and a fact the search missed look identical from the outside, and neither raises
 
 Notice who is making the judgment. In most systems, storing is a tool the model calls when it decides
 something is worth keeping, prompted by an instruction in its system message. "Remember this" is
-therefore a request, not a command. And the retrieval is usually a similarity search, so recall depends
-on the words the model happens to search with resembling the words it happened to store.
+therefore a request, not a command. And the retrieval is usually a search, so recall depends on what the
+model happens to search for resembling what it happened to store.
 
 ## Watch it
 
@@ -181,25 +181,26 @@ AIMU store and binds it to the one instance this process opened:
 ```python
 TOOLSET = Toolset(
     name="memory",
-    description="Facts about the user, remembered across conversations.",
-    build=lambda ctx: make_memory_tools(ctx.state.memory_store),
-    guidance=GUIDANCE,
+    description="Facts about the user, kept in topic files they can read and edit.",
+    build=lambda ctx: make_topic_memory_tools(ctx.state.memory_store),
+    compute_guidance=memory_guidance,
     cross_cutting=True,
 )
 ```
 
 Three things travel with that declaration.
 [`toolsets/memory.py`](https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/memory.py)'s
-`GUIDANCE` is the sentence appended to the system message of any agent that declares it, telling the
-model to call `store_memory` for a durable fact and `search_memories` to recall one: the transcript
-above is that sentence working. `ctx.state.memory_store` is a lazy property, so declaring the toolset is
+`memory_guidance` writes the paragraph added to the system message of any agent that declares it. It tells the
+model to call `remember` for a lasting fact, to look before saying it does not know something, and to correct an
+entry that has changed, and it ends with the names of the topics there are. The names matter: a model that reads
+"travel" in its context knows there is something to look up. `ctx.state.memory_store` is a lazy property, so declaring the toolset is
 what opens the store at all, and no agent declaring `memory` means no store on disk, with no flag able
 to disagree ([capability is declared](capability-is-declared.md)). And `cross_cutting=True` marks it as
 something an agent holds to manage itself rather than to do domain work.
 
 [`toolsets/documents.py`](https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/documents.py) is
 the same idea over AIMU's document stores, and it is worth knowing why there are two. Memory holds
-short facts, retrieved by similarity. Documents hold whole texts under paths, in folders you can drop
+short facts about you, one entry each, which the assistant keeps up to date. Documents hold whole texts under paths, in folders you can drop
 files into yourself (Kokua's own, plus any [collection](../explanation/retrieval.md) you declare, such as a
 notes vault), which is why that toolset's guidance tells the model to call `list_documents` before
 assuming a document is missing: asked about papers the user had just copied in, an earlier version
@@ -207,17 +208,16 @@ reported an empty store while the files sat there. Searching them is passage ret
 machinery and its own page, [Retrieval](../explanation/retrieval.md).
 
 **On disk.** Everything lives under `$KOKUA_HOME` (default `~/.kokua`), and every leaf is a derived
-property on the config rather than a new path function: `data/sessions.json`, `data/memory/`,
+property on the config rather than a new path function: `data/sessions.json`, `data/topics/`,
 `data/documents/`, `data/images/`, `data/pages/`. [Principle
 4](../explanation/design-principles.md#4-all-state-under-one-directory-the-user-owns) is why.
 
 Kokua's README says that state is "plain files under `~/.kokua`, so you can read what it remembers while
 it is still running", and the transcript above shows what that means in practice. `sessions.json` is JSON.
-`documents/` is a folder of Markdown, text, and PDF files, and `index/` beside it is the search index
-built from them, a SQLite database you can delete and Kokua will rebuild. `data/memory/` is not a plain file: it is a SQLite
-database plus binary index directories, and `cat` on it prints `SQLite format 3` and then garbage.
-It is local, inspectable, and yours, but `sqlite3` is the tool rather than
-`cat`. It does not mean readable in a text editor.
+`topics/` is a folder of Markdown files, one per topic, and `documents/` one of Markdown, text, and PDF files.
+Change either in an editor and the next search sees it. `index/` beside them is the search index built from both,
+SQLite and vector files you can delete and Kokua will rebuild. Keeping the text in files and the index apart from
+it is what makes memory something you can correct yourself.
 
 ## What it costs
 
@@ -252,17 +252,18 @@ written. That last one only became visible everywhere recently: AIMU 0.27.0 made
 how a turn ended, so a truncation raises outside Ollama for the first time rather than returning a
 plausible-looking short answer.
 
-**The store has its own failure, and it is quieter.** `search_memories` is a similarity search over
-stored strings. "What is my favourite colour" found "My favourite colour is teal." because the words
-line up; "what should I paint the shed" has no such guarantee. A miss and a fact that was never stored
-produce the same output, `No relevant memories found.`, so you cannot tell from the answer which one
-happened. And storing is a judgment the model makes: it decided the colour was durable, and it decides
-the same way about everything else you say.
+**The store has its own failure, and it is quieter.** `search_topics` ranks entries by shared words and by
+meaning, and returns the best five. "What is my favourite colour" finds an entry about a favourite colour; "what
+should I paint the shed" has no such guarantee. A fact the search ranked sixth and a fact that was never stored
+look the same from the answer. The topic names in the system message help, since the model can read a whole topic
+with `read_topic` when a search comes back thin. And storing is a judgment the model makes: it decided the colour
+was worth keeping, and it decides the same way about everything else you say.
 
-**There is no delete.** The three memory tools the shipped assistant holds are `store_memory`,
-`search_memories`, and `list_memories`. A fact stored wrongly is shared across every conversation and
-every agent that declares the toolset, forever, and the assistant has no tool to remove it. Fixing one
-means opening the store yourself, which is the moment the `sqlite3` line above stops being trivia.
+**A stored fact goes stale, and nothing notices by itself.** `remember` only adds. When you say something that
+changes an earlier fact, its reply shows the model the closest entries already stored, and the model has to see
+that one is outdated and call `edit_topic`. If it does not, both stay, and a later search can return either. The
+date on each entry is what lets the model, or you, tell which is newer. `edit_topic` can also erase, with no undo,
+so the shipped config asks you first, and a scheduled task, with nobody there to ask, cannot do it at all.
 
 ## Go deeper
 
@@ -276,7 +277,8 @@ means opening the store yourself, which is the moment the `sqlite3` line above s
   one directory you own](../explanation/design-principles.md#4-all-state-under-one-directory-the-user-owns).
 - [Configuration reference](../reference/configuration.md): `context_length`, `max_tokens`, and which
   backends honour them.
-- AIMU: [Use semantic memory](https://saxman.info/aimu/how-to/use-semantic-memory/), [Use document
+- AIMU: [Use topic memory](https://saxman.info/aimu/how-to/use-topic-memory/), [Use semantic
+  memory](https://saxman.info/aimu/how-to/use-semantic-memory/) (the other design, a vector store of facts), [Use document
   memory](https://saxman.info/aimu/how-to/use-document-memory/), [Manage
   context](https://saxman.info/aimu/how-to/manage-context/), and [Set context
   length](https://saxman.info/aimu/how-to/set-context-length/).
