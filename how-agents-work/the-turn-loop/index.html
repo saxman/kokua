@@ -477,6 +477,14 @@
       
         
       
+        
+      
+        
+      
+        
+      
+        
+      
     
     
     
@@ -839,6 +847,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../reaching-outside/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reaching outside
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../delegation/" class="md-nav__link">
         
   
@@ -875,6 +911,34 @@
     
   
     Agent messaging
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../agents-and-workflows/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agents and workflows
   
 
     
@@ -951,6 +1015,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../watching-the-loop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Watching the loop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../when-it-goes-wrong/" class="md-nav__link">
         
   
@@ -959,6 +1051,34 @@
     
   
     When it goes wrong
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../choosing-a-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Choosing a model
   
 
     
@@ -1885,9 +2005,8 @@ do with them. That is <a href="../tool-calling/">Tool calling</a>.</p>
 <p>A larger model would likely take fewer rounds. The loop around it would be the same.</p>
 <p>The terminal prints each tool <em>request</em> and never the <em>result</em>, which goes into the conversation. You see it only when
 the next round's reasoning mentions it.</p>
-<p>In the web UI, each model call puts a small ⓘ button on its output. It opens a panel with that round's request and
-response, and the last round's panel says why the loop stopped: <code>answered</code>, a round limit, or an error. A limit or an
-error also tints the button, so a loop that did not end normally is visible without opening anything.</p>
+<p>In the web UI, each round has an ⓘ button that opens its request and response. A round limit or an error tints the button, so
+a loop that did not end normally is visible without opening anything (<a href="../watching-the-loop/">Watching the loop</a>).</p>
 <h2 id="in-kokua">In Kokua<a class="headerlink" href="#in-kokua" title="Permanent link">&para;</a></h2>
 <p>The loop itself is not in this repository. It belongs to
 <a href="https://saxman.info/aimu/how-to/build-personal-assistant/">AIMU's <code>Agent</code></a>, which Kokua constructs in

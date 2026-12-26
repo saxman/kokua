@@ -477,6 +477,14 @@
       
         
       
+        
+      
+        
+      
+        
+      
+        
+      
     
     
     
@@ -839,6 +847,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../reaching-outside/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reaching outside
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../delegation/" class="md-nav__link">
         
   
@@ -875,6 +911,34 @@
     
   
     Agent messaging
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../agents-and-workflows/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agents and workflows
   
 
     
@@ -951,6 +1015,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../watching-the-loop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Watching the loop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../when-it-goes-wrong/" class="md-nav__link">
         
   
@@ -959,6 +1051,34 @@
     
   
     When it goes wrong
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../choosing-a-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Choosing a model
   
 
     
@@ -1877,19 +1997,10 @@ its system message, which names the topics there are, <code>preferences</code> a
 <p>The whole memory is that file. The model chose the topic name and worded the sentence, which is the judgment this
 page describes, and Kokua added the date. Change <code>teal</code> to <code>green</code> in an editor and the next search returns green.
 The search index lives apart from it, in <code>$KOKUA_HOME/data/index/memory</code>, and can be deleted and rebuilt.</p>
-<p>In the web UI the context itself is one click away. After each model call a small <strong>ⓘ button</strong>
-appears on that round's output when you point at it. A round is one request and the one response it got. Clicking the button
-opens a panel on the right, whose summary line gives the request's message count, tool count, and size,
-and how the call stopped; click it again, press Escape, or use the panel's close button to put it away.
-In a long turn, watch the message count and the size grow round by round: that is the context filling,
-and it is the number the window limit is measured against. The panel shows both halves: the
-<strong>request</strong> exactly as it was sent (the message list, the system prompt, the tool schemas), drawn one
-level at a time so a large request costs the page only what you open, and the <strong>response</strong> the model
-returned (its reasoning, the tool calls it asked for, and its text). Round two's request is round one's
-plus round one's response and the tool results that followed it. Strings over 4,000 characters are cut
-behind a <strong>show all</strong> button, and image data is labeled as such rather than printed. Each half carries a
-<strong>download</strong> link for the whole file as JSON; a request over two million characters (a conversation with
-images in it, resent on every call) is download-only and draws no tree.</p>
+<p>In the web UI the context itself is one click away: the ⓘ button on a round opens the exact request that was sent. Round
+two's request is round one's plus round one's response and the tool results that followed it. In a long turn, watch the
+message count and the size grow round by round. That is the context filling, and it is what the window limit is measured
+against. <a href="../watching-the-loop/">Watching the loop</a> covers the panel.</p>
 <h2 id="in-kokua">In Kokua<a class="headerlink" href="#in-kokua" title="Permanent link">&para;</a></h2>
 <p><strong>The conversation.</strong> Each conversation owns its own agent and its own model client, and the client
 holds the message list. Persisting a conversation is a snapshot of exactly that list, in
@@ -1943,16 +2054,26 @@ notes vault), which is why that toolset's guidance tells the model to call <code
 assuming a document is missing: asked about papers the user had just copied in, an earlier version
 reported an empty store while the files sat there. Searching them is passage retrieval, with its own
 machinery and its own page, <a href="../../explanation/retrieval/">Retrieval</a>.</p>
-<p><strong>On disk.</strong> Everything lives under <code>$KOKUA_HOME</code> (default <code>~/.kokua</code>), and every leaf is a derived
-property on the config rather than a new path function: <code>data/sessions.json</code>, <code>data/topics/</code>,
-<code>data/documents/</code>, <code>data/images/</code>, <code>data/pages/</code>. <a href="../../explanation/design-principles/#4-all-state-under-one-directory-the-user-owns">Principle
-4</a> is why.</p>
-<p>Kokua's README says that state is "plain files under <code>~/.kokua</code>, so you can read what it remembers while
-it is still running", and the transcript above shows what that means in practice. <code>sessions.json</code> is JSON.
-<code>topics/</code> is a folder of Markdown files, one per topic, and <code>documents/</code> one of Markdown, text, and PDF files.
-Change either in an editor and the next search sees it. <code>index/</code> beside them is the search index built from both,
-SQLite and vector files you can delete and Kokua will rebuild. Keeping the text in files and the index apart from
-it is what makes memory something you can correct yourself.</p>
+<p><strong>State you can read.</strong> Everything the assistant keeps is in one folder, <code>$KOKUA_HOME</code> (default <code>~/.kokua</code>), and most of it
+opens in an ordinary editor:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>config.toml            every setting, and your scheduled tasks
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>data/
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>  sessions.json        conversations
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>  topics/              memory, one Markdown file per topic
+</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>  profile.md           your profile
+</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>  documents/           documents the assistant saved
+</span><span id="__span-5-7"><a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>  skills/              skills and their scripts
+</span><span id="__span-5-8"><a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>  task_runs.json       when each scheduled task last ran
+</span><span id="__span-5-9"><a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>  pages/               web pages it fetched
+</span><span id="__span-5-10"><a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a>  payloads/            saved requests and large tool results
+</span><span id="__span-5-11"><a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a>  index/               search indexes, safe to delete
+</span><span id="__span-5-12"><a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a>  logs/kokua.log       errors and warnings
+</span></code></pre></div>
+<p>Change a file in <code>topics/</code> or <code>documents/</code> and the next search sees it. The index is kept apart from the text because it can
+always be rebuilt from it. That separation is what makes memory something you can correct yourself. The folder is also a
+complete copy of your assistant: back it up, or delete it to start over. <a href="../../explanation/design-principles/#4-all-state-under-one-directory-the-user-owns">Principle
+4</a> is the reasoning, and the
+<a href="../../reference/configuration/#data_dir">configuration reference</a> lists every entry.</p>
 <h2 id="what-it-costs">What it costs<a class="headerlink" href="#what-it-costs" title="Permanent link">&para;</a></h2>
 <p><strong>A profile is the other way to remember.</strong> Memory above is retrieved: the model searches it when it
 thinks to, and a fact it does not think to look for is a fact it does not have. The <code>profile</code> toolset is
