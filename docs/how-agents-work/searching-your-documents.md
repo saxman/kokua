@@ -173,6 +173,7 @@ else wrote it ([Looking things up](looking-things-up.md)).
 
 - [Retrieval](../explanation/retrieval.md): Kokua's design in full. How passages are cut, how the two rankings are
   merged, how the index keeps up with edits, and how to grant an agent one folder and not another.
+- [When it goes wrong](when-it-goes-wrong.md): other answers that sound right and are not.
 - [Context and memory](context-and-memory.md): facts about you are kept separately, and why.
 - [Capability is declared](capability-is-declared.md): what an agent holds, and what it loads on demand.
 - [Configuration reference](../reference/configuration.md#documentscollection): every collection key.

@@ -117,7 +117,9 @@ nav:
       - Searching your documents: how-agents-work/searching-your-documents.md
       - Delegation: how-agents-work/delegation.md
       - Agent messaging: how-agents-work/agent-messaging.md
+      - Humans in the loop: how-agents-work/humans-in-the-loop.md
       - Proactive work: how-agents-work/proactive-work.md
+      - When it goes wrong: how-agents-work/when-it-goes-wrong.md
   - How-to:
       - how-to/index.md
       - Set up a toolset: how-to/set-up-toolsets.md

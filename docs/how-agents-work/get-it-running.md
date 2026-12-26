@@ -8,8 +8,9 @@ run needs.
 
 ## Requirements
 
-Python 3.14 (not 3.15 yet; see [Install](../index.md)), and a model. Every capture behind these pages talked to a local model served by
-[Ollama](https://ollama.com): free, runs on your own machine, nothing to sign up for.
+Python 3.14 (not 3.15 yet; see [Install](../index.md)), and a model. The simplest free one is a local model served by
+[Ollama](https://ollama.com): it runs on your own machine, with nothing to sign up for. Each capture in these pages names the model it
+used, some local and some hosted, and yours will word things differently.
 
 ```bash
 ollama pull qwen3.5:9b
@@ -54,19 +55,21 @@ kokua
 starts the assistant in the terminal. The agent that answers you there is the **entry agent**: the one
 agent a person talks to directly, as opposed to the short-lived workers it can spawn for a subtask, and
 the agent every tool count in this catalogue is counted for. Say hello to it, and this is what came
-back, quoted exactly as the terminal printed it (`qwen3.5:9b` on Ollama, Kokua commit `34831a1`):
+back, after a welcome message (`qwen3.5:9b` on Ollama, Kokua commit `4b3297a`):
 
 ```text
-[notice] This assistant can author and run Python/shell scripts with full access to this machine (no sandbox), and can connect to remote MCP servers and run whatever tools they expose. Only use it with a model, inputs, and MCP servers you trust.
 > Say hello and tell me in one sentence what you can do.
-> 
-[thinking] The user is asking me to say hello and briefly explain what I can do in one sentence. This is a straightforward conversational request that doesn't require any tools - I should just respond directly with a friendly greeting and a concise summary of my capabilities.
-Hello! I'm your personal assistant—I can help you manage tasks, organize information, run code, schedule work, store knowledge, read/write files, search documents and conversations, delegate specialized work to sub-agents, and automate routines with skills and scheduled tasks.
+[turn 1]
+
+[thinking] The user is asking me to say hello and explain in one sentence what I can do. This is a simple request that doesn't require any tool calls - I should just respond directly with a friendly greeting and a concise summary of my capabilities.
+
+I don't need to use any tools for this - it's just a basic conversation starter.
+Hello! I'm Kokua, your personal assistant who can help you with daily tasks, manage conversations, track facts about you in memory, search the web, read web pages, check weather and time, and much more—all to make your day easier.
+[assistant] ended: answered at round 1 of 25
 ```
 
-The `[thinking]` line is the model's own reasoning, printed before it answers, so you see what it
-decided and why, not just the reply it settled on. This particular reply needed no tool, so the loop ran once; later pages show what appears when it
-needs several.
+The `[thinking]` line is the model's own reasoning, printed before it answers. The last line says how the turn ended. This
+reply needed no tool, so the loop ran once; later pages show what appears when it needs several.
 
 ## Where it lives
 

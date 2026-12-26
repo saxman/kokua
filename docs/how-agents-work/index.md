@@ -31,22 +31,24 @@ build with a library.
 - [Delegation](delegation.md): spending context on a subtask without spending the caller's.
 - [Agent messaging](agent-messaging.md): one agent addressing another mid-turn, and why the execution
   model decides which directions can carry anything.
+- [Humans in the loop](humans-in-the-loop.md): which actions wait for you, and why the assistant cannot change that
+  list itself.
 - [Proactive work](proactive-work.md): a turn a clock started, with nobody there to clarify, approve, or notice.
+- [When it goes wrong](when-it-goes-wrong.md): some failures announce themselves. The ones to learn are the ones that
+  look like an answer.
 
 The mechanism pages land one at a time, so this list says which of the
-sixteen planned pages exist today. Ten of them, all listed above. *Agent messaging* is the one the
+sixteen planned pages exist today. Twelve of them, all listed above. *Agent messaging* is the one the
 original plan did not name, added alongside the mechanism itself: what it teaches is that the execution
 model, not the message bus, decides which agents can reach which, and that is a fact about multi-agent
 systems rather than about Kokua. *Looking things up* and *Searching your documents* were added later, for the two
-ways an assistant finds what the model was never trained on. The remaining six, in the order a newcomer would want
+ways an assistant finds what the model was never trained on. The remaining four, in the order a newcomer would want
 them, under the titles they will land with:
 
 1. Agents and workflows
-2. Humans in the loop
-3. Watching the loop
-4. Reaching outside
-5. State you can read
-6. When it goes wrong
+2. Watching the loop
+3. Reaching outside
+4. State you can read
 
 Those titles are settled, because the written pages already name some of them in
 prose, and a page that arrives under a different name leaves those mentions pointing at nothing.

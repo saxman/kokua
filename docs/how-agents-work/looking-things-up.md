@@ -174,7 +174,7 @@ without removing it.
 - [Context and memory](context-and-memory.md): why a page read in one conversation is gone in the next.
 - [Tool access](../explanation/tool-access.md#approval-a-per-call-layer): how `confirm` works.
 - [Retrieval: privacy](../explanation/retrieval.md#privacy): the ways text can leave your machine.
-- *Reaching outside* and *Humans in the loop*, later in this catalogue, cover the other routes out and the
-  approval prompt itself.
+- [Humans in the loop](humans-in-the-loop.md): the approval prompt itself.
+- *Reaching outside*, later in this catalogue, covers the other routes out.
 - AIMU: [Read long web pages](https://saxman.info/aimu/how-to/read-web-pages/) and [Gate tool
   calls](https://saxman.info/aimu/how-to/gate-tool-calls/).

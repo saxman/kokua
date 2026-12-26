@@ -35,7 +35,7 @@ messages, some reasoning, and parts of the answers left out):
 [tool] scheduling.schedule_task(name='notes-digest', schedule_type='once', at_datetime='2026-12-26T06:49:30', prompt='Read the user\'s "notes" document collection in full (load the documents too...)
 [tool] scheduling.get_scheduled_task(name='notes-digest')
 
-I scheduled **notes-digest** to run once at 06:49:30 today (Phoenix time), about a minute from now. But it probably won't be able to save the file.
+I scheduled **notes-digest** to run once at 06:49:30 today [...], about a minute from now. But it probably won't be able to save the file.
 
 **The problem:** A scheduled task runs with nobody there to approve things, so any action that normally needs your OK is blocked. Saving a document is one of those (`documents.save_document`). [...]
 [assistant] ended: answered at round 3 of 25
@@ -78,11 +78,11 @@ collection since the last run". Its stored prompt tells the run to call `get_tas
 completed run. Run twice in a row, its reports began:
 
 ```text
-This is the first run, so there's no earlier run to start from. It covers the 24 hours up to 26 Dec, 06:51 MST.
+This is the first run, so there's no earlier run to start from. It covers the 24 hours up to 26 Dec, 06:51 [...].
 ```
 
 ```text
-**Changes to your notes since 26 Dec, 06:51 MST (when the last run started) up to 06:51:41**
+**Changes to your notes since 26 Dec, 06:51 [...] (when the last run started) up to 06:51:41**
 
 Nothing changed in your notes since the last run.
 ```
@@ -158,6 +158,6 @@ refusals included.
   auto-approved](../explanation/auto-approval.md#why-an-unattended-turn-is-never-auto-approved).
 - [Configuration reference](../reference/configuration.md#schedulingtaskname): every task key.
 - [Back up to GitHub](../how-to/back-up-to-github.md#7-run-it-on-a-schedule): a useful task, set up from start to finish.
-- *Humans in the loop*, later in this catalogue, is the approval prompt when you are there.
+- [Humans in the loop](humans-in-the-loop.md): the approval prompt when you are there.
 - AIMU: [Build a personal assistant](https://saxman.info/aimu/how-to/build-personal-assistant/), which covers the
   `Scheduler`.

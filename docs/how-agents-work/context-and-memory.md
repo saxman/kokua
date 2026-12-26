@@ -211,9 +211,9 @@ that goes to the rotating log at `data/logs/kokua.log` and nowhere else. So the 
 reliably an exception. A server may silently drop the oldest messages, in which case the assistant
 stops knowing how the conversation started, mid-task, with no marker; a provider may reject the
 request, in which case the turn fails outright; and a turn may be cut short with the answer half
-written. That last one only became visible everywhere recently: AIMU 0.27.0 made every provider report
-how a turn ended, so a truncation raises outside Ollama for the first time rather than returning a
-plausible-looking short answer.
+written. A turn cut off before it wrote anything usable raises an error naming the fix. A reply that was cut
+off partway counts as an answer, so you may be the one to notice ([When it goes wrong](when-it-goes-wrong.md)
+shows one).
 
 **The store has its own failure, and it is quieter.** `search_topics` ranks entries by shared words and by
 meaning, and returns the best five. "What is my favourite colour" finds an entry about a favourite colour; "what

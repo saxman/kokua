@@ -38,75 +38,50 @@ only moved it somewhere unaudited and added a relay that sounds confident.
 
 ## Watch it
 
-One prompt, one delegation, quoted exactly as the terminal printed it ([`qwen3.5:9b` on
-Ollama](get-it-running.md), Kokua commit `34831a1`). This run used the earlier default config, whose
-assistant delegated to declared specialists; to reproduce it now, declare the specialists from [Add a
-sub-agent](../how-to/add-a-sub-agent.md) (the shipped assistant composes a sub-agent instead, which draws
-the same kind of card under its own label):
+We asked for a sub-agent by name, over a folder of three short notes (`anthropic:claude-opus-5-5`, Kokua commit
+`4b3297a`; startup messages and some of the reasoning and answer are left out):
 
 ```text
-[notice] This assistant can author and run Python/shell scripts with full access to this machine (no sandbox), and can connect to remote MCP servers and run whatever tools they expose. Only use it with a model, inputs, and MCP servers you trust.
-> Delegate this to a sub-agent: summarise what a tool call is in three sentences.
-> 
-[thinking] The user wants me to delegate a task to a sub-agent. The task is to "summarise what a tool call is in three sentences". 
+> Use a sub-agent to find out which of my notes mention a temperature, and tell me what it found.
+[turn 1]
+[tool] core.available_tools()
+[tool] core.load_tools(name='capabilities')
+[tool] capabilities.list_capabilities()
 
-Looking at the available sub-agent types, I have:
-- coder — Coding specialist: read/write files and run code to complete a task.
-- researcher — Research specialist: gather and verify information from the web.
+[thinking] I'm guessing "notes" refers to the notes section of documents, so I'll give read-only access to that.
 
-This task is about explaining a technical concept (tool calls) in a concise way. This seems like it could be handled by either sub-agent, but since it's more of an explanation/teaching task rather than coding or web research, I'll use the researcher agent as they might have better knowledge about tools and concepts.
+[tool] capabilities.compose_subagent(name='temperature-note-finder', tools=['notes'], instructions="You search the user's notes collection read-only. Report findings precisely ..., task='Find every note in the user\'s notes collection that mentions a temperature ...)
+[subagent-temperature-note-finder] ended: answered at round 3 of 10
 
-Let me call spawn_subagent with:
-- agent_type: "researcher"
-- task: "summarise what a tool call is in three sentences"
-[tool] spawn_subagent(agent_type='researcher', task='summarise what a tool call is in three sentences')
+The sub-agent found that **2 of your 3 notes** mention a temperature:
 
-[thinking] The sub-agent has completed the task and provided a concise three-sentence summary of what a tool call is. I'll relay this answer back to the user.
-Here's the summary from the sub-agent:
-
-A tool call is when an AI assistant invokes a function from its available toolset to perform a specific action or retrieve information. It involves sending parameters such as location names, URLs, or search queries to execute functions like weather checks, web searches, or Wikipedia lookups. The results returned from the tool call are then used to construct the final response provided to the user.
+**1. `/flat.md`, Heating section**
+> "The thermostat drops the radiators to 14 degrees at 23:00 and brings them back to 19 at 06:30."
+[...]
+**2. `/reading.md`, Sleep section**
+> "A cool bedroom helps most people fall asleep faster. The book suggests 16 to 18 degrees."
+[...]
+The search index for your notes was still being built, so the searches missed things. Even a search for "temperature" came up empty. Because of that, the sub-agent read all three notes in full, so this list is complete.
+[assistant] ended: answered at round 5 of 25
 ```
 
-**The whole delegation is one line.** `[tool] spawn_subagent(agent_type='researcher', task='summarise
-what a tool call is in three sentences')`, and then a blank line, and then the caller reasoning about a
-result that is not shown. The worker's own rounds happened between those two `[thinking]` blocks, and
-none of them are in this transcript. That is what isolation looks like from outside: a whole agent's
-work, rendered as a tool call.
+**The caller wrote the worker's whole world.** It chose a name, instructions, a task, and one tool grant: `notes`, which
+is read-only access to a single folder. The worker had no web access, no memory, and no way to write. It received nothing
+from the conversation except the text of the call.
 
-Kokua *does* have a richer rendering, and the terminal is not it. A sub-agent card, which opens when
-the worker starts and fills in with its reasoning, its tool calls, and its answer, is a frame the web UI
-draws. It also fills in with the boundary where the loop restarted the worker on its own rather than the
-worker's own model turn asking to continue: a nudge after an empty turn, or the forced wrap-up at the
-round cap, each entry carrying which one it was (`reason`, `"continuation"` or `"final_answer"`) and the
-exact words the worker was given (`text`), so a thinner answer near the cap reads as an explained outcome.
-`ChannelUI.show_subagent` degrades to nothing where cards are not rendered, which is
-[principle 1](../explanation/design-principles.md#1-a-small-transport-agnostic-core) working as
-designed and is also why this page cannot show you one from a CLI capture.
+**The work is not in the transcript.** Between the `compose_subagent` line and its `ended:` line, the worker ran three
+rounds of its own: it listed the folder, tried six searches, found the index unfinished, and read all three files. None of
+that entered the caller's context. The terminal shows only the ending. The web UI draws a card for each worker, with its
+reasoning, tool calls, and answer.
 
-**The choice was made from one line of prose per role.** The model's reasoning lists what it can
-delegate to, and those two lines are verbatim the `description` fields of `[agents.coder]` and
-`[agents.researcher]` in the config file it ran on. (A roster with a third role lists three lines rather
-than two, and the point below holds for all of them.) Watch it reason sensibly and still get stuck: `This seems
-like it could be handled by either sub-agent`. Neither role fits a request to summarize a concept, and
-there is no "none of these" option, so it picked one and justified it afterwards. A role menu always
-returns a role.
+**The answer carried its own evidence.** The worker quoted the lines it relied on, named what it ruled out, and said how it
+had checked. The caller could pass that on because the instructions had asked for exact quotes. A worker told only "find
+temperatures in the notes" could have sent back "two notes mention one", and nothing in that sentence would say whether it
+had read them. The interface is text, so an answer is only as checkable as the caller asked it to be.
 
-**And the answer came back with nothing behind it but the model's own training.** The three sentences
-are correct, and it is worth saying so: a tool call is invoking a function from an
-available toolset, and weather checks and Wikipedia lookups are examples of one. The worker held
-`web`, `misc`, and `time` and used none of them. It was handed nine words of task and no context at
-all, and it answered from the only thing it had, which for this question was enough.
-
-Now notice what the caller could tell about that, which is nothing. `Here's the summary from the
-sub-agent:` relays a string. Nothing in what came back says whether anything was looked up, whether a
-tool ran, or what the answer rests on. This run is harmless because a question about a general concept
-needs no grounding, so a model answering from training data is fine. The interface does not
-know that. Ask a worker what a page says today, or what a file on this machine contains, and a model
-with no context still returns three fluent sentences in the same register, and the relay looks
-identical from here.
-
-It is also a task that never needed a sub-agent. A three-sentence summary is the case where the round
-trip costs more than the answer, and both of that trip's ends are visible above.
+**This was too small a job to delegate.** Three short files would have fitted in the caller's own context, and setting up
+the worker took three rounds before it began. Delegation pays when the reading would be large, or when several independent
+pieces can run at once.
 
 ## In Kokua
 
@@ -164,8 +139,7 @@ one of the capabilities Kokua's AIMU floor exists to guarantee.
 
 The `"tool_approval"` line binds that worker's gate to its own name, so its calls are judged by its own
 approval policy rather than its delegator's; `build_worker` passes it to the agent it builds. AIMU reads
-the `system_message`'s first line as that role's menu label, which is the line the transcript above shows
-the model choosing between. Change a `description` in `config.toml` and you change how delegation is
+the `system_message`'s first line as that role's menu label, which is all the calling model has to choose by. Change a `description` in `config.toml` and you change how delegation is
 routed. Nesting is Kokua's own rather than AIMU's: a target that itself delegates gets its own spawn
 tool injected into its worker dict, and AIMU never recurses itself, which is why
 `validate_agents` proving the graph acyclic is a startup error.
@@ -245,7 +219,7 @@ docstring says which per-turn state a worker must not inherit, and why.
 **A vague delegation buys a confident answer, grounded or not.** The worker cannot see what the caller
 knows, so anything the caller failed to write into the task string is absent, and a model handed
 an under-specified task does not stop and ask. It answers in the register you requested, from whatever
-it has. When what it has is enough, as in the transcript above, the answer is right and the shortfall
+it has. When what it has is enough, the answer is right and the shortfall
 costs nothing. When it is not, the reply does not change shape: same length, same fluency, same absence
 of hedging, and the delegating model has no basis for doubt, so it relays. The failure mode's defining
 property is that its good case and its bad case are indistinguishable at the interface, which is why

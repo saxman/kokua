@@ -245,7 +245,7 @@ includes `compute.execute_python`, `compute.run_command`, and `config.update_con
 with full access to your machine. A bare `compute` there would gate that whole capability instead. The cost is human
 latency, not compute: the turn is blocked on you. A turn nobody asked for, such as a scheduled one,
 denies rather than hanging forever, and a turn you switched away from waits for you to come back to it.
-*Humans in the loop*, later in this catalogue, is that mechanism in full.
+[Humans in the loop](humans-in-the-loop.md) is that mechanism in full.
 
 ## Go deeper
 

@@ -42,64 +42,60 @@ do with them. That is [Tool calling](tool-calling.md).
 
 ## Watch it
 
-One question, asked at the terminal, that took three visible rounds of the loop to answer. Quoted
-exactly as it was printed ([`qwen3.5:9b` on Ollama](get-it-running.md), Kokua commit `34831a1`). This
-run used the earlier default config, whose assistant delegated to declared specialists; [Add a
-sub-agent](../how-to/add-a-sub-agent.md) has those tables if you want to reproduce it:
+One question that needs one multiplication, on the local model from [Get it running](get-it-running.md)
+(`qwen3.5:9b` on Ollama, Kokua commit `4b3297a`). Startup messages are left out, and long reasoning is cut at
+`[...]`:
 
 ```text
-[notice] This assistant can author and run Python/shell scripts with full access to this machine (no sandbox), and can connect to remote MCP servers and run whatever tools they expose. Only use it with a model, inputs, and MCP servers you trust.
 > What is 4817 times 293? Use a tool.
-> 
-[thinking] The user wants me to calculate 4817 × 293 using a tool. I should use the benchmark_model tool or I could use compute capability if available. Let me check what capabilities are available first by calling list_capabilities to see if there's a compute capability.
+[turn 1]
 
-Actually, looking at the tools available, I don't see a direct math calculator tool in the tool list provided. The benchmark_model tool is for measuring speed. Let me check list_capabilities to see what compute-related capabilities exist.
-[tool] list_capabilities(filter='compute')
+[thinking] The user is asking for a simple multiplication: 4817 × 293. They want me to use a tool for this calculation. [...]
+[tool] core.available_tools()
 
-[thinking] I'll use the compute capability to calculate 4817 times 293.
-[tool] compose_subagent(name='multiply-task', task='Calculate 4817 * 293 and return the result.', tools=['compute'], instructions='Perform the calculation and provide the answer.')
+[thinking] I see that there's a `compute` tool available which can run Python calculations. Let me use it to calculate 4817 × 293.
+[tool] core.activate_skill(name='about-you')
 
-[thinking] **4817 × 293 = 1,411,381**The user asked me to calculate 4817 times 293, and I already got the answer from the subagent: 1,411,381. This is a complete answer and I don't need any more tools. Let me just provide the final response.
-The product of 4817 × 293 is **1,411,381**.
+[thinking] I mistakenly activated the about-you skill when I should have used compute to calculate the multiplication. Let me use a compute tool instead.
+[tool] core.activate_skill(name='about-you')
+
+[thinking] I loaded the wrong skill. I need to use the compute tool instead for this multiplication. Let me load the compute tools.
+[tool] core.load_tools(name='compute')
+
+[thinking] I should use the `calculate` tool to compute 4817 × 293.
+[tool] compute.calculate(expression='4817 * 293')
+
+[thinking] **4817 × 293 = 1,411,381.**
+[continuing: continuation] Continue working on the task using available tools as needed. If you have the answer and don't need to use any more tools, just provide the final response.
+
+[thinking] The user asked me to calculate 4817 times 293 using a tool. I used the calculate tool and got the result: 1411381. [...]
+4817 × 293 = **1,411,381**
+[assistant] ended: answered at round 7 of 25
 ```
 
-There are three `[thinking]` blocks, and that is the count that matters: each one begins a model call.
-Three is a floor rather than an exact total, since a call that emitted neither reasoning nor a tool
-request would leave no trace here at all.
+Each `[thinking]` block begins a model call, and there are seven. The multiplication took one of them.
 
-1. **Round one.** The model is handed the question and the list of tools it holds. It reasons about
-   which of them could do arithmetic, decides it cannot tell from the list alone, and asks for
-   `list_capabilities(filter='compute')`. That request ends the model's part of round one. The loop runs
-   the tool, appends the result, and calls again.
-2. **Round two.** Now reasoning over a conversation that contains the first tool's output, the model
-   asks for a second tool, `compose_subagent`. Note that it never re-derives what it learned in round
-   one: the result is in the messages, so it reads rather than recalls. The loop runs this tool too, and
-   calls a third time.
-3. **Round three.** The model asks for nothing. It writes an answer, and the turn ends there, on the
-   natural stopping condition rather than on a cap.
+1. **Round one** asks what tools there are. The calculator is not in the model's context yet, because the shipped
+   config loads `compute` on demand.
+2. **Rounds two and three** go wrong. The reasoning says "compute" and the request says `about-you`, twice. The loop
+   does not judge a request. It runs it, appends the result, and calls again, and the model corrects itself after
+   reading what came back.
+3. **Round four** loads the right toolset and **round five** uses it. Neither call repeats what earlier rounds found
+   out: the results are in the messages, so the model reads them.
+4. **Round six** has the answer in its reasoning and nothing in its reply. A reply that neither answers nor asks for a
+   tool would leave you with silence, so the loop adds a message of its own, the `[continuing: continuation]` line, and
+   calls once more.
+5. **Round seven** asks for nothing and writes an answer. That is the natural stopping condition, and the last line
+   says so.
 
-The terminal prints the tool *request* and never the tool *result*: the result goes into the
-conversation, and you see it only as the next block's reasoning ("I already got the answer from the
-subagent: 1,411,381"). And the third `[thinking]` block runs its conclusion straight into the next
-sentence with no space (`**4817 × 293 = 1,411,381**The user asked me`), which is the model's own token
-stream printed as it arrived, not a formatting slip in this page.
+A larger model would likely take fewer rounds. The loop around it would be the same.
 
-`compose_subagent` in round two is itself a whole loop of this shape running inside one tool call, on a
-second agent built for the occasion. [Delegation](delegation.md) is that mechanism in full; here it is
-just a tool that took a while to return.
+The terminal prints each tool *request* and never the *result*, which goes into the conversation. You see it only when
+the next round's reasoning mentions it.
 
-The web UI exposes the loop's boundaries too, without drawing them into the conversation. Each model
-call puts a small ⓘ button on its own output (`round 1`, `round 2`, counted the way a person
-counts), and clicking it opens a panel on the right with that round's details. When the loop stops, the
-panel for its last round carries one line saying which rule stopped it: `ended: answered at round 2 of
-10`, `ended: tool-use limit of 10 rounds reached; answered on a forced wrap-up call` for the forced
-wrap-up, or `ended: error (...) at round 3 of 10`. A wrap-up or an error also tints that round's button,
-so a loop that did not end normally is visible without opening anything. That line is the answer to "why
-did it stop", and the last round's request is the last request the model saw. Every surface counts
-rounds from 1, and the wrap-up line names the cap instead of a round, since the forced call is the one
-that is not counted. The panel shows the round's request and its response side by side, with download
-links to keep the exact JSON; a request over two million characters is download-only. The terminal
-still prints each loop's ending line, since it has no panel to put it in. Each user message also carries a `turn N` badge, the number a download is named with.
+In the web UI, each model call puts a small ⓘ button on its output. It opens a panel with that round's request and
+response, and the last round's panel says why the loop stopped: `answered`, a round limit, or an error. A limit or an
+error also tints the button, so a loop that did not end normally is visible without opening anything.
 
 ## In Kokua
 
@@ -110,22 +106,20 @@ single `await agent.run(...)`. What Kokua owns is everything around that call: w
 turn belongs to, what happens if two turns overlap, and what survives if one is cancelled halfway.
 
 That code is [`core/turns.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/turns.py), and
-it opens with seven concurrency invariants, each one naming the bug that taught it. Two of them:
+it opens with fourteen concurrency invariants, each naming the bug it prevents. Two of them, the first shortened:
 
 ```text
 1. **One gate hold per task, taken exactly once.** ``TurnGate`` is writer-preferring: a waiting
-   exclusive() blocks new readers. A task that holds a reader and then tries to take a *second*
-   reader deadlocks against a concurrent exclusive(), which is waiting for the reader count to reach
-   zero that the outer hold will never release. Every path below takes exactly one
-   ``gate.turn(...)``, and no path calls another path that takes one. Do not wrap a call to
-   ...
+   exclusive() blocks new readers, so a task that holds a reader and takes a *second* one deadlocks
+   against a concurrent exclusive() waiting for a count the outer hold will never release. Every path
+   below takes exactly one ``gate.turn(...)`` and calls no path that takes another; ...
 
 2. **Pin for the whole turn.** The agent registry evicts LRU. Without a pin, another conversation's
    turn can evict this one's agent mid-run, and persisting afterwards would rebuild a stale agent
    from the store and silently lose this turn's output. Pin before the gate, unpin in a ``finally``.
 ```
 
-Both exist because a turn is *long*. Three model calls is seconds at best and minutes on a local model,
+Both exist because a turn is *long*. Seven model calls is seconds at best and minutes on a local model,
 and during that whole window the rest of the process keeps running: another conversation can start a
 turn, a scheduled task can fire, the user can hit `/stop`. Every one of those is a chance to corrupt a
 turn that is not finished yet, which is why the rules are written at the top of the file rather than
@@ -137,8 +131,8 @@ The turn path itself, with the workflow branch and the error handling trimmed aw
 ```python
     async def reactive(
         self, msg: ChannelMessage, *, conversation_id: str, workflow=None, tid: Optional[int] = None
-    ) -> None:
-        """Run a user-initiated turn and send its reply. See the module's concurrency invariants."""
+    ) -> bool:
+        """Run a user-initiated turn and send its reply. See the module's concurrency invariants. ..."""
         started = time.monotonic()
         agent = self._book.agent_for(conversation_id)
         ...
@@ -154,12 +148,13 @@ The turn path itself, with the workflow branch and the error handling trimmed aw
                                 images=msg.images,
                                 thinking=thinking,
                                 inbox=ENTRY_SOURCE,
+                                run_id=entry_run_id,
                             )
                             await self._ui.send(stream, reply_to=msg)
 ```
 
 Every round in the transcript above happened inside that one `agent.run(...)` line, and the chunks the
-three `[thinking]` blocks were printed from arrived through the stream it returns, as the loop produced
+`[thinking]` blocks were printed from arrived through the stream it returns, as the loop produced
 them. Nothing waits for the turn to finish before you can watch it.
 
 The turn does not block the front end either. `_serve_channel` in
@@ -199,7 +194,7 @@ before reading, is
 
 **Rounds, not words.** Every round is a full request carrying the entire conversation so far: the system
 message, every previous message, every tool result, and the schema of every tool the agent holds. The
-turn above sent three of those and got back one sentence. Doubling the length of an answer is close to
+turn above sent seven of those and got back one line. Doubling the length of an answer is close to
 free; adding one more round is not. It is why the same question costs more of an agent than of a
 chatbot, and it is also why the [next page's](tool-calling.md) point about tool schemas matters: they
 are re-sent every round too.
@@ -214,8 +209,7 @@ cap. If even the wrap-up produces nothing, AIMU raises `DegenerateTurnError` ins
 empty string, so the failure reaches you as a failure.
 
 **The cap you are running.** AIMU's default is ten model calls per turn, and Kokua's own default matches
-it, so ten is what the transcript above was running under (it used three). You can change that:
-`[assistant].max_iterations` sets what every agent runs under, and `[agents.<name>].max_iterations`
+it. `[assistant].max_iterations` sets what every agent runs under, and `[agents.<name>].max_iterations`
 overrides it for one agent, which is usually what you want (see
 [configuration](../reference/configuration.md#max_iterations)). The shipped `[agents.assistant]` sets its
 own `max_iterations = 25`: it does its own research and coding, so one turn's rounds go to searching,
@@ -247,11 +241,7 @@ The delegating model is told as well, not just you. AIMU's wrap-up prompt asks t
 did not finish, keeping what it checked and found nothing on apart from what it never reached, and the
 spawn tool puts a note in front of a capped worker's answer (`[The sub-agent 'researcher' reached its
 tool-use limit of 25 rounds before it finished, ...]`), so the assistant reads that the work is partial
-before it reads the work. Before AIMU 0.38.0 the assistant learned this only if the worker chose to say so.
-That edge mattered enough to move this project's AIMU floor: before AIMU 0.26.0, hitting the cap
-with a call still pending produced a provider rejection instead of a wrap-up, and Kokua saw it as
-sub-agents failing rather than answering. The whole story is in [the architecture doc's account of the
-AIMU version floor](../explanation/architecture.md#generation-parameters).
+before it reads the work.
 
 So when a sub-agent's answer reads thinner than the work it clearly did, the cap is the first thing to
 check, and the fix is to raise it on that worker rather than on everyone: every agent's worst-case turn
@@ -266,7 +256,8 @@ and Kokua counts them for you.
 ## Go deeper
 
 - [Tool calling](tool-calling.md): what one of those `[tool]` lines is, and who runs it.
-- [Delegation](delegation.md): what the `compose_subagent` call in round two started, and why a subtask
+- [When it goes wrong](when-it-goes-wrong.md): the endings that are not an answer, and the answers that are wrong.
+- [Delegation](delegation.md): why a subtask
   gets a loop and a context of its own rather than more rounds of this one.
 - [Architecture: the core](../explanation/architecture.md#the-core), for how `Assistant`, `TurnRunner`,
   and `ConversationBook` divide this work, and

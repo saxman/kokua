@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Two more pages in the documentation's mechanism catalogue**:
+  [Humans in the loop](https://saxman.info/kokua/how-agents-work/humans-in-the-loop/) (approving a call, refusing one, and
+  the settings the assistant cannot change) and
+  [When it goes wrong](https://saxman.info/kokua/how-agents-work/when-it-goes-wrong/) (failures that announce themselves,
+  and failures that look like an answer). The turn loop, Capability is declared, Delegation, and Get it running have new
+  captured runs on the config Kokua ships today.
 - **Three new pages in the documentation's mechanism catalogue**, each built on a captured run:
   [Looking things up](https://saxman.info/kokua/how-agents-work/looking-things-up/) (searching instead of recalling, and
   prompt injection), [Searching your documents](https://saxman.info/kokua/how-agents-work/searching-your-documents/)
