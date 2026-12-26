@@ -1,15 +1,16 @@
-# How agents work
+# How AI assistants work
 
-A catalogue of the mechanisms an agentic system is made of: the loop that keeps a turn going, how a
+A catalogue of the mechanisms an AI assistant is made of: the loop that keeps a turn going, how a
 model's tool request becomes code that runs, what persists across turns, what happens when work is
-handed to another agent, and the rest. Each page explains one mechanism in general terms first, with
-no Kokua in it, then shows that same mechanism happening in a real captured run against Kokua, then
-shows the code that did it.
+handed to another agent, how it finds what it was never trained on, how it works when nobody is there,
+and the rest. Each page explains one mechanism in general terms first, with no Kokua in it, then shows
+that same mechanism happening in a real captured run against Kokua, then shows the code that did it.
 
 The pages are readable in any order. Each assumes only [Get it running](get-it-running.md): a working
-assistant and one transcript you have already seen. This section teaches the field, the mechanisms any
-agentic system has; [Explanation](../explanation/index.md) is where to go for why *this* codebase made
-the choices it did about them.
+assistant and one transcript you have already seen. This section teaches what any AI assistant has to
+solve. [Explanation](../explanation/index.md) is where to go for why *this* codebase made the choices it
+did, and [AIMU's documentation](https://saxman.info/aimu/) covers agents in general, as something you
+build with a library.
 
 ## Pages
 
@@ -23,31 +24,36 @@ the choices it did about them.
   nothing a code path decided to grant it.
 - [Context and memory](context-and-memory.md): the model remembers nothing, so everything it appears to
   remember was sent again.
+- [Looking things up](looking-things-up.md): training stops at a date, so anything newer is fetched, and a
+  fetched page is text a stranger wrote.
+- [Searching your documents](searching-your-documents.md): something other than the model picks the paragraphs it
+  sees, and a miss looks like an absence.
 - [Delegation](delegation.md): spending context on a subtask without spending the caller's.
 - [Agent messaging](agent-messaging.md): one agent addressing another mid-turn, and why the execution
   model decides which directions can carry anything.
+- [Proactive work](proactive-work.md): a turn a clock started, with nobody there to clarify, approve, or notice.
 
 The mechanism pages land one at a time, so this list says which of the
-fourteen planned pages exist today. Seven of them, all listed above. *Agent messaging* is the one the
+sixteen planned pages exist today. Ten of them, all listed above. *Agent messaging* is the one the
 original plan did not name, added alongside the mechanism itself: what it teaches is that the execution
 model, not the message bus, decides which agents can reach which, and that is a fact about multi-agent
-systems rather than about Kokua. The remaining seven, in the order a newcomer would want
+systems rather than about Kokua. *Looking things up* and *Searching your documents* were added later, for the two
+ways an assistant finds what the model was never trained on. The remaining six, in the order a newcomer would want
 them, under the titles they will land with:
 
 1. Agents and workflows
 2. Humans in the loop
 3. Watching the loop
-4. Proactive work
-5. Reaching outside
-6. State you can read
-7. When it goes wrong
+4. Reaching outside
+5. State you can read
+6. When it goes wrong
 
 Those titles are settled, because the written pages already name some of them in
 prose, and a page that arrives under a different name leaves those mentions pointing at nothing.
 
 ## Writing a page for this catalogue
 
-Three conventions hold fourteen pages together, and two of them are checked by `tests/test_docs.py`.
+Three conventions hold sixteen pages together, and two of them are checked by `tests/test_docs.py`.
 
 - **A page that exists is a link; a page that does not is italics.** Write
   `[Delegation](delegation.md)` for one you can open and *Watching the loop* for one that is still on

@@ -234,6 +234,8 @@ so the shipped config asks you first, and a scheduled task, with nobody there to
   once per turn.
 - [Tool calling](tool-calling.md): tool results are messages, so tool output competes for the same
   window.
+- [Looking things up](looking-things-up.md) and [Searching your documents](searching-your-documents.md): the other
+  text that enters the window, from the web and from your files.
 - [Capability is declared](capability-is-declared.md): why declaring `memory` is what opens the store,
   and why the tool block is the size it is.
 - [Architecture: state](../explanation/architecture.md#state) and [Design principles: all state under

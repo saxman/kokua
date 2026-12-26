@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Three new pages in the documentation's mechanism catalogue**, each built on a captured run:
+  [Looking things up](https://saxman.info/kokua/how-agents-work/looking-things-up/) (searching instead of recalling, and
+  prompt injection), [Searching your documents](https://saxman.info/kokua/how-agents-work/searching-your-documents/)
+  (matching by keyword and by meaning, and why a miss looks like an absence), and
+  [Proactive work](https://saxman.info/kokua/how-agents-work/proactive-work/) (scheduled turns, and what nobody being
+  there changes). The section is now called **How AI assistants work**, since AIMU's documentation covers agents in
+  general. Its address is unchanged, so existing links still work.
 - **Memory is now Markdown files you can open and edit, one per topic.** The `memory` toolset stores each fact as
   a dated entry in `data/topics/<topic>.md`, where it used to add to a vector database nobody could read or
   correct. Its tools are `remember`, `search_topics`, `read_topic`, and `edit_topic`; `store_memory`,

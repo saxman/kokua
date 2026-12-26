@@ -10,7 +10,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/kokua)](https://pypi.org/project/kokua/) [![CI](https://github.com/saxman/kokua/actions/workflows/ci.yml/badge.svg)](https://github.com/saxman/kokua/actions/workflows/ci.yml) ![GitHub License](https://img.shields.io/github/license/saxman/kokua) ![Python Version from PEP 621 TOML](https://img.shields.io/python/required-version-toml?tomlFilePath=https%3A%2F%2Fraw.githubusercontent.com%2Fsaxman%2Fkokua%2Frefs%2Fheads%2Fmain%2Fpyproject.toml) [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv) [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 
-[Docs](https://saxman.info/kokua/) · [How agents work](https://saxman.info/kokua/how-agents-work/) · [How-to](https://saxman.info/kokua/how-to/) · [Configuration](https://saxman.info/kokua/reference/configuration/) · [Architecture](https://saxman.info/kokua/explanation/architecture/) · [Changelog](https://saxman.info/kokua/changelog/)
+[Docs](https://saxman.info/kokua/) · [How AI assistants work](https://saxman.info/kokua/how-agents-work/) · [How-to](https://saxman.info/kokua/how-to/) · [Configuration](https://saxman.info/kokua/reference/configuration/) · [Architecture](https://saxman.info/kokua/explanation/architecture/) · [Changelog](https://saxman.info/kokua/changelog/)
 
 </div>
 
@@ -73,7 +73,7 @@ Logs rotate under `~/.kokua/data/logs/`, and `kill -USR1 <pid>` dumps every thre
 
 ## Start exploring
 
-1. **[How agents work](https://saxman.info/kokua/how-agents-work/)**: the turn loop, tool calling, declared capability, context and memory, delegation, and agent messaging, each shown in a captured run before the code that did it.
+1. **[How AI assistants work](https://saxman.info/kokua/how-agents-work/)**: the turn loop, tool calling, declared capability, context and memory, looking things up on the web, searching your documents, delegation, agent messaging, and scheduled work, each shown in a captured run before the code that did it.
 2. **Read the core**, in this order: [`core/assistant.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/assistant.py) (which AIMU primitives an assistant is made of), [`core/turns.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/turns.py) (what a turn is; it opens with fourteen concurrency invariants, each naming the bug it prevents), [`registry/registry.py`](https://github.com/saxman/kokua/blob/main/src/kokua/registry/registry.py) then [`toolsets/image.py`](https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/image.py) (how a capability becomes a tool), [`channels/ui.py`](https://github.com/saxman/kokua/blob/main/src/kokua/channels/ui.py) (how a core that knows no transport still renders richly), and [`workflows/planning/runner.py`](https://github.com/saxman/kokua/blob/main/src/kokua/workflows/planning/runner.py) (a loop with more structure than chat). `tests/` mirrors `src/kokua/`, so a module's tests are its second explanation.
 3. **[Architecture](https://saxman.info/kokua/explanation/architecture/)**: the whole map, and the concurrency model.
 4. **Extend it**: [`toolsets/image.py`](https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/image.py) is a complete toolset, and [`skills/dice-roller/`](https://github.com/saxman/kokua/tree/main/skills/dice-roller/) is the same idea with no packaging. [Set up a toolset](https://saxman.info/kokua/how-to/set-up-toolsets/) walks through both.
@@ -231,7 +231,7 @@ uv run pytest -m e2e          # opt-in browser tests
 
 ## Resources
 
-- 🧭 [How agents work](https://saxman.info/kokua/how-agents-work/): the mechanisms an agentic system is made of, each shown in a captured run.
+- 🧭 [How AI assistants work](https://saxman.info/kokua/how-agents-work/): the mechanisms an AI assistant is made of, each shown in a captured run.
 - 📘 [How-to guides](https://saxman.info/kokua/how-to/): set up a toolset, add a skill, add an MCP service, back up to GitHub, export a conversation.
 - 💡 [Design principles](https://saxman.info/kokua/explanation/design-principles/) and [architecture](https://saxman.info/kokua/explanation/architecture/): why Kokua is shaped as it is, and how.
 - ⚙️ [Configuration reference](https://saxman.info/kokua/reference/configuration/): every key, what it accepts, and who may write it.

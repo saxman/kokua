@@ -63,7 +63,7 @@ is the code you would write. Start with [set up a toolset](how-to/set-up-toolset
 
 ## Where to go
 
-- **[How agents work](how-agents-work/index.md)**: new to agentic systems? Start here. A catalogue of
+- **[How AI assistants work](how-agents-work/index.md)**: new to AI assistants? Start here. A catalogue of
   the mechanisms one is made of, each shown happening in a run against Kokua before the code
   behind it.
 - **[How-to guides](how-to/index.md)**: task-oriented recipes for giving Kokua new capability.

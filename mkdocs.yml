@@ -106,15 +106,18 @@ exclude_docs: |
 
 nav:
   - Home: index.md
-  - How agents work:
+  - How AI assistants work:
       - how-agents-work/index.md
       - Get it running: how-agents-work/get-it-running.md
       - The turn loop: how-agents-work/the-turn-loop.md
       - Tool calling: how-agents-work/tool-calling.md
       - Capability is declared: how-agents-work/capability-is-declared.md
       - Context and memory: how-agents-work/context-and-memory.md
+      - Looking things up: how-agents-work/looking-things-up.md
+      - Searching your documents: how-agents-work/searching-your-documents.md
       - Delegation: how-agents-work/delegation.md
       - Agent messaging: how-agents-work/agent-messaging.md
+      - Proactive work: how-agents-work/proactive-work.md
   - How-to:
       - how-to/index.md
       - Set up a toolset: how-to/set-up-toolsets.md
