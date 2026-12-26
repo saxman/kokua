@@ -175,6 +175,6 @@ without removing it.
 - [Tool access](../explanation/tool-access.md#approval-a-per-call-layer): how `confirm` works.
 - [Retrieval: privacy](../explanation/retrieval.md#privacy): the ways text can leave your machine.
 - [Humans in the loop](humans-in-the-loop.md): the approval prompt itself.
-- *Reaching outside*, later in this catalogue, covers the other routes out.
+- [Reaching outside](reaching-outside.md): the other routes out.
 - AIMU: [Read long web pages](https://saxman.info/aimu/how-to/read-web-pages/) and [Gate tool
   calls](https://saxman.info/aimu/how-to/gate-tool-calls/).

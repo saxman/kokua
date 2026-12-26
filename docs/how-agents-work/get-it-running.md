@@ -75,10 +75,9 @@ reply needed no tool, so the loop ran once; later pages show what appears when i
 
 Everything this run touched sits under `~/.kokua`: `config.toml`, the file you just scaffolded, and a
 `data/` directory holding conversation history, memory, and documents. It is plain files, readable
-while Kokua is running. *State you can read*, later in this
-catalogue, opens that directory up; for now it is enough to know the assistant you just ran has nothing
+while Kokua is running. [Context and memory](context-and-memory.md#in-kokua)
+opens that directory up; for now it is enough to know the assistant you just ran has nothing
 to show you that is not sitting in a file on your own disk.
 
 That `[thinking]` block is your first look at the mechanism the next page in this catalogue takes
-apart: [the turn loop](the-turn-loop.md). See the [section index](index.md) for what has landed so
-far.
+apart: [the turn loop](the-turn-loop.md). The [section index](index.md) lists them all.

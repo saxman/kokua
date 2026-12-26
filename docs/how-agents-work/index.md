@@ -28,40 +28,26 @@ build with a library.
   fetched page is text a stranger wrote.
 - [Searching your documents](searching-your-documents.md): something other than the model picks the paragraphs it
   sees, and a miss looks like an absence.
+- [Reaching outside](reaching-outside.md): commands, skills, and other people's servers, and whose permissions each one uses.
 - [Delegation](delegation.md): spending context on a subtask without spending the caller's.
 - [Agent messaging](agent-messaging.md): one agent addressing another mid-turn, and why the execution
   model decides which directions can carry anything.
+- [Agents and workflows](agents-and-workflows.md): what the model decides, and what your code decides for it.
 - [Humans in the loop](humans-in-the-loop.md): which actions wait for you, and why the assistant cannot change that
   list itself.
 - [Proactive work](proactive-work.md): a turn a clock started, with nobody there to clarify, approve, or notice.
+- [Watching the loop](watching-the-loop.md): the answer is the last line of a longer record, and where to find the rest.
 - [When it goes wrong](when-it-goes-wrong.md): some failures announce themselves. The ones to learn are the ones that
   look like an answer.
-
-The mechanism pages land one at a time, so this list says which of the
-sixteen planned pages exist today. Twelve of them, all listed above. *Agent messaging* is the one the
-original plan did not name, added alongside the mechanism itself: what it teaches is that the execution
-model, not the message bus, decides which agents can reach which, and that is a fact about multi-agent
-systems rather than about Kokua. *Looking things up* and *Searching your documents* were added later, for the two
-ways an assistant finds what the model was never trained on. The remaining four, in the order a newcomer would want
-them, under the titles they will land with:
-
-1. Agents and workflows
-2. Watching the loop
-3. Reaching outside
-4. State you can read
-
-Those titles are settled, because the written pages already name some of them in
-prose, and a page that arrives under a different name leaves those mentions pointing at nothing.
+- [Choosing a model](choosing-a-model.md): one question on three models, and a config change that turned one from wrong to right.
 
 ## Writing a page for this catalogue
 
 Three conventions hold sixteen pages together, and two of them are checked by `tests/test_docs.py`.
 
-- **A page that exists is a link; a page that does not is italics.** Write
-  `[Delegation](delegation.md)` for one you can open and *Watching the loop* for one that is still on
-  the list above, so a reader can tell the two apart without clicking. When your page lands, grep the
-  catalogue for its italicised title and turn every one into a link, including the ones in a "Go
-  deeper" list.
+- **Read every capture before you publish it.** A real run can quote a folder name, a private file, or your time zone. Run
+  captures in a separate `$KOKUA_HOME`, and leave `fs`, `fs_write`, and `compute` out of the agent's `available` list unless the
+  page needs them: a separate home does not stop an agent reading the rest of your disk.
 - **List your page above.** Every file in this directory has to appear in this index, and the test
   suite fails by name until it does. It needs an entry in `mkdocs.yml`'s `nav` too, or the strict build
   fails.

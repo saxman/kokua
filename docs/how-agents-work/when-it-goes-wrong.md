@@ -134,7 +134,7 @@ people who do, and to local models with a small window.
 **Asking "are you sure?" is weak evidence.** The model may repeat a wrong answer, or abandon a right one because you sounded
 doubtful. Asking it to look again, and naming where, gets new evidence into the conversation.
 
-**A second model helps and also fails.** [`/plan`](../explanation/architecture.md#workflows) can have an independent reviewer
+**A second model helps and also fails.** [`/plan`](agents-and-workflows.md) can have an independent reviewer
 check a result. It catches some mistakes, costs more tokens, and is a model too.
 
 **Raising a limit has a price.** More rounds and longer replies finish more work, and let a confused turn spend more before it
@@ -147,6 +147,7 @@ stops.
 - [Proactive work](proactive-work.md): `completed` means the turn ended, not that the job was done.
 - [Delegation](delegation.md): a worker's answer arrives without its evidence unless you ask for it.
 - [Export a conversation](../how-to/export-a-conversation.md): every call and result, in a file.
-- *Watching the loop*, later in this catalogue, covers the web UI's panels in full.
+- [Watching the loop](watching-the-loop.md): every place to look, and the web UI's panels.
+- [Choosing a model](choosing-a-model.md): the same question on three models.
 - AIMU: [Observe a run](https://saxman.info/aimu/how-to/observe-a-run/) and [Set context
   length](https://saxman.info/aimu/how-to/set-context-length/).

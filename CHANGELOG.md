@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **The documentation's mechanism catalogue is complete**, with four more pages:
+  [Reaching outside](https://saxman.info/kokua/how-agents-work/reaching-outside/) (commands, skills, and MCP servers),
+  [Agents and workflows](https://saxman.info/kokua/how-agents-work/agents-and-workflows/) (`/plan` as the worked case),
+  [Watching the loop](https://saxman.info/kokua/how-agents-work/watching-the-loop/), and
+  [Choosing a model](https://saxman.info/kokua/how-agents-work/choosing-a-model/) (one question on three models). What
+  was planned as a page on readable state is now a section of Context and memory.
 - **Two more pages in the documentation's mechanism catalogue**:
   [Humans in the loop](https://saxman.info/kokua/how-agents-work/humans-in-the-loop/) (approving a call, refusing one, and
   the settings the assistant cannot change) and

@@ -93,9 +93,8 @@ A larger model would likely take fewer rounds. The loop around it would be the s
 The terminal prints each tool *request* and never the *result*, which goes into the conversation. You see it only when
 the next round's reasoning mentions it.
 
-In the web UI, each model call puts a small ⓘ button on its output. It opens a panel with that round's request and
-response, and the last round's panel says why the loop stopped: `answered`, a round limit, or an error. A limit or an
-error also tints the button, so a loop that did not end normally is visible without opening anything.
+In the web UI, each round has an ⓘ button that opens its request and response. A round limit or an error tints the button, so
+a loop that did not end normally is visible without opening anything ([Watching the loop](watching-the-loop.md)).
 
 ## In Kokua
 

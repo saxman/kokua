@@ -89,19 +89,10 @@ The whole memory is that file. The model chose the topic name and worded the sen
 page describes, and Kokua added the date. Change `teal` to `green` in an editor and the next search returns green.
 The search index lives apart from it, in `$KOKUA_HOME/data/index/memory`, and can be deleted and rebuilt.
 
-In the web UI the context itself is one click away. After each model call a small **ⓘ button**
-appears on that round's output when you point at it. A round is one request and the one response it got. Clicking the button
-opens a panel on the right, whose summary line gives the request's message count, tool count, and size,
-and how the call stopped; click it again, press Escape, or use the panel's close button to put it away.
-In a long turn, watch the message count and the size grow round by round: that is the context filling,
-and it is the number the window limit is measured against. The panel shows both halves: the
-**request** exactly as it was sent (the message list, the system prompt, the tool schemas), drawn one
-level at a time so a large request costs the page only what you open, and the **response** the model
-returned (its reasoning, the tool calls it asked for, and its text). Round two's request is round one's
-plus round one's response and the tool results that followed it. Strings over 4,000 characters are cut
-behind a **show all** button, and image data is labeled as such rather than printed. Each half carries a
-**download** link for the whole file as JSON; a request over two million characters (a conversation with
-images in it, resent on every call) is download-only and draws no tree.
+In the web UI the context itself is one click away: the ⓘ button on a round opens the exact request that was sent. Round
+two's request is round one's plus round one's response and the tool results that followed it. In a long turn, watch the
+message count and the size grow round by round. That is the context filling, and it is what the window limit is measured
+against. [Watching the loop](watching-the-loop.md) covers the panel.
 
 ## In Kokua
 
@@ -170,17 +161,29 @@ assuming a document is missing: asked about papers the user had just copied in, 
 reported an empty store while the files sat there. Searching them is passage retrieval, with its own
 machinery and its own page, [Retrieval](../explanation/retrieval.md).
 
-**On disk.** Everything lives under `$KOKUA_HOME` (default `~/.kokua`), and every leaf is a derived
-property on the config rather than a new path function: `data/sessions.json`, `data/topics/`,
-`data/documents/`, `data/images/`, `data/pages/`. [Principle
-4](../explanation/design-principles.md#4-all-state-under-one-directory-the-user-owns) is why.
+**State you can read.** Everything the assistant keeps is in one folder, `$KOKUA_HOME` (default `~/.kokua`), and most of it
+opens in an ordinary editor:
 
-Kokua's README says that state is "plain files under `~/.kokua`, so you can read what it remembers while
-it is still running", and the transcript above shows what that means in practice. `sessions.json` is JSON.
-`topics/` is a folder of Markdown files, one per topic, and `documents/` one of Markdown, text, and PDF files.
-Change either in an editor and the next search sees it. `index/` beside them is the search index built from both,
-SQLite and vector files you can delete and Kokua will rebuild. Keeping the text in files and the index apart from
-it is what makes memory something you can correct yourself.
+```text
+config.toml            every setting, and your scheduled tasks
+data/
+  sessions.json        conversations
+  topics/              memory, one Markdown file per topic
+  profile.md           your profile
+  documents/           documents the assistant saved
+  skills/              skills and their scripts
+  task_runs.json       when each scheduled task last ran
+  pages/               web pages it fetched
+  payloads/            saved requests and large tool results
+  index/               search indexes, safe to delete
+  logs/kokua.log       errors and warnings
+```
+
+Change a file in `topics/` or `documents/` and the next search sees it. The index is kept apart from the text because it can
+always be rebuilt from it. That separation is what makes memory something you can correct yourself. The folder is also a
+complete copy of your assistant: back it up, or delete it to start over. [Principle
+4](../explanation/design-principles.md#4-all-state-under-one-directory-the-user-owns) is the reasoning, and the
+[configuration reference](../reference/configuration.md#data_dir) lists every entry.
 
 ## What it costs
 

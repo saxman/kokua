@@ -150,6 +150,7 @@ call does, refuse it and ask the assistant to explain or to do it in smaller ste
 
 - [Tool access: approval](../explanation/tool-access.md#approval-a-per-call-layer): how the lists resolve, per agent.
 - [Auto-approval](../explanation/auto-approval.md): what a model reviewer can and cannot be trusted with.
+- [Reaching outside](reaching-outside.md): what the risky tools can do.
 - [Proactive work](proactive-work.md): the same check when you are not there.
 - [Configuration reference](../reference/configuration.md#assistanttools): the approval lists, and [who may change which
   key](../reference/configuration.md#who-may-change-which-key).
