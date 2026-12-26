@@ -1,0 +1,79 @@
+"""What the user is told once an assistant has started: a tool nobody can reach, a write nothing asks about.
+
+Each notice is about the config the user wrote, so each says what to change. None is an error, because the
+config is theirs to choose. `Assistant.start` sends them as alerts after the entry agent is built, since a
+shadowed tool is only known once every startup tool exists. (`kokua.startup_notice` is something else: the
+terminal's progress while startup runs.)
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import TYPE_CHECKING, Iterator
+
+from kokua.core import agents, approval
+from kokua.registry.registry import RESERVED_GATE_NAMESPACE
+
+if TYPE_CHECKING:
+    from kokua.config import AssistantConfig
+    from kokua.registry.context import LiveState
+
+logger = logging.getLogger(__name__)
+
+
+def startup_notices(config: AssistantConfig, state: LiveState) -> Iterator[str]:
+    """Every notice this config calls for. A kind that cannot be computed is logged, and the rest still come."""
+    for notices in (_shadowed_tools, _document_writes, _profile_writes, _collection_adds):
+        try:
+            yield from list(notices(config, state))
+        except Exception:
+            logger.warning("Could not compute the startup notices from %s.", notices.__name__, exc_info=True)
+
+
+def _quoted(names) -> str:
+    return ", ".join(repr(name) for name in names)
+
+
+def _shadowed_tools(config: AssistantConfig, state: LiveState) -> Iterator[str]:
+    shadows = agents.shadowed_tools(
+        config, state.registry, state.tools_by_toolset, entry_skills=bool(state.skill_manager.skills)
+    )
+    for shadow in shadows:
+        if shadow.kept == RESERVED_GATE_NAMESPACE:
+            reason = "is shadowed by a core tool of the same name, so it was dropped."
+        else:
+            reason = f"is shadowed by {shadow.kept!r} (the earlier resident toolset keeps the name)."
+        yield f"{shadow.agent}: {shadow.tool} from {shadow.shadowed!r} {reason}"
+
+
+def _document_writes(config: AssistantConfig, state: LiveState) -> Iterator[str]:
+    lines = "\n".join(f'    "{entry}",' for entry in approval.DOCUMENT_WRITE_ENTRIES)
+    for ungated in approval.ungated_document_writes(config, state.registry):
+        yield (
+            f"Document writes are not gated for {_quoted(ungated.agents)}: each can write the writable collection(s) "
+            f"{_quoted(ungated.collections)} without asking, since {ungated.source} names neither document writer. "
+            f"To be asked first, add these lines to {ungated.source}.confirm:\n{lines}"
+        )
+
+
+def _profile_writes(config: AssistantConfig, state: LiveState) -> Iterator[str]:
+    for ungated in approval.ungated_profile_writes(config, state.registry):
+        advice = approval.confirm_advice(
+            ungated.source, approval.PROFILE_WRITE_ENTRY, on_code_default=ungated.on_code_default
+        )
+        yield (
+            f"Profile writes are not gated for {_quoted(ungated.agents)}: each can change the profile, which is "
+            f"written into every later system message, without asking, since {ungated.source} does not name "
+            f"it. {advice}"
+        )
+
+
+def _collection_adds(config: AssistantConfig, state: LiveState) -> Iterator[str]:
+    for ungated in approval.ungated_collection_adds(config, state.registry):
+        advice = approval.confirm_advice(
+            ungated.source, approval.COLLECTION_ADD_ENTRY, on_code_default=ungated.on_code_default
+        )
+        yield (
+            f"Adding document collections is not gated for {_quoted(ungated.agents)}: each can add a read-only "
+            f"folder to config.toml without asking, since {ungated.source} does not name it. {advice}"
+        )

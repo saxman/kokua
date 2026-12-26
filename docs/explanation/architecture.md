@@ -51,6 +51,7 @@ src/kokua/
               inline in assistant._serve_channel; a workflow's own command (e.g. /plan) dispatches
               through self._workflows, built from the toolset registry
     diagnostics.py       the /diag report
+    startup_notices.py   what the user is told once startup is done: a shadowed tool, a write nothing asks about
     conversation_commands.py  what /new, /conversations, and /switch print
     lifecycle.py         reload and restart: the check that opens nothing (prepare), the change report,
                           the front-end seam (LifecycleHost, RequestHolder), and carry_out, which both

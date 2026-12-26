@@ -74,7 +74,6 @@ from kokua.core.turn_gate import TurnGate
 from kokua.core.turns import TurnRunner
 from kokua.core.turn_registry import TurnInfo, TurnTracker
 from kokua.registry.context import LiveState
-from kokua.registry.registry import RESERVED_GATE_NAMESPACE
 from kokua.scheduling import FiringResult, RunOutcome
 
 if TYPE_CHECKING:
@@ -464,17 +463,9 @@ class Assistant:
         self._started = True
         self._frames.bind(asyncio.get_running_loop())
         # Imported here, not at module level, for the cycle `create` documents above.
-        from kokua.core.agents import configured_but_undeclared, shadowed_tools
-        from kokua.core.approval import (
-            COLLECTION_ADD_ENTRY,
-            DOCUMENT_WRITE_ENTRIES,
-            PROFILE_WRITE_ENTRY,
-            confirm_advice,
-            resolve_approval_policies,
-            ungated_collection_adds,
-            ungated_document_writes,
-            ungated_profile_writes,
-        )
+        from kokua.core.agents import configured_but_undeclared
+        from kokua.core.approval import resolve_approval_policies
+        from kokua.core.startup_notices import startup_notices
 
         config, state = self._config, self._state
         if config.mcp_servers:
@@ -512,58 +503,13 @@ class Assistant:
             self._human.auto_approval = resolve_auto_approval(config, state, entry_agent, policies)
             self._human.policies = policies
 
-        # After every startup build, when `tools_by_toolset` is complete. Each notice is guarded because
-        # `_started` is already set: a channel that raises must not leave the tasks below unarmed with no
-        # way to retry `start`.
-        shadows = shadowed_tools(
-            config, state.registry, state.tools_by_toolset, entry_skills=bool(state.skill_manager.skills)
-        )
-        for shadow in shadows:
-            if shadow.kept == RESERVED_GATE_NAMESPACE:
-                reason = "is shadowed by a core tool of the same name, so it was dropped."
-            else:
-                reason = f"is shadowed by {shadow.kept!r} (the earlier resident toolset keeps the name)."
+        # After every startup build, when `tools_by_toolset` is complete. Guarded because `_started` is already
+        # set: a channel that raises must not leave the tasks below unarmed with no way to retry `start`.
+        for notice in startup_notices(config, state):
             try:
-                await self._ui.alert(f"{shadow.agent}: {shadow.tool} from {shadow.shadowed!r} {reason}")
+                await self._ui.alert(notice)
             except Exception:
-                logger.warning("Could not raise the shadowed-tool notice for %s.", shadow, exc_info=True)
-
-        # Guarded per notice, as above. The lines to add are spelled out because only an edit fixes this.
-        lines = "\n".join(f'    "{entry}",' for entry in DOCUMENT_WRITE_ENTRIES)
-        for ungated in ungated_document_writes(config, state.registry):
-            agents = ", ".join(repr(agent) for agent in ungated.agents)
-            collections = ", ".join(repr(collection) for collection in ungated.collections)
-            try:
-                await self._ui.alert(
-                    f"Document writes are not gated for {agents}: each can write the writable collection(s) "
-                    f"{collections} without asking, since {ungated.source} names neither document writer. "
-                    f"To be asked first, add these lines to {ungated.source}.confirm:\n{lines}"
-                )
-            except Exception:
-                logger.warning("Could not raise the ungated-document-writes notice for %s.", ungated, exc_info=True)
-
-        for ungated in ungated_profile_writes(config, state.registry):
-            agents = ", ".join(repr(agent) for agent in ungated.agents)
-            advice = confirm_advice(ungated.source, PROFILE_WRITE_ENTRY, on_code_default=ungated.on_code_default)
-            try:
-                await self._ui.alert(
-                    f"Profile writes are not gated for {agents}: each can change the profile, which is written "
-                    f"into every later system message, without asking, since {ungated.source} does not name "
-                    f"it. {advice}"
-                )
-            except Exception:
-                logger.warning("Could not raise the ungated-profile-writes notice for %s.", ungated, exc_info=True)
-
-        for ungated in ungated_collection_adds(config, state.registry):
-            agents = ", ".join(repr(agent) for agent in ungated.agents)
-            try:
-                await self._ui.alert(
-                    f"Adding document collections is not gated for {agents}: each can add a read-only folder "
-                    f"to config.toml without asking, since {ungated.source} does not name it. "
-                    + confirm_advice(ungated.source, COLLECTION_ADD_ENTRY, on_code_default=ungated.on_code_default)
-                )
-            except Exception:
-                logger.warning("Could not raise the ungated-collection-adds notice for %s.", ungated, exc_info=True)
+                logger.warning("Could not raise a startup notice: %s", notice, exc_info=True)
 
         state.tasks.arm_all()
         await self._lifecycle.deliver_note(active_id=self._active_id)
