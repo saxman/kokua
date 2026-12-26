@@ -465,7 +465,7 @@ class Assistant:
         # Imported here, not at module level, for the cycle `create` documents above.
         from kokua.core.agents import configured_but_undeclared
         from kokua.core.approval import resolve_approval_policies
-        from kokua.core.memory_import import import_semantic_memories
+        from kokua.core.memory_import import import_notice_shown, import_semantic_memories
         from kokua.core.startup_notices import memory_import_notice, startup_notices
 
         config, state = self._config, self._state
@@ -508,8 +508,14 @@ class Assistant:
 
         # After every startup build, when `tools_by_toolset` is complete. Guarded because `_started` is already
         # set: a channel that raises must not leave the tasks below unarmed with no way to retry `start`.
-        upgraded = [memory_import_notice(imported)] if imported else []
-        for notice in (*upgraded, *startup_notices(config, state)):
+        if imported:
+            try:
+                await self._ui.alert(memory_import_notice(imported))
+                if not imported.error:
+                    import_notice_shown(config)
+            except Exception:
+                logger.warning("Could not raise the memory import notice.", exc_info=True)
+        for notice in startup_notices(config, state):
             try:
                 await self._ui.alert(notice)
             except Exception:

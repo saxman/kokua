@@ -8,10 +8,13 @@
   `search_memories`, and `list_memories` are gone. A changed fact is corrected in place, so the old one stops
   coming back beside it, and the assistant's instructions name the topics there are (up to 40), so it knows what
   it can look up. Search matches words and meaning with `[documents].embedding_model`, the model document
-  collections use, and `github_backup` copies `data/topics`.
+  collections use, and `github_backup` copies `data/topics`. That is new for memory: if the key names a remote
+  service, the service now receives what is remembered (the import notice says so), and with the default an install
+  that never searched documents downloads the model, about 440 MB, on the first memory search. `""` avoids both.
 - **Old memories are carried over on the first start.** Every distinct memory in `data/memory` is copied to
   `data/topics/imported.md`, before the first agent is built, and one notice says so. `data/memory` is left as it
-  was. The notice also names any old memory tool your `config.toml` still mentions, and an installed `about-you`
+  was, still holding every old fact, until you delete it. The notice repeats at each start until it has been shown.
+  It also names any old memory tool your `config.toml` still mentions, and an installed `about-you`
   skill that still uses one. If the import fails, the notice gives the error and the next start tries again.
 - **`memory.edit_topic` asks before it runs in a new config**, because it can erase what is remembered and there is
   no undo. A `config.toml` written earlier does not name it, so startup and `kokua config check` say so and give

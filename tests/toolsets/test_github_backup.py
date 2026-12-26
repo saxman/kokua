@@ -147,6 +147,7 @@ def test_the_allowlist_mirrors_the_state_layout(tmp_path):
         "data/sessions.json",
         "data/memory",
         "data/topics",
+        "data/memory-import.json",
         "data/documents",
         "data/skills",
     ]

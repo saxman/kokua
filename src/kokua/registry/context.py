@@ -269,6 +269,10 @@ class LiveState:
     @property
     def memory_store(self) -> DocumentStore:
         """The topic files, built on the first read and shared by every agent that declares ``memory``."""
+        # Before the lock, which `document_stores` holds while it opens every collection's folder: agents are
+        # built on the event loop, and one folder on a hung network drive would stop every conversation.
+        if self._memory_store is not None:
+            return self._memory_store
         with self._documents_lock:
             if self._memory_store is None:
                 self._memory_store = DocumentStore(

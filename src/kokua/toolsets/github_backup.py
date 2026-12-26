@@ -187,6 +187,8 @@ def backup_paths(config: AssistantConfig) -> list[tuple[Path, str]]:
         (config.sessions_path, "data/sessions.json"),
         (config.memory_path, "data/memory"),
         (config.topics_path, "data/topics"),
+        # Without it, a restore would import the old memory store a second time.
+        (config.memory_import_path, "data/memory-import.json"),
         (config.documents_path, "data/documents"),
         (config.skills_dir, "data/skills"),
     ]

@@ -1,6 +1,8 @@
 """LiveState's laziness is the mechanism that replaced the `memory = true` config flag, so it is worth
 pinning directly: shared across agents when declared, never constructed when not."""
 
+import threading
+
 import pytest
 
 from kokua.config.schema import BUILTIN_COLLECTION, AssistantConfig, DocumentCollectionConfig
@@ -24,6 +26,18 @@ def test_memory_store_is_one_object_across_two_agent_contexts(tmp_path):
     first = ToolsetContext(state=state, agent=object(), agent_name="assistant")
     second = ToolsetContext(state=state, agent=object(), agent_name="assistant")
     assert first.state.memory_store is second.state.memory_store
+
+
+def test_a_built_memory_store_is_read_while_the_document_stores_are_being_built(tmp_path):
+    """Agents are wired on the event loop, so a collection on a hung network drive must not hold them up."""
+    state = _state(tmp_path)
+    built = state.memory_store
+    read = []
+    with state._documents_lock:
+        reader = threading.Thread(target=lambda: read.append(state.memory_store), daemon=True)
+        reader.start()
+        reader.join(2)
+        assert read == [built]
 
 
 def test_memory_store_is_not_constructed_until_asked_for(tmp_path):

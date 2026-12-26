@@ -46,11 +46,20 @@ def memory_import_notice(result: MemoryImport) -> str:
             "Nothing was lost, and the next start tries again."
         )
     memories = "1 memory" if result.count == 1 else f"{result.count} memories"
+    copied = "was copied" if result.count == 1 else "were copied"
     text = (
-        f"Memory is now kept in files you can open and edit. {memories} from before this version were copied to "
-        f"{result.path}, and the old store was left as it is. To tidy up, ask the assistant to sort the imported "
-        "entries into topics."
+        f"Memory is now kept in files you can open and edit. {memories} from before this version {copied} to "
+        f"{result.path}. To tidy up, ask the assistant to sort the imported entries into topics. The old store was "
+        f"left as it is and still holds every one of them, so delete {result.old_store} once you are happy with the "
+        "copy."
     )
+    if result.embedding_model:
+        text += (
+            f"\n\nSearching memory now sends what is remembered to `{result.embedding_model}`, the model "
+            "[documents].embedding_model names for your document collections, starting with the first search. If that "
+            'is a remote service and you do not want it to have them, set the key to "" (keyword search) or to an '
+            "`hf:` model, which runs on this machine, and restart."
+        )
     if result.retired_names:
         names = ", ".join(f"`{name}`" for name in result.retired_names)
         text += (

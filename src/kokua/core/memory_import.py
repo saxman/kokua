@@ -8,6 +8,7 @@ the assistant. The old store is read from a copy and never changed.
 
 from __future__ import annotations
 
+import json
 import logging
 import shutil
 import tempfile
@@ -17,6 +18,7 @@ from typing import TYPE_CHECKING, Optional
 
 from aimu.memory import render_topic
 
+from kokua.config.store import write_atomically
 from kokua.core.agents import RETIRED_MEMORY_TOOLS, available_for
 
 if TYPE_CHECKING:
@@ -27,51 +29,99 @@ logger = logging.getLogger(__name__)
 
 IMPORTED_TOPIC = "imported"
 
-# Says the import is done. The topics folder existing cannot say it, because a store creates its folder when it
-# is built, and `imported.md` cannot either, because its entries are meant to be sorted away. A dot-file, which
-# the store ignores.
-_DONE_MARKER = ".imported"
-
 
 @dataclass(frozen=True)
 class MemoryImport:
     """What an import did. ``retired_names`` are old memory tools the user's config.toml still mentions, and
-    ``stale_skill`` says their installed ``about-you`` skill does. ``error`` is set when nothing was imported."""
+    ``stale_skill`` says their installed ``about-you`` skill does. ``embedding_model`` is the model that will read
+    the memories when they are searched, set only when it may be a remote one. ``error`` is set when nothing was
+    imported."""
 
     count: int = 0
     path: Optional[Path] = None
+    old_store: Optional[Path] = None
+    embedding_model: str = ""
     retired_names: tuple[str, ...] = ()
     stale_skill: bool = False
     error: str = ""
 
 
 def import_semantic_memories(config: AssistantConfig, registry: ToolsetRegistry) -> Optional[MemoryImport]:
-    """Import the old store's facts, or return None when there is nothing to do. Never raises.
+    """Import the old store's facts once, or return None when the user has nothing to be told. Never raises.
 
-    Blocks while the old store is read, so call it off the event loop.
+    Returns the same result on every start until ``import_notice_shown``, since a page closed during the first
+    start would otherwise take the only notice with it. Blocks while the old store is read, so call it off the
+    event loop.
     """
-    marker = config.topics_path / _DONE_MARKER
-    if marker.exists() or not config.memory_path.is_dir():
-        return None
     if not any("memory" in available_for(config, registry, name) for name in config.agents):
         return None
     try:
-        facts = list(dict.fromkeys(_old_memories(config.memory_path)))
-        config.topics_path.mkdir(parents=True, exist_ok=True)
-        imported = config.topics_path / f"{IMPORTED_TOPIC}.md"
-        mine = bool(facts) and _write_new(imported, render_topic(IMPORTED_TOPIC, facts))
-        marker.touch()
+        record = _read_record(config)
+        if record is None:
+            if not config.memory_path.is_dir():
+                return None
+            record = _import(config)
     except Exception as error:
         logger.warning("Could not import the old memories from %s.", config.memory_path, exc_info=True)
         return MemoryImport(error=f"{type(error).__name__}: {error}")
-    if not mine:
+    if record["notice_shown"]:
         return None
+    model = config.toolset_settings.get("documents", {}).get("embedding_model", "")
     return MemoryImport(
-        count=len(facts),
-        path=imported,
+        count=record["count"],
+        path=config.topics_path / record["file"],
+        old_store=config.memory_path,
+        embedding_model="" if model.startswith("hf:") else model,
         retired_names=tuple(name for name in RETIRED_MEMORY_TOOLS if name in _text(config.config_path)),
         stale_skill="store_memory" in _text(config.skills_dir / "about-you" / "SKILL.md"),
     )
+
+
+def import_notice_shown(config: AssistantConfig) -> None:
+    """Record that the user has been told about the import, so no later start tells them again."""
+    record = _read_record(config)
+    if record is not None:
+        _write_record(config, {**record, "notice_shown": True})
+
+
+def _import(config: AssistantConfig) -> dict:
+    """Write the old store's distinct facts to a topic file, and the record that says it was done."""
+    facts = list(dict.fromkeys(_old_memories(config.memory_path)))
+    file = _write_topic(config.topics_path, render_topic(IMPORTED_TOPIC, facts)) if facts else ""
+    record = {"count": len(facts), "file": file, "notice_shown": not facts}
+    _write_record(config, record)
+    return record
+
+
+def _write_topic(folder: Path, text: str) -> str:
+    """Write *text* as the imported topic and return its file name, beside any topic already called that.
+
+    A file already holding *text* is this import, by a start that stopped before recording it.
+    """
+    number = 1
+    while True:
+        path = folder / (f"{IMPORTED_TOPIC}.md" if number == 1 else f"{IMPORTED_TOPIC}-{number}.md")
+        if not path.exists():
+            write_atomically(path, text)
+            return path.name
+        if path.read_bytes() == text.encode("utf-8"):
+            return path.name
+        number += 1
+
+
+def _read_record(config: AssistantConfig) -> Optional[dict]:
+    """What an earlier start recorded, or None if none has imported.
+
+    Kept outside the topics folder, so that deleting the folder does not bring every old memory back.
+    """
+    try:
+        return json.loads(config.memory_import_path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+
+
+def _write_record(config: AssistantConfig, record: dict) -> None:
+    write_atomically(config.memory_import_path, json.dumps(record) + "\n")
 
 
 def _old_memories(path: Path) -> list[str]:
@@ -85,21 +135,6 @@ def _old_memories(path: Path) -> list[str]:
             return store.list_all()
         finally:
             store.close()
-
-
-def _write_new(path: Path, text: str) -> bool:
-    """Write *text* to *path* unless it is there already: another browser tab's start may have finished first."""
-    try:
-        file = path.open("x", encoding="utf-8")
-    except FileExistsError:
-        return False
-    try:
-        with file:
-            file.write(text)
-    except OSError:
-        path.unlink(missing_ok=True)
-        raise
-    return True
 
 
 def _text(path: Optional[Path]) -> str:

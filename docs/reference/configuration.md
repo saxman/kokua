@@ -1706,9 +1706,14 @@ config gates it as `memory.edit_topic`; when an agent holds `memory` and its pol
 write the files too, as they can the profile, and that gate does not cover them.
 
 **Coming from a version that kept memories in `data/memory/`:** the first start copies each distinct one into
-`data/topics/imported.md`, under `## Undated`, and tells you. `data/memory/` is not changed, and a hidden
-`data/topics/.imported` file records that the import is done. Ask the assistant to sort the imported entries into
-topics, or do it yourself.
+`data/topics/imported.md` (`imported-2.md` if you already have a topic called that), under `## Undated`, and tells
+you. `data/memory-import.json` records that the import is done, so sorting or deleting the entries does not bring
+them back. Ask the assistant to sort them into topics, or do it yourself. `data/memory/` is not changed: a fact you
+later remove from a topic is still in there until you delete that folder, which nothing reads again.
+
+Memory did not use `[documents].embedding_model` before topic files. If yours names a remote service, that service
+receives what is remembered from the first search on, and the notice says so. If it is the default, an install
+that only used memory now downloads that model (about 440 MB) on its first search. `""` avoids both.
 
 ## The profile
 

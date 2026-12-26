@@ -26,6 +26,7 @@ nothing to interpret.
 | `data/sessions.json` | `data/sessions.json` | every conversation transcript, task conversations included |
 | `data/topics/` | `data/topics/` | what Kokua remembers about you, one Markdown file per topic |
 | `data/memory/` | `data/memory/` | the memory store of a Kokua from before topic files, if you had one |
+| `data/memory-import.json` | `data/memory-import.json` | that the store above was imported, so a restore does not import it again |
 | `data/documents/` | `data/documents/` | the document store |
 | `data/skills/` | `data/skills/` | your skills, both authored and installed |
 

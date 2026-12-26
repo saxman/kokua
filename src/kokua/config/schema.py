@@ -580,6 +580,11 @@ class AssistantConfig:
         return self.data_dir / "memory"
 
     @property
+    def memory_import_path(self) -> Path:
+        """Records that `memory_path` was imported, and whether the user has been told."""
+        return self.data_dir / "memory-import.json"
+
+    @property
     def documents_path(self) -> Path:
         return self.data_dir / "documents"
 
