@@ -208,14 +208,18 @@ async def test_enable_and_disable_report_an_unknown_handle(tmp_path):
 
 
 async def test_run_scheduled_task_says_where_the_output_will_appear(tmp_path):
-    """Every firing runs in its own conversation, so the model has to be told the output is not
-    coming back as this tool's return value."""
+    """The output does not come back as this tool's return value, and where it goes depends on the front
+    end: the terminal has no sidebar and prints a run into the conversation on screen."""
     scheduler, path, tasks, tools = _make(tmp_path)
     await tools["schedule_task"]("ping", "interval", interval_seconds=60, name="r")
 
     out = await tools["run_scheduled_task"]("r")
 
-    assert "now" in out.lower() and "r" in out and "new conversation" in out.lower()
+    assert (
+        "now" in out.lower()
+        and "r" in out
+        and "in the web UI in a new conversation, in the terminal in this one" in out
+    )
 
 
 async def test_schedule_task_reports_a_negative_retention_cap(tmp_path):

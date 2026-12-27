@@ -240,7 +240,8 @@ The delegating model is told as well, not just you. AIMU's wrap-up prompt asks t
 did not finish, keeping what it checked and found nothing on apart from what it never reached, and the
 spawn tool puts a note in front of a capped worker's answer (`[The sub-agent 'researcher' reached its
 tool-use limit of 25 rounds before it finished, ...]`), so the assistant reads that the work is partial
-before it reads the work.
+before it reads the work. From the AIMU release after 0.49.0, an answer cut off at the output limit gets the same kind of
+note.
 
 So when a sub-agent's answer reads thinner than the work it clearly did, the cap is the first thing to
 check, and the fix is to raise it on that worker rather than on everyone: every agent's worst-case turn

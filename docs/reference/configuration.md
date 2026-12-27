@@ -1370,7 +1370,8 @@ sections](#toolset-sections).
 
 How many conversations a scheduled task keeps. Default `3`. Hot.
 
-Every firing runs in its own conversation. Once a task has more than this many, its oldest are deleted
+In the web UI every firing runs in its own conversation; in the terminal it prints into the conversation on
+screen, and nothing is deleted. Once a task has more than this many, its oldest are deleted
 after the next firing succeeds. `1` means each run replaces the one before it; `0` keeps every run
 forever. A task can override this for itself through the `max_conversations` argument of `schedule_task`,
 and this is what the tasks that do not override it follow.

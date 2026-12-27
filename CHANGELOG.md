@@ -7,6 +7,9 @@
   terminal, the web UI (which also tints the round's ⓘ button), and the export, for the assistant and for each
   sub-agent. A channel with no ending frame of its own is told too. Conversations saved before this keep their old
   wording (#73).
+- **In the terminal, the assistant no longer says a scheduled run opens a conversation in the sidebar.** Its scheduling
+  tools described the web UI only. They now say that a run gets its own conversation there and prints into the
+  current one in the terminal. Giving terminal runs their own conversation is still open as #9 (#71).
 - **Reading a file outside your declared folders now asks first.** The shipped config gates `fs`, and the gate asks by
   path: an agent's document collections, Kokua's skills and downloads, and any folder in the new
   [`[fs].folders`](https://saxman.info/kokua/reference/configuration/#fs) are read without a prompt, and everything else

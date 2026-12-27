@@ -223,9 +223,10 @@ def make_scheduling_tools(tasks: TaskService, reach: Optional[Callable[[], Unatt
             interval_seconds: For "interval", the number of seconds between runs (>= 1).
             weekday: For "weekly", one of mon/tue/wed/thu/fri/sat/sun.
             name: A unique handle for the task; it becomes its table name in config.toml and shows in
-                the sidebar. Supply a short kebab-case one. Omitted, a name is derived from the prompt.
-            max_conversations: How many of this task's conversations to keep. Every firing runs in its
-                own conversation; once there are more than this, the oldest are deleted. 1 means each
+                the web UI's sidebar. Supply a short kebab-case one. Omitted, a name is derived from the prompt.
+            max_conversations: How many of this task's conversations to keep. In the web UI every firing
+                runs in its own conversation; once there are more than this, the oldest are deleted. (In
+                the terminal a firing prints into the conversation on screen.) 1 means each
                 run replaces the one before it, which suits a task that fires often and whose old runs
                 are noise. 0 keeps every run forever. Omit it to follow the configured default.
         """
@@ -409,10 +410,11 @@ def make_scheduling_tools(tasks: TaskService, reach: Optional[Callable[[], Unatt
     async def run_scheduled_task(name: str) -> str:
         """Run an existing scheduled task now, without changing its schedule.
 
-        Reproduces exactly what the task's next scheduled firing would do (a conversation of its own,
-        its retention cap applied afterwards, and gated tools auto-denied as they would be for an
-        unattended firing), so you can verify how the task behaves. The task's output arrives as a
-        separate message shortly after, not as this tool's return value. Works on a disabled task too.
+        Reproduces exactly what the task's next scheduled firing would do (in the web UI a conversation
+        of its own, with its retention cap applied afterwards; in the terminal, the conversation on screen;
+        gated tools auto-denied as for any unattended firing), so you can verify how the task behaves. The
+        task's output arrives as a separate message shortly after, not as this tool's return value. Works
+        on a disabled task too.
         To see what a task can reach without running it, use ``get_scheduled_task``.
         """
         try:
@@ -426,7 +428,10 @@ def make_scheduling_tools(tasks: TaskService, reach: Optional[Callable[[], Unatt
             )
         handle = _handle(record)
         note = " (note: this task is disabled)" if not record.get("enabled", True) else ""
-        return f"Running task {handle} now; its output will appear shortly in a new conversation.{note}"
+        return (
+            f"Running task {handle} now. Its output will appear shortly: in the web UI in a new conversation, "
+            f"in the terminal in this one.{note}"
+        )
 
     @tool
     async def stop_scheduled_task(name: str) -> str:
@@ -434,7 +439,7 @@ def make_scheduling_tools(tasks: TaskService, reach: Optional[Callable[[], Unatt
 
         Only affects a run in flight: the task stays on its schedule and will fire again as usual, so
         use ``disable_scheduled_task`` to keep it from coming back. The stopped run keeps whatever it had
-        produced so far in its own conversation.
+        produced so far in the conversation it ran in.
         """
         try:
             result = tasks.stop(name)
