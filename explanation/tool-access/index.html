@@ -2506,13 +2506,15 @@ never acquiring one. That is the same line Anthropic's <code>defer_loading</code
 from any toolset: <code>available_tools</code>, which lists every toolset the agent holds or can load, and
 <code>load_tools(name)</code>, which loads one. Its system prompt gains a single line naming what it can load, and
 only the names, followed by any <code>deferred_guidance</code> a deferred toolset carries: one sentence saying when
-to load it, for the toolset whose name alone cannot say when not to. The shipped entry agent's reads:</p>
+to load it, for a toolset whose name alone does not say. The shipped entry agent's reads:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>Also available, load before use: documents, skills, mcp, scheduling, capabilities, benchmark, messaging,
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>lifecycle, fs, fs_write, compute. Answer directly by default. Load `capabilities` to compose a sub-agent
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>only when a task's material is too large to bring into your own context, splits into independent
-</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>subtasks, or needs a capability you do not hold; never for a single lookup or a short task, since each
-</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>sub-agent costs extra model calls and tokens.
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>lifecycle, fs, fs_write, compute. The user's own notes and papers are in `documents`: load it before
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>you answer from them or say they do not mention something. Answer directly by default. Load `capabilities` to compose a sub-agent
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>only when a task's material is too large to bring into your own context, splits into independent
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>subtasks, or needs a capability you do not hold; never for a single lookup or a short task, since each
+</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>sub-agent costs extra model calls and tokens.
 </span></code></pre></div>
+<p>Once you declare a document collection, the sentence about <code>documents</code> lists each one by name and description.</p>
 <p>This is what <code>available_tools</code> returns for the shipped entry agent, abridged:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>memory [resident]: Facts about the user, kept in topic files they can read and edit. Asks first: edit_topic.
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>config [resident]: Read config.toml and change a runtime setting, persisted back to the file. Asks first: update_config.

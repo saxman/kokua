@@ -2569,6 +2569,11 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 <h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>"Search my notes" now reaches your document collections.</strong> The shipped config loads the <code>documents</code> tools on
+  demand, and until then the assistant saw only the toolset's name, so it searched its memory and past conversations
+  and said your notes mentioned nothing. Its instructions now name your collections and say to load the tools first.
+  In a test on Claude Opus, runs that found the answer went from 0 of 4 to 4 of 4. A small local model improved less;
+  add <code>documents</code> to <code>resident</code> there. A plugin can do the same through <code>Toolset.compute_deferred_guidance</code> (#72).</li>
 <li><strong>The documentation's mechanism catalogue is complete</strong>, with four more pages:
   <a href="https://saxman.info/kokua/how-agents-work/reaching-outside/">Reaching outside</a> (commands, skills, and MCP servers),
   <a href="https://saxman.info/kokua/how-agents-work/agents-and-workflows/">Agents and workflows</a> (<code>/plan</code> as the worked case),

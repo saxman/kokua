@@ -3438,7 +3438,7 @@ and step 6 its <em>approval</em> axis:</p>
    <code>add_mcp_server</code> connected waits for a reload or restart. A <code>Toolset</code> is a frozen dataclass:
    <code>name</code>, <code>description</code>, <code>build</code>, <code>guidance</code>, <code>compute_guidance</code> (guidance computed from the config at
    assembly, replacing <code>guidance</code> when set and read through <code>guidance_for</code>, for text that depends on
-   what is true now: <code>profile</code> embeds the file's contents), <code>deferred_guidance</code>, <code>cross_cutting</code>,
+   what is true now: <code>profile</code> embeds the file's contents), <code>deferred_guidance</code> and its computed form <code>compute_deferred_guidance</code>, <code>cross_cutting</code>,
    <code>entry_point_only</code>, <code>workflow</code>,
    <code>settings</code>, and three fields for a toolset granted in narrower <em>parts</em>: <code>parts</code> (the config to the
    names it can be granted as), <code>build_parts</code> (the tools for a set of them), and <code>writable_part_remedy</code>
@@ -3554,7 +3554,8 @@ toolset, resident or deferred, is <code>cross_cutting</code>. A deferred toolset
 rides its group and reaches the model as the result of loading it. That leaves the model deciding
 whether to load a toolset from its name alone, which is what <code>deferred_guidance</code> is for: one sentence on
 when to load it (and when not to), written only while the toolset is deferred. <code>capabilities</code> carries
-one, the rule for when to compose a sub-agent. A live load does not rewrite the prompt, so the note stays
+one, the rule for when to compose a sub-agent, and <code>documents</code> carries one naming the user's collections, so
+that "search my notes" loads it. A live load does not rewrite the prompt, so the note stays
 beside the guidance the load returned for the rest of that conversation; a rebuild counts the loaded
 toolset as resident and writes its guidance instead. A built prompt is otherwise fixed, with one exception:
 <code>profile</code>'s <code>update_profile</code> rewrites the profile's part of the writing agent's system message in place

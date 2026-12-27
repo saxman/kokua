@@ -1999,6 +1999,9 @@ written without opening the notes. The word sent the model to its <a href="../co
 The document tools were not in its context yet: the shipped config loads them on demand to keep each request small
 (<a href="../capability-is-declared/">capability is declared</a>). The <code>[tool]</code> lines are how you can tell. No line starts with
 <code>documents.</code>, so nothing searched the documents.</p>
+<p>Kokua has since added a line to the model's instructions that names your collections and says to load the document
+tools before answering from them. We asked the first question again on this model, four times without the line and
+four times with it. Without it, no run opened the notes. With it, every run did, and found the thermostat.</p>
 <p><strong>The first search then came back empty.</strong> The result of <code>boiler warranty expiry</code> was:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>No matching passages found.
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
