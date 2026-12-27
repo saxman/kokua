@@ -1798,7 +1798,7 @@ What a turn recorded about its model calls (`core/requests.py`) reaches the page
 `ending` entries, which can arrive after the card's terminal status and are drawn anyway. A `request`
 renders as an ⓘ button on the round's own output (the last assistant output before it in the log or
 card body; a round with none gets a small `round-orphan` row), and an `ending` attaches to its run's
-latest round, tinting the button for a wrap-up or error, with an inline line only as the fallback when no
+latest round, tinting the button for a wrap-up, an error, or a reply cut off at the output limit, with an inline line only as the fallback when no
 round exists. The button opens the single `#round-panel` beside the log, whose summary line is drawn from
 the call record with no fetch. The viewer is size-safe because a request can be megabytes: the payload is
 fetched when the panel shows that round, from `/payloads/<sha256>`; the tree is built a level at a time (an

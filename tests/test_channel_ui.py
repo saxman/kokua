@@ -572,7 +572,7 @@ async def test_show_artifact_degrades_to_a_line_naming_the_file_on_disk():
     assert bare.sent == ["Image saved: /data/images/a.png"]
 
 
-async def test_a_request_is_a_no_op_and_only_a_wrap_up_or_error_ending_is_a_line_on_a_bare_channel():
+async def test_a_request_is_a_no_op_and_only_an_unusual_ending_is_a_line_on_a_bare_channel():
     channel = BareChannel()
     ui = ChannelUI(channel)
     await ui.show_request({"run_id": "r", "parent_run_id": None, "round": 0})
@@ -585,10 +585,21 @@ async def test_a_request_is_a_no_op_and_only_a_wrap_up_or_error_ending_is_a_line
     await ui.show_ending(
         {"agent": "assistant", "ended_by": "answered", "round": 1, "max_iterations": 10, "error": None}
     )
+    await ui.show_ending(
+        {
+            "agent": "assistant",
+            "ended_by": "answered",
+            "round": 0,
+            "max_iterations": 10,
+            "error": None,
+            "truncated": True,
+        }
+    )
 
     assert channel.sent == [
         "[assistant] ended: tool-use limit of 10 rounds reached; answered on a forced wrap-up call",
         "[researcher] ended: error (TruncatedTurnError) at round 3",
+        "[assistant] ended: answered at round 1 of 10; the reply was cut off at the output limit",
     ]
 
 
@@ -603,6 +614,10 @@ def test_ending_lines_count_rounds_from_one_and_need_no_counter_for_a_wrap_up():
     assert ending_line({**wrap, "max_iterations": None}) == (
         "[a] ended: tool-use limit reached; answered on a forced wrap-up call"
     )
+    assert ending_line({**base, "ended_by": "answered", "truncated": True}) == (
+        "[a] ended: answered at round 1 of 10; the reply was cut off at the output limit"
+    )
+    assert ending_line({**wrap, "truncated": True}).endswith("wrap-up call; the reply was cut off at the output limit")
     error = {**base, "ended_by": "error", "error": "boom", "round": 2}
     assert ending_line(error) == "[a] ended: error (boom) at round 3 of 10"
     assert ending_line({**error, "error": None}) == "[a] ended: error at round 3 of 10"

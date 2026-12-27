@@ -231,8 +231,8 @@ channel inherits with no code of its own. A *worker's* rounds never reach that m
 so the call is a documented no-op there. What the terminal does get is the ending itself:
 the terminal channel prints one line per ending
 (`[researcher] ended: tool-use limit of 10 rounds reached; answered on a forced wrap-up call`) for every
-entry-agent and sub-agent loop, and a channel with no ending frame of its own is told only of the two
-endings that are not routine (the cap and an error). A worker's boundary is drawn in full in the web UI's sub-agent card,
+entry-agent and sub-agent loop, and a channel with no ending frame of its own is told only of the
+endings that are not routine (the cap, an error, and a reply cut off at the output limit). A worker's boundary is drawn in full in the web UI's sub-agent card,
 carrying which injection it was and the exact words the worker was given (see
 [Delegation](delegation.md)). Either way the record says why the answer is thinner rather than reading
 as one that ran short.

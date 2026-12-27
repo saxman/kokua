@@ -3923,6 +3923,16 @@ def test_an_error_ending_is_worded_like_the_terminal_and_tints_the_button(page, 
     expect(page.locator("#log .ending")).to_have_count(0)
 
 
+def test_a_reply_cut_off_at_the_output_limit_says_so_and_tints_the_button(page, live_server):
+    ending = {"ended_by": "answered", "round": 0, "max_iterations": 10, "truncated": True}
+    _open(page, live_server(seed=_request_seed(ending=ending)))
+    expect(page.locator("#log button.round-button")).to_have_class(re.compile(r"\bwarn\b"))
+    panel = _open_round(page)
+    expect(panel.locator(".round-ending")).to_have_text(
+        "ended: answered at round 1 of 10; the reply was cut off at the output limit"
+    )
+
+
 def test_a_wrap_up_ending_reads_as_the_tool_use_limit_and_tints_the_last_round(page, live_server):
     ending = {"ended_by": "wrap_up", "round": 1, "max_iterations": 10}
     _open(page, live_server(seed=_request_seed(messages=_TOOL_TURN, rounds=[{}, {}], ending=ending)))

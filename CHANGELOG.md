@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **A reply cut off at the output limit now says so.** A reply that ran into `max_tokens` partway was recorded as
+  `answered`, like a complete one. Its ending line now adds `; the reply was cut off at the output limit`, in the
+  terminal, the web UI (which also tints the round's ⓘ button), and the export, for the assistant and for each
+  sub-agent. A channel with no ending frame of its own is told too. Conversations saved before this keep their old
+  wording (#73).
 - **Reading a file outside your declared folders now asks first.** The shipped config gates `fs`, and the gate asks by
   path: an agent's document collections, Kokua's skills and downloads, and any folder in the new
   [`[fs].folders`](https://saxman.info/kokua/reference/configuration/#fs) are read without a prompt, and everything else

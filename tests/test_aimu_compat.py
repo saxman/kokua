@@ -1153,3 +1153,11 @@ def test_an_unimportable_aimu_carries_the_import_error(monkeypatch):
     monkeypatch.setattr(aimu_compat.importlib, "import_module", broken)
     with pytest.raises(AimuVersionError, match="no module named aimu.agents"):
         require_aimu()
+
+
+def test_kokua_and_aimu_agree_on_which_stop_reasons_mean_cut_off():
+    from aimu.models._internal.chat_state import TRUNCATED_STOP_REASONS
+
+    from kokua.core.requests import OUTPUT_LIMIT_STOP_REASONS
+
+    assert OUTPUT_LIMIT_STOP_REASONS == TRUNCATED_STOP_REASONS

@@ -55,7 +55,8 @@ def ending_line(ending: dict) -> str:
         rule = f"error ({ending['error']}) at {position}" if ending["error"] else f"error at {position}"
     else:
         return f"[{ending['agent']}] ended at {position}"
-    return f"[{ending['agent']}] ended: {rule}"
+    cut_off = "; the reply was cut off at the output limit" if ending.get("truncated") else ""
+    return f"[{ending['agent']}] ended: {rule}{cut_off}"
 
 
 def _bullets(issues: list[str]) -> str:
@@ -534,12 +535,12 @@ class ChannelUI:
 
     async def show_ending(self, ending: dict) -> None:
         """Say how an agent's tool loop ended (``ended_by``: ``"answered"``, ``"wrap_up"``, or
-        ``"error"``). A channel with no ``send_ending`` still gets one plain line for the two endings that
-        are not routine (``"wrap_up"`` and ``"error"``), so the cap being hit is never silent; an
-        ``"answered"`` ending is the ordinary case and says nothing there."""
+        ``"error"``). A channel with no ``send_ending`` still gets one plain line for the endings that are
+        not routine (``"wrap_up"``, ``"error"``, or a reply cut off at the output limit), so a limit being
+        hit is never silent; any other ``"answered"`` ending is the ordinary case and says nothing there."""
         if self._ending is not None:
             await self._ending(ending)
-        elif ending["ended_by"] in ("wrap_up", "error"):
+        elif ending["ended_by"] in ("wrap_up", "error") or ending.get("truncated"):
             await self._channel.send(ending_line(ending))
 
     async def stream_activity(self, chunks: AsyncIterator[StreamChunk], *, show_answer: bool = False) -> str:

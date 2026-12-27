@@ -520,7 +520,7 @@ def _card_request_entry(record: dict) -> dict:
 
 
 def _card_ending_entry(record: dict) -> dict:
-    keys = ("ended_by", "round", "max_iterations", "error")
+    keys = ("ended_by", "round", "max_iterations", "error", "truncated")
     return {"kind": "ending", **{key: record[key] for key in keys}}
 
 

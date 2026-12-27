@@ -38,6 +38,11 @@ logger = logging.getLogger(__name__)
 # conversations must not record into each other.
 current_requests: ContextVar[Optional["TurnRequests"]] = ContextVar("current_requests", default=None)
 
+# The stop reasons that mean the output limit cut a reply off: Ollama and OpenAI-compatible servers say
+# "length", Anthropic says "max_tokens". AIMU keeps the same set privately; tests/test_aimu_compat.py
+# compares the two.
+OUTPUT_LIMIT_STOP_REASONS = frozenset({"length", "max_tokens"})
+
 
 def _count(payload, key: str) -> Optional[int]:
     """How many entries ``payload[key]`` holds, or None. Every wire provider AIMU ships names its
@@ -67,6 +72,7 @@ class TurnRequests:
         self._endings: list[dict] = []
         # Per run, the calls whose request has arrived but whose answer has not, newest last (an answer closes the newest).
         self._open: dict[Optional[str], list[dict]] = {}
+        self._last_stop_reason: dict[Optional[str], Optional[str]] = {}
         self._write_failure_logged = False
         self._serialization_failure_logged = False
 
@@ -130,6 +136,7 @@ class TurnRequests:
             }
             self._calls.append(call)
         call["stop_reason"] = event.stop_reason
+        self._last_stop_reason[event.run_id] = event.stop_reason
         # Recorded whether or not the response file is, since it is how a reader (the web UI's round
         # button) tells a round that asked for tools from one that answered, without fetching anything.
         call["tool_call_count"] = len(event.tool_calls or [])
@@ -148,6 +155,9 @@ class TurnRequests:
             "round": event.iteration,
             "max_iterations": event.max_iterations,
             "error": type(event.error).__name__ if event.error is not None else None,
+            # AIMU counts a cut-off reply with any text in it as an answer, so `ended_by` cannot say this.
+            "truncated": event.ended_by != "error"
+            and self._last_stop_reason.get(event.run_id) in OUTPUT_LIMIT_STOP_REASONS,
         }
         self._endings.append(ending)
         self._emit("ending", ending)

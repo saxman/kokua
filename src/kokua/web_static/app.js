@@ -2213,7 +2213,7 @@ function renderEnding(ending, opts) {
   else target = [...topRounds].reverse().find((r) => r.call.run_id === ending.run_id) || null;
   if (!target) return renderEndingLine(ending, opts);
   target.ending = ending;
-  if (ending.ended_by === "wrap_up" || ending.ended_by === "error") target.button.classList.add("warn");
+  if (ending.ended_by === "wrap_up" || ending.ended_by === "error" || ending.truncated) target.button.classList.add("warn");
   if (shownRound === target) {
     const line = roundEndingLine(ending);
     const existing = roundPanel.querySelector(".round-ending");
@@ -2229,10 +2229,11 @@ function endingText(ending) {
   const limit = ending.max_iterations;
   const ofLimit = limit != null ? ` of ${limit}` : "";
   const position = `round ${ending.round + 1}${ofLimit}`;
-  if (ending.ended_by === "answered") return `ended: answered at ${position}`;
+  const cutOff = ending.truncated ? "; the reply was cut off at the output limit" : "";
+  if (ending.ended_by === "answered") return `ended: answered at ${position}${cutOff}`;
   if (ending.ended_by === "wrap_up") {
     const cap = limit != null ? `limit of ${limit} rounds` : "limit";
-    return `ended: tool-use ${cap} reached; answered on a forced wrap-up call`;
+    return `ended: tool-use ${cap} reached; answered on a forced wrap-up call${cutOff}`;
   }
   if (ending.ended_by === "error") return `ended: error${ending.error ? ` (${ending.error})` : ""} at ${position}`;
   return `ended at ${position}`;

@@ -74,7 +74,7 @@ I couldn't find any note that mentions a temperature, but I only searched part o
 Two of the notes mention a temperature. The answer is wrong as a finding and correct as a report, because the
 [loop](the-turn-loop.md) told the model it was out of rounds and asked what was left undone. The last line records it too.
 
-**Partial, and it does not say so: out of room.** Replies are capped at 200 tokens (`max_tokens = 200`, `qwen3.5:9b` on
+**Partial, and only the last line says so: out of room.** Replies are capped at 200 tokens (`max_tokens = 200`, `qwen3.5:9b` on
 Ollama):
 
 ```text
@@ -83,11 +83,11 @@ Ollama):
 
 # The Keeper's Last Watch
 [...] The beam swept across the churning darkness, a golden eye blinking once every ten seconds—a warning to ships that
-[assistant] ended: answered at round 1 of 25
+[assistant] ended: answered at round 1 of 25; the reply was cut off at the output limit
 ```
 
-The story stops in the middle of a sentence and the turn is recorded as `answered`. In a story the cut is obvious. In a list
-of seven findings that should have been twelve, it would not be.
+The story stops in the middle of a sentence, and the reply itself has nothing to say about it. In a story the cut is obvious.
+In a list of seven findings that should have been twelve, the `ended:` line is the only sign.
 
 **Quiet: looked in the wrong place.** From [Searching your documents](searching-your-documents.md), with nothing broken at
 all: asked to search your notes, the assistant searched its memory and wrote "I couldn't find anything about this in your
@@ -103,8 +103,9 @@ its underlying cause, by
 **How a turn ended.** The `ended:` line is the first thing to read. `answered` means the model wrote a reply and nothing more:
 it is a statement about the loop, never about the answer.
 
-**Why a cut-off reply passes.** AIMU raises an error for a reply that hit the output limit before producing anything usable.
-A reply with some text in it counts as an answer. Kokua leaves `max_tokens` unset unless you set it, so this mostly matters to
+**Why a cut-off reply still counts as answered.** AIMU raises an error for a reply that hit the output limit before producing
+anything usable. A reply with some text in it counts as an answer, and Kokua adds the cut to the `ended:` line, in the terminal,
+in the web UI's round panel (whose ⓘ button is tinted), and in the export. Kokua leaves `max_tokens` unset unless you set it, so this mostly matters to
 people who do, and to local models with a small window.
 
 **What to look at.** Each source answers a different question:

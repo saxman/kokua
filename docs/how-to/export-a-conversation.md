@@ -54,7 +54,8 @@ each tool call, the tool's name, its arguments, and what it returned. A line und
 names the model and reasoning effort it ran at, when either was recorded, and a line beneath that
 reports what the turn cost. Every tool loop ends with a closing italic line saying which rule ended it,
 such as `_[ended: answered at round 2 of 10]_` or `_[ended: tool-use limit of 10 rounds reached; answered
-on a forced wrap-up call]_`. A sub-agent the turn spawned gets its own nested card with the same
+on a forced wrap-up call]_`. When the output limit cut the last reply off, the line adds
+`; the reply was cut off at the output limit`. A sub-agent the turn spawned gets its own nested card with the same
 shape (its own ending line included): its own reasoning, tool calls, and answer. If a turn stopped short (a tool call was
 denied, a reviewer sent it back for revision, an error cut it off), the reason appears as a quoted
 note where the turn stopped.

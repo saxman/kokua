@@ -507,6 +507,9 @@ def test_the_export_words_every_ending_the_way_the_terminal_does():
 
     base = {"round": 0, "max_iterations": 10, "error": None}
     assert _ending_line({**base, "ended_by": "answered"}) == "_[ended: answered at round 1 of 10]_"
+    assert _ending_line({**base, "ended_by": "answered", "truncated": True}) == (
+        "_[ended: answered at round 1 of 10; the reply was cut off at the output limit]_"
+    )
     assert _ending_line({**base, "ended_by": "wrap_up", "max_iterations": None}) == (
         "_[ended: tool-use limit reached; answered on a forced wrap-up call]_"
     )

@@ -154,11 +154,12 @@ def _ending_line(ending: dict) -> str:
     round_ = ending.get("round")
     position = f"round {round_ + 1 if isinstance(round_, int) else round_}{of_limit}"
     ended_by = ending.get("ended_by")
+    cut_off = "; the reply was cut off at the output limit" if ending.get("truncated") else ""
     if ended_by == "answered":
-        return f"_[ended: answered at {position}]_"
+        return f"_[ended: answered at {position}{cut_off}]_"
     if ended_by == "wrap_up":
         cap = f"limit of {limit} rounds" if limit is not None else "limit"
-        return f"_[ended: tool-use {cap} reached; answered on a forced wrap-up call]_"
+        return f"_[ended: tool-use {cap} reached; answered on a forced wrap-up call{cut_off}]_"
     if ended_by == "error":
         error = f" ({ending['error']})" if ending.get("error") else ""
         return f"_[ended: error{error} at {position}]_"

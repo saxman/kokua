@@ -111,6 +111,7 @@ def test_a_run_ending_is_recorded_with_its_rule_and_budget(tmp_path):
             "round": 10,
             "max_iterations": 10,
             "error": None,
+            "truncated": False,
         }
     ]
 
@@ -215,3 +216,33 @@ def test_the_record_names_the_entry_run(tmp_path):
     requests = TurnRequests(payloads_path=tmp_path, capture=False, entry_run_id="lead-1")
     requests(_prepared())
     assert requests.record()["entry_run_id"] == "lead-1"
+
+
+def _ended(ended_by="answered", run_id="lead-1", error=None):
+    return RunFinished(agent="assistant", iteration=0, run_id=run_id, ended_by=ended_by, max_iterations=5, error=error)
+
+
+def test_an_ending_says_whether_the_output_limit_cut_its_last_reply_off(tmp_path):
+    for stop_reason, truncated in (("length", True), ("max_tokens", True), ("stop", False), (None, False)):
+        requests = TurnRequests(payloads_path=tmp_path, capture=False)
+        requests(_finished(stop_reason=stop_reason))
+        requests(_ended())
+        assert requests.record()["endings"][0]["truncated"] is truncated, stop_reason
+
+
+def test_only_the_runs_own_last_reply_decides_whether_it_was_cut_off(tmp_path):
+    requests = TurnRequests(payloads_path=tmp_path, capture=False)
+    requests(_finished(stop_reason="length"))
+    requests(_finished(iteration=1, stop_reason="stop"))
+    requests(_finished(run_id="worker-1", stop_reason="length"))
+    requests(_ended())
+    requests(_ended("wrap_up", run_id="worker-1"))
+    assert [ending["truncated"] for ending in requests.record()["endings"]] == [False, True]
+
+
+def test_an_error_ending_is_not_also_called_cut_off(tmp_path):
+    """The error already says what happened, and there was no reply to cut."""
+    requests = TurnRequests(payloads_path=tmp_path, capture=False)
+    requests(_finished(stop_reason="length"))
+    requests(_ended("error", error=RuntimeError("boom")))
+    assert requests.record()["endings"][0]["truncated"] is False
