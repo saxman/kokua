@@ -275,9 +275,10 @@ into one context, beside everything they can do. That has these consequences:
   does not. The earlier
   split, a researcher fetching for the entry agent, protected less than it looked: the worker's summary
   of a page entered the entry agent's context as a tool result anyway.
-- **A file could leave in a URL.** Ungated `read_file` and ungated web fetches in one context mean a
-  file's contents could be sent out as part of a request. A delegation's task string allowed the same
-  before, for whatever the entry agent held; holding `fs` widens that to every file this process can read.
+- **A file could leave in a URL.** File reads and ungated web fetches in one context mean a file's contents
+  could be sent out as part of a request. The shipped policy gates `fs` by path: a read outside the agent's
+  collections and [`[fs].folders`](../reference/configuration.md#fs) asks first, so what can leave unasked is what
+  those folders hold.
   Gating every fetch would prompt on nearly every turn, so the shipped config does not.
 - **Composing reaches past the list.** `compose_subagent` can build a worker from any installed toolset
   except entry-point-only ones, not only those the entry agent declares, which principle 2 accepts

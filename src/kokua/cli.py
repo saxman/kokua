@@ -384,6 +384,7 @@ def format_check(report: "ConfigCheck") -> list[str]:
     from kokua.core.approval import (
         COLLECTION_ADD_ENTRY,
         DOCUMENT_WRITE_ENTRIES,
+        FILE_READ_ENTRY,
         MEMORY_EDIT_ENTRY,
         PROFILE_WRITE_ENTRY,
         confirm_advice,
@@ -424,6 +425,12 @@ def format_check(report: "ConfigCheck") -> list[str]:
             f"Memory edits are not gated for {agents}, so each can change or remove what is remembered about you "
             f"without asking, and there is no undo. "
             + confirm_advice(ungated.source, MEMORY_EDIT_ENTRY, on_code_default=ungated.on_code_default)
+        )
+    for ungated in report.file_reads:
+        agents = ", ".join(repr(agent) for agent in ungated.agents)
+        gaps.append(
+            f"File reads are not gated for {agents}, so each can read any file your account can without asking. "
+            + confirm_advice(ungated.source, FILE_READ_ENTRY, on_code_default=ungated.on_code_default)
         )
     for ungated in report.collection_adds:
         agents = ", ".join(repr(agent) for agent in ungated.agents)

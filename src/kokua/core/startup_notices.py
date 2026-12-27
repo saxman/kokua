@@ -29,6 +29,8 @@ def startup_notices(config: AssistantConfig, state: LiveState) -> Iterator[str]:
         _document_writes,
         _profile_writes,
         _memory_edits,
+        _file_reads,
+        _unusable_read_folders,
         _collection_adds,
         _deferred_profiles,
     ):
@@ -123,6 +125,29 @@ def _memory_edits(config: AssistantConfig, state: LiveState) -> Iterator[str]:
             f"Memory edits are not gated for {_quoted(ungated.agents)}: each can change or remove what is remembered "
             f"about you without asking, and there is no undo, since {ungated.source} does not name the tool. {advice}"
         )
+
+
+def _file_reads(config: AssistantConfig, state: LiveState) -> Iterator[str]:
+    for ungated in approval.ungated_file_reads(config, state.registry):
+        advice = approval.confirm_advice(
+            ungated.source, approval.FILE_READ_ENTRY, on_code_default=ungated.on_code_default
+        )
+        yield (
+            f"File reads are not gated for {_quoted(ungated.agents)}: each can read any file your account can, "
+            f"without asking, and a hosted model receives what it reads. {advice} Reads in its document "
+            "collections, and in folders you list in [fs].folders, still will not ask."
+        )
+
+
+def _unusable_read_folders(config: AssistantConfig, state: LiveState) -> Iterator[str]:
+    from kokua.toolsets.fs import listed_folders
+
+    for folder in listed_folders(config):
+        if not folder.is_absolute() or not folder.is_dir():
+            yield (
+                f"[fs].folders lists {str(folder)!r}, which is not an existing folder with a full path, so reads there "
+                "still ask. The folders are separated by commas."
+            )
 
 
 def _collection_adds(config: AssistantConfig, state: LiveState) -> Iterator[str]:

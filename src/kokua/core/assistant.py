@@ -246,6 +246,7 @@ class Assistant:
             turn_conversation=streaming_conversation.get,
             toolset_of=self._toolset_of,
             title_of=self._title_if_known,
+            asks_because=self._asks_because,
         )
         # Reaches the live state through a callback because create() builds it after this.
         self._settings = SettingsApplier(
@@ -1403,6 +1404,14 @@ class Assistant:
         from kokua.core.agents import toolset_of
 
         return toolset_of(self._state, agent_name, tool) if self._state is not None else None
+
+    async def _asks_because(self, agent_name: str, tool: str, arguments: dict) -> Optional[str]:
+        """The gate's question to the tool's own toolset; see ``Toolset.asks_because``."""
+        toolset = self._state.registry.get(self._toolset_of(agent_name, tool)) if self._state is not None else None
+        if toolset is None or toolset.asks_because is None:
+            return ""
+        # In a thread, because a rule may touch the disk, and a stale network mount can hold it.
+        return await asyncio.to_thread(toolset.asks_because, self._state, agent_name, arguments)
 
     def _on_toolset_built(self, toolset: str, tool_names: frozenset[str]) -> None:
         """Resolve the approval entries waiting on ``toolset``, now that it has built its tools.

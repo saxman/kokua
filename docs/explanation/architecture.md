@@ -680,7 +680,8 @@ and step 6 its *approval* axis:
    `entry_point_only`, `workflow`,
    `settings`, and three fields for a toolset granted in narrower *parts*: `parts` (the config to the
    names it can be granted as), `build_parts` (the tools for a set of them), and `writable_part_remedy`
-   (what to change when an agent names a `<part>_write` that does not exist). `registry.with_parts` runs
+   (what to change when an agent names a `<part>_write` that does not exist), and `asks_because` (a rule that
+   lets some calls through a gate by their arguments, which is how `fs` asks by path). `registry.with_parts` runs
    last, because part names come from the config: it resolves every toolset's parts into
    `ToolsetRegistry.parts` and refuses one colliding with a toolset, another part, `core`, or `all`.
    `documents` is the one toolset with parts, one or two per document collection (see

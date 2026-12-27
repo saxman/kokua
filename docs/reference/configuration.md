@@ -145,6 +145,7 @@ locked_config_keys = [
     "scheduling.task.*",
     "compute.command_env_passthrough",
     "documents.embedding_model",
+    "fs.folders",
 ]
 ```
 
@@ -184,6 +185,7 @@ Everything else is yours to remove, and here is what removing each shipped patte
 | `scheduling.task.*` | changes the error message only. `update_config` still cannot write a task: the scheduling tools are the write path, because a task write has to be paired with the scheduler arming or disarming to match, and a bare config write would leave the running scheduler firing the old schedule. |
 | `compute.command_env_passthrough` | lets the assistant name its own credentials for a `run_command` child to see; because the key is cold, that exposure is persistent, surviving into every later session |
 | `documents.embedding_model` | lets the assistant point the model that embeds your document collections at a remote endpoint, which would receive every passage of every collection, and every remembered fact, at the next restart's indexing |
+| `fs.folders` | lets the assistant add folders it may then read without asking, in scheduled tasks too |
 
 A flat agent key (`model`, `thinking`, `system_message`, `description`, `delegates_to`) is
 checked before it is saved by the same `validate_agents` that runs at startup, so an unknown toolset
@@ -521,6 +523,7 @@ confirm = [
     "documents.save_document",
     "documents.edit_document",
     "documents.add_document_collection",
+    "fs",
     "lifecycle",
 ]
 review = ["compute.run_command", "compute.execute_python", "fs_write"]
@@ -533,10 +536,10 @@ review = ["compute.run_command", "compute.execute_python", "fs_write"]
 
 The block above is what `config.example.toml` ships. A config that sets neither key gets the code
 default instead: nine entries, all in `confirm` (the six `confirm` entries above other than
-`profile.update_profile`, `memory.edit_topic`, and `lifecycle`, plus `compute.execute_python`, `compute.run_command`, and
-`fs_write`), and an empty `review`. The code default names none of `profile`, `memory`, and `lifecycle`, because it
+`profile.update_profile`, `memory.edit_topic`, `fs`, and `lifecycle`, plus `compute.execute_python`, `compute.run_command`, and
+`fs_write`), and an empty `review`. The code default names none of `profile`, `memory`, `fs`, and `lifecycle`, because it
 must fit a config whose agents do not declare those toolsets, so an entry agent holding one of them under
-that default calls it without asking (for `profile` and `memory`, startup raises a notice saying so). Writing the table
+that default calls it without asking (for `profile`, `memory`, and `fs`, startup raises a notice saying so). Writing the table
 replaces the code default whole, never per entry, so to gate one of them, write all nine default entries
 into `confirm` along with it; a `confirm` naming only `"profile.update_profile"` would stop asking before
 `update_config`, `fs_write`, and the rest. An entry
@@ -740,7 +743,7 @@ ask first in the shipped config. A `/reload` or `/restart` report flags every ch
 since `update_config` did not write it, except a `[scheduling.task.*]` key, which the scheduling tools
 write routinely. Default:
 `["security.*", "email.to", "paths.data_dir", "agents.*", "assistant.tools.*", "reviewers.*",
-"scheduling.task.*", "compute.command_env_passthrough", "documents.embedding_model"]`. Startup-only, and
+"scheduling.task.*", "compute.command_env_passthrough", "documents.embedding_model", "fs.folders"]`. Startup-only, and
 always locked against `update_config` regardless of its own value. See
 [Who may change which key](#who-may-change-which-key) for the pattern forms and what each shipped
 pattern is holding back. Later releases have added patterns to this default, which an existing file
@@ -1498,14 +1501,51 @@ repository's history with it.
 The push token is **not** a config key. It is read from the `GITHUB_BACKUP_TOKEN` environment variable,
 a name `config.toml` cannot change, so that repointing `repo` (which `update_config` can do unless
 you lock the key yourself with `"github_backup.repo"` in [`locked_config_keys`](#locked_config_keys), as
-the shipped list locks only two toolset keys, `compute.command_env_passthrough` and
-`documents.embedding_model`) can never widen the capability past whatever repository that one
+the shipped list locks only three toolset keys, `compute.command_env_passthrough`,
+`documents.embedding_model`, and `fs.folders`) can never widen the capability past whatever repository that one
 token already writes. Scope the token, a fine-grained GitHub PAT with `contents: write`, to the backup
 repository alone.
 
 The repository must be private. Kokua checks before it ever pushes and refuses to back up into a public
 one. A backup copies `config.toml`, the memory topics, saved documents, authored skills, and the
 conversation transcripts, as a single git commit.
+
+## `[fs]`
+
+Declared by the `fs` toolset: an agent's `available` must list `fs` to get `read_file` and
+`list_directory`. The shipped `[agents.assistant]` declares it, deferred.
+
+| Key | Type | Default | Hot | Meaning |
+| --- | --- | --- | --- | --- |
+| `folders` | string | `""` | no | comma-separated folders an agent may read without asking, each absolute or starting with `~/` |
+
+The shipped config lists `fs` in [`confirm`](#assistanttools), and that gate asks by path. These reads run
+without a prompt:
+
+- document collections the calling agent holds
+- Kokua's skills folder, and `data/downloads`, where conversation exports go
+- the folders listed here
+
+Every other read asks, and the prompt says where the path leads. Paths are resolved first, so `..` or a
+symlink out of a free folder asks. The rest of `~/.kokua` is not free, because `data/mcp-oauth` holds
+sign-in tokens. A [scheduled task](../how-agents-work/proactive-work.md) cannot ask, so it is refused any read
+outside these folders: list the folder here if a task needs it.
+
+```toml
+[fs]
+folders = "~/projects, ~/Downloads"
+```
+
+A folder that does not exist is reported at startup, and reads there still ask. A folder whose name holds a
+comma cannot be listed. A sub-agent composed for one task has no `available` list to read collections from,
+so for it only the last two kinds are free.
+
+Without `fs` in `confirm` or `review`, no read asks. A config written before this gate existed is in that
+state: startup and `kokua config check` say so, and the fix is to add `"fs"` to `confirm` (and `"fs.folders"`
+to `locked_config_keys`). If you remove `fs` from every agent, remove it from `confirm` too.
+
+This decides when to ask, and is not a sandbox. An approved `run_command` can read any file, and so can a
+skill's script, which does not ask.
 
 ## `[compute]`
 

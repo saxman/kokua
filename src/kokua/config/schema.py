@@ -66,6 +66,8 @@ DEFAULT_LOCKED_CONFIG_KEYS: tuple[str, ...] = (
     # names the model that embeds every passage of every document collection, so pointing it at a remote
     # endpoint would send the user's whole vault there on the next restart's indexing.
     "documents.embedding_model",
+    # widens what a gated `fs` reads without asking, unattended turns included.
+    "fs.folders",
 )
 
 

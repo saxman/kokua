@@ -41,7 +41,7 @@ capture_requests = true        # keep each model call's request and response on 
 # "<toolset>" or "<toolset>.<tool>" ("core" holds spawn_subagent and activate_skill), and one that would
 # gate nothing fails startup. Unattended turns, such as scheduled tasks, deny these calls outright.
 [assistant.tools]
-# Ask you before each call.
+# Ask you before each call. File reads ("fs") ask only outside the agent's collections and [fs].folders.
 confirm = [
     "skills.add_skill_script",
     "mcp.add_mcp_server",
@@ -51,6 +51,7 @@ confirm = [
     "documents.save_document",
     "documents.edit_document",
     "documents.add_document_collection",
+    "fs",
     "lifecycle",
 ]
 # Ask a reviewer first (see [security.auto_approval]), then you. With auto-approval off, these ask you.
@@ -80,6 +81,7 @@ locked_config_keys = [
     "scheduling.task.*",
     "compute.command_env_passthrough",
     "documents.embedding_model",
+    "fs.folders",
 ]
 
 # Lets the [reviewers.*] named here approve a `review` call in your place. A convenience, not a boundary:
@@ -236,6 +238,9 @@ level = "INFO"                 # DEBUG, INFO, WARNING, or ERROR, for <data_dir>/
 # [github_backup]
 # repo = "you/kokua-backup"    # must be private; the token comes from $GITHUB_BACKUP_TOKEN
 # branch = "main"
+
+[fs]
+# folders = "~/projects, ~/Downloads"   # read without asking, beside its document collections; comma-separated
 
 [compute]
 # command_env_passthrough = "SSH_AUTH_SOCK, GH_TOKEN"   # extra env vars a run_command child may see

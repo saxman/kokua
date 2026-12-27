@@ -638,10 +638,10 @@ _TASK_SECTION = "scheduling.task"
 # Toolset sections named by an exact key in DEFAULT_LOCKED_CONFIG_KEYS (see `compute` below), unioned
 # into `_lock_pattern_sections` for the same reason `_TASK_SECTION` is: a shipped default has to stay
 # loadable under the core-only table a config test parses through, which knows nothing about installed
-# toolsets. Unlike `_TASK_SECTION`, `compute` and `documents` have no structural parsing of their own
+# toolsets. Unlike `_TASK_SECTION`, these have no structural parsing of their own
 # for this to protect (`documents` parses its collection array, but that is not what the lock names);
 # each earns the carve-out only because a shipped security default names one of its keys.
-_LOCKED_TOOLSET_SECTIONS = frozenset({"compute", "documents"})
+_LOCKED_TOOLSET_SECTIONS = frozenset({"compute", "documents", "fs"})
 
 # Per schedule type, the keys it requires: accepted TOML types plus the label an error uses. Only the
 # shape is checked here. Whether "25:99" is a real time is recurrence math, and `scheduling` sits above

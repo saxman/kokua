@@ -206,7 +206,8 @@ conversation you are talking in gets you everything up to this turn, and the ans
 same goes for a conversation whose reply is still streaming somewhere else.
 
 **This grants a delegate two kinds of reach.** `[agents.introspector]` declares `fs`, which grants read
-of any file on the machine and not only of an export, and `conversations`, which lets it read (and
+of any file on the machine and not only of an export (asking first outside the folders
+[`[fs]`](../reference/configuration.md#fs) leaves free, which include where exports go), and `conversations`, which lets it read (and
 rename) any saved conversation rather than only the one you asked about. The first is the same reach
 the shipped assistant already has; the second matters because a transcript is untrusted text, so an
 injection sitting in one conversation could steer a worker that was spawned from another. Like every

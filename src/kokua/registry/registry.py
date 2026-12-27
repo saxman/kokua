@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any, Callable, Hashable, Iterable, Mapping, Op
 
 if TYPE_CHECKING:
     from kokua.config.schema import AssistantConfig
-    from kokua.registry.context import ToolsetContext
+    from kokua.registry.context import LiveState, ToolsetContext
     from kokua.workflows import Workflow
 
 
@@ -107,6 +107,10 @@ class Toolset:
     declaring a twin that does not exist is refused with it, since the fix is in that part's
     configuration, which only the toolset knows the shape of.
 
+    ``asks_because`` narrows a gate on this toolset by what a call would touch. For a call the policy gates, it
+    takes the live state, the agent's name, and the arguments, and returns why the call has to ask, or None
+    to let it run. It can only answer for a gated call, so it never adds a prompt; ``fs`` is the example.
+
     ``whole`` is set by ``select`` alone, on a copy bound to some parts: it is the toolset as registered.
     A toolset author leaves it unset. It exists because a narrow grant can build fewer tools than its
     toolset has (a read-only collection builds no write tool), while a gate names the toolset, so the
@@ -129,6 +133,7 @@ class Toolset:
     parts: Optional[Callable[["AssistantConfig"], Mapping[str, Hashable]]] = None
     build_parts: Optional[Callable[["ToolsetContext", frozenset[Hashable]], list]] = None
     writable_part_remedy: str = ""
+    asks_because: Optional[Callable[["LiveState", str, dict], Optional[str]]] = None
     whole: Optional["Toolset"] = field(default=None, repr=False, compare=False)
 
     def guidance_for(self, config: "AssistantConfig") -> str:

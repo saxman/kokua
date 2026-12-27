@@ -196,7 +196,8 @@ rationale, with the code that backs each claim, is in
    pair is declared or inherited whole, never merged per key. Prefer the bare toolset where the
    toolset is exactly the risky set: the shipped default names `fs_write` bare, so a writer a later AIMU
    adds to that group is gated on arrival, and names `compute.execute_python` explicitly, because
-   `compute` also carries `calculate`. **`[security.auto_approval]` (off by default) is the one layer
+   `compute` also carries `calculate`. A toolset may let some gated calls through by their arguments (`Toolset.asks_because`,
+   which can never add a prompt): that is how the shipped `fs` gate asks only outside the agent's collections and `[fs].folders`. **`[security.auto_approval]` (off by default) is the one layer
    above that gate,** and it is a convenience layer rather than a boundary: a declared
    `[reviewers.<name>]` may answer the prompt for a call in a policy's `review` list in the user's place, and its whole security
    claim is that it can only turn a prompt into an approval. There is no deny verdict, so nothing it

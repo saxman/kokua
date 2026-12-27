@@ -768,7 +768,7 @@ def test_agents_command_prints_each_agents_three_axes(monkeypatch, tmp_path, cap
     assert "  resident:  memory, profile, config, conversations, planning, time, web" in out
     confirm = (
         "skills.add_skill_script, mcp.add_mcp_server, config.update_config, profile.update_profile, "
-        "memory.edit_topic, documents.save_document, documents.edit_document, documents.add_document_collection, lifecycle"
+        "memory.edit_topic, documents.save_document, documents.edit_document, documents.add_document_collection, fs, lifecycle"
     )
     review = "compute.run_command, compute.execute_python, fs_write"
     assert f"  confirm:   {confirm}  (from [assistant.tools])" in out

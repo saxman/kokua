@@ -324,6 +324,7 @@ class HumanGate:
         turn_conversation: Callable[[], Optional[str]],
         toolset_of: Callable[[Optional[str], str], Optional[str]] = lambda agent, tool: None,
         title_of: Callable[[Optional[str]], Optional[str]] = lambda conversation: None,
+        asks_because: Optional[Callable[[str, str, dict], Awaitable[Optional[str]]]] = None,
     ):
         self._ui = ui
         self._active_id = active_id
@@ -332,6 +333,8 @@ class HumanGate:
         # Names the toolset a gated call came from, so a prompt asks about `toolset.tool`: the name the
         # `confirm` or `review` entry that gated it was written in.
         self._toolset_of = toolset_of
+        # Why a gated call has to ask, None when its toolset lets this one run, "" when the toolset has no rule.
+        self._asks_because = asks_because
         # A conversation's title, or None when there is none to give, for the off-screen cards: a channel
         # with no card surface prints only an alert's text (``ChannelUI.alert``), so the text itself has to
         # say which conversation is waiting. Read as each card is raised, so a title generated meanwhile
@@ -508,7 +511,8 @@ class HumanGate:
         Every decision about a gated call is recorded under the call's id (``core/approval_log.py``) so
         replay can say it beside the call: the unattended denial, a reviewer's approval or escalation,
         the user's answer, and a cancellation while the call was undecided (``stopped``, recorded before
-        the cancellation propagates). An ungated call records nothing, since nothing was decided.
+        the cancellation propagates). An ungated call records nothing, since nothing was decided, and neither does
+        a gated one its toolset lets run (``Toolset.asks_because``), which is settled before anything above.
         """
         # Read once, before anything awaits, so every record below files under the id AIMU set for this
         # call, whatever a review or a wait leaves in the context by the time it ends.
@@ -522,6 +526,11 @@ class HumanGate:
         policy = self.policies.for_agent(agent)
         if name not in policy.gated:
             return True
+        reason = await self._reason_to_ask(agent, name, arguments)
+        if reason is None:
+            return True
+        # What the prompt shows: the reason names where a path leads, which the argument alone may hide.
+        shown = {**arguments, "asks because": reason} if reason else arguments
         conversation = self._turn_conversation()
         label = self._label(agent, name)
 
@@ -540,7 +549,7 @@ class HumanGate:
 
         if self._is_proactive():
             await record("unattended", "denied")
-            return Denied(UNATTENDED_DENIAL)
+            return Denied(f"{UNATTENDED_DENIAL} It would have asked because {reason}." if reason else UNATTENDED_DENIAL)
         if conversation is None:
             logger.warning("Denied %s: its turn belongs to no conversation, so there is nowhere to ask", label)
             return Denied(NO_CONVERSATION_DENIAL)
@@ -570,7 +579,7 @@ class HumanGate:
                 if not self._shown(conversation):
                     raise _SwitchedAway
                 await self._ui.ask_approval(
-                    label, arguments, agent=agent, conversation_id=conversation, prompt_id=prompt_id
+                    label, shown, agent=agent, conversation_id=conversation, prompt_id=prompt_id
                 )
 
             waiting = f"{conversation}:waiting:{key}"
@@ -609,6 +618,16 @@ class HumanGate:
             # undecided, which is the one way a call ends without the user. The call does not run.
             await record("stopped", "denied")
             raise
+
+    async def _reason_to_ask(self, agent: str, name: str, arguments: dict) -> Optional[str]:
+        """Why this gated call asks, or None to let it run. A rule that fails leaves the call gated."""
+        if self._asks_because is None:
+            return ""
+        try:
+            return await self._asks_because(agent, name, arguments)
+        except Exception:
+            logger.warning("Could not tell whether %s has to ask, so it asks.", name, exc_info=True)
+            return ""
 
     def _label(self, agent: str, name: str) -> str:
         """``name`` as the prompt shows it: ``toolset.tool``, or bare when no toolset is known."""

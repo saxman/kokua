@@ -341,3 +341,9 @@ def test_a_deferred_profile_is_an_advisory_and_not_a_gap(tmp_path, monkeypatch):
     )
     assert report.deferred_profiles == ("assistant",)
     assert report.advisories == 1 and report.gaps == 0
+
+
+def test_ungated_file_reads_are_a_gap(tmp_path):
+    report = _checked(tmp_path, _without("confirm", "fs"))
+    assert [found.agents for found in report.file_reads] == [("assistant",)]
+    assert report.gaps == 1

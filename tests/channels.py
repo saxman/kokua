@@ -150,11 +150,11 @@ def planning_settings(**overrides) -> dict[str, dict]:
 
 
 def shipped_default_confirm(agents) -> list[str]:
-    """The shipped example gates profile writes and memory edits, and the schema default cannot (an entry
-    naming a toolset no agent declares fails startup), so a test config holding either toolset adds its
+    """The shipped example gates profile writes, memory edits, and file reads, and the schema default cannot (an entry
+    naming a toolset no agent declares fails startup), so a test config holding one of those toolsets adds its
     entry itself rather than start with the ungated notice in every alert list."""
     declared = [a.available for a in agents.values() if isinstance(a.available, list)]
-    entries = {"profile": "profile.update_profile", "memory": "memory.edit_topic"}
+    entries = {"profile": "profile.update_profile", "memory": "memory.edit_topic", "fs": "fs"}
     held = [entry for toolset, entry in entries.items() if any(toolset in available for available in declared)]
     return [*AssistantConfig().default_confirm, *held]
 

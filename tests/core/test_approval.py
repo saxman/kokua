@@ -36,6 +36,7 @@ async def test_approve_allows_ungated_tool_without_prompting(tmp_path):
                 "profile.update_profile",
                 "memory.edit_topic",
                 "documents.add_document_collection",
+                "fs",
             ],
         ),
         channel,
@@ -390,11 +391,16 @@ async def test_the_shipped_gates_all_name_tools_that_exist(tmp_path):
     on arrival, and a regression to naming its two tools would still start and still pass a
     smoke test."""
     config = _config(tmp_path)
-    assert config.default_confirm == [*AssistantConfig().default_confirm, "profile.update_profile", "memory.edit_topic"]
+    assert config.default_confirm == [
+        *AssistantConfig().default_confirm,
+        "profile.update_profile",
+        "memory.edit_topic",
+        "fs",
+    ]
     assistant = await Assistant.create(config, FakeChannel(), client=MockAsyncModelClient([]))
     await assistant.start()
-    # Four of the entries name toolsets the shipped entry agent defers, so they resolve as it loads them.
-    for toolset in ("skills", "mcp", "compute", "fs_write"):
+    # Five of the entries name toolsets the shipped entry agent defers, so they resolve as it loads them.
+    for toolset in ("skills", "mcp", "compute", "fs", "fs_write"):
         await assistant._agent.load_tool_group(toolset)
     assert assistant._human.policies.default.gated == {
         "add_skill_script",
@@ -404,6 +410,8 @@ async def test_the_shipped_gates_all_name_tools_that_exist(tmp_path):
         "write_file",
         "edit_file",
         "update_config",
+        "read_file",
+        "list_directory",
         "update_profile",
         "edit_topic",
     }
@@ -645,7 +653,7 @@ async def test_background_waiting_calls_raise_one_alert_each(tmp_path):
     cfg = _config(
         tmp_path,
         agents=delegating_agents(),
-        default_confirm=["compute.execute_python", "documents.add_document_collection", "memory.edit_topic"],
+        default_confirm=["compute.execute_python", "documents.add_document_collection", "memory.edit_topic", "fs"],
     )
     channel = AlertCapturingChannel()
     assistant = await Assistant.create(cfg, channel, client_factory=lambda cid: MockAsyncModelClient([]))
@@ -694,7 +702,7 @@ async def test_proactive_auto_deny_stays_silent(tmp_path):
     cfg = _config(
         tmp_path,
         agents=delegating_agents(),
-        default_confirm=["compute.execute_python", "documents.add_document_collection", "memory.edit_topic"],
+        default_confirm=["compute.execute_python", "documents.add_document_collection", "memory.edit_topic", "fs"],
     )
     channel = AlertCapturingChannel()
     assistant = await Assistant.create(cfg, channel, client_factory=lambda cid: MockAsyncModelClient([]))
@@ -914,11 +922,12 @@ async def test_the_shipped_example_resolves_to_todays_gate(tmp_path):
         "documents.edit_document",
         "documents.add_document_collection",
         "lifecycle",
+        "fs",
     }
     assert at_startup.pending_review == {"compute.run_command", "compute.execute_python", "fs_write"}
     assert at_startup.gated == {"update_config", "update_profile", "edit_topic"}
 
-    for toolset in ("skills", "mcp", "documents", "lifecycle", "compute", "fs_write"):
+    for toolset in ("skills", "mcp", "documents", "lifecycle", "compute", "fs", "fs_write"):
         await assistant._agent.load_tool_group(toolset)
 
     # The old six-entry gate plus the two document writes, which reach folders the user keeps outside
@@ -930,6 +939,8 @@ async def test_the_shipped_example_resolves_to_todays_gate(tmp_path):
         "add_skill_script",
         "add_mcp_server",
         "update_config",
+        "read_file",
+        "list_directory",
         "update_profile",
         "edit_topic",
         "save_document",
@@ -947,6 +958,8 @@ async def test_the_shipped_example_resolves_to_todays_gate(tmp_path):
         "write_file",
         "edit_file",
         "update_config",
+        "read_file",
+        "list_directory",
         "update_profile",
         "edit_topic",
         "save_document",
@@ -1129,11 +1142,11 @@ async def test_a_worker_spec_carries_its_own_gate(tmp_path):
 
 
 async def test_a_workers_declared_policy_decides_its_calls(tmp_path):
-    """coder declares run_command as its only confirm entry, while the default tier gates fs_write only."""
+    """coder declares run_command and the file reads, while the default tier gates fs_write only."""
     from kokua.channels.web import streaming_conversation
 
-    config = _declaring(_config(tmp_path, agents=delegating_agents()), coder=(["compute.run_command"], []))
-    confirm = ["fs_write", "documents.add_document_collection", "memory.edit_topic"]
+    config = _declaring(_config(tmp_path, agents=delegating_agents()), coder=(["compute.run_command", "fs"], []))
+    confirm = ["fs_write", "documents.add_document_collection", "memory.edit_topic", "fs"]
     config = dataclasses.replace(config, default_confirm=confirm, default_review=[])
     channel = FakeChannel()
     assistant = await Assistant.create(config, channel, client_factory=lambda cid: MockAsyncModelClient([]))
@@ -1160,7 +1173,7 @@ async def test_a_workers_declared_policy_decides_its_calls(tmp_path):
 async def test_an_unattended_turn_denies_a_workers_gated_call(tmp_path):
     from kokua.channels.web import proactive_turn
 
-    config = _declaring(_config(tmp_path, agents=delegating_agents()), coder=(["compute.run_command"], []))
+    config = _declaring(_config(tmp_path, agents=delegating_agents()), coder=(["compute.run_command", "fs"], []))
     channel = AlertCapturingChannel()
     assistant = await Assistant.create(config, channel, client_factory=lambda cid: MockAsyncModelClient([]))
     await assistant.start()
@@ -1647,7 +1660,7 @@ async def test_a_real_mcp_tool_shadowed_by_fs_is_reported_at_startup(tmp_path, m
         tmp_path,
         agents=agents,
         mcp_servers=[MCPServerConfig(url="https://files.example/mcp", name="files")],
-        default_confirm=["memory.edit_topic"],
+        default_confirm=["memory.edit_topic", "fs"],
         default_review=[],
     )
     channel = AlertCapturingChannel()
@@ -1710,7 +1723,11 @@ async def test_a_resident_mcp_load_tools_on_a_deferring_worker_is_dropped_and_re
         "explorer": AgentConfig(description="Explores.", available=ALL_TOOLSETS, resident=["files"]),
     }
     config = _config(
-        tmp_path, agents=agents, mcp_servers=_files_server(), default_confirm=["memory.edit_topic"], default_review=[]
+        tmp_path,
+        agents=agents,
+        mcp_servers=_files_server(),
+        default_confirm=["memory.edit_topic", "fs"],
+        default_review=[],
     )
     channel = AlertCapturingChannel()
     assistant = await Assistant.create(config, channel, client=MockAsyncModelClient([]))

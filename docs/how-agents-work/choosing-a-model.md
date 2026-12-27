@@ -65,8 +65,8 @@ None of those notes exist.
 
 **The middle model** used tools properly and never found the right ones. It searched its memory instead, and twice gave up
 there. The third time it kept going. It loaded the tools for reading files, went through other folders on the computer, opened files that had
-nothing to do with the question, and was still going when we stopped it, 80 seconds and 26 calls in. Nothing asked first, because
-[reading files does not](reaching-outside.md). A confused model with broad access is a different problem from a confused model without it.
+nothing to do with the question, and was still going when we stopped it, 80 seconds and 26 calls in. Nothing asked first. (It would
+now: Kokua has since started [asking before it reads](reaching-outside.md) outside the folders you have declared.) A confused model with broad access is a different problem from a confused model without it.
 
 **Then we changed the config.** The shipped setup loads the document tools only when the model asks for them, and finding them was
 the step that kept failing. We put them in context from the start, and took away the tools for files, commands,

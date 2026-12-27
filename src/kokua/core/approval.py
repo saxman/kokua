@@ -425,6 +425,32 @@ def ungated_memory_edits(config: AssistantConfig, registry: ToolsetRegistry) -> 
     ]
 
 
+FILE_READ_ENTRY = "fs"
+_FILE_READ_GATING_ENTRIES = _covering_entries("fs.read_file")
+
+
+@dataclass(frozen=True)
+class UngatedFileReads:
+    """Agents that hold ``fs`` with no entry gating ``read_file``. The fields mean what they mean on
+    ``UngatedProfileWrites``."""
+
+    source: str
+    agents: tuple[str, ...]
+    on_code_default: bool
+
+
+def ungated_file_reads(config: AssistantConfig, registry: ToolsetRegistry) -> list[UngatedFileReads]:
+    """Every policy leaving ``read_file`` free to open any file, by its table.
+
+    A notice rather than an error, like ``ungated_profile_writes``: a config written before reads could be
+    gated by folder does not name ``fs``, because naming it used to mean a prompt for every read.
+    """
+    by_source = _ungated_by_source(config, registry, "fs", _FILE_READ_GATING_ENTRIES)
+    return [
+        UngatedFileReads(source, tuple(agents), on_code_default(config, source)) for source, agents in by_source.items()
+    ]
+
+
 COLLECTION_ADD_ENTRY = "documents.add_document_collection"
 _COLLECTION_ADD_GATING_ENTRIES = _covering_entries(COLLECTION_ADD_ENTRY)
 

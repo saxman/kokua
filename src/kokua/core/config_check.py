@@ -56,11 +56,13 @@ from kokua.core.agents import (
 from kokua.core.approval import (
     UngatedCollectionAdds,
     UngatedDocumentWrites,
+    UngatedFileReads,
     UngatedMemoryEdits,
     UngatedProfileWrites,
     on_code_default,
     ungated_collection_adds,
     ungated_document_writes,
+    ungated_file_reads,
     ungated_memory_edits,
     ungated_profile_writes,
 )
@@ -139,6 +141,7 @@ class ConfigCheck:
     document_writes: tuple[UngatedDocumentWrites, ...] = ()
     profile_writes: tuple[UngatedProfileWrites, ...] = ()
     memory_edits: tuple[UngatedMemoryEdits, ...] = ()
+    file_reads: tuple[UngatedFileReads, ...] = ()
     collection_adds: tuple[UngatedCollectionAdds, ...] = ()
     undeclared_sections: tuple[str, ...] = ()
     deferred_profiles: tuple[str, ...] = ()
@@ -160,6 +163,7 @@ class ConfigCheck:
             len(self.document_writes)
             + len(self.profile_writes)
             + len(self.memory_edits)
+            + len(self.file_reads)
             + len(self.collection_adds)
             + len(self.undeclared_sections)
         )
@@ -191,6 +195,7 @@ def check_config(config: AssistantConfig) -> ConfigCheck:
         document_writes=tuple(ungated_document_writes(config, registry)),
         profile_writes=tuple(ungated_profile_writes(config, registry)),
         memory_edits=tuple(ungated_memory_edits(config, registry)),
+        file_reads=tuple(ungated_file_reads(config, registry)),
         collection_adds=tuple(ungated_collection_adds(config, registry)),
         undeclared_sections=tuple(configured_but_undeclared(config, registry)),
         deferred_profiles=tuple(deferred_profile_agents(config, registry)),

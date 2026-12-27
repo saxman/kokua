@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Reading a file outside your declared folders now asks first.** The shipped config gates `fs`, and the gate asks by
+  path: an agent's document collections, Kokua's skills and downloads, and any folder in the new
+  [`[fs].folders`](https://saxman.info/kokua/reference/configuration/#fs) are read without a prompt, and everything else
+  asks. A scheduled task is refused there, since nobody can answer. Before, the assistant could read any file your
+  account can, unasked. **An existing config is not changed:** startup says reads are not gated, and adding `"fs"` to
+  `[assistant.tools].confirm` turns the gate on. Add `"fs.folders"` to `locked_config_keys` with it. A plugin toolset can
+  narrow its own gate the same way with `Toolset.asks_because` (#74).
 - **"Search my notes" now reaches your document collections.** The shipped config loads the `documents` tools on
   demand, and until then the assistant saw only the toolset's name, so it searched its memory and past conversations
   and said your notes mentioned nothing. Its instructions now name your collections and say to load the tools first.

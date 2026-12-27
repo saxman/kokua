@@ -124,10 +124,11 @@ def reserve_book(title: str) -> str:
 The assistant can connect a web-based server itself, with your approval, and a newly added one waits for a reload or restart. It cannot add
 one that starts a program. Only an edit to the file can, since that would be a way to run anything.
 
-**Reading files** is the `fs` toolset, and it does not ask. The shipped assistant can load it and read any file your account can
-read. Reading changes nothing on disk, but the text goes to whichever [model](choosing-a-model.md) is running. If that matters
-to you, take `fs` out of the agent's `available` list and declare the folders you want as
-[collections](searching-your-documents.md).
+**Reading files** is the `fs` toolset. Reading changes nothing on disk, but the text goes to whichever
+[model](choosing-a-model.md) is running, so where the file is matters. Your [document
+collections](searching-your-documents.md) and the folders you list in [`[fs].folders`](../reference/configuration.md#fs) are
+read without asking. Any other file asks first, and a scheduled task, which cannot ask, is refused. A config
+from an older Kokua reads everything without asking until you add `"fs"` to its `confirm` list.
 
 ## What it costs
 
