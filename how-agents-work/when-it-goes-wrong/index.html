@@ -1980,17 +1980,17 @@ Here the model said so. The <code>ended:</code> line did not, since the turn did
 </span></code></pre></div>
 <p>Two of the notes mention a temperature. The answer is wrong as a finding and correct as a report, because the
 <a href="../the-turn-loop/">loop</a> told the model it was out of rounds and asked what was left undone. The last line records it too.</p>
-<p><strong>Partial, and it does not say so: out of room.</strong> Replies are capped at 200 tokens (<code>max_tokens = 200</code>, <code>qwen3.5:9b</code> on
+<p><strong>Partial, and only the last line says so: out of room.</strong> Replies are capped at 200 tokens (<code>max_tokens = 200</code>, <code>qwen3.5:9b</code> on
 Ollama):</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>&gt; Write me a 600-word story about a lighthouse.
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>[turn 1]
 </span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
 </span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a># The Keeper's Last Watch
 </span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>[...] The beam swept across the churning darkness, a golden eye blinking once every ten seconds—a warning to ships that
-</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>[assistant] ended: answered at round 1 of 25
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>[assistant] ended: answered at round 1 of 25; the reply was cut off at the output limit
 </span></code></pre></div>
-<p>The story stops in the middle of a sentence and the turn is recorded as <code>answered</code>. In a story the cut is obvious. In a list
-of seven findings that should have been twelve, it would not be.</p>
+<p>The story stops in the middle of a sentence, and the reply itself has nothing to say about it. In a story the cut is obvious.
+In a list of seven findings that should have been twelve, the <code>ended:</code> line is the only sign.</p>
 <p><strong>Quiet: looked in the wrong place.</strong> From <a href="../searching-your-documents/">Searching your documents</a>, with nothing broken at
 all: asked to search your notes, the assistant searched its memory and wrote "I couldn't find anything about this in your
 notes". It had not opened them. The turn ended <code>answered at round 3 of 25</code>.</p>
@@ -2001,8 +2001,9 @@ its underlying cause, by
 <code>data/logs/kokua.log</code>. A scheduled run that fails raises an alert, and its record says <code>failed</code>.</p>
 <p><strong>How a turn ended.</strong> The <code>ended:</code> line is the first thing to read. <code>answered</code> means the model wrote a reply and nothing more:
 it is a statement about the loop, never about the answer.</p>
-<p><strong>Why a cut-off reply passes.</strong> AIMU raises an error for a reply that hit the output limit before producing anything usable.
-A reply with some text in it counts as an answer. Kokua leaves <code>max_tokens</code> unset unless you set it, so this mostly matters to
+<p><strong>Why a cut-off reply still counts as answered.</strong> AIMU raises an error for a reply that hit the output limit before producing
+anything usable. A reply with some text in it counts as an answer, and Kokua adds the cut to the <code>ended:</code> line, in the terminal,
+in the web UI's round panel (whose ⓘ button is tinted), and in the export. Kokua leaves <code>max_tokens</code> unset unless you set it, so this mostly matters to
 people who do, and to local models with a small window.</p>
 <p><strong>What to look at.</strong> Each source answers a different question:</p>
 <table>
