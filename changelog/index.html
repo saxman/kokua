@@ -2569,6 +2569,13 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 <h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>Reading a file outside your declared folders now asks first.</strong> The shipped config gates <code>fs</code>, and the gate asks by
+  path: an agent's document collections, Kokua's skills and downloads, and any folder in the new
+  <a href="https://saxman.info/kokua/reference/configuration/#fs"><code>[fs].folders</code></a> are read without a prompt, and everything else
+  asks. A scheduled task is refused there, since nobody can answer. Before, the assistant could read any file your
+  account can, unasked. <strong>An existing config is not changed:</strong> startup says reads are not gated, and adding <code>"fs"</code> to
+  <code>[assistant.tools].confirm</code> turns the gate on. Add <code>"fs.folders"</code> to <code>locked_config_keys</code> with it. A plugin toolset can
+  narrow its own gate the same way with <code>Toolset.asks_because</code> (#74).</li>
 <li><strong>"Search my notes" now reaches your document collections.</strong> The shipped config loads the <code>documents</code> tools on
   demand, and until then the assistant saw only the toolset's name, so it searched its memory and past conversations
   and said your notes mentioned nothing. Its instructions now name your collections and say to load the tools first.

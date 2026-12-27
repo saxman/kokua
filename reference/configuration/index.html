@@ -2088,6 +2088,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#fs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        [fs]
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#compute" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3238,6 +3249,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#fs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        [fs]
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#compute" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3479,7 +3501,8 @@ by a tool outlives the conversation that wrote it.</p>
 </span><span id="__span-2-9"><a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="w">    </span><span class="s2">"scheduling.task.*"</span><span class="p">,</span>
 </span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="w">    </span><span class="s2">"compute.command_env_passthrough"</span><span class="p">,</span>
 </span><span id="__span-2-11"><a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="w">    </span><span class="s2">"documents.embedding_model"</span><span class="p">,</span>
-</span><span id="__span-2-12"><a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="p">]</span>
+</span><span id="__span-2-12"><a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="w">    </span><span class="s2">"fs.folders"</span><span class="p">,</span>
+</span><span id="__span-2-13"><a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="p">]</span>
 </span></code></pre></div>
 <p>A pattern takes one of three forms:</p>
 <table>
@@ -3561,6 +3584,10 @@ assistant, because the shipped <code>security.*</code> pattern was the only thin
 <tr>
 <td><code>documents.embedding_model</code></td>
 <td>lets the assistant point the model that embeds your document collections at a remote endpoint, which would receive every passage of every collection, and every remembered fact, at the next restart's indexing</td>
+</tr>
+<tr>
+<td><code>fs.folders</code></td>
+<td>lets the assistant add folders it may then read without asking, in scheduled tasks too</td>
 </tr>
 </tbody>
 </table>
@@ -3932,9 +3959,10 @@ worker (see <a href="#capabilities"><code>[capabilities]</code></a>) always uses
 </span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="w">    </span><span class="s2">"documents.save_document"</span><span class="p">,</span>
 </span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="w">    </span><span class="s2">"documents.edit_document"</span><span class="p">,</span>
 </span><span id="__span-8-10"><a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a><span class="w">    </span><span class="s2">"documents.add_document_collection"</span><span class="p">,</span>
-</span><span id="__span-8-11"><a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a><span class="w">    </span><span class="s2">"lifecycle"</span><span class="p">,</span>
-</span><span id="__span-8-12"><a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a><span class="p">]</span>
-</span><span id="__span-8-13"><a id="__codelineno-8-13" name="__codelineno-8-13" href="#__codelineno-8-13"></a><span class="n">review</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"compute.run_command"</span><span class="p">,</span><span class="w"> </span><span class="s2">"compute.execute_python"</span><span class="p">,</span><span class="w"> </span><span class="s2">"fs_write"</span><span class="p">]</span>
+</span><span id="__span-8-11"><a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a><span class="w">    </span><span class="s2">"fs"</span><span class="p">,</span>
+</span><span id="__span-8-12"><a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a><span class="w">    </span><span class="s2">"lifecycle"</span><span class="p">,</span>
+</span><span id="__span-8-13"><a id="__codelineno-8-13" name="__codelineno-8-13" href="#__codelineno-8-13"></a><span class="p">]</span>
+</span><span id="__span-8-14"><a id="__codelineno-8-14" name="__codelineno-8-14" href="#__codelineno-8-14"></a><span class="n">review</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"compute.run_command"</span><span class="p">,</span><span class="w"> </span><span class="s2">"compute.execute_python"</span><span class="p">,</span><span class="w"> </span><span class="s2">"fs_write"</span><span class="p">]</span>
 </span></code></pre></div>
 <table>
 <thead>
@@ -3962,10 +3990,10 @@ worker (see <a href="#capabilities"><code>[capabilities]</code></a>) always uses
 </table>
 <p>The block above is what <code>config.example.toml</code> ships. A config that sets neither key gets the code
 default instead: nine entries, all in <code>confirm</code> (the six <code>confirm</code> entries above other than
-<code>profile.update_profile</code>, <code>memory.edit_topic</code>, and <code>lifecycle</code>, plus <code>compute.execute_python</code>, <code>compute.run_command</code>, and
-<code>fs_write</code>), and an empty <code>review</code>. The code default names none of <code>profile</code>, <code>memory</code>, and <code>lifecycle</code>, because it
+<code>profile.update_profile</code>, <code>memory.edit_topic</code>, <code>fs</code>, and <code>lifecycle</code>, plus <code>compute.execute_python</code>, <code>compute.run_command</code>, and
+<code>fs_write</code>), and an empty <code>review</code>. The code default names none of <code>profile</code>, <code>memory</code>, <code>fs</code>, and <code>lifecycle</code>, because it
 must fit a config whose agents do not declare those toolsets, so an entry agent holding one of them under
-that default calls it without asking (for <code>profile</code> and <code>memory</code>, startup raises a notice saying so). Writing the table
+that default calls it without asking (for <code>profile</code>, <code>memory</code>, and <code>fs</code>, startup raises a notice saying so). Writing the table
 replaces the code default whole, never per entry, so to gate one of them, write all nine default entries
 into <code>confirm</code> along with it; a <code>confirm</code> naming only <code>"profile.update_profile"</code> would stop asking before
 <code>update_config</code>, <code>fs_write</code>, and the rest. An entry
@@ -4158,7 +4186,7 @@ ask first in the shipped config. A <code>/reload</code> or <code>/restart</code>
 since <code>update_config</code> did not write it, except a <code>[scheduling.task.*]</code> key, which the scheduling tools
 write routinely. Default:
 <code>["security.*", "email.to", "paths.data_dir", "agents.*", "assistant.tools.*", "reviewers.*",
-"scheduling.task.*", "compute.command_env_passthrough", "documents.embedding_model"]</code>. Startup-only, and
+"scheduling.task.*", "compute.command_env_passthrough", "documents.embedding_model", "fs.folders"]</code>. Startup-only, and
 always locked against <code>update_config</code> regardless of its own value. See
 <a href="#who-may-change-which-key">Who may change which key</a> for the pattern forms and what each shipped
 pattern is holding back. Later releases have added patterns to this default, which an existing file
@@ -5156,13 +5184,58 @@ repository's history with it.</p>
 <p>The push token is <strong>not</strong> a config key. It is read from the <code>GITHUB_BACKUP_TOKEN</code> environment variable,
 a name <code>config.toml</code> cannot change, so that repointing <code>repo</code> (which <code>update_config</code> can do unless
 you lock the key yourself with <code>"github_backup.repo"</code> in <a href="#locked_config_keys"><code>locked_config_keys</code></a>, as
-the shipped list locks only two toolset keys, <code>compute.command_env_passthrough</code> and
-<code>documents.embedding_model</code>) can never widen the capability past whatever repository that one
+the shipped list locks only three toolset keys, <code>compute.command_env_passthrough</code>,
+<code>documents.embedding_model</code>, and <code>fs.folders</code>) can never widen the capability past whatever repository that one
 token already writes. Scope the token, a fine-grained GitHub PAT with <code>contents: write</code>, to the backup
 repository alone.</p>
 <p>The repository must be private. Kokua checks before it ever pushes and refuses to back up into a public
 one. A backup copies <code>config.toml</code>, the memory topics, saved documents, authored skills, and the
 conversation transcripts, as a single git commit.</p>
+<h2 id="fs"><code>[fs]</code><a class="headerlink" href="#fs" title="Permanent link">&para;</a></h2>
+<p>Declared by the <code>fs</code> toolset: an agent's <code>available</code> must list <code>fs</code> to get <code>read_file</code> and
+<code>list_directory</code>. The shipped <code>[agents.assistant]</code> declares it, deferred.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Hot</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>folders</code></td>
+<td>string</td>
+<td><code>""</code></td>
+<td>no</td>
+<td>comma-separated folders an agent may read without asking, each absolute or starting with <code>~/</code></td>
+</tr>
+</tbody>
+</table>
+<p>The shipped config lists <code>fs</code> in <a href="#assistanttools"><code>confirm</code></a>, and that gate asks by path. These reads run
+without a prompt:</p>
+<ul>
+<li>document collections the calling agent holds</li>
+<li>Kokua's skills folder, and <code>data/downloads</code>, where conversation exports go</li>
+<li>the folders listed here</li>
+</ul>
+<p>Every other read asks, and the prompt says where the path leads. Paths are resolved first, so <code>..</code> or a
+symlink out of a free folder asks. The rest of <code>~/.kokua</code> is not free, because <code>data/mcp-oauth</code> holds
+sign-in tokens. A <a href="../../how-agents-work/proactive-work/">scheduled task</a> cannot ask, so it is refused any read
+outside these folders: list the folder here if a task needs it.</p>
+<div class="language-toml highlight"><pre><span></span><code><span id="__span-22-1"><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="k">[fs]</span>
+</span><span id="__span-22-2"><a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="n">folders</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"~/projects, ~/Downloads"</span>
+</span></code></pre></div>
+<p>A folder that does not exist is reported at startup, and reads there still ask. A folder whose name holds a
+comma cannot be listed. A sub-agent composed for one task has no <code>available</code> list to read collections from,
+so for it only the last two kinds are free.</p>
+<p>Without <code>fs</code> in <code>confirm</code> or <code>review</code>, no read asks. A config written before this gate existed is in that
+state: startup and <code>kokua config check</code> say so, and the fix is to add <code>"fs"</code> to <code>confirm</code> (and <code>"fs.folders"</code>
+to <code>locked_config_keys</code>). If you remove <code>fs</code> from every agent, remove it from <code>confirm</code> too.</p>
+<p>This decides when to ask, and is not a sandbox. An approved <code>run_command</code> can read any file, and so can a
+skill's script, which does not ask.</p>
 <h2 id="compute"><code>[compute]</code><a class="headerlink" href="#compute" title="Permanent link">&para;</a></h2>
 <p>Declared by the <code>compute</code> toolset: an agent's <code>available</code> must list <code>compute</code> to get <code>calculate</code>,
 <code>execute_python</code>, and <code>run_command</code>. The shipped <code>[agents.assistant]</code> declares it, deferred.</p>
@@ -5246,9 +5319,9 @@ are startup-only: they decide how every index is built.</p>
 </tr>
 </tbody>
 </table>
-<div class="language-toml highlight"><pre><span></span><code><span id="__span-22-1"><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="k">[documents]</span>
-</span><span id="__span-22-2"><a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="n">embedding_model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"hf:BAAI/bge-base-en-v1.5"</span>
-</span><span id="__span-22-3"><a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a><span class="n">rerank</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+<div class="language-toml highlight"><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="k">[documents]</span>
+</span><span id="__span-23-2"><a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="n">embedding_model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"hf:BAAI/bge-base-en-v1.5"</span>
+</span><span id="__span-23-3"><a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="n">rerank</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
 </span></code></pre></div>
 <p><strong><code>embedding_model</code></strong> is any embedding model AIMU can build, as a <code>provider:model_id</code> string. The default
 runs locally: nothing is fetched at startup, and the first search downloads the model (about 440 MB)
@@ -5305,15 +5378,15 @@ toolset to search, read, and, where you allow it, write. An array of tables: one
 </tr>
 </tbody>
 </table>
-<div class="language-toml highlight"><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="k">[[documents.collection]]</span>
-</span><span id="__span-23-2"><a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"personal"</span>
-</span><span id="__span-23-3"><a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"~/Obsidian/Personal"</span>
-</span><span id="__span-23-4"><a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a><span class="n">writable</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
-</span><span id="__span-23-5"><a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a><span class="n">description</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Personal research notes and papers."</span>
-</span><span id="__span-23-6"><a id="__codelineno-23-6" name="__codelineno-23-6" href="#__codelineno-23-6"></a>
-</span><span id="__span-23-7"><a id="__codelineno-23-7" name="__codelineno-23-7" href="#__codelineno-23-7"></a><span class="k">[[documents.collection]]</span>
-</span><span id="__span-23-8"><a id="__codelineno-23-8" name="__codelineno-23-8" href="#__codelineno-23-8"></a><span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"work"</span>
-</span><span id="__span-23-9"><a id="__codelineno-23-9" name="__codelineno-23-9" href="#__codelineno-23-9"></a><span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"~/Obsidian/Work"</span>
+<div class="language-toml highlight"><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="k">[[documents.collection]]</span>
+</span><span id="__span-24-2"><a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a><span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"personal"</span>
+</span><span id="__span-24-3"><a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a><span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"~/Obsidian/Personal"</span>
+</span><span id="__span-24-4"><a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a><span class="n">writable</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+</span><span id="__span-24-5"><a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a><span class="n">description</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Personal research notes and papers."</span>
+</span><span id="__span-24-6"><a id="__codelineno-24-6" name="__codelineno-24-6" href="#__codelineno-24-6"></a>
+</span><span id="__span-24-7"><a id="__codelineno-24-7" name="__codelineno-24-7" href="#__codelineno-24-7"></a><span class="k">[[documents.collection]]</span>
+</span><span id="__span-24-8"><a id="__codelineno-24-8" name="__codelineno-24-8" href="#__codelineno-24-8"></a><span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"work"</span>
+</span><span id="__span-24-9"><a id="__codelineno-24-9" name="__codelineno-24-9" href="#__codelineno-24-9"></a><span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"~/Obsidian/Work"</span>
 </span></code></pre></div>
 <p><strong>Adding one from a conversation.</strong> An agent holding the whole <code>documents</code> toolset (not a part) also holds
 <code>add_document_collection(name, path, description)</code>, which appends an entry with <code>name</code>, <code>path</code> (as given), and
@@ -5397,10 +5470,10 @@ named after a toolset is how <em>any</em> toolset ships its settings, including 
 <p>The <code>memory</code> toolset keeps <code>$KOKUA_HOME/data/topics/</code>, one Markdown file per topic. It has no section of its own;
 its search uses <a href="#documents"><code>[documents].embedding_model</code></a>. Each fact is a section headed by the day it was last
 written:</p>
-<div class="language-markdown highlight"><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="gh"># travel</span>
-</span><span id="__span-24-2"><a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a>
-</span><span id="__span-24-3"><a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a><span class="gu">## 2026-12-25</span>
-</span><span id="__span-24-4"><a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a>The user prefers trains to flights for trips under five hours.
+<div class="language-markdown highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="gh"># travel</span>
+</span><span id="__span-25-2"><a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a>
+</span><span id="__span-25-3"><a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a><span class="gu">## 2026-12-25</span>
+</span><span id="__span-25-4"><a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a>The user prefers trains to flights for trips under five hours.
 </span></code></pre></div>
 <p>You may open, edit, rename, or delete these files, and the change shows up in the next search. Text you write
 outside a dated section is left alone. An agent that declares <code>memory</code> holds <code>remember</code>, <code>search_topics</code>,
@@ -5547,10 +5620,10 @@ report names any key you changed in the file that a flag overrides.</p>
 </tbody>
 </table>
 <p>Introspection, which exits without running the assistant:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>kokua<span class="w"> </span>--list-frontends<span class="w">    </span><span class="c1"># installed front ends</span>
-</span><span id="__span-25-2"><a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a>kokua<span class="w"> </span>--list-toolsets<span class="w">     </span><span class="c1"># every name an available list may use, grouped by provider</span>
-</span><span id="__span-25-3"><a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a>kokua<span class="w"> </span>agents<span class="w">              </span><span class="c1"># each declared agent's availability, residency, and approval lists, from the config alone</span>
-</span><span id="__span-25-4"><a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a>kokua<span class="w"> </span>config<span class="w"> </span>check<span class="w">        </span><span class="c1"># whether this file is valid, and where it is behind the shipped defaults</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a>kokua<span class="w"> </span>--list-frontends<span class="w">    </span><span class="c1"># installed front ends</span>
+</span><span id="__span-26-2"><a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a>kokua<span class="w"> </span>--list-toolsets<span class="w">     </span><span class="c1"># every name an available list may use, grouped by provider</span>
+</span><span id="__span-26-3"><a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a>kokua<span class="w"> </span>agents<span class="w">              </span><span class="c1"># each declared agent's availability, residency, and approval lists, from the config alone</span>
+</span><span id="__span-26-4"><a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a>kokua<span class="w"> </span>config<span class="w"> </span>check<span class="w">        </span><span class="c1"># whether this file is valid, and where it is behind the shipped defaults</span>
 </span></code></pre></div>
 <h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
 <ul>

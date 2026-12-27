@@ -2181,7 +2181,7 @@ let deduplication quietly pick one.</p>
 <tr>
 <td><code>fs</code></td>
 <td><code>list_directory</code>, <code>read_file</code></td>
-<td><strong>Read-only</strong>, and read-only by construction: AIMU's <code>fs</code> group holds the two writers below as well, and this toolset is that group with <code>builtin.unscoped</code> excluded. <code>read_file</code> returns 2,000 lines per call and names the offset that continues the read.</td>
+<td><strong>Read-only</strong>, and read-only by construction: AIMU's <code>fs</code> group holds the two writers below as well, and this toolset is that group with <code>builtin.unscoped</code> excluded. <code>read_file</code> returns 2,000 lines per call and names the offset that continues the read. Gated by default, asking only outside the folders <a href="../../reference/configuration/#fs"><code>[fs]</code></a> leaves free.</td>
 </tr>
 <tr>
 <td><code>fs_write</code></td>

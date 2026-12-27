@@ -1999,8 +1999,8 @@ becomes a large one per task.</p>
 <p>None of those notes exist.</p>
 <p><strong>The middle model</strong> used tools properly and never found the right ones. It searched its memory instead, and twice gave up
 there. The third time it kept going. It loaded the tools for reading files, went through other folders on the computer, opened files that had
-nothing to do with the question, and was still going when we stopped it, 80 seconds and 26 calls in. Nothing asked first, because
-<a href="../reaching-outside/">reading files does not</a>. A confused model with broad access is a different problem from a confused model without it.</p>
+nothing to do with the question, and was still going when we stopped it, 80 seconds and 26 calls in. Nothing asked first. (It would
+now: Kokua has since started <a href="../reaching-outside/">asking before it reads</a> outside the folders you have declared.) A confused model with broad access is a different problem from a confused model without it.</p>
 <p><strong>Then we changed the config.</strong> The shipped setup loads the document tools only when the model asks for them, and finding them was
 the step that kept failing. We put them in context from the start, and took away the tools for files, commands,
 past conversations, and a few others:</p>

@@ -2021,10 +2021,11 @@ A skill's script receives Kokua's whole environment, API keys included
 </span></code></pre></div>
 <p>The assistant can connect a web-based server itself, with your approval, and a newly added one waits for a reload or restart. It cannot add
 one that starts a program. Only an edit to the file can, since that would be a way to run anything.</p>
-<p><strong>Reading files</strong> is the <code>fs</code> toolset, and it does not ask. The shipped assistant can load it and read any file your account can
-read. Reading changes nothing on disk, but the text goes to whichever <a href="../choosing-a-model/">model</a> is running. If that matters
-to you, take <code>fs</code> out of the agent's <code>available</code> list and declare the folders you want as
-<a href="../searching-your-documents/">collections</a>.</p>
+<p><strong>Reading files</strong> is the <code>fs</code> toolset. Reading changes nothing on disk, but the text goes to whichever
+<a href="../choosing-a-model/">model</a> is running, so where the file is matters. Your <a href="../searching-your-documents/">document
+collections</a> and the folders you list in <a href="../../reference/configuration/#fs"><code>[fs].folders</code></a> are
+read without asking. Any other file asks first, and a scheduled task, which cannot ask, is refused. A config
+from an older Kokua reads everything without asking until you add <code>"fs"</code> to its <code>confirm</code> list.</p>
 <h2 id="what-it-costs">What it costs<a class="headerlink" href="#what-it-costs" title="Permanent link">&para;</a></h2>
 <p><strong>Trust, once per thing you add.</strong> Adding a server or a skill is like installing software. Look at who wrote it and what it can
 do before connecting it, because afterwards it is only a name in a list.</p>

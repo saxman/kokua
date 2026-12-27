@@ -3442,7 +3442,8 @@ and step 6 its <em>approval</em> axis:</p>
    <code>entry_point_only</code>, <code>workflow</code>,
    <code>settings</code>, and three fields for a toolset granted in narrower <em>parts</em>: <code>parts</code> (the config to the
    names it can be granted as), <code>build_parts</code> (the tools for a set of them), and <code>writable_part_remedy</code>
-   (what to change when an agent names a <code>&lt;part&gt;_write</code> that does not exist). <code>registry.with_parts</code> runs
+   (what to change when an agent names a <code>&lt;part&gt;_write</code> that does not exist), and <code>asks_because</code> (a rule that
+   lets some calls through a gate by their arguments, which is how <code>fs</code> asks by path). <code>registry.with_parts</code> runs
    last, because part names come from the config: it resolves every toolset's parts into
    <code>ToolsetRegistry.parts</code> and refuses one colliding with a toolset, another part, <code>core</code>, or <code>all</code>.
    <code>documents</code> is the one toolset with parts, one or two per document collection (see
