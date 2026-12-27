@@ -4992,7 +4992,8 @@ from. At <code>DEBUG</code> that same capture includes the SDK's protocol-level 
 sections</a>.</p>
 <h3 id="max_task_conversations"><code>max_task_conversations</code><a class="headerlink" href="#max_task_conversations" title="Permanent link">&para;</a></h3>
 <p>How many conversations a scheduled task keeps. Default <code>3</code>. Hot.</p>
-<p>Every firing runs in its own conversation. Once a task has more than this many, its oldest are deleted
+<p>In the web UI every firing runs in its own conversation; in the terminal it prints into the conversation on
+screen, and nothing is deleted. Once a task has more than this many, its oldest are deleted
 after the next firing succeeds. <code>1</code> means each run replaces the one before it; <code>0</code> keeps every run
 forever. A task can override this for itself through the <code>max_conversations</code> argument of <code>schedule_task</code>,
 and this is what the tasks that do not override it follow.</p>
