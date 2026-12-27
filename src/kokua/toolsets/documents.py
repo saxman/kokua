@@ -89,6 +89,28 @@ GUIDANCE = (
     "that is not text, ask them to export it to Markdown or plain text."
 )
 
+# Read while the toolset is not loaded, which is how the shipped config leaves it. With only the toolset's name to
+# go on, "search my notes" sent the model to its memory and past conversations, and it reported that the notes
+# said nothing. Naming the collections works better than this sentence alone: a small model acted only on the names.
+DEFERRED_GUIDANCE = (
+    " The user's own notes and papers are in `documents`: load it before you answer from them or say they do not "
+    "mention something."
+)
+
+
+def _deferred_guidance(config: AssistantConfig) -> str:
+    if not config.document_collections:
+        return DEFERRED_GUIDANCE
+    named = []
+    for collection in config.document_collections:
+        description = " ".join((collection.description or "").split()).rstrip(".")
+        named.append(f"`{collection.name}`" + (f" ({description})" if description else ""))
+    return (
+        f" The user's own notes and papers are in `documents`, in these collections: {', '.join(named)}. Load it "
+        "before you answer from them or say they do not mention something."
+    )
+
+
 #: Cold: the embedding model decides how every collection's index is built, and the memory topics' index beside
 #: them, so a change needs a restart.
 #: An empty ``embedding_model`` means keyword-only search: no model is built, and nothing downloads.
@@ -277,6 +299,8 @@ TOOLSET = Toolset(
     description="The user's document collections (notes, papers) and Kokua's own documents, searchable and readable.",
     build=_build,
     guidance=GUIDANCE,
+    deferred_guidance=DEFERRED_GUIDANCE,
+    compute_deferred_guidance=_deferred_guidance,
     cross_cutting=True,
     settings=DOCUMENTS_SETTINGS,
     parts=_parts,

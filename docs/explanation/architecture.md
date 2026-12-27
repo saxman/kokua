@@ -676,7 +676,7 @@ and step 6 its *approval* axis:
    `add_mcp_server` connected waits for a reload or restart. A `Toolset` is a frozen dataclass:
    `name`, `description`, `build`, `guidance`, `compute_guidance` (guidance computed from the config at
    assembly, replacing `guidance` when set and read through `guidance_for`, for text that depends on
-   what is true now: `profile` embeds the file's contents), `deferred_guidance`, `cross_cutting`,
+   what is true now: `profile` embeds the file's contents), `deferred_guidance` and its computed form `compute_deferred_guidance`, `cross_cutting`,
    `entry_point_only`, `workflow`,
    `settings`, and three fields for a toolset granted in narrower *parts*: `parts` (the config to the
    names it can be granted as), `build_parts` (the tools for a set of them), and `writable_part_remedy`
@@ -792,7 +792,8 @@ toolset, resident or deferred, is `cross_cutting`. A deferred toolset's guidance
 rides its group and reaches the model as the result of loading it. That leaves the model deciding
 whether to load a toolset from its name alone, which is what `deferred_guidance` is for: one sentence on
 when to load it (and when not to), written only while the toolset is deferred. `capabilities` carries
-one, the rule for when to compose a sub-agent. A live load does not rewrite the prompt, so the note stays
+one, the rule for when to compose a sub-agent, and `documents` carries one naming the user's collections, so
+that "search my notes" loads it. A live load does not rewrite the prompt, so the note stays
 beside the guidance the load returned for the rest of that conversation; a rebuild counts the loaded
 toolset as resident and writes its guidance instead. A built prompt is otherwise fixed, with one exception:
 `profile`'s `update_profile` rewrites the profile's part of the writing agent's system message in place

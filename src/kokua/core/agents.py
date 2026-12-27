@@ -963,7 +963,7 @@ def assemble_system_message(
     parts.extend(text for toolset in toolsets if (text := toolset.guidance_for(config)))
     if deferred:
         parts.append(f" Also available, load before use: {', '.join(toolset.name for toolset in deferred)}.")
-        parts.extend(toolset.deferred_guidance for toolset in deferred if toolset.deferred_guidance)
+        parts.extend(text for toolset in deferred if (text := toolset.deferred_guidance_for(config)))
     if agent.delegates_to:
         parts.append(DELEGATION_GUIDANCE)
         if all(toolset.cross_cutting for toolset in [*toolsets, *deferred]):

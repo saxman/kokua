@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **"Search my notes" now reaches your document collections.** The shipped config loads the `documents` tools on
+  demand, and until then the assistant saw only the toolset's name, so it searched its memory and past conversations
+  and said your notes mentioned nothing. Its instructions now name your collections and say to load the tools first.
+  In a test on Claude Opus, runs that found the answer went from 0 of 4 to 4 of 4. A small local model improved less;
+  add `documents` to `resident` there. A plugin can do the same through `Toolset.compute_deferred_guidance` (#72).
 - **The documentation's mechanism catalogue is complete**, with four more pages:
   [Reaching outside](https://saxman.info/kokua/how-agents-work/reaching-outside/) (commands, skills, and MCP servers),
   [Agents and workflows](https://saxman.info/kokua/how-agents-work/agents-and-workflows/) (`/plan` as the worked case),

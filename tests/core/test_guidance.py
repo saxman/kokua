@@ -1,8 +1,12 @@
 """An agent's prompt is assembled from what it declares, so no sentence in it can go stale."""
 
-from kokua.config.schema import AgentConfig, AssistantConfig
+from dataclasses import replace
+from pathlib import Path
+
+from kokua.config.schema import AgentConfig, AssistantConfig, DocumentCollectionConfig
 from kokua.core.agents import assemble_system_message, build_registry
-from kokua.registry.registry import Toolset, select
+from kokua.registry.registry import Toolset, register, select, with_parts
+from kokua.toolsets.documents import TOOLSET as DOCUMENTS
 
 
 def _assemble(agents, name="assistant", **config_kwargs):
@@ -281,6 +285,43 @@ def test_a_resident_toolset_writes_its_guidance_and_never_its_note():
 def test_a_deferred_toolset_without_a_note_adds_nothing_but_its_name():
     message = assemble_system_message(_bare_config(), "assistant", [], [_PLAIN])
     assert message.endswith("Also available, load before use: plain.")
+
+
+def test_a_deferred_toolset_can_compute_its_note():
+    toolset = replace(_NOTED, compute_deferred_guidance=lambda config: f" LIVE {config.entry_agent}.")
+    message = assemble_system_message(_bare_config(), "assistant", [], [toolset])
+    assert message.endswith("load before use: noted. LIVE assistant.")
+
+
+# Without this note the model searches its memory and past conversations, then says the user's notes mention nothing.
+_COLLECTIONS = [
+    DocumentCollectionConfig("notes", Path("/n"), description="Household and\n reading notes."),
+    DocumentCollectionConfig("papers", Path("/p")),
+]
+
+
+def _documents_note(available: list[str], collections=_COLLECTIONS) -> str:
+    config = replace(_bare_config(), document_collections=list(collections))
+    registry = with_parts(register([("Kokua", [DOCUMENTS])]), config)
+    deferred = select(available, registry, agent="assistant", entry_point="assistant")
+    return assemble_system_message(config, "assistant", [], deferred)
+
+
+def test_deferred_documents_name_the_users_collections():
+    message = _documents_note(["documents"])
+    assert "`notes` (Household and reading notes), `papers`." in message
+    assert "before you answer from them or say they do not mention something" in message
+
+
+def test_deferred_documents_with_no_collection_declared_still_say_when_to_load():
+    message = _documents_note(["documents"], collections=[])
+    assert "The user's own notes and papers are in `documents`: load it before" in message
+
+
+def test_an_agent_granted_some_collections_is_not_told_of_the_others():
+    message = _documents_note(["notes"])
+    assert "papers`" not in message
+    assert "The user's own notes and papers are in `documents`: load it before" in message
 
 
 def test_assemble_system_message_uses_computed_guidance():

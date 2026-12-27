@@ -134,15 +134,18 @@ An agent with at least one deferred toolset carries two more tools, which come f
 from any toolset: `available_tools`, which lists every toolset the agent holds or can load, and
 `load_tools(name)`, which loads one. Its system prompt gains a single line naming what it can load, and
 only the names, followed by any `deferred_guidance` a deferred toolset carries: one sentence saying when
-to load it, for the toolset whose name alone cannot say when not to. The shipped entry agent's reads:
+to load it, for a toolset whose name alone does not say. The shipped entry agent's reads:
 
 ```text
 Also available, load before use: documents, skills, mcp, scheduling, capabilities, benchmark, messaging,
-lifecycle, fs, fs_write, compute. Answer directly by default. Load `capabilities` to compose a sub-agent
+lifecycle, fs, fs_write, compute. The user's own notes and papers are in `documents`: load it before
+you answer from them or say they do not mention something. Answer directly by default. Load `capabilities` to compose a sub-agent
 only when a task's material is too large to bring into your own context, splits into independent
 subtasks, or needs a capability you do not hold; never for a single lookup or a short task, since each
 sub-agent costs extra model calls and tokens.
 ```
+
+Once you declare a document collection, the sentence about `documents` lists each one by name and description.
 
 This is what `available_tools` returns for the shipped entry agent, abridged:
 

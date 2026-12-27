@@ -79,6 +79,10 @@ past conversations, and a few others:
 It was the same model and the same question. We made both changes together, so this does not show how much each one helped. It does show that
 the model could do the work, given a smaller choice of tools with the right one in view.
 
+Kokua's instructions now also name your document collections. In a later test with a similar question, that got this model to
+the notes in two of three runs, up from none, and only one of the two answers was right. On a model this size, keep
+`documents` in context.
+
 This is one easy task on three models, and three runs each is a small number. It shows what to look for. It is not a ranking.
 
 ## In Kokua

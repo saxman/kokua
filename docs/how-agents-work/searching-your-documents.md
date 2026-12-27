@@ -85,6 +85,10 @@ The document tools were not in its context yet: the shipped config loads them on
 ([capability is declared](capability-is-declared.md)). The `[tool]` lines are how you can tell. No line starts with
 `documents.`, so nothing searched the documents.
 
+Kokua has since added a line to the model's instructions that names your collections and says to load the document
+tools before answering from them. We asked the first question again on this model, four times without the line and
+four times with it. Without it, no run opened the notes. With it, every run did, and found the thermostat.
+
 **The first search then came back empty.** The result of `boiler warranty expiry` was:
 
 ```text

@@ -68,7 +68,9 @@ class Toolset:
     to decide *whether* to load it, such as when not to, goes here. It is written only while the toolset
     is deferred: a resident toolset contributes its ``guidance`` instead, never both, and so does a loaded
     one once the agent is rebuilt, since a rebuild counts what was loaded as resident. Keep it to a
-    sentence, because a deferring agent pays for it on every turn.
+    sentence, because a deferring agent pays for it on every turn. ``compute_deferred_guidance`` is its
+    computed form, read through ``deferred_guidance_for``. An agent granted only some *parts* gets
+    ``deferred_guidance``, since the config alone cannot say which parts it holds.
 
     ``cross_cutting`` marks a toolset an agent holds to manage itself (memory, config, the clock)
     rather than to do domain work. It exists only so the delegation guidance can tell a lean agent from
@@ -118,6 +120,7 @@ class Toolset:
     guidance: str = ""
     compute_guidance: Optional[Callable[["AssistantConfig"], str]] = None
     deferred_guidance: str = ""
+    compute_deferred_guidance: Optional[Callable[["AssistantConfig"], str]] = None
     cross_cutting: bool = False
     entry_point_only: bool = False
     entry_point_only_reason: str = ""
@@ -130,6 +133,11 @@ class Toolset:
 
     def guidance_for(self, config: "AssistantConfig") -> str:
         return self.compute_guidance(config) if self.compute_guidance else self.guidance
+
+    def deferred_guidance_for(self, config: "AssistantConfig") -> str:
+        if self.compute_deferred_guidance and self.whole is None:
+            return self.compute_deferred_guidance(config)
+        return self.deferred_guidance
 
 
 class ToolsetRegistry(dict):
