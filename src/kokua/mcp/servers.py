@@ -17,17 +17,21 @@ newly connected server can and cannot reach this session, which is presentation 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Collection, Iterable, Optional
+from typing import TYPE_CHECKING, Any, AsyncIterator, Callable, Collection, Iterable, Optional
 
 from aimu import aio
 
-from kokua.config import MCPServerConfig
+from kokua.config import AssistantConfig, MCPServerConfig
 from kokua.config import store as config_store
-from kokua.mcp.auth import Notify, OAuthSettings, RetireAlert, build_chat_oauth
+from kokua.mcp.auth import Notify, OAuthSettings, RetireAlert, build_chat_oauth, pending_sign_in
+
+if TYPE_CHECKING:
+    from kokua.mcp.startup import ServerConnector, ServerStatus
 
 logger = logging.getLogger(__name__)
 
@@ -106,6 +110,39 @@ ForEachAgent = Callable[[Callable[[Any], None]], None]
 # completes, and nothing bounds that wait. A posted link does not hold up startup: see ``kokua.mcp.startup``.
 _OAUTH_CONNECT_LOCK = asyncio.Lock()
 
+#: How often an add waiting for that lock looks for a posted sign-in link.
+_SIGN_IN_POLL_SECONDS = 0.1
+
+
+class SignInPending(Exception):
+    """Another server's sign-in link is unanswered, so this connect cannot start its own. Carries its url."""
+
+    def __init__(self, url: str):
+        super().__init__(url)
+        self.url = url
+
+
+@contextlib.asynccontextmanager
+async def _oauth_turn(*, wait_for_sign_in: bool) -> AsyncIterator[None]:
+    """Hold the OAuth lock, giving up with :class:`SignInPending` on a person's sign-in if asked to.
+
+    The lock is also held while a saved token is reused, which ends by itself, so being held is not
+    reason enough to give up, and a link may be posted at any point during the wait.
+    """
+    while True:
+        if not wait_for_sign_in and (url := pending_sign_in()) is not None:
+            raise SignInPending(url)
+        try:
+            async with asyncio.timeout(None if wait_for_sign_in else _SIGN_IN_POLL_SECONDS):
+                await _OAUTH_CONNECT_LOCK.acquire()
+            break
+        except TimeoutError:
+            continue
+    try:
+        yield
+    finally:
+        _OAUTH_CONNECT_LOCK.release()
+
 
 @dataclass
 class ServerConnection:
@@ -127,6 +164,7 @@ async def connect_mcp(
     notify: Notify,
     retire_alert: RetireAlert,
     oauth: OAuthSettings,
+    wait_for_sign_in: bool = True,
 ) -> tuple[Any, str]:
     """Connect to a remote MCP server, returning ``(client, auth_mode_used)``.
 
@@ -144,11 +182,14 @@ async def connect_mcp(
     authorization link only when there is no usable token, which is why its absence from a log is the
     signal that token reuse is working. ``retire_alert`` takes that link back once the flow no longer
     needs it (see :class:`~kokua.mcp.auth.ChatOAuth`).
+
+    One sign-in runs at a time. ``wait_for_sign_in=False`` raises :class:`SignInPending` in place of
+    waiting out another server's, for a caller inside a turn, which that wait would hold for minutes.
     """
     if bearer_token:
         return await aio.MCPClient.connect(url=url, auth=bearer_token), "bearer"
     if auth_mode == "oauth":
-        async with _OAUTH_CONNECT_LOCK:
+        async with _oauth_turn(wait_for_sign_in=wait_for_sign_in):
             provider = build_chat_oauth(url, notify=notify, retire_alert=retire_alert, oauth=oauth)
             return await aio.MCPClient.connect(url=url, auth=provider), "oauth"
     if auth_mode == "none":
@@ -163,7 +204,7 @@ async def connect_mcp(
         # flow reads like the user is about to be prompted, and sends anyone reading the log after a
         # tool came back empty off hunting a token-persistence bug that isn't there.
         logger.info("MCP server %s rejected an unauthenticated request; trying OAuth credentials.", url)
-        async with _OAUTH_CONNECT_LOCK:
+        async with _oauth_turn(wait_for_sign_in=wait_for_sign_in):
             provider = build_chat_oauth(url, notify=notify, retire_alert=retire_alert, oauth=oauth)
             try:
                 return await aio.MCPClient.connect(url=url, auth=provider), "oauth"
@@ -274,8 +315,17 @@ class AlreadyConnected(Exception):
         self.url = url
 
 
+class AlreadyConnecting(Exception):
+    """This URL's own connect at startup has not finished. Carries the url and what it is waiting on."""
+
+    def __init__(self, url: str, status: ServerStatus):
+        super().__init__(url)
+        self.url = url
+        self.status = status
+
+
 class NotConnected(Exception):
-    """No live connection for this URL. Carries the url."""
+    """No live connection for this URL, nor a configured server there to forget. Carries the url."""
 
     def __init__(self, url: str):
         super().__init__(url)
@@ -300,13 +350,15 @@ class ServerAdded:
 
     ``persisted`` is False for a bearer-token server, which stays session-only because its secret is
     never written to disk. ``tool_names`` is everything the server exposes, not everything it newly
-    makes callable, which is the asymmetry with :class:`ServerRemoved`.
+    makes callable, which is the asymmetry with :class:`ServerRemoved`. ``configured`` says the server was
+    in config.toml at startup, so its name is a toolset an agent may already list.
     """
 
     url: str
     tool_names: list[str]
     auth_mode: str
     persisted: bool
+    configured: bool = False
 
 
 @dataclass(frozen=True)
@@ -333,6 +385,7 @@ async def add_server(
     for_each_agent: ForEachAgent,
     refresh_workers: Optional[Callable] = None,
     taken_names: Collection[str] = (),
+    connector: Optional[ServerConnector] = None,
 ) -> ServerAdded:
     """Connect a remote MCP server at runtime and record it.
 
@@ -342,25 +395,46 @@ async def add_server(
     :data:`RECONNECTABLE`) is written to config.toml so it returns on the next start, under a name clear
     of ``taken_names`` (every name the registry holds), since the next start registers it beside them.
 
-    Raises :class:`AlreadyConnected`, :class:`BearerTokenRequired`, or :class:`ConnectFailed`.
+    ``connector`` is what connects the configured servers. One of its own still in progress is left to it.
+
+    Raises :class:`AlreadyConnected`, :class:`AlreadyConnecting`, :class:`SignInPending`,
+    :class:`BearerTokenRequired`, or :class:`ConnectFailed`.
     """
     if any(conn.url == url for conn in connections):
         raise AlreadyConnected(url)
+    configured = connector.status_for_url(url) if connector is not None else None
+    if configured is not None and configured.in_progress:
+        raise AlreadyConnecting(url, configured)
     try:
         client, auth_mode = await connect_mcp(
-            url, bearer_token=bearer_token, notify=notify, retire_alert=retire_alert, oauth=oauth
+            url,
+            bearer_token=bearer_token,
+            notify=notify,
+            retire_alert=retire_alert,
+            oauth=oauth,
+            wait_for_sign_in=False,
         )
         added = await attach_server(connections, url, client, auth_mode)
-    except BearerTokenRequired:
+    except BearerTokenRequired, SignInPending:
         raise
     except Exception as exc:
         raise ConnectFailed(url, exc) from exc
+    if configured is not None:
+        await connector.record_connected(url)
     if refresh_workers is not None:
         for_each_agent(refresh_workers)  # rebuild spawn_subagent so a worker declaring it resolves it
     persisted = auth_mode in RECONNECTABLE
     if persisted:
-        config_store.add_mcp_server(config_path, url, taken=taken_names)
-    return ServerAdded(url=url, tool_names=added, auth_mode=auth_mode, persisted=persisted)
+        config_store.add_mcp_server(
+            config_path, url, name=configured.name if configured is not None else None, taken=taken_names
+        )
+    return ServerAdded(
+        url=url,
+        tool_names=added,
+        auth_mode=auth_mode,
+        persisted=persisted,
+        configured=configured is not None,
+    )
 
 
 async def remove_server(
@@ -370,17 +444,31 @@ async def remove_server(
     config_path: Path,
     for_each_agent: ForEachAgent,
     refresh_workers: Optional[Callable] = None,
+    connector: Optional[ServerConnector] = None,
 ) -> ServerRemoved:
-    """Disconnect a server added earlier, forget it, and stop reconnecting it at startup.
+    """Disconnect a server, forget it, and stop connecting it at startup.
+
+    A configured server that failed or is still connecting can be removed too: ``connector`` ends the
+    attempt, so nothing connects it behind the removal.
 
     Nothing is stripped from a live agent's own tool list, which this does not own; the change reaches
     the next sub-agent spawned, via the same ``refresh_workers`` fan-out ``add_server`` uses.
 
     Raises :class:`NotConnected`.
     """
+    configured = connector.status_for_url(url) if connector is not None else None
+    forgettable = configured is not None and (configured.in_progress or configured.failed)
+    if configured is not None and configured.in_progress:
+        await connector.cancel(configured.name)
+    # Looked up after the cancel, which an attempt about to finish can beat.
     entry = next((conn for conn in connections if conn.url == url), None)
-    if entry is None:
+    if entry is None and not forgettable:
         raise NotConnected(url)
+    if configured is not None:
+        await connector.record_removed(url)
+    if entry is None:
+        config_store.remove_mcp_server(config_path, url)
+        return ServerRemoved(url=url, freed_tool_names=[])
 
     # `entry.tools` lists every tool name this server exposes, but a same-named tool from another
     # still-connected server was never separately recorded; only report names this removal actually
@@ -416,3 +504,23 @@ def resolve_server_token(server: MCPServerConfig) -> Optional[str]:
         )
         return None
     return token
+
+
+def references_to(config: AssistantConfig, name: str) -> list[str]:
+    """The settings in ``config`` that name the server ``name``, as dotted keys.
+
+    Each stops the next start once the server's own entry is gone, since a list naming no toolset is an error.
+    """
+    lists = {
+        "assistant.tools.confirm": config.default_confirm,
+        "assistant.tools.review": config.default_review,
+        "security.never_auto_approve": config.never_auto_approve,
+    }
+    for agent_name, agent in config.agents.items():
+        for key in ("available", "resident", "confirm", "review"):
+            lists[f"agents.{agent_name}.tools.{key}"] = getattr(agent, key)
+    return [
+        setting
+        for setting, entries in lists.items()
+        if isinstance(entries, list) and any(entry == name or entry.startswith(f"{name}.") for entry in entries)
+    ]

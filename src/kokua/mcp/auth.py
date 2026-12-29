@@ -126,10 +126,23 @@ class CallbackNotAccepted(Exception):
     """An address the user pasted back did not complete an authorization. Its message is user-facing."""
 
 
-# The callback address of each flow whose listener is up, by the `state` its authorization link carried.
+@dataclass(frozen=True)
+class WaitingSignIn:
+    """A flow whose link is posted and unanswered."""
+
+    server_url: str
+    callback_url: str
+
+
+# Each flow whose listener is up, by the `state` its authorization link carried.
 # Module-level because the front end that receives a pasted address has no assistant to ask yet: servers
 # connect inside `Assistant.start`, before either front end reads what the user sends.
-_waiting: dict[str, str] = {}
+_waiting: dict[str, WaitingSignIn] = {}
+
+
+def pending_sign_in() -> Optional[str]:
+    """The URL of a server whose sign-in link is waiting for the user, or None."""
+    return next((waiting.server_url for waiting in _waiting.values()), None)
 
 
 async def deliver_callback(pasted: str) -> None:
@@ -151,14 +164,14 @@ async def deliver_callback(pasted: str) -> None:
             "That is not the address the browser was sent to after approving. "
             "Copy the whole address of that page, which contains /callback?code= and &state=."
         )
-    callback_url = _waiting.get(query["state"][0])
-    if callback_url is None:
+    waiting = _waiting.get(query["state"][0])
+    if waiting is None:
         raise CallbackNotAccepted(
             "No sign-in is waiting for that address. It may have finished or timed out, or the address may "
             "be from an earlier link. Connect again for a new one."
         )
     try:
-        await asyncio.to_thread(_replay_redirect, callback_url, urlencode(query, doseq=True))
+        await asyncio.to_thread(_replay_redirect, waiting.callback_url, urlencode(query, doseq=True))
     except (OSError, http.client.HTTPException) as exc:
         raise CallbackNotAccepted(f"Kokua could not reach its own sign-in listener ({exc}). Try again.") from exc
 
@@ -292,7 +305,7 @@ class ChatOAuth(OAuth):
         raises from inside the task group running the server.
         """
         if self._state is not None:
-            _waiting[self._state] = self._callback_url
+            _waiting[self._state] = WaitingSignIn(self._mcp_url, self._callback_url)
         try:
             result = await super().callback_handler()
         except BaseExceptionGroup as group:

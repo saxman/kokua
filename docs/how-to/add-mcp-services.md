@@ -2,7 +2,7 @@
 
 Kokua connects to [MCP](https://modelcontextprotocol.io) servers, remote ones by URL and
 [local programs](#local-command-servers) it launches itself, and hands their tools to the agents that ask
-for them. You add one with a `[[mcp.server]]` table in `config.toml`, connected at startup, or with the
+for them. You add one with a `[[mcp.server]]` table in `config.toml`, connected when Kokua starts, or with the
 assistant's own `add_mcp_server` tool, called mid-conversation (remote servers only). Both end at the same
 place, and it is the step people miss:
 
@@ -244,10 +244,10 @@ startup, and the difference is the whole story of this section:**
 
 - **A server already declared in `[[mcp.server]]`** (even one that was unreachable at startup, or that
   you disconnected earlier in the session) already has a name in the toolset namespace, so an agent's
-  `available` may already reference it (and an `"all"` agent already holds it). Connecting it reaches the next **worker** spawned by such an agent, in
-  the same turn. The agent you are talking to is the exception even here: it resolved its own tools when
-  it was built, so if *it* declares the server, it picks them up only the next time it is built (a new
-  conversation, or a restart).
+  `available` may already reference it (and an `"all"` agent already holds it). Once it connects, such an agent
+  loads it with `load_tools`, in the same turn, and so do its workers. The exception is a server you
+  disconnected that the agent held as `resident`: it resolved those tools when it was built, so it gets them back only the
+  next time it is built (a new conversation, or a restart).
 - **A server new to this session reaches nothing at all until you restart.** The toolset namespace is
   built once, at startup, from the `[[mcp.server]]` tables as they were then (skills are the one source
   re-read mid-session; servers never are). So a newly connected server's name is not in that namespace,
@@ -289,17 +289,37 @@ When you add or remove a server at runtime:
 
   Until you do, the server connects and reconnects on each start, and no agent can call its tools.
 - `remove_mcp_server` disconnects, drops the entry, and fans the rebuild out to every live agent. A worker
-  spawned after it will not have the server's tools.
+  spawned after it will not have the server's tools. It also works on a server that failed to connect or is still
+  connecting, which is how to stop the alert a broken one raises on each start.
+- **Removing a server leaves its name wherever else `config.toml` uses it**: an agent's `available` or
+  `resident`, or a `confirm` or `review` list. Kokua does not start while a list names a server that no longer exists, so the
+  result says which settings to edit. Take the name out of each before you restart.
+- **One sign-in runs at a time.** Adding a server that needs one while another's link is unanswered returns at
+  once and names the one to finish first.
 
 If you want a server the assistant can connect *and use* within one session, declare it in
-`[[mcp.server]]` and name it in an agent up front. It does not have to be reachable at startup: an
-unconnected server contributes no tools rather than failing the build, so a later `add_mcp_server` for the
-same URL reaches that agent's next worker immediately.
+`[[mcp.server]]` and name it in an agent up front. It does not have to be reachable at startup: a server
+that is not connected yet is one the agent loads on demand, so a later `add_mcp_server` for the
+same URL makes it usable immediately.
+
+## What happens while servers connect
+
+Kokua does not wait for its servers to start. Each connects in the background, and the page or prompt is
+ready without them. The exceptions are a server an agent lists as `resident` (or an agent with no
+`resident` list, which holds everything it names from the start) and one the open conversation had already loaded: those get up to five seconds, so
+their tools are there from the first turn.
+
+- **Still connecting:** an agent that loads it waits up to ten seconds, then is told to carry on or try again.
+- **Waiting for a sign-in:** the link is on its card in the web UI, or printed in the terminal. Kokua is usable
+  meanwhile, and the card is replaced by a line saying the server is connected.
+- **Failed:** an alert says why. Fix the cause and `/reload`, or ask the assistant to remove the server.
+
+`/diag` lists every configured server and which of these it is in.
 
 ## Check that it reached an agent
 
 A connected-but-unreachable server is the failure mode this design invites, and **nothing warns you
-about it.** A server configured here connects at startup, spends a handshake, and holds whatever
+about it.** A server configured here connects when Kokua starts, spends a handshake, and holds whatever
 credential its `token_env` names, whether or not any `[agents.*]` table reaches it.
 
 Kokua used to log a line about it. That warning is gone, along with the equivalent one for an unnamed

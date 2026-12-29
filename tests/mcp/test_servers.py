@@ -6,7 +6,8 @@ import pytest
 from aimu import aio
 
 from kokua.mcp import servers as mcp
-from kokua.config import MCPServerConfig
+from kokua.config import AssistantConfig, MCPServerConfig
+from kokua.config.schema import ALL_TOOLSETS, AgentConfig
 from kokua.mcp.auth import OAuthSettings
 from kokua.mcp.servers import (
     _looks_like_auth_required,
@@ -308,3 +309,168 @@ async def test_remove_server_reports_only_the_names_no_other_server_still_provid
 async def test_remove_server_rejects_an_unconnected_url(tmp_path):
     with pytest.raises(mcp.NotConnected):
         await mcp.remove_server([], "https://svc/mcp", **_remove_kwargs(tmp_path))
+
+
+# --- Adding and removing while the configured servers connect ----------------------------------------
+
+
+_URL = "https://svc/mcp"
+
+
+def _connecting(tmp_path, state: str | None = None, **server_fields):
+    """A connector whose one server, `stocks`, is in ``state``; it connects nothing by itself."""
+    from kokua.mcp.startup import ServerState
+    from tests.fakes import idle_connector
+
+    config = AssistantConfig(data_dir=tmp_path, mcp_servers=[MCPServerConfig(url=_URL, name="stocks", **server_fields)])
+    connector = idle_connector(config, [])
+    if state is not None:
+        connector._set("stocks", state=ServerState(state), reason="offline" if state == "failed" else "")
+    return connector
+
+
+def _answering(monkeypatch, tools=("quote",)):
+    async def fake_connect(url, **kw):
+        return _FakeClient(list(tools)), "none"
+
+    monkeypatch.setattr(mcp, "connect_mcp", fake_connect)
+
+
+@pytest.mark.parametrize("state", ["connecting", "signing_in"])
+async def test_adding_a_server_already_in_progress_starts_nothing(tmp_path, state):
+    connector = _connecting(tmp_path, state)
+
+    with pytest.raises(mcp.AlreadyConnecting) as refused:
+        await mcp.add_server([], _URL, connector=connector, **_kwargs(tmp_path))
+
+    assert refused.value.url == _URL and refused.value.status.state == state
+
+
+@pytest.mark.parametrize("state", ["failed", "removed"])
+async def test_adding_a_configured_server_that_is_not_connected_connects_it(monkeypatch, tmp_path, state):
+    _answering(monkeypatch)
+    connector = _connecting(tmp_path, state)
+    connections = []
+
+    result = await mcp.add_server(connections, _URL, connector=connector, **_kwargs(tmp_path))
+
+    assert result.configured is True and len(connections) == 1
+    assert connector.status("stocks").state == "connected"
+
+
+async def test_adding_a_connected_server_is_refused_and_a_new_one_is_not_configured(monkeypatch, tmp_path):
+    _answering(monkeypatch)
+    connector = _connecting(tmp_path, "connected")
+    connections = [mcp.ServerConnection(url=_URL, client=None, tools=[], auth_mode="none")]
+
+    with pytest.raises(mcp.AlreadyConnected):
+        await mcp.add_server(connections, _URL, connector=connector, **_kwargs(tmp_path))
+
+    result = await mcp.add_server(connections, "https://new/mcp", connector=connector, **_kwargs(tmp_path))
+    assert result.configured is False
+
+
+async def test_adding_back_a_removed_server_keeps_the_name_the_config_uses(monkeypatch, tmp_path):
+    """Its entry is gone from the file, so a name derived from the URL would leave every list that
+    names it naming nothing, which stops the next start."""
+    _answering(monkeypatch)
+    config_path = tmp_path / "config.toml"
+
+    await mcp.add_server(
+        [], _URL, connector=_connecting(tmp_path, "removed"), **_kwargs(tmp_path), taken_names={"stocks"}
+    )
+
+    assert 'name = "stocks"' in config_path.read_text(encoding="utf-8")
+
+
+def _sign_in_waiting(monkeypatch, url="https://other/mcp"):
+    from kokua.mcp import auth
+
+    monkeypatch.setitem(auth._waiting, "state", auth.WaitingSignIn(url, "http://localhost:1/callback"))
+
+
+async def _requires_sign_in(*, url=None, auth=None, **kw):
+    if auth is None:
+        raise Exception("401 Unauthorized")
+    return _FakeClient([])
+
+
+async def test_adding_during_another_servers_sign_in_says_so_at_once(monkeypatch, tmp_path):
+    monkeypatch.setattr(aio.MCPClient, "connect", _requires_sign_in)
+    _sign_in_waiting(monkeypatch)
+
+    async with mcp._OAUTH_CONNECT_LOCK:
+        with pytest.raises(mcp.SignInPending) as refused:
+            await asyncio.wait_for(mcp.add_server([], _URL, **_kwargs(tmp_path)), 1)
+
+    assert refused.value.url == "https://other/mcp"
+
+
+async def test_a_sign_in_posted_while_an_add_waits_ends_the_wait(monkeypatch, tmp_path):
+    monkeypatch.setattr(aio.MCPClient, "connect", _requires_sign_in)
+    asyncio.get_running_loop().call_later(0.15, _sign_in_waiting, monkeypatch)
+
+    async with mcp._OAUTH_CONNECT_LOCK:
+        with pytest.raises(mcp.SignInPending):
+            await asyncio.wait_for(mcp.add_server([], _URL, **_kwargs(tmp_path)), 1)
+
+
+async def test_an_add_waits_out_a_silent_token_reuse(monkeypatch, tmp_path):
+    """The lock is held for a saved token's handshake too, which ends by itself."""
+    monkeypatch.setattr(aio.MCPClient, "connect", _requires_sign_in)
+    await mcp._OAUTH_CONNECT_LOCK.acquire()
+    asyncio.get_running_loop().call_later(0.15, mcp._OAUTH_CONNECT_LOCK.release)
+
+    result = await asyncio.wait_for(mcp.add_server([], _URL, **_kwargs(tmp_path)), 1)
+
+    assert result.auth_mode == "oauth"
+
+
+@pytest.mark.parametrize("state", ["connecting", "signing_in", "failed"])
+async def test_removing_a_server_that_is_not_connected_forgets_it(tmp_path, state):
+    config_path = tmp_path / "config.toml"
+    config_path.write_text(f'[[mcp.server]]\nurl = "{_URL}"\nname = "stocks"\n', encoding="utf-8")
+    connector = _connecting(tmp_path, state)
+
+    result = await mcp.remove_server([], _URL, connector=connector, **_remove_kwargs(tmp_path))
+
+    assert result.freed_tool_names == []
+    assert _URL not in config_path.read_text(encoding="utf-8")
+    assert connector.status("stocks").state == "removed"
+
+
+async def test_removing_a_connected_server_records_it(tmp_path):
+    connector = _connecting(tmp_path, "connected")
+    connections = [mcp.ServerConnection(url=_URL, client=_FakeClient(), tools=["quote"], auth_mode="none")]
+
+    await mcp.remove_server(connections, _URL, connector=connector, **_remove_kwargs(tmp_path))
+
+    assert connections == [] and connector.status("stocks").state == "removed"
+
+
+async def test_removing_a_server_twice_is_refused(tmp_path):
+    with pytest.raises(mcp.NotConnected):
+        await mcp.remove_server([], _URL, connector=_connecting(tmp_path, "removed"), **_remove_kwargs(tmp_path))
+
+
+@pytest.mark.parametrize(
+    ("overrides", "expected"),
+    [
+        ({"agents": {"a": AgentConfig(available=["time", "stocks"])}}, ["agents.a.tools.available"]),
+        (
+            {"agents": {"a": AgentConfig(available=["stocks"], resident=["stocks"])}},
+            ["agents.a.tools.available", "agents.a.tools.resident"],
+        ),
+        ({"agents": {"a": AgentConfig(confirm=["stocks.buy"], review=[])}}, ["agents.a.tools.confirm"]),
+        ({"agents": {"a": AgentConfig(confirm=[], review=["stocks.*"])}}, ["agents.a.tools.review"]),
+        ({"default_confirm": ["stocks"]}, ["assistant.tools.confirm"]),
+        ({"default_review": ["stocks.buy"]}, ["assistant.tools.review"]),
+        ({"never_auto_approve": ["stocks.buy"]}, ["security.never_auto_approve"]),
+        ({"agents": {"a": AgentConfig(available=ALL_TOOLSETS)}, "default_confirm": ["stockstar.buy"]}, []),
+    ],
+)
+def test_references_to_finds_every_setting_that_names_a_server(tmp_path, overrides, expected):
+    base = {"default_confirm": [], "default_review": [], "never_auto_approve": []}
+    config = AssistantConfig(data_dir=tmp_path, **{**base, **overrides})
+
+    assert mcp.references_to(config, "stocks") == expected

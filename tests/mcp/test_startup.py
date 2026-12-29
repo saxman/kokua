@@ -221,7 +221,7 @@ async def test_cancelling_an_attempt_retires_its_card(monkeypatch, tmp_path):
     await harness.connector.wait_until_settled({"stocks"})
 
     await harness.connector.cancel("stocks")
-    harness.connector.record_removed("https://stocks/mcp")
+    await harness.connector.record_removed("https://stocks/mcp")
 
     assert harness.alerts[-1] == ("retired", "mcp-auth:https://stocks/mcp")
     assert harness.state("stocks") is ServerState.REMOVED and harness.state("other") is ServerState.CONNECTING
@@ -235,8 +235,9 @@ async def test_a_connection_made_elsewhere_is_recorded(monkeypatch, tmp_path):
     harness.connector.start()
     await harness.connector.wait_until_settled()
 
-    harness.connector.record_connected("https://down/mcp")
+    await harness.connector.record_connected("https://down/mcp")
 
+    assert harness.alerts[-1] == ("retired", "mcp-auth:https://down/mcp")  # the card saying it failed
     status = harness.connector.status_for_url("https://down/mcp")
     assert status.state is ServerState.CONNECTED and status.reason == ""
     assert harness.connector.status_for_url("https://unknown/mcp") is None

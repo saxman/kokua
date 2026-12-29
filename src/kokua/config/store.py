@@ -214,7 +214,9 @@ def _unique_name(servers, url: str, taken: Collection[str]) -> str:
     return disambiguate_name(name_from_url(url), used)
 
 
-def add_mcp_server(path: Path, url: str, token_env: str | None = None, *, taken: Collection[str] = ()) -> None:
+def add_mcp_server(
+    path: Path, url: str, token_env: str | None = None, *, name: str | None = None, taken: Collection[str] = ()
+) -> None:
     """Append (or, by URL, replace) an ``[[mcp.server]]`` entry.
 
     A runtime-added server (OAuth or unauthenticated) is recorded with just its URL and a name derived
@@ -230,6 +232,9 @@ def add_mcp_server(path: Path, url: str, token_env: str | None = None, *, taken:
     name already on file and every name in ``taken`` (the caller's registry: toolsets, skills, parts, and
     the reserved names, which this layer cannot see), so this call can never write a name collision the
     registry would reject later.
+
+    ``name`` is for a server the running config already names, being put back after its entry was removed:
+    it is kept unless another entry took it meanwhile, since the config's lists still refer to it.
     """
     doc = _load(path)
     servers = _server_array(doc)
@@ -239,9 +244,11 @@ def add_mcp_server(path: Path, url: str, token_env: str | None = None, *, taken:
             existing_name = entry.get("name")
             del servers[i]
             break
+    if name is not None and any(entry.get("name") == name for entry in servers):
+        name = None
     table = tomlkit.table()
     table["url"] = url
-    table["name"] = existing_name or _unique_name(servers, url, taken)
+    table["name"] = existing_name or name or _unique_name(servers, url, taken)
     if token_env is not None:
         table["token_env"] = token_env
     servers.append(table)

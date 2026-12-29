@@ -15,7 +15,7 @@ async def _noop_retire(group: str) -> None:
     return None
 
 
-def _tools(tmp_path, connections=None):
+def _tools(tmp_path, connections=None, **kwargs):
     return make_mcp_tools(
         lambda fn: None,
         connections if connections is not None else [],
@@ -23,6 +23,7 @@ def _tools(tmp_path, connections=None):
         retire_alert=_noop_retire,
         oauth=OAuthSettings(storage_dir=tmp_path / "oauth"),
         config_path=tmp_path / "config.toml",
+        **kwargs,
     )
 
 
@@ -106,16 +107,92 @@ async def test_a_persisted_result_says_an_all_agent_gets_it_after_a_restart(monk
     assert "restart" in message.lower()
 
 
-async def test_a_persisted_result_names_both_cases_it_cannot_tell_apart(monkeypatch, tmp_path):
-    """A server already in config.toml at startup but unreachable then is in the registry, so a worker
-    naming it (or declaring "all") reaches it on its next spawn; a server new to this session reaches
-    nothing until a restart. The tool cannot tell which it has, so the result states both, and never the
-    old hedge that read as if a worker could use a new server this session."""
+async def test_a_new_server_says_nothing_can_use_it_this_session(monkeypatch, tmp_path):
     message = await _added(monkeypatch, tmp_path, "none")
 
-    assert "If this server was already in config.toml when Kokua started" in message
-    assert "Otherwise nothing can use them this session" in message
-    assert "A sub-agent you spawn can, but only if" not in message
+    assert "Nothing can use them this session" in message
+    assert "load_tools" not in message
+
+
+def _configured(tmp_path, state, **config_overrides):
+    """The tools over a config whose one server, `stocks`, is in ``state``."""
+    from kokua.config import AssistantConfig, MCPServerConfig
+    from kokua.mcp.startup import ServerState
+    from tests.fakes import idle_connector
+
+    base = {"default_confirm": [], "default_review": []}
+    config = AssistantConfig(
+        data_dir=tmp_path,
+        mcp_servers=[MCPServerConfig(url="https://svc/mcp", name="stocks")],
+        **{**base, **config_overrides},
+    )
+    connector = idle_connector(config, [])
+    connector._set("stocks", state=ServerState(state))
+    return _tools(tmp_path, connector=connector, config=config)
+
+
+async def test_adding_a_configured_server_says_an_agent_can_load_it_now(monkeypatch, tmp_path):
+    class FakeClient:
+        async def as_tools(self):
+            return [_named("search_docs")]
+
+    async def fake_connect(url, **kw):
+        return FakeClient(), "none"
+
+    monkeypatch.setattr("kokua.mcp.servers.connect_mcp", fake_connect)
+    add_mcp_server, _ = _configured(tmp_path, "failed")
+
+    message = await add_mcp_server(url="https://svc/mcp")
+
+    assert "An agent that lists this server in available can now load it with load_tools." in message
+    assert "restart" not in message
+
+
+async def test_adding_a_server_in_progress_says_what_it_is_doing(tmp_path):
+    connecting, _ = _configured(tmp_path, "connecting")
+    signing_in, _ = _configured(tmp_path, "signing_in")
+
+    assert await connecting(url="https://svc/mcp") == "https://svc/mcp is already connecting."
+    assert await signing_in(url="https://svc/mcp") == "https://svc/mcp is waiting for the user to approve its sign-in."
+
+
+async def test_adding_during_another_sign_in_names_it(monkeypatch, tmp_path):
+    from kokua.mcp import servers
+
+    async def fake_connect(url, **kw):
+        raise servers.SignInPending("https://other/mcp")
+
+    monkeypatch.setattr(servers, "connect_mcp", fake_connect)
+    add_mcp_server, _ = _tools(tmp_path)
+
+    assert await add_mcp_server(url="https://svc/mcp") == (
+        "Another server, https://other/mcp, is waiting for the user to approve a sign-in, and only one can run "
+        "at a time. Ask them to finish that one, then add this again."
+    )
+
+
+async def test_removing_a_server_the_config_still_names_says_where(tmp_path):
+    """The next start refuses a list naming no toolset, and `[agents.*]` is locked, so the user has to
+    be told what to edit while there is still a running assistant to tell them."""
+    from kokua.config.schema import AgentConfig
+
+    _, remove_mcp_server = _configured(
+        tmp_path,
+        "failed",
+        agents={"assistant": AgentConfig(available=["mcp", "stocks"])},
+        default_review=["stocks.buy"],
+    )
+
+    assert (
+        "config.toml still names it in assistant.tools.review, agents.assistant.tools.available. Tell the user to "
+        "take it out there, because Kokua will not start while it is named."
+    ) in await remove_mcp_server(url="https://svc/mcp")
+
+
+async def test_removing_a_server_nothing_names_warns_of_nothing(tmp_path):
+    _, remove_mcp_server = _configured(tmp_path, "failed")
+
+    assert "still names it" not in await remove_mcp_server(url="https://svc/mcp")
 
 
 async def test_a_bearer_result_promises_no_reach_and_says_no_restart_brings_it_back(monkeypatch, tmp_path):

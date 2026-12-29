@@ -52,6 +52,14 @@ class ServerStatus:
     alert_group: str = ""
     command: bool = False  # a local command server, which only a hand edit of config.toml can change
 
+    @property
+    def in_progress(self) -> bool:
+        return self.state in (ServerState.CONNECTING, ServerState.SIGNING_IN)
+
+    @property
+    def failed(self) -> bool:
+        return self.state is ServerState.FAILED
+
 
 def failure_reason(error: BaseException) -> str:
     """Why a connect failed, in words safe to show.
@@ -147,14 +155,18 @@ class ServerConnector:
                 waiting.cancel()
         return self.status(name)
 
-    def record_connected(self, url: str) -> None:
+    async def record_connected(self, url: str) -> None:
         """Note a connection made outside this class, by ``add_mcp_server``."""
-        for name in self._names_at(url):
-            self._set(name, state=ServerState.CONNECTED, reason="")
+        await self._record(url, ServerState.CONNECTED)
 
-    def record_removed(self, url: str) -> None:
+    async def record_removed(self, url: str) -> None:
+        await self._record(url, ServerState.REMOVED)
+
+    async def _record(self, url: str, state: ServerState) -> None:
+        """Set what the user just did to a server, and take down a card saying it failed."""
         for name in self._names_at(url):
-            self._set(name, state=ServerState.REMOVED, reason="")
+            self._set(name, state=state, reason="")
+            await self._retire_alert(self._statuses[name].alert_group)
 
     async def cancel(self, name: str) -> None:
         """End an attempt still in progress and take down the card it may have up."""
