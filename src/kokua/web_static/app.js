@@ -77,6 +77,61 @@ function liveConversationTitle(id) {
   return found ? found.title : null;
 }
 
+// Whether the page was opened at this machine's own address, so an approval's redirect to localhost
+// probably reaches Kokua. A guess (an SSH tunnel looks local too), so it decides only whether the paste
+// field starts open, never whether there is one.
+const pageIsLocal = ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
+
+// The part of an authorization card that takes the address the browser landed on. Posted rather than
+// sent on the socket, which the server does not read until the connect waiting for this has finished.
+// On success the server retires the card.
+function buildPasteBack() {
+  const details = document.createElement("details");
+  details.className = "alert-paste";
+  details.open = !pageIsLocal;
+  const summary = document.createElement("summary");
+  summary.textContent = "Page didn't load after approving?";
+  const hint = document.createElement("div");
+  hint.textContent = "That is expected when Kokua runs on another machine. Copy that page's whole address and paste it here.";
+
+  const form = document.createElement("form");
+  const field = document.createElement("input");
+  field.type = "text";
+  field.autocomplete = "off";
+  field.spellcheck = false;
+  field.placeholder = "http://localhost:…/callback?code=…";
+  field.setAttribute("aria-label", "Address of the page that did not load");
+  const submit = document.createElement("button");
+  submit.type = "submit";
+  submit.className = "secondary";
+  submit.textContent = "Finish";
+  form.append(field, submit);
+
+  const status = document.createElement("div");
+  status.className = "alert-paste-status";
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!field.value.trim()) return;
+    submit.disabled = true;
+    status.textContent = "";
+    try {
+      const response = await fetch("/oauth-callback", { method: "POST", body: field.value });
+      if (response.ok) {
+        field.value = "";
+        status.textContent = "Received.";
+      } else {
+        status.textContent = response.status === 409 ? await response.text() : "Kokua could not accept that address.";
+      }
+    } catch {
+      status.textContent = "Could not reach Kokua. Try again.";
+    }
+    submit.disabled = false;
+  });
+
+  details.append(summary, hint, form, status);
+  return details;
+}
+
 function renderAlerts() {
   alertLayer.replaceChildren();
   // Above the cards rather than below them: the stack scrolls once it is tall enough, and the one
@@ -148,6 +203,11 @@ function renderAlerts() {
     foot.appendChild(close);
 
     card.appendChild(foot);
+    if (href) {
+      // Kept on the alert, so another card arriving does not empty a field someone is filling in.
+      alert.pasteBack ??= buildPasteBack();
+      card.appendChild(alert.pasteBack);
+    }
     alertLayer.appendChild(card);
   });
 }

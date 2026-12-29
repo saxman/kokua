@@ -5528,3 +5528,25 @@ async def test_a_settings_save_while_a_call_waits_is_refused_and_puts_the_contro
     finally:
         serving.cancel()
         await asyncio.gather(serving, return_exceptions=True)
+
+
+def test_a_pasted_oauth_callback_is_delivered_or_refused_with_its_reason(tmp_path, monkeypatch):
+    from starlette.testclient import TestClient
+
+    from kokua.frontends import web
+
+    delivered = []
+
+    async def deliver(pasted: str) -> None:
+        if "state=" not in pasted:
+            raise web.CallbackNotAccepted("not the address")
+        delivered.append(pasted)
+
+    monkeypatch.setattr(web, "deliver_callback", deliver)
+    page = TestClient(build_app(_config(tmp_path), client=MockAsyncModelClient([])))
+
+    accepted = page.post("/oauth-callback", content="http://localhost/callback?code=c&state=s")
+    refused = page.post("/oauth-callback", content="nonsense")
+
+    assert accepted.status_code == 204 and delivered == ["http://localhost/callback?code=c&state=s"]
+    assert (refused.status_code, refused.text) == (409, "not the address")

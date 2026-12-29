@@ -76,6 +76,7 @@ class ChannelUI:
         self._collections = getattr(channel, "send_collections", None)
         self._notification = getattr(channel, "send_notification", None)
         self._alert_retired = getattr(channel, "send_alert_retired", None)
+        self._url_alert_hint = getattr(channel, "url_alert_hint", None)
         self._approval_request = getattr(channel, "send_approval_request", None)
         self._prompt_retired = getattr(channel, "send_prompt_retired", None)
         self._auto_approval = getattr(channel, "send_auto_approval", None)
@@ -328,11 +329,14 @@ class ChannelUI:
         ``group`` names what the alert is *about* (a task, a conversation), so that a repeating source
         supersedes its own last card instead of stacking one per occurrence. Left None, the card stands
         on its own and nothing ever replaces it.
+
+        A channel with no cards may set ``url_alert_hint``, the command it offers in place of the field a
+        page draws on a card with a ``url``; it is printed after the text.
         """
         if self._notification is not None:
             await self._notification(text, conversation_id=conversation_id, url=url, group=group)
         else:
-            await self._channel.send(text)
+            await self._channel.send(f"{text}\n{self._url_alert_hint}" if url and self._url_alert_hint else text)
 
     async def retire_alert(self, group: str) -> None:
         """Take down the card :meth:`alert` raised under ``group``, once nothing is waiting on it.

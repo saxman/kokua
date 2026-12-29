@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import io
 from pathlib import Path
 
 import pytest
@@ -98,6 +99,7 @@ def test_cli_frontend_reports_model_client_error(tmp_path, monkeypatch, capsys):
 
     monkeypatch.setattr(cli_frontend.Assistant, "create", boom)
     args = build_arg_parser().parse_args([])
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
     with pytest.raises(SystemExit) as exc:
         asyncio.run(cli_frontend.run(_config(tmp_path), args))
     assert exc.value.code == 1
@@ -109,6 +111,7 @@ def test_cli_frontend_reports_model_client_error(tmp_path, monkeypatch, capsys):
 
 def _run_main(monkeypatch, argv: list[str], expect_exit: int | None = None):
     """Run `main()` with argv. Pass ``expect_exit`` for a subcommand that exits with a status code."""
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
     monkeypatch.setattr("sys.argv", ["kokua", *argv])
     from kokua.cli import main
 

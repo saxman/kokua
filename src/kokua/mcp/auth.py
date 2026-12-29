@@ -15,6 +15,9 @@ in memory (re-auth every process). For a chat assistant we want two changes:
 - **Take the link back once nothing is waiting on it.** An alert card stays until something
   replaces or retires it, so the card is retired when the callback arrives and replaced by the
   reason when the flow is abandoned. Left up, it offers a link to a flow already finished.
+- **Accept the callback address by hand** (:func:`deliver_callback`). When the browser is on another
+  machine, the redirect lands on that machine's loopback and the page fails to load, but the address
+  bar holds everything Kokua was waiting for. The user can paste it back instead of building a tunnel.
 
 ``ChatOAuth`` is a thin ``fastmcp`` ``OAuth`` subclass wired with a persistent ``FileTreeStore``
 and the ``notify`` / ``retire_alert`` pair; ``build_chat_oauth`` constructs one for a URL from an
@@ -26,11 +29,12 @@ from __future__ import annotations
 
 import asyncio
 import errno
+import http.client
 import socket
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional, Protocol
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 from fastmcp.client.auth.oauth import OAuth
 from key_value.aio.stores.filetree import (
@@ -118,6 +122,57 @@ class CallbackUnavailable(Exception):
         self.cause = cause
 
 
+class CallbackNotAccepted(Exception):
+    """An address the user pasted back did not complete an authorization. Its message is user-facing."""
+
+
+# The callback address of each flow whose listener is up, by the `state` its authorization link carried.
+# Module-level because the front end that receives a pasted address has no assistant to ask yet: servers
+# connect inside `Assistant.start`, before either front end reads what the user sends.
+_waiting: dict[str, str] = {}
+
+
+async def deliver_callback(pasted: str) -> None:
+    """Complete a waiting authorization from the address the user's browser was sent to.
+
+    Replays the redirect against Kokua's own listener, so a pasted address and a redirect that arrived by
+    itself take one path from there. Only the query is taken from ``pasted``: the request goes to the
+    address the flow registered, whatever host the text names. The checks come first because the listener
+    ends the flow on the first request it gets, including one with no code.
+
+    ``http.client`` because the query holds the authorization code, and httpx logs every URL it requests.
+    """
+    try:
+        query = parse_qs(urlsplit(pasted.strip()).query)
+    except ValueError:
+        query = {}
+    if "state" not in query or not ("code" in query or "error" in query):
+        raise CallbackNotAccepted(
+            "That is not the address the browser was sent to after approving. "
+            "Copy the whole address of that page, which contains /callback?code= and &state=."
+        )
+    callback_url = _waiting.get(query["state"][0])
+    if callback_url is None:
+        raise CallbackNotAccepted(
+            "No sign-in is waiting for that address. It may have finished or timed out, or the address may "
+            "be from an earlier link. Connect again for a new one."
+        )
+    try:
+        await asyncio.to_thread(_replay_redirect, callback_url, urlencode(query, doseq=True))
+    except (OSError, http.client.HTTPException) as exc:
+        raise CallbackNotAccepted(f"Kokua could not reach its own sign-in listener ({exc}). Try again.") from exc
+
+
+def _replay_redirect(callback_url: str, query: str) -> None:
+    callback = urlsplit(callback_url)
+    connection = http.client.HTTPConnection(callback.hostname, callback.port, timeout=10)
+    try:
+        connection.request("GET", f"{callback.path}?{query}")
+        connection.getresponse().read()
+    finally:
+        connection.close()
+
+
 def _bind_error(host: str, port: int) -> Optional[OSError]:
     """Bind ``host:port`` the way the callback server will, and return why it cannot, or ``None``.
 
@@ -158,6 +213,7 @@ class ChatOAuth(OAuth):
         self._retire_alert = retire_alert
         self._mcp_url = mcp_url
         self._alert_group = f"mcp-auth:{mcp_url}"
+        self._state: Optional[str] = None  # of the link last posted, which its callback must carry back
 
     @property
     def _callback_url(self) -> str:
@@ -193,11 +249,13 @@ class ChatOAuth(OAuth):
         cause = await asyncio.to_thread(_bind_error, *self._callback_address)
         if cause is not None:
             raise await self._callback_unavailable(cause)
+        self._state = parse_qs(urlsplit(authorization_url).query).get("state", [None])[0]
         await self._notify(
             f"To connect, authorize access here: {authorization_url}\n"
-            f"After you approve, your browser is sent to {self._callback_url}, where Kokua is "
-            "listening, so that address has to reach the machine Kokua runs on. A browser window "
-            "should also open there automatically.",
+            f"After you approve, your browser is sent to {self._callback_url}. If your browser is not on "
+            "the machine Kokua runs on, that page may not load. That is expected: copy its whole address "
+            "and paste it back to Kokua within five minutes. (Kokua also tries to open the link in a "
+            "browser on its own machine.)",
             url=authorization_url,
             group=self._alert_group,
         )
@@ -228,6 +286,8 @@ class ChatOAuth(OAuth):
         Every failure arrives wrapped in an exception group, the timeout included, because FastMCP
         raises from inside the task group running the server.
         """
+        if self._state is not None:
+            _waiting[self._state] = self._callback_url
         try:
             result = await super().callback_handler()
         except BaseExceptionGroup as group:
@@ -242,6 +302,8 @@ class ChatOAuth(OAuth):
                     group=self._alert_group,
                 )
             raise
+        finally:
+            _waiting.pop(self._state, None)
         await self._retire_alert(self._alert_group)
         return result
 

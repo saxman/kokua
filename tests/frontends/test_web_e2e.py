@@ -4333,3 +4333,72 @@ def test_a_notice_frame_draws_a_notice_not_a_proactive_message(page, live_server
     page.evaluate("() => handleFrame({ data: JSON.stringify({ type: 'notice', text: 'long.txt was cut' }) })")
 
     expect(page.locator(".bubble.notice", has_text="long.txt was cut")).to_be_visible()
+
+
+# --- signing in to an MCP server from a browser on another machine ------------------------------------
+
+
+def test_a_pasted_callback_finishes_a_sign_in_the_startup_is_waiting_on(page, monkeypatch, tmp_path):
+    """The whole path, against FastMCP's own callback listener. Startup is the case that matters: the socket
+    is unread until the connect returns, so an address sent over it would wait for itself."""
+    from fastmcp.client.auth.oauth import OAuth
+
+    from kokua.mcp.auth import OAuthSettings, build_chat_oauth
+
+    class _FakeMCPClient:
+        async def as_tools(self) -> list:
+            return []
+
+    async def no_browser(self, authorization_url: str) -> None: ...
+
+    codes = []
+
+    async def connect(url, *, bearer_token=None, auth_mode=None, notify, retire_alert, oauth):
+        settings = OAuthSettings(tmp_path / "oauth", callback_host="127.0.0.1", callback_port=_free_port())
+        provider = build_chat_oauth(url, notify=notify, retire_alert=retire_alert, oauth=settings)
+        await provider.redirect_handler("https://auth.example/authorize?state=expected")
+        codes.append(await provider.callback_handler())
+        return _FakeMCPClient(), "oauth"
+
+    monkeypatch.setattr(OAuth, "redirect_handler", no_browser)
+    monkeypatch.setattr("kokua.mcp.servers.connect_mcp", connect)
+    agents = example_agents()
+    config = AssistantConfig(
+        agents=agents,
+        entry_agent="assistant",
+        default_confirm=shipped_default_confirm(agents),
+        mcp_servers=[MCPServerConfig(url="http://mcp.invalid", name="remote")],
+    )
+    started: list[tuple] = []
+    try:
+        page.goto(_serve(build_app(config, client_factory=lambda _: _SlowClient(0.0)), _free_port(), started))
+        card = page.locator("#alerts .alert-card")
+        expect(card.locator(".alert-link")).to_be_visible()
+        expect(page.locator("body")).to_have_class(re.compile("booting"))
+        field = card.locator(".alert-paste input")
+        expect(field).to_be_hidden()  # opened at a loopback address, so the redirect probably works
+        card.locator("summary").click()
+
+        field.fill("http://localhost:1/callback?code=c&state=stale")
+        card.locator(".alert-paste button").click()
+        expect(card.locator(".alert-paste-status")).to_contain_text("No sign-in is waiting")
+        page.evaluate("raiseAlert({text: 'another card'})")
+        expect(field).to_have_value("http://localhost:1/callback?code=c&state=stale")  # survives the redraw
+
+        field.fill("http://localhost:1/callback?code=c&state=expected")
+        card.locator(".alert-paste button").click()
+        expect(page.locator(".alert-paste")).to_have_count(0)
+        page.wait_for_selector("body:not(.booting)")
+        assert codes == [("c", "expected")]
+    finally:
+        _stop(started)
+
+
+def test_the_paste_field_starts_open_when_the_page_is_not_at_a_loopback_address(page, live_server):
+    url = live_server(delay=0.0)
+    page.route(
+        "http://kokua.test/**", lambda route: route.fulfill(response=route.fetch(url=url + route.request.url[17:]))
+    )
+    page.goto("http://kokua.test/")
+    page.evaluate("raiseAlert({text: 'authorize', url: 'https://auth.example/x'})")
+    expect(page.locator(".alert-paste input")).to_be_visible()

@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from starlette.applications import Starlette
-from starlette.responses import FileResponse, HTMLResponse, Response
+from starlette.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
 from starlette.routing import Route, WebSocketRoute
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 
@@ -53,6 +53,7 @@ from kokua.core.messages import derive_title
 from kokua.channels.web import WebChannel
 from kokua.config import AssistantConfig, ConfigError
 from kokua.config.store import read_text
+from kokua.mcp.auth import CallbackNotAccepted, deliver_callback
 from kokua.plugins import FrontEnd
 from kokua.startup_notice import StartupNotice, describe
 from kokua.core.agents import validated_registry
@@ -560,6 +561,17 @@ def build_app(
         # quote, or newline can get through. Anything else is served inline rather than refused.
         media_type = "application/json" if download.endswith(".json") else "text/plain; charset=utf-8"
         return FileResponse(path, media_type=media_type, filename=download, content_disposition_type="attachment")
+
+    async def oauth_callback(request):
+        # The address pasted into an authorization card, as the raw body. A request of its own because the
+        # socket is not read until `start()` returns, and `start()` is what waits for this. It never becomes
+        # a message, so the code in it reaches neither the model nor a transcript. Another site posting here
+        # gains nothing: it would need the `state` of the flow that is waiting.
+        try:
+            await deliver_callback((await request.body()).decode(errors="replace"))
+        except CallbackNotAccepted as error:
+            return PlainTextResponse(str(error), status_code=409)
+        return Response(status_code=204)
 
     async def ws_endpoint(websocket: WebSocket) -> None:
         await websocket.accept()
@@ -1171,6 +1183,7 @@ def build_app(
             Route("/attachments/{name:str}", attachment),  # documents attached to a message
             Route("/payloads/{name:str}", payload),  # oversized sub-agent tool responses
             Route("/fonts/{name:str}", static_font),  # vendored KaTeX woff2 fonts
+            Route("/oauth-callback", oauth_callback, methods=["POST"]),  # an MCP sign-in pasted back by hand
             Route("/{name:str}", static_asset),  # vendored marked / purify / katex js + css
             WebSocketRoute("/ws", ws_endpoint),
         ]

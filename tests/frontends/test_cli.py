@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import io
 from pathlib import Path
 
 import pytest
@@ -39,6 +40,9 @@ async def test_run_builds_the_assistant_and_serves_until_the_channel_closes(tmp_
         def __init__(self, **kwargs):
             self.kwargs = kwargs
 
+        def start_reading(self):
+            pass
+
         async def receive(self):
             return
             yield  # pragma: no cover -- makes this an async generator
@@ -72,6 +76,9 @@ async def test_run_constructs_the_channel_with_only_where_attachments_go(tmp_pat
         def __init__(self, **kwargs):
             captured.update(kwargs)
 
+        def start_reading(self):
+            pass
+
         async def receive(self):
             return
             yield  # pragma: no cover
@@ -102,6 +109,8 @@ async def test_run_constructs_the_channel_with_only_where_attachments_go(tmp_pat
 
 
 async def test_run_reports_an_unbuildable_model_and_exits_nonzero(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+
     async def explode(*args, **kwargs):
         raise cli_frontend.ModelClientError("no model configured")
 
@@ -130,6 +139,10 @@ class _Terminal(FakeChannel):
         super().__init__()
         self.inbox: asyncio.Queue = asyncio.Queue()
         self.at_eof = False
+        self.reading = False
+
+    def start_reading(self) -> None:
+        self.reading = True
 
     async def receive(self):
         while not self.at_eof:
@@ -397,3 +410,20 @@ async def test_a_start_cancelled_part_way_releases_what_the_assistant_opened(mon
     (assistant,) = starting
     assert assistant._closed
     assert assistant._store._db._opened is False
+
+
+async def test_the_terminal_is_read_while_the_assistant_starts(tmp_path, monkeypatch):
+    """`/authorize` answers a sign-in that `start` itself is waiting on, so reading cannot begin after it."""
+    terminal, _, _ = _terminal_session(monkeypatch)
+    reading_at_start = []
+    real_start = cli_frontend.Assistant.start
+
+    async def start(self, *args, **kwargs):
+        reading_at_start.append(terminal.reading)
+        await real_start(self, *args, **kwargs)
+
+    monkeypatch.setattr(cli_frontend.Assistant, "start", start)
+    terminal.inbox.put_nowait(None)
+    await cli_frontend.run(_config(tmp_path), args=build_arg_parser().parse_args([]))
+
+    assert reading_at_start and all(reading_at_start)

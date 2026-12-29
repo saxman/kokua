@@ -38,6 +38,7 @@ async def run(config: AssistantConfig, args: argparse.Namespace) -> None:
     print(_STARTUP_NOTICE, file=sys.stderr)
     # One channel for every assistant this loop builds, which `CLIChannel` is written to survive.
     channel = CLIChannel(attachments_path=config.attachments_path)
+    channel.start_reading()
     host = RequestHolder()
     resolve = functools.partial(resolve_config, args)
     keys = flag_keys(args)

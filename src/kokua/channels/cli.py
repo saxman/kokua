@@ -1,10 +1,10 @@
-"""Kokua's terminal channel: AIMU's ``CLIChannel`` plus the two commands a terminal needs of its own.
+"""Kokua's terminal channel: AIMU's ``CLIChannel`` plus the commands a terminal needs of its own.
 
-Only two, and that is the point of the boundary. ``/stop``, ``/diag``, and the conversation commands
+Only three, and that is the point of the boundary. ``/stop``, ``/diag``, and the conversation commands
 (``/new``, ``/conversations``, ``/switch``) are typed here but handled in ``Assistant._serve_channel``,
-because what they act on is core state a channel has no route to. What is left for this module is the
-pair that is genuinely about the terminal: making up for what it cannot draw, and offering by typing
-what the web composer offers as a control.
+because what they act on is core state a channel has no route to. What is left for this module is
+what belongs to the terminal: making up for what it cannot draw, and offering by typing what the web
+page offers as a control.
 
 The terminal can't render images, so ``/attach <path>`` stages a local image file onto the next message
 (``ChannelMessage.images``), which the model then reads. A PDF, ``.txt``, or ``.md`` path is staged as a
@@ -17,8 +17,12 @@ document instead and read into ``ChannelMessage.metadata["documents"]`` the way 
 picker. It rides ``ChannelMessage.metadata``, which is the transport-neutral seam the core reads, so
 neither channel is a special case there.
 
-The two commands stage differently on purpose. An attachment is consumed by the message it rides, since
-sending the same image again is almost never what someone meant. An effort holds until it is changed,
+``/authorize <address>`` hands back the address a browser on another machine was sent to after approving
+an MCP server, as the web page's authorization card does with a field. It is acted on as the line is read,
+not in ``receive``, because servers connect while the assistant starts and nothing receives until then.
+
+``/attach`` and ``/think`` stage differently on purpose. An attachment is consumed by the message it
+rides, since sending the same image again is almost never what someone meant. An effort holds until it is changed,
 matching the composer's picker: "think hard for a while" is the request people actually have, and a
 one-shot version would mean retyping the level on every message.
 
@@ -46,8 +50,10 @@ from aimu.models import StreamChunk, StreamingContentType
 
 from kokua import attachments
 from kokua.channels.ui import ending_line
+from kokua.mcp.auth import CallbackNotAccepted, deliver_callback
 
 _ATTACH_PREFIX = "/attach "
+_AUTHORIZE_COMMAND = "/authorize"
 _THINK_COMMAND = "/think"
 # The words `/think` takes, in the order they are offered. "default" is the one that is not a level: it
 # clears the request, leaving whatever config.toml declares in force.
@@ -91,38 +97,63 @@ def _apply_think(argument: str, current: Optional[str]) -> Optional[str]:
     return current
 
 
+async def _authorize(address: str) -> None:
+    try:
+        await deliver_callback(address)
+    except CallbackNotAccepted as error:
+        print(f"[authorize] {error}", file=sys.stderr, flush=True)
+    else:
+        print("[authorize] received", flush=True)
+
+
 class _StdinLines:
     """Lines from ``stream``, read by one daemon thread that outlives every receive loop reading them.
 
     A wait cancelled here loses nothing, since the line lands in the queue for whoever reads next, and a
     daemon thread is not joined when the process exits or execs. End of input is sticky: once the thread
     reads it, every later ``readline`` returns ``""`` at once, as a file at its end does.
+
+    An ``/authorize`` line is acted on here and never queued, so it works while nobody is reading.
     """
 
     def __init__(self, stream):
         self._stream = stream
         self._lines: asyncio.Queue[str] = asyncio.Queue()
         self._thread: Optional[threading.Thread] = None
+        self._authorizing: set[asyncio.Task] = set()
         self.at_eof = False
 
     async def readline(self) -> str:
         if self.at_eof:
             return ""
-        if self._thread is None:
-            self._thread = threading.Thread(
-                target=self._read, args=(asyncio.get_running_loop(),), name="kokua-stdin", daemon=True
-            )
-            self._thread.start()
+        self.start()
         line = await self._lines.get()
         if line == "":
             self.at_eof = True
         return line
 
+    def start(self) -> None:
+        """Begin reading, if nothing has yet. Lines queue until someone asks for them."""
+        if self._thread is None:
+            self._thread = threading.Thread(
+                target=self._read, args=(asyncio.get_running_loop(),), name="kokua-stdin", daemon=True
+            )
+            self._thread.start()
+
+    def _accept(self, line: str) -> None:
+        command, _, argument = line.strip().partition(" ")
+        if command != _AUTHORIZE_COMMAND:
+            self._lines.put_nowait(line)
+            return
+        task = asyncio.get_running_loop().create_task(_authorize(argument))
+        self._authorizing.add(task)  # the loop keeps only a weak reference to a task
+        task.add_done_callback(self._authorizing.discard)
+
     def _read(self, loop: asyncio.AbstractEventLoop) -> None:
         while True:
             line = self._stream.readline()
             try:
-                loop.call_soon_threadsafe(self._lines.put_nowait, line)
+                loop.call_soon_threadsafe(self._accept, line)
             except RuntimeError:  # the loop has closed, so nobody is left to read the line
                 return
             if line == "":
@@ -130,9 +161,11 @@ class _StdinLines:
 
 
 class CLIChannel(BaseCLIChannel):
-    """AIMU's ``CLIChannel`` with ``/attach <path>`` and ``/think <level>``, the two plain lines a
+    """AIMU's ``CLIChannel`` with ``/attach``, ``/think``, and ``/authorize``, the two plain lines a
     terminal needs to follow a turn (its number and how each tool loop ended), and each tool call shown
     as ``toolset.tool``."""
+
+    url_alert_hint = "To paste it back here, type: /authorize <address>"
 
     def __init__(self, *, attachments_path: Optional[Path] = None, **kwargs):
         super().__init__(**kwargs)
@@ -145,6 +178,10 @@ class CLIChannel(BaseCLIChannel):
         self._staged: list[str] = []
         self._staged_documents: list[Path] = []
         self._thinking: Optional[str] = None
+
+    def start_reading(self) -> None:
+        """Read stdin from now on, before any receive loop, so ``/authorize`` works during startup."""
+        self._stdin.start()
 
     @property
     def at_eof(self) -> bool:

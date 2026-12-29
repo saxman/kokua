@@ -259,3 +259,28 @@ def test_a_staged_document_is_consumed_by_the_message_it_rides(tmp_path, monkeyp
 
     assert first.metadata["documents"]
     assert "documents" not in second.metadata
+
+
+async def test_authorize_is_acted_on_before_anything_receives_and_never_becomes_a_message(monkeypatch, capsys):
+    """The address holds an authorization code, so it must not reach the model, and a server connecting at
+    startup needs it before the assistant has a receive loop."""
+    delivered = asyncio.Queue()
+    monkeypatch.setattr("kokua.channels.cli.deliver_callback", delivered.put)
+    monkeypatch.setattr(
+        "sys.stdin", io.StringIO("first\n/authorize http://localhost/callback?code=c&state=s\nsecond\n")
+    )
+    channel = CLIChannel()
+
+    channel.start_reading()
+
+    assert await asyncio.wait_for(delivered.get(), 5) == "http://localhost/callback?code=c&state=s"
+    assert [message.text async for message in channel.receive()] == ["first", "second"]
+    assert "[authorize] received" in capsys.readouterr().out
+
+
+async def test_authorize_says_why_an_address_was_refused(monkeypatch, capsys):
+    monkeypatch.setattr("sys.stdin", io.StringIO("/authorize nonsense\n"))
+
+    assert [message async for message in CLIChannel().receive()] == []
+    await asyncio.sleep(0)
+    assert "[authorize] That is not the address" in capsys.readouterr().err

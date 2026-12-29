@@ -762,3 +762,13 @@ async def test_a_background_result_is_a_frame_where_offered_and_a_line_everywher
 
     assert plain.sent == ['Background task "r" failed.']
     assert (rich.sent, rich.markers) == ([], [("c1", "[...]", "r", "t")])
+
+
+async def test_an_alert_with_a_url_prints_the_channels_own_way_to_answer_it():
+    channel = BareChannel()
+    channel.url_alert_hint = "type: /authorize <address>"
+
+    await ChannelUI(channel).alert("Authorize access.", url="https://example.test/auth")
+    await ChannelUI(channel).alert("A task finished.")
+
+    assert channel.sent == ["Authorize access.\ntype: /authorize <address>", "A task finished."]

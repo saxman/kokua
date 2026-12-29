@@ -185,7 +185,7 @@ cost them their data."""
 
 # [mcp]
 # oauth_callback_host = "localhost"
-# oauth_callback_port = 8765   # pin it, and forward it, when your browser is not on Kokua's machine
+# oauth_callback_port = 8765   # pin and forward it to skip pasting the address back from another machine
 
 [paths]
 # data_dir = "/path/to/kokua-data"   # default $KOKUA_HOME/data

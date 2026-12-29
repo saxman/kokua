@@ -146,11 +146,29 @@ where it used to arrive with no server name attached to say which connection it 
 The OAuth handshake ends with the provider redirecting *your browser* to a callback address that Kokua
 is listening on, and by default that address is `http://localhost:<random port>/callback`. When the
 browser and Kokua are on the same machine this is invisible and correct. When they are not, `localhost`
-is your own computer, the approved code is delivered there, nothing is listening, and Kokua's own
-listener waits five minutes before failing. Nothing about the failure points at the cause, which is why
-the authorization message names the callback address.
+is your own computer, nothing is listening there, and the page fails to load.
 
-Fix it by pinning the callback to a port you can reach, in `[mcp]`:
+That is expected, and the address of that page is all Kokua needs:
+
+1. Follow the authorization link and approve.
+2. When the browser lands on a page that will not load, copy its whole address. It looks like
+   `http://localhost:8765/callback?code=...&state=...`.
+3. Within five minutes of the link appearing, give it back to Kokua. In the web UI, paste it into the
+   field on the authorization card and press **Finish**. In the terminal, type `/authorize <address>`.
+
+Use the field or the command, not a chat message: the address holds a one-time authorization code, and
+these two routes keep it away from the model and out of the saved conversation. Kokua accepts only an
+address belonging to the sign-in it is waiting for, and tokens are saved, so you do this again only when
+a service needs a new approval.
+
+The web UI opens the field for you when you reach Kokua at anything but `localhost`, and keeps it behind
+"Page didn't load after approving?" otherwise. It is always there, because an SSH tunnel to the web UI
+makes a remote Kokua look local. Some terminals cut off a pasted line at about 1,000 characters; if an
+address longer than that is refused, use the web UI or a tunnel.
+
+#### Making the redirect arrive by itself
+
+To skip the pasting, pin the callback to a port you can reach, in `[mcp]`:
 
 ```toml
 [mcp]
@@ -205,8 +223,8 @@ oauth_callback_port = 8767
 ```
 
 Forward the new port instead if you tunnel. A provider that rejects the new redirect URI is holding the
-client registration made under the old port. Delete that server's file from the `client_info` folder
-under `$KOKUA_HOME/data/mcp-oauth` (its name spells out the server's URL), and Kokua registers again on
+client registration made under the old port. Delete that server's file from the
+`S_mcp_oauth_client_info-...` folder under `$KOKUA_HOME/data/mcp-oauth` (its name spells out the server's URL), and Kokua registers again on
 the next connect.
 
 ## Add one mid-conversation

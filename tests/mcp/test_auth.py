@@ -1,5 +1,6 @@
 """Unit tests for ChatOAuth: it posts the authorization link into the chat channel."""
 
+import asyncio
 import errno
 import socket
 from pathlib import Path
@@ -8,7 +9,14 @@ import pytest
 from fastmcp.client.auth.oauth import OAuth
 
 from kokua.mcp import auth
-from kokua.mcp.auth import CallbackUnavailable, ChatOAuth, OAuthSettings, build_chat_oauth
+from kokua.mcp.auth import (
+    CallbackNotAccepted,
+    CallbackUnavailable,
+    ChatOAuth,
+    OAuthSettings,
+    build_chat_oauth,
+    deliver_callback,
+)
 
 
 async def _ignore_retire(group: str) -> None: ...
@@ -386,3 +394,74 @@ async def test_a_failed_preflight_retires_the_card_it_just_raised(tmp_path: Path
 
     assert [event[0] for event in alerts.events] == ["raised", "retired"]
     assert alerts.events[-1] == ("retired", GROUP)
+
+
+# --- an address pasted back when the browser could not reach the callback --------------------------
+
+
+@pytest.fixture
+def free_port():
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+async def _waiting_flow(tmp_path: Path, port: int, state: str = "expected"):
+    """A flow whose link is posted and whose real FastMCP callback server is accepting connections."""
+    alerts = _Alerts()
+    provider = alerts.build(tmp_path, callback_host="127.0.0.1", callback_port=port)
+    await provider.redirect_handler(f"https://auth.svc/authorize?state={state}")
+    flow = asyncio.create_task(provider.callback_handler())
+    for _ in range(200):
+        try:
+            _, writer = await asyncio.open_connection("127.0.0.1", port)
+        except OSError:
+            await asyncio.sleep(0.02)
+        else:
+            writer.close()
+            return alerts, flow
+    flow.cancel()
+    raise AssertionError("the callback server never started")
+
+
+async def test_a_pasted_callback_completes_the_waiting_flow(tmp_path: Path, quiet_browser, free_port):
+    """The pasted host is ignored, so what completes the flow is Kokua's own listener and nothing the
+    address could point at. The code survives characters that need escaping."""
+    alerts, flow = await _waiting_flow(tmp_path, free_port)
+
+    await deliver_callback("  http://elsewhere.invalid:1/callback?code=a%2Fb%2Bc&state=expected\n")
+
+    assert await asyncio.wait_for(flow, 5) == ("a/b+c", "expected")
+    assert alerts.events[-1] == ("retired", GROUP)
+    with pytest.raises(CallbackNotAccepted, match="No sign-in is waiting"):
+        await deliver_callback("http://localhost/callback?code=again&state=expected")
+
+
+async def test_a_pasted_address_that_does_not_fit_leaves_the_flow_waiting(tmp_path: Path, quiet_browser, free_port):
+    """FastMCP ends the flow on the first request it gets, even a bad one, so a wrong paste (another
+    attempt's address, the authorization link itself) has to be refused before it reaches the listener."""
+    _, flow = await _waiting_flow(tmp_path, free_port)
+
+    for pasted, reason in [
+        ("http://localhost/callback?code=c&state=another", "No sign-in is waiting"),
+        ("https://auth.svc/authorize?state=expected", "not the address"),
+        ("http://localhost/callback?code=c", "not the address"),
+        ("http://[broken?code=c&state=expected", "not the address"),
+        ("", "not the address"),
+    ]:
+        with pytest.raises(CallbackNotAccepted, match=reason):
+            await deliver_callback(pasted)
+    assert not flow.done()
+
+    await deliver_callback("http://localhost/callback?code=c&state=expected")
+    assert await asyncio.wait_for(flow, 5) == ("c", "expected")
+
+
+async def test_a_pasted_refusal_ends_the_flow_with_its_reason(tmp_path: Path, quiet_browser, free_port):
+    alerts, flow = await _waiting_flow(tmp_path, free_port)
+
+    await deliver_callback("http://localhost/callback?error=access_denied&state=expected")
+
+    with pytest.raises(ExceptionGroup):
+        await asyncio.wait_for(flow, 5)
+    assert "Access was denied" in alerts.events[-1][1]

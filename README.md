@@ -66,6 +66,7 @@ In a conversation:
 - `/stop`: cancel a streaming reply and keep the partial turn.
 - `/plan <task>`: draft a plan before acting on it.
 - `/think <level>`: set the reasoning effort for the messages that follow.
+- `/authorize <address>`: finish connecting an MCP server when the page you were sent to after approving did not load. The web UI has a field for this on the authorization card.
 - `/diag`: report the running turn, the turn gate, and a stuck turn's stack. It answers even when a turn hangs.
 - `/reload`, `/restart`: apply a `config.toml` edit without a shell, once running turns finish. A reload rebuilds the assistant in place; a restart replaces the process, for the five keys a reload cannot apply. [Reload and restart](https://saxman.info/kokua/explanation/lifecycle/) says what each waits for.
 

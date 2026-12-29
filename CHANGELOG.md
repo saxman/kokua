@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Connecting an MCP server from another machine no longer needs an SSH tunnel.** After you approve, the provider sends
+  your browser to `localhost`, which is the wrong machine when Kokua runs elsewhere, and the page does not load. Copy
+  that page's address and paste it into the authorization card, or type `/authorize <address>` in the terminal. It
+  works while Kokua is still starting, and the address never reaches the model or the saved conversation. A forwarded
+  `[mcp].oauth_callback_port` still works
+  ([Add an MCP service](https://saxman.info/kokua/how-to/add-mcp-services/#authorizing-when-kokua-runs-on-another-machine)).
 - **A reply cut off at the output limit now says so.** A reply that ran into `max_tokens` partway was recorded as
   `answered`, like a complete one. Its ending line now adds `; the reply was cut off at the output limit`, in the
   terminal, the web UI (which also tints the round's ⓘ button), and the export, for the assistant and for each

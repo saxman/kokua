@@ -1744,6 +1744,17 @@ when it cannot; that leaves only a narrow window between its check and FastMCP's
 `callback_handler` turns a `SystemExit` there into the same error. Either way one server fails to
 connect and the process carries on.
 
+A redirect that lands on the wrong machine can also be handed back by the user. The page fails to load,
+but its address holds the code and `state`, and `deliver_callback` checks that `state` against the flows
+waiting and replays the query to Kokua's own listener, so both routes finish the same way. It ignores the
+pasted host, and refuses a bad address before the listener sees it, since FastMCP ends a flow on the first
+request it gets. Each front end takes the address outside its message path, for two reasons: it holds a
+credential, which must not reach the model or a transcript, and servers connect inside `Assistant.start`,
+when neither front end is reading messages yet. So the page posts it to `/oauth-callback` instead of
+sending it on the socket, and the terminal acts on `/authorize` in its stdin reader, which starts before
+the assistant does. The page's address decides only whether the card's paste field starts open: Kokua
+cannot tell whether a browser is local, since a tunnelled one looks it.
+
 ## Workflows
 
 A workflow is a named turn strategy carried by a `Toolset` (its `workflow` field): declaring that
@@ -2128,7 +2139,7 @@ naming the conversation in words; `conversation_id`, `url`, and `group` are addi
 can draw a control turns into one.
 
 The card is a pointer, never a decision. Open switches to the conversation the alert names; Authorize
-is an anchor. Approving a tool call from a card was considered and rejected: the card cannot hold
+is an anchor, with a field beside it for the address the browser was sent to. Approving a tool call from a card was considered and rejected: the card cannot hold
 `execute_python`'s body or `add_skill_script`'s script, and a truncated argument blob beside an Allow
 button trains the user to approve unread, which is the one thing the gate exists to prevent.
 

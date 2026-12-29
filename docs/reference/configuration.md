@@ -1242,12 +1242,12 @@ oauth_callback_port = 8765
 ```
 
 The defaults assume the browser runs on the same machine as Kokua. If it does not, the provider sends
-your approval to *your* loopback, Kokua never receives it, and the connection fails only when the flow
-times out. Pin the port and forward it (`ssh -L 8765:localhost:8765 kokua-host`), or set the host to
+your approval to *your* loopback, where the page does not load. You can paste that page's address back to
+Kokua, which needs no setting here. To have the redirect arrive by itself, pin the port and forward it (`ssh -L 8765:localhost:8765 kokua-host`), or set the host to
 Kokua's own name if your provider accepts a non-loopback redirect URI. Pinning the port also protects a
 re-authorization in a later session, since the client registration is cached across restarts while a
 random port is not. [Add an MCP service](../how-to/add-mcp-services.md#authorizing-when-kokua-runs-on-another-machine)
-covers both setups.
+covers all three.
 
 A pinned port that another program already holds is refused before the authorization link is posted:
 Kokua posts the reason in place of the link and skips that server for the session. See
