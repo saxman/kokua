@@ -20,6 +20,7 @@ from .servers import (
     reconnect_mcp_servers,
     remove_server,
 )
+from .startup import ServerConnector, ServerState, ServerStatus
 
 __all__ = [
     "ServerConnection",
@@ -36,6 +37,9 @@ __all__ = [
     "add_server",
     "remove_server",
     "reconnect_mcp_servers",
+    "ServerConnector",
+    "ServerState",
+    "ServerStatus",
     "OAuthSettings",
     "build_chat_oauth",
 ]

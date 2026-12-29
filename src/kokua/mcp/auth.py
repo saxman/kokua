@@ -197,6 +197,11 @@ def _bind_error(host: str, port: int) -> Optional[OSError]:
     return None
 
 
+def alert_group(url: str) -> str:
+    """The group every alert about connecting ``url`` carries, so a server has one card at a time."""
+    return f"mcp-auth:{url}"
+
+
 class ChatOAuth(OAuth):
     """OAuth provider that also posts the authorization link into the chat channel.
 
@@ -212,7 +217,7 @@ class ChatOAuth(OAuth):
         self._notify = notify
         self._retire_alert = retire_alert
         self._mcp_url = mcp_url
-        self._alert_group = f"mcp-auth:{mcp_url}"
+        self._alert_group = alert_group(mcp_url)
         self._state: Optional[str] = None  # of the link last posted, which its callback must carry back
 
     @property
@@ -298,7 +303,7 @@ class ChatOAuth(OAuth):
             # (shutdown, a stopped turn), with no reason worth telling the user and no time to tell it.
             if isinstance(group, ExceptionGroup):
                 await self._notify(
-                    f"Authorization for {self._mcp_url} did not complete: {_innermost(group)}",
+                    f"Authorization for {self._mcp_url} did not complete: {innermost(group)}",
                     group=self._alert_group,
                 )
             raise
@@ -308,10 +313,10 @@ class ChatOAuth(OAuth):
         return result
 
 
-def _innermost(group: BaseExceptionGroup) -> BaseException:
+def innermost(group: BaseExceptionGroup) -> BaseException:
     """The first exception a (possibly nested) group wraps, which is the one worth telling the user."""
     first = group.exceptions[0]
-    return _innermost(first) if isinstance(first, BaseExceptionGroup) else first
+    return innermost(first) if isinstance(first, BaseExceptionGroup) else first
 
 
 def build_chat_oauth(url: str, *, notify: Notify, retire_alert: RetireAlert, oauth: OAuthSettings) -> ChatOAuth:

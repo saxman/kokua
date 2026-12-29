@@ -211,7 +211,7 @@ def _resolve_server_env(server: MCPServerConfig) -> dict[str, str]:
     """The values of the variables a command server's ``env`` names, read from Kokua's own environment.
 
     An unset variable is logged and left out rather than failing the server, the same tolerance
-    ``_resolve_server_token`` gives a missing token. The MCP SDK lays this over its own minimal default
+    ``resolve_server_token`` gives a missing token. The MCP SDK lays this over its own minimal default
     environment, so the child still gets ``HOME``, ``PATH``, and the like.
     """
     values = {}
@@ -400,7 +400,7 @@ async def remove_server(
     return ServerRemoved(url=url, freed_tool_names=freed)
 
 
-def _resolve_server_token(server: MCPServerConfig) -> Optional[str]:
+def resolve_server_token(server: MCPServerConfig) -> Optional[str]:
     """Read a startup server's bearer token from its ``token_env`` environment variable.
 
     Returns ``None`` when no ``token_env`` is configured. If one is configured but the variable is
@@ -463,7 +463,7 @@ async def reconnect_mcp_servers(
                 return await connect_command(server), "stdio"
             return await connect_mcp(
                 server.url,
-                bearer_token=_resolve_server_token(server),
+                bearer_token=resolve_server_token(server),
                 notify=notify,
                 retire_alert=retire_alert,
                 oauth=oauth,
