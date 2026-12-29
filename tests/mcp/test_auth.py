@@ -9,6 +9,7 @@ import pytest
 from fastmcp.client.auth.oauth import OAuth
 
 from kokua.mcp import auth
+from tests.fakes import code_and_state
 from kokua.mcp.auth import (
     CallbackNotAccepted,
     CallbackUnavailable,
@@ -431,7 +432,7 @@ async def test_a_pasted_callback_completes_the_waiting_flow(tmp_path: Path, quie
 
     await deliver_callback("  http://elsewhere.invalid:1/callback?code=a%2Fb%2Bc&state=expected\n")
 
-    assert await asyncio.wait_for(flow, 5) == ("a/b+c", "expected")
+    assert code_and_state(await asyncio.wait_for(flow, 5)) == ("a/b+c", "expected")
     assert alerts.events[-1] == ("retired", GROUP)
     with pytest.raises(CallbackNotAccepted, match="No sign-in is waiting"):
         await deliver_callback("http://localhost/callback?code=again&state=expected")
@@ -454,7 +455,7 @@ async def test_a_pasted_address_that_does_not_fit_leaves_the_flow_waiting(tmp_pa
     assert not flow.done()
 
     await deliver_callback("http://localhost/callback?code=c&state=expected")
-    assert await asyncio.wait_for(flow, 5) == ("c", "expected")
+    assert code_and_state(await asyncio.wait_for(flow, 5)) == ("c", "expected")
 
 
 async def test_a_pasted_refusal_ends_the_flow_with_its_reason(tmp_path: Path, quiet_browser, free_port):

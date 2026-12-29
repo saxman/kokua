@@ -240,6 +240,11 @@ def worker_reach(spec: dict) -> set[str]:
     return names
 
 
+def code_and_state(result) -> tuple[str, str | None]:
+    """An OAuth callback's result, which newer MCP SDKs return as an object and older ones as a tuple."""
+    return tuple(result) if isinstance(result, tuple) else (result.code, result.state)
+
+
 def idle_connector(config, connections: list):
     """A ServerConnector for ``config`` that connects nothing, for a test that sets each server's status."""
     from kokua.mcp.auth import OAuthSettings

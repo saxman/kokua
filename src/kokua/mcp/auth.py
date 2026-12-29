@@ -33,7 +33,7 @@ import http.client
 import socket
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional, Protocol
+from typing import Any, Optional, Protocol
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from fastmcp.client.auth.oauth import OAuth
@@ -287,8 +287,10 @@ class ChatOAuth(OAuth):
             await self._retire_alert(self._alert_group)
             raise
 
-    async def callback_handler(self) -> tuple[str, Optional[str]]:
+    async def callback_handler(self) -> Any:
         """Run FastMCP's callback server, then retire the authorization card or say why it failed.
+
+        Its result is handed back untouched, since its type differs between MCP SDK versions.
 
         The callback arriving is where the user's part ends, so the card goes then rather than after
         the token exchange that follows. That exchange can still fail, and is reported where any

@@ -33,6 +33,7 @@ expect = sync_api.expect
 
 from aimu.models import StreamChunk, StreamingContentType  # noqa: E402
 from tests.channels import example_agents, shipped_default_confirm  # noqa: E402
+from tests.fakes import code_and_state  # noqa: E402
 from tests.helpers import MockAsyncModelClient  # noqa: E402
 
 from kokua.config.schema import AgentConfig, AssistantConfig, MCPServerConfig  # noqa: E402
@@ -4351,7 +4352,7 @@ def test_a_pasted_callback_finishes_a_sign_in_posted_at_startup(page, monkeypatc
         settings = OAuthSettings(tmp_path / "oauth", callback_host="127.0.0.1", callback_port=_free_port())
         provider = build_chat_oauth(url, notify=notify, retire_alert=retire_alert, oauth=settings)
         await provider.redirect_handler("https://auth.example/authorize?state=expected")
-        codes.append(await provider.callback_handler())
+        codes.append(code_and_state(await provider.callback_handler()))
         return _FakeMCPClient(), "oauth"
 
     monkeypatch.setattr(OAuth, "redirect_handler", no_browser)
