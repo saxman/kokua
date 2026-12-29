@@ -50,6 +50,7 @@ if TYPE_CHECKING:
     # Under TYPE_CHECKING for the cycle `conversation_book` describes: kokua.core imports this module.
     from kokua.core.approval import UnattendedReach
     from kokua.core.lifecycle import Answer
+    from kokua.mcp.startup import ServerConnector
     from kokua.scheduling.history import FiringResult
 
 
@@ -153,6 +154,8 @@ class LiveState:
     retire_alert: Optional[Callable] = None
     oauth: Optional[OAuthSettings] = None
     connections: list = field(default_factory=list)
+    # What each configured MCP server is doing, connected or not. Unset on a LiveState built on its own.
+    servers: Optional[ServerConnector] = None
     for_each_agent: Optional[Callable[[Callable], None]] = None
     reapply_config: Optional[Callable] = None
     scheduler: Optional[Scheduler] = None

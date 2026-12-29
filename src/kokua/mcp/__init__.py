@@ -17,7 +17,6 @@ from .servers import (
     connect_command,
     connect_mcp,
     connection_for,
-    reconnect_mcp_servers,
     remove_server,
 )
 from .startup import ServerConnector, ServerState, ServerStatus
@@ -36,7 +35,6 @@ __all__ = [
     "attach_server",
     "add_server",
     "remove_server",
-    "reconnect_mcp_servers",
     "ServerConnector",
     "ServerState",
     "ServerStatus",

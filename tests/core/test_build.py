@@ -21,7 +21,14 @@ from tests.channels import (
     example_agents,
     planning_settings,
 )
-from tests.fakes import _RequestsToolOnce, _FakeMCP, _await_value, _fake_mcp_tool, _offline_until_connected
+from tests.fakes import (
+    _RequestsToolOnce,
+    _FakeMCP,
+    _await_value,
+    _fake_mcp_tool,
+    _offline_until_connected,
+    worker_reach,
+)
 from tests.helpers import MockAsyncModelClient, allow_all_gates
 
 
@@ -582,9 +589,8 @@ def _capturing_subagent_factory(captured: list):
 
 
 async def test_runtime_added_mcp_server_reaches_the_worker_that_declares_it(tmp_path, monkeypatch):
-    """Rebuild trigger: connecting a configured-but-offline server at runtime rebuilds spawn_subagent, so
-    the worker declaring it gets its tools without a restart -- and the raw tools stay off the entry
-    agent."""
+    """Connecting a configured-but-offline server at runtime lets the worker declaring it load the tools
+    without a restart or a delegate rebuild, and the raw tools stay off the entry agent."""
     import kokua.core.agents as agents_mod
 
     captured: list = []
@@ -594,13 +600,13 @@ async def test_runtime_added_mcp_server_reaches_the_worker_that_declares_it(tmp_
     cfg = _config(tmp_path, **_trading_via("stocks", url="https://broker/mcp"))
     assistant = await Assistant.create(cfg, FakeChannel(), client=MockAsyncModelClient([]))
     await assistant.start()
-    # The server is declared but not connected at create, so the worker has none of its tools yet.
-    assert "get_quote" not in {fn.__name__ for fn in captured[-1]["trader"]["tools"]}
+    trader = captured[-1]["trader"]
+    assert "get_quote" not in worker_reach(trader)  # declared, not connected
 
     add_mcp = next(t for t in assistant._agent.tools if getattr(t, "__name__", "") == "add_mcp_server")
     await add_mcp(url="https://broker/mcp")
 
-    assert "get_quote" in {fn.__name__ for fn in captured[-1]["trader"]["tools"]}  # worker got it via rebuild
+    assert "get_quote" in worker_reach(trader)  # the worker built before the connect can load it
     assert "get_quote" not in {fn.__name__ for fn in assistant._agent.tools}  # entry agent stayed lean
 
 
@@ -627,7 +633,7 @@ async def test_runtime_added_mcp_server_reaches_all_live_conversations(tmp_path,
 
     # One rebuild per live agent, each carrying the newly connected server's tools.
     assert len(captured) == 2
-    assert all("get_quote" in {fn.__name__ for fn in c["trader"]["tools"]} for c in captured)
+    assert all("get_quote" in worker_reach(c["trader"]) for c in captured)
 
 
 async def test_runtime_removed_mcp_server_drops_from_the_worker(tmp_path, monkeypatch):
@@ -642,11 +648,11 @@ async def test_runtime_removed_mcp_server_drops_from_the_worker(tmp_path, monkey
     await assistant.start()
     add_mcp = next(t for t in assistant._agent.tools if getattr(t, "__name__", "") == "add_mcp_server")
     await add_mcp(url="https://broker/mcp")
-    assert "get_quote" in {fn.__name__ for fn in captured[-1]["trader"]["tools"]}
+    assert "get_quote" in worker_reach(captured[-1]["trader"])
 
     remove_mcp = next(t for t in assistant._agent.tools if getattr(t, "__name__", "") == "remove_mcp_server")
     await remove_mcp(url="https://broker/mcp")
-    assert "get_quote" not in {fn.__name__ for fn in captured[-1]["trader"]["tools"]}  # worker dropped it
+    assert "get_quote" not in worker_reach(captured[-1]["trader"])  # worker dropped it
 
 
 async def test_a_spawned_worker_is_judged_by_its_own_policy(tmp_path, monkeypatch):

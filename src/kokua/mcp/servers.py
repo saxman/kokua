@@ -25,7 +25,7 @@ from typing import Any, Callable, Collection, Iterable, Optional
 
 from aimu import aio
 
-from kokua.config import AssistantConfig, MCPServerConfig
+from kokua.config import MCPServerConfig
 from kokua.config import store as config_store
 from kokua.mcp.auth import Notify, OAuthSettings, RetireAlert, build_chat_oauth
 
@@ -90,10 +90,9 @@ ForEachAgent = Callable[[Callable[[Any], None]], None]
 # `ChatOAuth`'s callback listener binds one port (`OAuthSettings.callback_port`, pinned deliberately so
 # a later process's re-auth presents the same registered redirect_uri it did before), and a socket can
 # only be bound once. Two servers each running an interactive OAuth flow at the same time would both
-# try to bind it; the second bind fails, and since `reconnect_mcp_servers` treats a connect failure as
-# "this server is unreachable", a port collision that has nothing to do with either server's
-# reachability would be reported as exactly that. Reconnecting servers concurrently is what makes this
-# reachable at all: it was never possible while they connected one at a time. The lock costs the overlap
+# try to bind it; the second bind fails, and since a connect failure at startup is read as "this server
+# is unreachable", a port collision that has nothing to do with either server's
+# reachability would be reported as exactly that. The lock costs the overlap
 # between two OAuth servers specifically, which is the truth about a port that cannot be shared; a
 # bearer-token connect and an unauthenticated probe never touch it, so they still overlap fully, and the
 # common shape of one bearer server plus one OAuth server keeps essentially the whole benefit.
@@ -104,8 +103,7 @@ ForEachAgent = Callable[[Callable[[Any], None]], None]
 # connect it is about to hold the lock for. When the call this holds the lock for really is interactive,
 # the wait is not network time: it is however long the person takes to open the link and approve it, so
 # a second OAuth server's own authorization link is not even posted until the first server's flow
-# completes, and nothing bounds that wait. That is not a regression, since connecting servers one at a
-# time had the identical property; concurrency is what makes it visible as an overlap being given up.
+# completes, and nothing bounds that wait. A posted link does not hold up startup: see ``kokua.mcp.startup``.
 _OAUTH_CONNECT_LOCK = asyncio.Lock()
 
 
@@ -418,112 +416,3 @@ def resolve_server_token(server: MCPServerConfig) -> Optional[str]:
         )
         return None
     return token
-
-
-async def reconnect_mcp_servers(
-    for_each_agent: ForEachAgent,
-    connections: list,
-    config: AssistantConfig,
-    *,
-    notify: Notify,
-    retire_alert: RetireAlert,
-    oauth: OAuthSettings,
-) -> None:
-    """Reconnect MCP servers at boot so their tools are available without re-adding them.
-
-    All servers now live in config.toml ``[[mcp.server]]`` (both hand-authored bearer-token servers and
-    runtime-added ones the tool recorded there), so this is a single pass over ``config.mcp_servers``.
-    Servers connect concurrently and attach in declaration order, so a boot pays the slowest handshake
-    rather than their sum while ``connections`` stays in config.toml's order. A connect failure logs
-    and continues so one unreachable server can't stop the assistant from starting.
-    Each connection is recorded in ``connections``, so an agent naming it resolves against it when built,
-    including conversations built later. Boot deliberately connects before the first agent is built, which
-    is what lets a config-declared server reach an agent's own tool list at all rather than only its next
-    spawned sub-agent, and which is also why ``for_each_agent`` fans out to nothing here: no agent is live
-    yet. It is taken anyway so this shares one signature with the runtime add, where the fan-out matters.
-
-    Each success logs the tools the server contributed, because nothing else in the process will: see the
-    comment on that line.
-    """
-
-    def failed(source: str) -> None:
-        """One message for both halves of a per-server failure, the connect and the tool fetch: from
-        the user's side they are the same event, this server is not available this run."""
-        logger.warning("Could not connect MCP server %s; continuing without it.", source, exc_info=True)
-
-    async def connect_one(server: MCPServerConfig):
-        """Connect one server, or return None having logged why.
-
-        Swallowing only ``Exception`` keeps the per-server tolerance this has always had while letting
-        a cancellation through: a connection torn down mid-boot must cancel the rest rather than be
-        recorded as an unreachable endpoint.
-        """
-        try:
-            if server.command is not None:
-                return await connect_command(server), "stdio"
-            return await connect_mcp(
-                server.url,
-                bearer_token=resolve_server_token(server),
-                notify=notify,
-                retire_alert=retire_alert,
-                oauth=oauth,
-            )
-        except Exception:
-            failed(server.source)
-            return None
-
-    # Connected concurrently, attached in declaration order. The handshakes overlap, which is most of
-    # what a boot with two remote servers spends its time on, while `connections` still ends up in
-    # config.toml's order, so which server wins a duplicate tool name at build time does not depend on
-    # which endpoint answered first.
-    #
-    # A client that connected but was never attached is closed in the `finally`, which matters most for a
-    # command server: its child process would otherwise outlive a startup that was cancelled (a page
-    # reloaded mid-boot) or whose tool fetch failed, with nothing left holding it.
-    tasks = [asyncio.ensure_future(connect_one(server)) for server in config.mcp_servers]
-    attached: list = []
-    try:
-        await asyncio.gather(*tasks)
-        for server, task in zip(config.mcp_servers, tasks):
-            result = task.result()
-            if result is None:
-                continue
-            client, mode = result
-            try:
-                added = await attach_server(connections, server.url, client, mode, name=server.name)
-            except Exception:
-                failed(server.source)
-                continue
-            attached.append(client)
-            _log_connected(server, mode, added)
-    finally:
-        for task in tasks:
-            if not task.done():
-                task.cancel()
-            elif not task.cancelled() and task.result() is not None and task.result()[0] not in attached:
-                await _close_quietly(task.result()[0])
-
-
-async def _close_quietly(client: Any) -> None:
-    """Close a client nothing will use, logging rather than raising: it runs on a path already failing."""
-    try:
-        await client.aclose()
-    except Exception:
-        logger.debug("Error closing an unattached MCP client", exc_info=True)
-
-
-def _log_connected(server: MCPServerConfig, mode: str, added: list[str]) -> None:
-    """Log a startup server's tool names, not just their count.
-
-    A server's tool list is the one part of an agent's capability this repository cannot show you: it is
-    not in config.toml, not in `--list-toolsets` (which runs before any connection), and no tool reports
-    it, since `add_mcp_server` announces its own tools only on a runtime add. Without this line, an agent
-    that answered from its own knowledge instead of calling a server's tool leaves no way to tell whether
-    the tool it needed was missing or merely unused.
-    """
-    logger.info(
-        "MCP server %s connected (%s): %s",
-        server.source,
-        mode,
-        ", ".join(added) if added else "no tools",
-    )

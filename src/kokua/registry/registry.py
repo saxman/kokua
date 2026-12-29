@@ -268,13 +268,7 @@ def with_parts(registry: ToolsetRegistry, config: "AssistantConfig") -> ToolsetR
 
 
 def with_on_demand(registry: ToolsetRegistry, names: Iterable[str]) -> ToolsetRegistry:
-    """``registry`` with ``names`` deferred for every agent, in addition to any it already marks.
-
-    For an MCP server that is ``resident`` but not connected when the first agent is built: loading it on
-    demand is what lets it, and any approval entry naming it, arrive late. Held here and not in the config
-    because every reader of residency already takes a registry, and the web front end builds each
-    connection's assistant on one shared config.
-    """
+    """``registry`` with ``names`` deferred too. Not a config change: assistants can share one config."""
     return ToolsetRegistry(registry, registry.providers, registry.parts, registry.on_demand | set(names))
 
 

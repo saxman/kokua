@@ -11,12 +11,11 @@ import asyncio
 
 import pytest
 
-from kokua.config import ConfigError, MCPServerConfig
+from kokua.config import AssistantConfig, ConfigError, MCPServerConfig
+from kokua.config.schema import AgentConfig
 from kokua.core.assistant import Assistant
 from tests.channels import FakeChannel, example_agents, planning_settings
 from tests.helpers import MockAsyncModelClient
-
-from kokua.config import AssistantConfig
 
 
 def _config(tmp_path, **overrides) -> AssistantConfig:
@@ -78,6 +77,7 @@ async def test_start_connects_the_configured_servers(tmp_path, monkeypatch):
 
     assistant = await Assistant.create(cfg, FakeChannel(), client=MockAsyncModelClient([]))
     await assistant.start()
+    await assistant._state.servers.wait_until_settled()
 
     assert [c.url for c in assistant._mcp_servers] == ["https://svc/mcp"]
 
@@ -99,6 +99,7 @@ async def test_start_twice_connects_once(tmp_path, monkeypatch):
     assistant = await Assistant.create(cfg, FakeChannel(), client=MockAsyncModelClient([]))
     await assistant.start()
     await assistant.start()
+    await assistant._state.servers.wait_until_settled()
 
     assert calls == ["https://svc/mcp"]
     assert len(assistant._mcp_servers) == 1
@@ -107,11 +108,9 @@ async def test_start_twice_connects_once(tmp_path, monkeypatch):
 async def test_a_failed_start_does_not_retry(tmp_path, monkeypatch):
     """`_started` is set before the body runs, so a failed start is terminal rather than retryable.
 
-    A bad `confirm_tools` entry is a config mistake the user has to fix, not a transient worth retrying:
-    `validate_confirm_tools` runs after the MCP reconnect, so the connect has already happened by the
-    time the error is raised. If a second `start()` retried, it would reach `reconnect_mcp_servers`
-    again and append the same server to `_mcp_servers` a second time, since a fresh connection is not
-    deduplicated against one already in the list.
+    A bad approval entry is a config mistake the user has to fix, not a transient worth retrying. The
+    servers have begun connecting by the time it is raised, so a second `start()` that retried would
+    connect each of them twice.
     """
     from kokua.mcp import servers
 
@@ -132,9 +131,8 @@ async def test_a_failed_start_does_not_retry(tmp_path, monkeypatch):
     with pytest.raises(ConfigError):
         await assistant.start()
 
-    assert calls == ["https://svc/mcp"]  # the connect already happened before the gate check failed
-
     await assistant.start()  # does not raise again, and does not retry the connect
+    await assistant._state.servers.wait_until_settled()
 
     assert calls == ["https://svc/mcp"]
     assert len(assistant._mcp_servers) == 1
@@ -236,7 +234,7 @@ def test_building_an_hf_embedding_client_imports_neither_torch_nor_sentence_tran
 
 
 async def test_start_reports_connecting_with_server_names_then_building(tmp_path, monkeypatch):
-    """What a front end shows while startup waits: first the remote handshakes, then the tool build."""
+    """What a front end shows while startup waits: first the servers the agent would hold, then the tool build."""
     from kokua.core.assistant import StartupStep
     from kokua.mcp import servers
 
@@ -246,6 +244,9 @@ async def test_start_reports_connecting_with_server_names_then_building(tmp_path
     monkeypatch.setattr(servers, "connect_mcp", fake_connect)
     cfg = _config(
         tmp_path,
+        agents={"assistant": AgentConfig(available=["github", "stocks"])},
+        default_confirm=[],
+        default_review=[],
         mcp_servers=[
             MCPServerConfig(url="https://one/mcp", name="github"),
             MCPServerConfig(url="https://two/mcp", name="stocks"),
@@ -286,3 +287,220 @@ async def test_a_progress_callback_that_raises_does_not_stop_start(tmp_path):
     await assistant.start(progress=progress)
 
     assert assistant._registry.live_agents() != []
+
+
+# --- starting without waiting for every server ----------------------------------------------------
+
+
+_REMOTE = MCPServerConfig(url="https://svc/mcp", name="remote")
+
+
+def _server_config(tmp_path, *, resident: bool, **overrides) -> AssistantConfig:
+    """One agent that may use the server `remote`, holding it from its first turn or loading it on demand."""
+    tools = {} if resident else {"resident": ["time"]}
+    base = {
+        "agents": {"assistant": AgentConfig(available=["time", "remote"], **tools)},
+        "mcp_servers": [_REMOTE],
+        "default_confirm": [],
+        "default_review": [],
+    }
+    return _config(tmp_path, **{**base, **overrides})
+
+
+def _gated_connect(monkeypatch, *, sign_in: bool = False) -> asyncio.Event:
+    """Hold every connect until the returned event is set, posting a sign-in link first when asked."""
+    from kokua.mcp import servers
+
+    release = asyncio.Event()
+
+    async def connect(url, *, notify, **kw):
+        if sign_in:
+            await notify("authorize", url="https://auth/x", group=f"mcp-auth:{url}")
+        await release.wait()
+        return _FakeClient(["remote_tool"]), "none"
+
+    monkeypatch.setattr(servers, "connect_mcp", connect)
+    return release
+
+
+async def _started(config, **kwargs) -> Assistant:
+    assistant = await Assistant.create(config, FakeChannel(), client=MockAsyncModelClient([]))
+    await asyncio.wait_for(assistant.start(**kwargs), 3)
+    return assistant
+
+
+def _held(assistant) -> set[str]:
+    return {tool.__name__ for tool in assistant._agent.tools}
+
+
+async def test_start_does_not_wait_for_a_server_loaded_on_demand(tmp_path, monkeypatch):
+    from kokua.core.assistant import StartupStep
+
+    release = _gated_connect(monkeypatch)
+    steps = []
+
+    async def progress(step):
+        steps.append(step)
+
+    assistant = await _started(_server_config(tmp_path, resident=False), progress=progress)
+    assert steps == [StartupStep("building")] and assistant._mcp_servers == []
+
+    release.set()
+    await assistant._state.servers.wait_until_settled()
+    assert (await assistant._agent.load_tool_group("remote")).startswith("Loaded 'remote':")
+    await assistant.aclose()
+
+
+async def test_start_waits_a_bounded_time_for_a_resident_server(tmp_path, monkeypatch):
+    from kokua.core import server_status
+
+    monkeypatch.setattr(server_status, "STARTUP_WAIT_SECONDS", 0.05)
+    release = _gated_connect(monkeypatch)
+    assistant = await _started(_server_config(tmp_path, resident=True))
+    assert "remote_tool" not in _held(assistant)
+
+    release.set()
+    await assistant._state.servers.wait_until_settled()
+    assert (await assistant._agent.load_tool_group("remote")).startswith("Loaded 'remote':")
+    await assistant.aclose()
+
+
+async def test_a_resident_server_that_answers_in_time_is_held_from_the_first_turn(tmp_path, monkeypatch):
+    _gated_connect(monkeypatch).set()
+    assistant = await _started(_server_config(tmp_path, resident=True))
+
+    assert "remote_tool" in _held(assistant)
+
+
+async def test_start_does_not_wait_for_a_sign_in(tmp_path, monkeypatch):
+    """Against the real five-second limit: a posted link ends the wait at once."""
+    _gated_connect(monkeypatch, sign_in=True)
+    assistant = await _started(_server_config(tmp_path, resident=True))
+
+    assert "remote_tool" not in _held(assistant)
+    await assistant.aclose()
+
+
+async def test_start_waits_for_a_server_the_open_conversation_had_loaded(tmp_path, monkeypatch):
+    """Reloading the page rebuilds the agent, which restores what its conversation loaded. Without a wait
+    that would take a working server's tools away from a conversation already using them."""
+    release = _gated_connect(monkeypatch)
+    config = _server_config(tmp_path, resident=False)
+    assistant = await Assistant.create(config, FakeChannel(), client=MockAsyncModelClient([]))
+    session = assistant._session
+    call = {"id": "a", "type": "function", "function": {"name": "load_tools", "arguments": '{"name": "remote"}'}}
+    session.messages = [
+        {"role": "user", "content": "use it"},
+        {"role": "assistant", "content": "", "tool_calls": [call]},
+        {"role": "tool", "tool_call_id": "a", "content": "Loaded 'remote': remote_tool."},
+        {"role": "assistant", "content": "done"},
+    ]
+    assistant._store.save(session)
+    asyncio.get_running_loop().call_later(0.1, release.set)
+
+    await asyncio.wait_for(assistant.start(), 3)
+
+    assert "remote_tool" in _held(assistant)
+
+
+async def test_an_offline_resident_server_with_an_approval_entry_does_not_stop_start(tmp_path, monkeypatch):
+    """Regression: it built no tools, so its entry gated nothing and startup refused the whole config."""
+    from kokua.core.agents import deferred_for
+    from kokua.mcp import servers
+
+    async def refuse(url, **kw):
+        raise ConnectionError("offline")
+
+    monkeypatch.setattr(servers, "connect_mcp", refuse)
+    config = _server_config(tmp_path, resident=True, default_confirm=["remote"])
+    assistant = await _started(config)
+
+    assert deferred_for(config, assistant._state.registry, "assistant") == ["remote"]
+
+
+async def test_a_late_resident_servers_gate_holds_from_its_first_load(tmp_path, monkeypatch):
+    from kokua.core import server_status
+
+    monkeypatch.setattr(server_status, "STARTUP_WAIT_SECONDS", 0.05)
+    release = _gated_connect(monkeypatch)
+    assistant = await _started(_server_config(tmp_path, resident=True, default_confirm=["remote"]))
+    assert "remote_tool" not in assistant._human.policies.for_agent("assistant").confirm
+
+    release.set()
+    await assistant._state.servers.wait_until_settled()
+    await assistant._agent.load_tool_group("remote")
+
+    assert "remote_tool" in assistant._human.policies.for_agent("assistant").confirm
+
+
+async def test_a_misnamed_gate_refuses_a_late_servers_load(tmp_path, monkeypatch):
+    """Fails closed: an entry naming a tool the server does not have would otherwise gate nothing."""
+    from kokua.core import server_status
+
+    monkeypatch.setattr(server_status, "STARTUP_WAIT_SECONDS", 0.05)
+    release = _gated_connect(monkeypatch)
+    assistant = await _started(_server_config(tmp_path, resident=True, default_confirm=["remote.typo"]))
+    release.set()
+    await assistant._state.servers.wait_until_settled()
+
+    result = await assistant._agent.load_tool_group("remote")
+
+    assert result.startswith("Could not load 'remote':") and "remote.typo" in result
+    assert "remote_tool" not in _held(assistant)
+
+
+async def test_two_assistants_on_one_config_do_not_share_the_mark(tmp_path, monkeypatch):
+    """The web front end builds each connection's assistant on one config object."""
+    from kokua.core import server_status
+
+    monkeypatch.setattr(server_status, "STARTUP_WAIT_SECONDS", 0.05)
+    release = _gated_connect(monkeypatch)
+    config = _server_config(tmp_path, resident=True)
+    late = await _started(config)
+    await late.aclose()
+
+    release.set()
+    on_time = await _started(config)
+
+    assert late._state.registry.on_demand == {"remote"} and on_time._state.registry.on_demand == frozenset()
+    assert "remote_tool" in _held(on_time)
+
+
+async def test_closing_during_a_connect_leaves_nothing_running(tmp_path, monkeypatch):
+    _gated_connect(monkeypatch)
+    assistant = await _started(_server_config(tmp_path, resident=False))
+
+    await assistant.aclose()
+
+    assert all(task.done() for task in assistant._state.servers._tasks.values())
+
+
+async def test_which_of_two_servers_keeps_a_shared_tool_name_follows_the_config(tmp_path, monkeypatch):
+    """Servers are recorded as they answer, so the order they are declared in has to decide instead."""
+    from kokua.mcp import servers
+
+    async def connect(url, **kw):
+        if "first" in url:
+            await asyncio.sleep(0.05)
+        client = _FakeClient(["shared"])
+        tools = await client.as_tools()
+        tools[0].__doc__ = url
+        client.as_tools = lambda: asyncio.sleep(0, tools)
+        return client, "none"
+
+    monkeypatch.setattr(servers, "connect_mcp", connect)
+    config = _config(
+        tmp_path,
+        agents={"assistant": AgentConfig(available=["first", "second"])},
+        mcp_servers=[
+            MCPServerConfig(url="https://first/mcp", name="first"),
+            MCPServerConfig(url="https://second/mcp", name="second"),
+        ],
+        default_confirm=[],
+        default_review=[],
+    )
+    assistant = await _started(config)
+
+    assert [connection.name for connection in assistant._mcp_servers] == ["second", "first"]
+    (shared,) = [tool for tool in assistant._agent.tools if tool.__name__ == "shared"]
+    assert shared.__doc__ == "https://first/mcp"

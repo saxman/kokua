@@ -221,3 +221,20 @@ def install_binder(monkeypatch):
     binder = binder_toolset()
     monkeypatch.setattr(agents, "discover_toolsets", lambda: {**discovered, "binder": binder})
     return binder
+
+
+def worker_reach(spec: dict) -> set[str]:
+    """Every tool name a worker spec offers: what it holds, and what each group it can load builds now.
+
+    A server that was not connected when the assistant started is a group, built when a worker loads it.
+    One that cannot build at the moment offers nothing.
+    """
+    from kokua.registry.registry import ToolsetError
+
+    names = {fn.__name__ for fn in spec["tools"]}
+    for group in spec["tool_groups"]:
+        try:
+            names |= {fn.__name__ for fn in group.build()}
+        except ToolsetError, ConnectionError:
+            pass
+    return names

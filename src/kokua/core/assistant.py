@@ -65,9 +65,10 @@ from kokua.core.messages import (
 )
 from kokua.core.messaging import BACKGROUND, EVERYONE, USER
 from kokua.core.subagents import SubagentReporter
-from kokua.core import titles
+from kokua.core import server_status, titles
 from kokua.mcp.auth import OAuthSettings
-from kokua.mcp.servers import ServerConnection, reconnect_mcp_servers
+from kokua.mcp.servers import ServerConnection
+from kokua.mcp.startup import ServerConnector, ServerStatus
 from kokua.plugins import pinned_toolset_names
 from kokua.core.settings_runtime import SettingsApplier
 from kokua.core.turn_gate import TurnGate
@@ -133,8 +134,7 @@ class StartupStep:
     """A step :meth:`Assistant.start` has begun, reported so a front end can say what startup is waiting on.
 
     A record rather than a sentence, because the terminal and the page each word it for themselves.
-    ``connecting`` is the remote MCP handshakes, ``servers`` naming them; ``building`` is wiring the entry
-    agent, which builds every resident toolset synchronously, on the event loop.
+    ``connecting`` is waiting for the MCP servers named in ``servers``; ``building`` is wiring the entry agent, which builds every resident toolset synchronously, on the event loop.
     """
 
     kind: Literal["connecting", "building"]
@@ -396,7 +396,7 @@ class Assistant:
         assistant._settings.set_client_factory(raw_factory)
 
         # Fans an MCP add or remove out to every live conversation's agent. Reads the registry lazily, since
-        # it is assigned below and this runs only at runtime or in start()'s reconnect.
+        # it is assigned below and this runs only at runtime.
         def for_each_agent(apply: Callable[[object], None]) -> None:
             for agent in assistant._registry.live_agents():
                 apply(agent)
@@ -422,6 +422,14 @@ class Assistant:
             settings_table=assistant._settings_table,
         )
         state.for_each_agent = for_each_agent
+        state.servers = ServerConnector(
+            config,
+            connections,
+            notify=assistant._ui.alert,
+            retire_alert=assistant._ui.retire_alert,
+            oauth=oauth,
+            on_settled=assistant._server_settled,
+        )
         state.toolset_built = assistant._on_toolset_built
         state.alert_soon = assistant._frames.alert_soon
         state.tasks_changed = assistant._frames.tasks_changed
@@ -448,9 +456,12 @@ class Assistant:
         return assistant
 
     async def start(self, progress: Optional[StartupProgress] = None) -> None:
-        """Connect the remote servers and build the entry agent. Idempotent.
+        """Begin connecting the MCP servers and build the entry agent. Idempotent.
 
-        Split from :meth:`create` because this half waits on remote MCP handshakes and model resolution,
+        Only the servers the first agent would hold are waited for, and only briefly: one that has not
+        answered loads on demand once it does (see ``core/server_status.py``).
+
+        Split from :meth:`create` because this half waits on MCP handshakes and model resolution,
         most of startup on a real config, while a front end can already paint a conversation list, a
         history, and settings without an agent (see `docs/explanation/architecture.md`).
 
@@ -470,18 +481,13 @@ class Assistant:
         from kokua.core.startup_notices import memory_import_notice, startup_notices
 
         config, state = self._config, self._state
-        if config.mcp_servers:
-            await self._report_startup(progress, StartupStep("connecting", tuple(s.name for s in config.mcp_servers)))
-        # Before the first agent is built, because its spawn_subagent snapshots `connections` at build time to
-        # give MCP-backed workers their tools. No agent is live yet, so the fan-out does nothing here.
-        await reconnect_mcp_servers(
-            state.for_each_agent,
-            state.connections,
-            config,
-            notify=state.notify,
-            retire_alert=state.retire_alert,
-            oauth=state.oauth,
-        )
+        state.servers.start()
+        awaited = server_status.servers_to_await(config, state.registry, self._session.messages)
+        if awaited:
+            await self._report_startup(progress, StartupStep("connecting", awaited))
+            await state.servers.wait_until_settled(awaited, server_status.STARTUP_WAIT_SECONDS)
+        # Before the first agent is built, which is when residency decides what it holds.
+        state.registry = server_status.defer_absent_servers(config, state.registry, state.connections)
         for name in configured_but_undeclared(config, state.registry):
             logger.warning(
                 "config.toml has a [%s] section, but no agent declares the %r toolset, so its settings are "
@@ -596,6 +602,9 @@ class Assistant:
         Unlike `select_conversation`, this leaves the view where it is (to export a conversation, say).
         """
         return self._book.resolve(conversation_id)
+
+    async def _server_settled(self, status: ServerStatus) -> None:
+        """Hear that a configured server connected or failed."""
 
     @staticmethod
     async def _report_startup(progress: Optional[StartupProgress], step: StartupStep) -> None:
@@ -1123,6 +1132,9 @@ class Assistant:
             return
         self._closed = True
         await self._frames.cancel()
+        if self._state is not None:
+            # First, so no attempt records a connection behind the loop below.
+            await self._state.servers.aclose()
         for conn in self._mcp_servers:
             try:
                 await conn.client.aclose()

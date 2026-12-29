@@ -17,6 +17,7 @@ from kokua.core.messages import PROVENANCE_AGENT, PROVENANCE_MIXED
 from kokua.core.transcripts import SPAWN_SUBAGENT_TOOL_NAME, SPAWN_TOOL_NAMES
 from kokua.core.transcripts import replay_items
 from kokua.config import AssistantConfig
+from kokua.config.schema import AgentConfig
 from tests.channels import example_agents, planning_settings
 from kokua.frontends.web import build_app
 
@@ -1597,7 +1598,13 @@ def test_ws_connect_reports_each_startup_step_before_ready(tmp_path, monkeypatch
         return _Server(), "none"
 
     monkeypatch.setattr("kokua.mcp.servers.connect_mcp", connect)
-    config = _config(tmp_path, mcp_servers=[MCPServerConfig(url="http://mcp.invalid", name="slow")])
+    config = _config(
+        tmp_path,
+        agents={"assistant": AgentConfig(available=["slow"])},
+        default_confirm=[],
+        default_review=[],
+        mcp_servers=[MCPServerConfig(url="http://mcp.invalid", name="slow")],
+    )
     app = build_app(config, client=MockAsyncModelClient([]))
     frames = []
     with TestClient(app).websocket_connect("/ws") as ws:

@@ -90,7 +90,8 @@ src/kokua/
   workflows/     protocol.py (Workflow, WorkflowContext, WorkflowResult, is_rich), critics.py (the
                  shared context-free reviewer), planning/ (runner.py's PlanningWorkflow, prompts.py,
                  critics.py's thin wrappers over the shared reviewer)
-  mcp/           servers.py (connect, attach, reconnect, runtime add/remove), auth.py (ChatOAuth)
+  mcp/           servers.py (connect, attach, runtime add/remove), startup.py (connecting the
+                 configured servers in the background), auth.py (ChatOAuth)
   scheduling/    recurrence.py (pure schedule math), tasks.py (TaskService, over the `[scheduling.task.*]`
                  tables in config.toml), history.py (each task's recent runs, in data/task_runs.json)
   channels/      ui.py (ChannelUI), protocol.py (RichChannel), cli.py, web.py
@@ -577,9 +578,10 @@ sibling's by accident, and there is no mode to branch on.
   `validate_agents`
   proving the graph acyclic is what makes that recursion terminate, which is why a cycle is a startup
   error.
-- **A runtime MCP change is applied by rebuilding the delegate.** A worker's tools are snapshotted when
-  `spawn_subagent` is built, so `add_mcp_server` fans `rebuild_delegation_tool` across every live agent;
-  appending to an `agent.tools` list would never reach that snapshot.
+- **A runtime MCP change is applied by rebuilding the delegate.** The tools a worker holds from its first
+  turn are snapshotted when `spawn_subagent` is built, so `add_mcp_server` and `remove_mcp_server` fan
+  `rebuild_delegation_tool` across every live agent; appending to an `agent.tools` list would never reach that
+  snapshot. A server a worker loads on demand needs no rebuild, since each load looks up the live connection.
 
 At least one agent is therefore required, and `Assistant.create` refuses a config with none, or one whose
 `[assistant].agent` names a table that does not exist.
@@ -716,7 +718,9 @@ and step 6 its *approval* axis:
    which is `build_tools` over that one toolset, so a toolset arriving late goes through the same call
    a resident one does. A deferred group also carries the toolset's `guidance`, which AIMU returns as the
    load's result, and an `Asks first` note from `agents.approval_note`. Any deferred group gives the agent
-   AIMU's `available_tools` and `load_tools`. A deferred MCP server that is not connected refuses to
+   AIMU's `available_tools` and `load_tools`. A resident MCP server that has not connected when the first agent is built is
+   treated as deferred for the session (`server_status.defer_absent_servers` marks it on the registry, which
+   `resident_for` reads), so it can still be loaded once it connects. A deferred server that is not connected refuses to
    build, and a failing build alerts the user through `LiveState.alert_soon` before AIMU turns the
    exception into the model's `Could not load` result; the group stays loadable. A delegated worker gets
    the same groups through the agent `build_worker` builds for it.
@@ -1687,13 +1691,22 @@ since a button would only fail again.
 
 ## MCP
 
-All servers come from `[[mcp.server]]` at startup (`mcp.reconnect_mcp_servers` is a single pass over
-`config.mcp_servers`, connecting them concurrently and attaching them in declaration order, so a
-duplicate tool name still resolves the same way every run). Two servers whose connects each take 1.5
-seconds finish their handshakes together in about 1.5 seconds (a serial pass would take roughly 3),
-but `attach_server` still awaits each server's `client.as_tools()` inside that same ordered
-attach pass, one `list_tools()` round trip per server, so the tool fetch itself stays serial and only
-the handshakes overlap. A module-level lock in `mcp/servers.py` serializes every OAuth-mode connect, not
+All servers come from `[[mcp.server]]`, and startup does not wait for all of them. A handshake waits on a
+machine Kokua does not control, and a sign-in waits on a person, so
+[mcp/startup.py](https://github.com/saxman/kokua/blob/main/src/kokua/mcp/startup.py)'s `ServerConnector` connects each
+server in a task of its own and keeps one status for each: connecting, waiting for a sign-in, connected, failed, or
+removed. `Assistant.start` waits only for the servers the first agent would be built with, and for at most
+`STARTUP_WAIT_SECONDS` (five): those some agent holds as resident, and those the open conversation had
+already loaded, whose tools a page reload would otherwise take away. A posted sign-in link ends the wait at
+once. A resident server still absent when the wait ends becomes one to load on demand for that session,
+which keeps two promises: its tools are a `load_tools` away once it connects, and an approval entry naming it
+waits for that load (step 4 of [How an agent's tools resolve](#how-an-agents-tools-resolve)) where it would
+otherwise gate nothing and stop startup. The decision lives in
+[core/server_status.py](https://github.com/saxman/kokua/blob/main/src/kokua/core/server_status.py), and the mark on the
+registry, not the config, because every page's assistant shares one config. Which of two servers
+keeps a shared tool name follows the order an agent's tools resolve in, never which one answered first.
+
+A module-level lock in `mcp/servers.py` serializes every OAuth-mode connect, not
 only an interactive authorization: fastmcp decides inside `connect` whether a stored token is reusable,
 so the lock cannot tell in advance which kind of connect it is about to hold and wraps the whole call
 either way. Two OAuth servers therefore never overlap each other, even when both hold valid cached
@@ -1708,7 +1721,7 @@ link is not even posted until the first server's flow completes.
 A server is remote (`url`) or a local command (`command`), which Kokua launches as a child process and
 reaches over stdio through `mcp.connect_command`, built with FastMCP's `keep_alive` off so closing the
 client at reload or shutdown ends the process too. The process belongs to an assistant, not to the Kokua
-process: `reconnect_mcp_servers` runs in `Assistant.start`, and the web front end builds and starts an assistant
+process: `Assistant.start` begins the connects, and the web front end builds and starts an assistant
 per connection, so each open page has its own child. The two kinds are told apart in one place,
 `mcp.connection_for`, which is how the build finds a configured server's live connection: a remote one by
 URL (a runtime add has no name until config.toml gives it one), a command one by name (it has no URL). A
@@ -1970,20 +1983,18 @@ Where that resync sits in the connection's own startup is the reason the sidebar
 wait. Boot has two halves. `Assistant.create` reads local state only: it validates the agent registry,
 opens the session store, adopts the most recently updated conversation, and builds the `LiveState` and
 the agent registry, reaching no network at all. `Assistant.start()` is the remainder, and it is the
-expensive one: it connects every configured MCP server, builds the entry agent (which resolves a
+expensive one: it begins connecting the configured MCP servers and waits briefly for those the first agent
+would hold (see [MCP](#mcp)), builds the entry agent (which resolves a
 model), resolves each agent's approval policy against the tools that now exist, and arms the scheduled
-tasks. On a
-config with two remote servers that is most of startup, and it is dominated by round trips Kokua does
-not control. So `serve_connection` sends the conversation list, the history and the settings *between*
-the two calls, and the page renders them while the servers are still being asked for their tool lists.
+tasks. So `serve_connection` sends the conversation list, the history and the settings *between*
+the two calls, and the page renders them while the rest is still going on.
 `run()` awaits `start()` itself, so serving a turn always implies a started assistant; a front end
 calls it explicitly, as both of Kokua's do, only to choose where its errors get reported. `start()` is
 also idempotent and terminal: it records that it ran before its body does anything, so a failed start is
-not retried, since a retry would reconnect a server that a first attempt already appended to the live
-connection list.
+not retried, since the first attempt's connects are already under way.
 
 `start(progress=...)` also says what it is waiting on. It reports each step as it begins, as a
-`StartupStep` record (`connecting`, naming the MCP servers, then `building`, the synchronous wiring of the
+`StartupStep` record (`connecting`, naming the MCP servers being waited for and skipped when there are none, then `building`, the synchronous wiring of the
 entry agent), and leaves the words to the front ends, which share them through `startup_notice.describe`.
 Both front ends hand it a `StartupNotice`, which keeps the terminal quiet unless startup passes about two
 seconds, since the web front end starts an assistant on every page load. Past that it prints each step

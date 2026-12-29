@@ -1029,8 +1029,11 @@ every available toolset is resident. Why the axis exists, and what a load costs 
   a toolset some other agent holds resident, and a skill the entry agent's `SkillAgent` holds (every skill when it declares `skills`, otherwise the skills it names),
   even when a worker could also load that skill later. An entry that matches nothing then refuses the build, so the toolset will not load
   until you fix the entry and restart.
+- **An MCP server is resident only if it connects in time.** Startup waits up to five seconds for a
+  resident server; one that has not connected by then, or that needs you to sign in, is deferred for that
+  session.
 - **A deferred MCP server that is not connected refuses to load**, and stays loadable for a retry once it
-  is, where a resident one builds empty.
+  is.
 - **Parts are resident or deferred with their toolset.** Every part an agent names builds as that one
   toolset, so `resident` naming the part `work` while `available` also grants `personal`, or `documents`
   whole, is a startup error: name every part `available` grants for that toolset, or none of them.

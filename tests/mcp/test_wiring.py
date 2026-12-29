@@ -15,7 +15,7 @@ from kokua.config.schema import AgentConfig
 from kokua.core.agents import deferred_for
 from kokua.core.assistant import Assistant
 from tests.channels import AlertCapturingChannel, FakeChannel, _config
-from tests.fakes import _FakeMCP, _await_value, _fake_mcp_tool, _offline_until_connected
+from tests.fakes import _FakeMCP, _await_value, _fake_mcp_tool, _offline_until_connected, worker_reach
 from tests.helpers import MockAsyncModelClient, allow_all_gates, core_table
 
 
@@ -48,22 +48,25 @@ async def _mcp_tools(assistant) -> list:
 def delegates(monkeypatch):
     """Record the worker dicts every ``spawn_subagent`` delegate is built with, newest last.
 
-    A runtime MCP add or remove is applied by REBUILDING each live agent's delegate, since an agent that
-    does not declare the server never holds its callables. Capturing what each rebuild was handed is how
-    to see that the change actually reached that agent's workers; the entry agent's own tool list is the
-    wrong place to look and would make these assertions vacuous.
+    An agent that does not declare a server never holds its callables, so the entry agent's own tool list
+    is the wrong place to look and would make these assertions vacuous. ``_reach`` reads one entry.
     """
     import kokua.core.agents as agents_mod
 
-    built: list[set[str]] = []
+    built: list[dict] = []
     real = agents_mod.make_worker_spawn_tool
 
     def capturing(config, state, model, workers):
-        built.append({fn.__name__ for worker in workers.values() for fn in worker["tools"]})
+        built.append(workers)
         return real(config, state, model, workers)
 
     monkeypatch.setattr(agents_mod, "make_worker_spawn_tool", capturing)
     return built
+
+
+def _reach(workers: dict) -> set[str]:
+    """Every tool name one delegate's workers hold or can load now."""
+    return {name for spec in workers.values() for name in worker_reach(spec)}
 
 
 def _worker_tools(assistant) -> set[str]:
@@ -405,10 +408,8 @@ async def test_connecting_a_startup_declared_server_reaches_workers_in_the_same_
     That is the reconnect case. A server absent from config at startup cannot reach an agent at all this
     process, which ``test_a_new_server_is_persisted_but_reaches_no_agent_this_process`` pins.
 
-    An agent that does not declare the server never carries its callables, so what has to happen
-    immediately is a delegate REBUILD: add_mcp_server re-resolves every agent against the new connection
-    and swaps spawn_subagent, and remove_mcp_server does the reverse. Without that, the connection would
-    only reach workers after the conversation's agent was rebuilt.
+    The delegate built at startup is what is read throughout: a server absent then is a group its worker
+    loads, and a load looks the connection up, so no rebuild is needed for either change to reach it.
     """
     _offline_until_connected(monkeypatch, "get_portfolio")
     assistant = await Assistant.create(
@@ -416,15 +417,16 @@ async def test_connecting_a_startup_declared_server_reaches_workers_in_the_same_
     )
     await assistant.start()
     agent = assistant._agent
-    assert "get_portfolio" not in delegates[-1]  # not connected yet
+    at_startup = delegates[-1]
+    assert "get_portfolio" not in _reach(at_startup)  # not connected yet
 
     add_mcp = next(t for t in agent.tools if t.__name__ == "add_mcp_server")
     await add_mcp(url="https://svc/mcp")
-    assert "get_portfolio" in delegates[-1]  # the delegate was rebuilt with it, this turn
+    assert "get_portfolio" in _reach(at_startup)
 
     remove_mcp = next(t for t in agent.tools if t.__name__ == "remove_mcp_server")
     await remove_mcp(url="https://svc/mcp")
-    assert "get_portfolio" not in delegates[-1]
+    assert "get_portfolio" not in _reach(at_startup)
 
 
 async def test_add_mcp_server_fans_out_to_all_live_agents(tmp_path, monkeypatch, delegates):
@@ -444,7 +446,7 @@ async def test_add_mcp_server_fans_out_to_all_live_agents(tmp_path, monkeypatch,
 
     # One rebuild per live agent, each carrying the new server's tools.
     assert len(delegates) == 2
-    assert all("remote_ping" in rebuilt for rebuilt in delegates)
+    assert all("remote_ping" in _reach(rebuilt) for rebuilt in delegates)
 
 
 async def test_remove_mcp_server_fans_out_to_all_live_agents(tmp_path, monkeypatch, delegates):
@@ -459,14 +461,14 @@ async def test_remove_mcp_server_fans_out_to_all_live_agents(tmp_path, monkeypat
 
     add_tool = next(t for t in assistant._agent.tools if getattr(t, "__name__", "") == "add_mcp_server")
     await add_tool("https://example/mcp")
-    assert all("remote_ping" in rebuilt for rebuilt in delegates[-2:])  # the add landed on both
+    assert all("remote_ping" in _reach(rebuilt) for rebuilt in delegates[-2:])  # the add landed on both
 
     remove_tool = next(t for t in assistant._agent.tools if getattr(t, "__name__", "") == "remove_mcp_server")
     delegates.clear()
     await remove_tool("https://example/mcp")
 
     assert len(delegates) == 2
-    assert all("remote_ping" not in rebuilt for rebuilt in delegates)
+    assert all("remote_ping" not in _reach(rebuilt) for rebuilt in delegates)
 
 
 async def test_remove_mcp_server_keeps_tool_still_owned_by_another_server(tmp_path, monkeypatch):
@@ -514,7 +516,7 @@ async def test_newly_built_agent_gets_already_connected_server(tmp_path, monkeyp
     new_id = await assistant.new_conversation()
     assistant._registry.get(new_id)
     assert len(delegates) == 1  # built once, with no fan-out rebuild needed
-    assert "remote_ping" in delegates[0]  # and already carrying the connected server
+    assert "remote_ping" in _reach(delegates[0])  # and already carrying the connected server
 
 
 async def test_an_oauth_prompt_is_raised_as_an_alert_not_a_chat_message(tmp_path):

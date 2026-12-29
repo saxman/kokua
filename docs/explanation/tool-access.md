@@ -179,9 +179,13 @@ first search ([Retrieval](retrieval.md#the-first-build-and-saying-when-results-a
 A build that fails, fails at load. The model reads AIMU's `Could not load '<name>': <error>` as the
 tool's result, you get an alert naming the toolset and the agent, and the toolset stays loadable, so a
 retry after the cause is fixed works. A deferred MCP server that is not connected refuses to load,
-rather than loading empty. Resident, the same server builds empty and a reconnect reaches the next
-rebuild; but a load is recorded as done, so an empty one would leave the server unloadable for the rest
+rather than loading empty: a load is recorded as done, so an empty one would leave the server unloadable for the rest
 of the conversation even after it came back.
+
+A resident MCP server is the one toolset that can miss its place. Startup waits up to five seconds for it,
+and no longer than its sign-in link takes to appear; if it has not connected by then, it is deferred for that
+session, and the agent loads it when it is needed. An approval entry naming it waits for that load, as
+below. The next start gives it another chance to be resident.
 
 ### What a load checks: approval, before any tool is callable
 
