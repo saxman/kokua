@@ -157,6 +157,9 @@ class ToolsetRegistry(dict):
     ``parts`` maps each part name a toolset declared (see ``Toolset.parts``) to ``(toolset name, part)``.
     It is empty until :func:`with_parts` fills it, because part names come from the config and
     registration does not read one.
+
+    ``on_demand`` names toolsets that count as deferred for every agent, whatever its ``resident`` list
+    says (see :func:`with_on_demand`).
     """
 
     def __init__(
@@ -164,10 +167,12 @@ class ToolsetRegistry(dict):
         toolsets: Mapping[str, Toolset],
         providers: Mapping[str, str],
         parts: Mapping[str, tuple[str, Hashable]] | None = None,
+        on_demand: Iterable[str] = (),
     ):
         super().__init__(toolsets)
         self.providers: dict[str, str] = dict(providers)
         self.parts: dict[str, tuple[str, Hashable]] = dict(parts or {})
+        self.on_demand: frozenset[str] = frozenset(on_demand)
 
 
 #: The approval-entry prefix (``confirm`` and ``review``) for the tools no toolset builds: ``spawn_subagent``, attached
@@ -259,7 +264,18 @@ def with_parts(registry: ToolsetRegistry, config: "AssistantConfig") -> ToolsetR
                     f"{toolset.name!r}. Rename one: an agent names a part without saying whose it is."
                 )
             parts[part_name] = (toolset.name, part)
-    return ToolsetRegistry(registry, registry.providers, parts)
+    return ToolsetRegistry(registry, registry.providers, parts, registry.on_demand)
+
+
+def with_on_demand(registry: ToolsetRegistry, names: Iterable[str]) -> ToolsetRegistry:
+    """``registry`` with ``names`` deferred for every agent, in addition to any it already marks.
+
+    For an MCP server that is ``resident`` but not connected when the first agent is built: loading it on
+    demand is what lets it, and any approval entry naming it, arrive late. Held here and not in the config
+    because every reader of residency already takes a registry, and the web front end builds each
+    connection's assistant on one shared config.
+    """
+    return ToolsetRegistry(registry, registry.providers, registry.parts, registry.on_demand | set(names))
 
 
 def claimed_names(registry: Mapping[str, Toolset]) -> set[str]:

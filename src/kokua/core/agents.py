@@ -37,6 +37,7 @@ from kokua.registry.registry import (
     ToolsetError,
     ToolsetRegistry,
     build_tools,
+    with_on_demand,
     canonical_names,
     entry_point_only_reason,
     register,
@@ -150,7 +151,8 @@ def with_skill_toolsets(
         label = registry.providers[name]
         if label != _SKILL_PROVIDER:
             kept.setdefault(label, []).append(toolset)
-    return with_parts(register([*kept.items(), (_SKILL_PROVIDER, list(toolsets))]), config)
+    rebuilt = register([*kept.items(), (_SKILL_PROVIDER, list(toolsets))])
+    return with_parts(with_on_demand(rebuilt, registry.on_demand), config)
 
 
 def is_skill(name: str, registry: ToolsetRegistry) -> bool:
@@ -231,15 +233,28 @@ def resident_for(config: AssistantConfig, registry: ToolsetRegistry, agent_name:
 
     Toolset names, never part names: parts of one toolset build as that one toolset, so residency is
     decided per toolset, and a resident part name stands for the toolset it resolves to.
+
+    A toolset the registry marks on-demand is never resident (see ``registry.with_on_demand``).
     """
     agent = config.agents.get(agent_name)
     if agent is None:
         return []
-    available = canonical_names(available_for(config, registry, agent_name), registry)
+    on_demand = getattr(registry, "on_demand", ())
+    available = [
+        entry
+        for entry in canonical_names(available_for(config, registry, agent_name), registry)
+        if entry not in on_demand
+    ]
     if agent.resident is None:
         return available
     resident = set(canonical_names(agent.resident, registry))
     return [entry for entry in available if entry in resident]
+
+
+def resident_servers(config: AssistantConfig, registry: ToolsetRegistry) -> set[str]:
+    """The configured MCP servers some agent holds from its first turn."""
+    servers = {server.name for server in config.mcp_servers}
+    return {name for agent in config.agents for name in resident_for(config, registry, agent) if name in servers}
 
 
 @dataclass(frozen=True)

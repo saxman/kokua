@@ -3,9 +3,9 @@
 import pytest
 
 from kokua.config.file import ConfigError
-from kokua.config.schema import ALL_TOOLSETS, AgentConfig, AssistantConfig
+from kokua.config.schema import ALL_TOOLSETS, AgentConfig, AssistantConfig, MCPServerConfig
 from kokua.core.agents import build_registry, validate_agents
-from kokua.registry.registry import ToolsetError, register
+from kokua.registry.registry import ToolsetError, register, with_on_demand
 
 
 def test_registry_contains_every_provider():
@@ -940,3 +940,45 @@ def test_deferred_profile_agents(tmp_path, resident, text, expected):
     if text is not None:
         config.profile_path.write_text(text)
     assert deferred_profile_agents(config, build_registry(config)) == expected
+
+
+# --- a resident toolset marked on-demand ----------------------------------------------------------
+
+
+def _config_with_a_server(**tools) -> tuple[AssistantConfig, object]:
+    config = AssistantConfig(
+        agents={"a": AgentConfig(available=["time", "remote"], **tools)},
+        entry_agent="a",
+        mcp_servers=[MCPServerConfig(url="https://svc/mcp", name="remote")],
+    )
+    return config, build_registry(config)
+
+
+@pytest.mark.parametrize("tools", [{}, {"resident": ["time", "remote"]}])
+def test_an_on_demand_mark_moves_a_resident_toolset_to_deferred(tools):
+    from kokua.core.agents import deferred_for, resident_for
+
+    config, registry = _config_with_a_server(**tools)
+    marked = with_on_demand(registry, {"remote"})
+
+    assert resident_for(config, marked, "a") == ["time"]
+    assert deferred_for(config, marked, "a") == ["remote"]
+    assert resident_for(config, registry, "a") == ["time", "remote"]  # the original is untouched
+
+
+def test_the_on_demand_mark_accumulates_and_survives_a_skill_refresh():
+    """`refresh_skills` rebuilds the registry mid-session, and losing the mark there would hand the next
+    conversation a server its siblings load on demand."""
+    from kokua.core.agents import with_skill_toolsets
+
+    config, registry = _config_with_a_server()
+    marked = with_on_demand(with_on_demand(registry, {"remote"}), {"time"})
+
+    assert with_skill_toolsets(marked, [], config).on_demand == {"remote", "time"}
+
+
+def test_resident_servers_names_only_servers_some_agent_holds_from_its_first_turn():
+    from kokua.core.agents import resident_servers
+
+    assert resident_servers(*_config_with_a_server()) == {"remote"}
+    assert resident_servers(*_config_with_a_server(resident=["time"])) == set()
