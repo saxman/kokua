@@ -98,7 +98,7 @@ rationale, with the code that backs each claim, is in
    `isinstance(channel, WebChannel)` in `core/` or `workflows/`.
 2. **Grow by plugin, not by core change.** Capability arrives as a `FrontEnd` or a `Toolset`. A third
    party's arrives through the `kokua.frontends` / `kokua.toolsets` entry-point groups, and **every one of
-   the 25 toolsets Kokua ships arrives the same way**, listed in `pyproject.toml`'s
+   the 26 toolsets Kokua ships arrives the same way**, listed in `pyproject.toml`'s
    `[project.entry-points."kokua.toolsets"]` table beside where a third party's entry would go. There is no
    second route and no index in code: that table *is* the index, and
    `tests/toolsets/test_registration.py` pins it against `src/kokua/toolsets/` in both directions so a
@@ -263,8 +263,8 @@ src/kokua/
                 -- wrappers over AIMU's groups and stores,
                 capabilities, config, conversations, lifecycle, mcp, messaging, scheduling -- one Kokua
                 subsystem each,
-                planning -- a Workflow and no tools, aimu_agents, benchmark, github_backup, image, profile --
-                Kokua's own, needing only the config. One file per toolset, named for the toolset, each
+                planning -- a Workflow and no tools, aimu_agents, benchmark, github_backup, image, paper_search,
+                profile -- Kokua's own, needing at most the config. One file per toolset, named for the toolset, each
                 listed in pyproject.toml's kokua.toolsets table, and nothing else in the directory
 ```
 

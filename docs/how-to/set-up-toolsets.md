@@ -49,7 +49,7 @@ from (`"stocks"`, not `"mcp:stocks"`), so this command is the one place provenan
 
 | Provider | What is in it |
 | --- | --- |
-| **built-in toolset** | all 24 `Toolset`s Kokua's own distribution registers under the `kokua.toolsets` entry-point group, one file each under `src/kokua/toolsets/` and named for the toolset. Wrappers over AIMU's tool groups and its two stores (`web`, `fs`, `fs_write`, `compute`, `time`, `misc`, `audio`, `speech`, `transcription`, `memory`, `documents`, `skills`); one per Kokua subsystem (`capabilities`, `config`, `conversations`, `mcp`, `messaging`, `scheduling`); the `/plan` workflow and nothing else (`planning`); and Kokua's own standalone capabilities (`aimu_agents`, `benchmark`, `github_backup`, `image`) |
+| **built-in toolset** | all 26 `Toolset`s Kokua's own distribution registers under the `kokua.toolsets` entry-point group, one file each under `src/kokua/toolsets/` and named for the toolset. Wrappers over AIMU's tool groups and its two stores (`web`, `fs`, `fs_write`, `compute`, `time`, `misc`, `audio`, `speech`, `transcription`, `memory`, `documents`, `skills`); one per Kokua subsystem (`capabilities`, `config`, `conversations`, `lifecycle`, `mcp`, `messaging`, `scheduling`); the `/plan` workflow and nothing else (`planning`); and Kokua's own standalone capabilities (`aimu_agents`, `benchmark`, `github_backup`, `image`, `paper_search`, `profile`) |
 | **skill** | one entry per skill in your skills folder, so an individual skill is declarable by name (see [add skills](add-skills.md)) |
 | **plugin** | every other `Toolset` installed under the `kokua.toolsets` entry-point group, i.e. one a third party's package registered |
 | **MCP server** | one per `[[mcp.server]]` table, named by its required `name` |
@@ -80,6 +80,34 @@ What the AIMU-provided toolsets hold:
 The three generative groups have no default model, so they raise at call time rather than downloading
 weights you did not ask for; see AIMU's
 [environment variables](https://saxman.info/aimu/reference/env-vars/) for the accepted values.
+
+### Searching papers: `search_papers`
+
+The `paper_search` toolset answers one question: which recent papers in these categories mention any of these terms?
+
+```
+search_papers(source="arxiv", categories=["cs.AI", "cs.MA"], terms=["agent harness", "epidem"],
+              since="2026-12-16", until="2026-12-23")
+```
+
+`source` is `arxiv`, `medrxiv`, or `biorxiv`. The tool reads every paper in the range, matches your terms against
+titles and abstracts from the start of a word (`epidem` finds "epidemiology"), and lists each match with its link,
+date, and the start of its abstract. Add `"paper_search"` to an agent's `available` list to grant it; an agent with
+`available = "all"` already holds it.
+
+It is not gated, so a [scheduled task](../how-agents-work/proactive-work.md) can call it. A task that writes Python to filter a listing is
+refused, because `execute_python` asks first and nobody is there to answer. This tool can go unasked because it
+contacts only those sites, and runs and writes nothing. To be asked anyway, add `"paper_search"` to
+`[assistant.tools].confirm`.
+
+- **A partial search says so.** One call stops at 3,000 papers or 60 seconds. If it stops early, or a request fails,
+  the result starts with `INCOMPLETE:` and gives what was scanned and why it stopped.
+- **Category names differ by site.** arXiv uses codes (`q-bio.PE`), medRxiv and bioRxiv use subject names
+  (`infectious diseases`). A name the site does not know is reported, not searched.
+- **arXiv dates are submission dates, and papers appear later.** A paper submitted on Friday evening is announced after
+  the weekend, so a daily task that searches only since its last run can miss it. Start a few days earlier and drop
+  what was already reported.
+- **medRxiv and bioRxiv revisions are skipped**, and counted in the first line.
 
 ### Reading pages: `fetch_page` or `get_web_content`
 

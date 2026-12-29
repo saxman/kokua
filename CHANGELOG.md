@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **A scheduled task can now search paper listings.** The new `paper_search` toolset adds `search_papers`, which reads
+  arXiv, medRxiv, or bioRxiv for the categories and dates you give and lists the papers that mention any of your terms. An
+  unattended run is refused `execute_python`, so a digest had to page through listings one search term at a time.
+  `search_papers` needs no approval, since it contacts only those sites and runs and writes nothing. A search that
+  stops early starts with `INCOMPLETE`. Add `"paper_search"` to an agent's `available` list; `"all"` includes it
+  ([Set up toolsets](https://saxman.info/kokua/how-to/set-up-toolsets/#searching-papers-search_papers)).
+
 ## 0.5.0 (2026-12-29)
 
 Memory you can open and edit: what the assistant remembers is now Markdown files, one per topic, and existing

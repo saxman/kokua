@@ -974,7 +974,7 @@ There is one namespace for every capability, so a name may be an AIMU built-in t
 `fs_write`, `compute`, `time`, `misc`, `audio`, `speech`, `transcription`), one of Kokua's own (`memory`,
 `documents`, `skills`, `capabilities`, `config`, `conversations`, `lifecycle`, `mcp`, `messaging`,
 `planning`, `scheduling`),
-one of Kokua's optional toolsets (`aimu_agents`, `benchmark`, `github_backup`, `image`, which
+one of Kokua's optional toolsets (`aimu_agents`, `benchmark`, `github_backup`, `image`, `paper_search`, which
 `--list-toolsets` groups with the rest of Kokua's as built-in toolsets), a third-party plugin toolset, a
 skill in your skills folder
 named by its own name, or an MCP server configured under `[[mcp.server]]`, named by its `name`. A name

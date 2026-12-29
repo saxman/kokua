@@ -109,7 +109,8 @@ src/kokua/
                    one Kokua subsystem's logic each, as agent tools (capabilities wraps the registry
                    itself)
     planning.py    a Workflow instead of tools: the only toolset that contributes no tool at all
-    aimu_agents.py, benchmark.py, github_backup.py, image.py -- Kokua's own, needing only the config
+    aimu_agents.py, benchmark.py, github_backup.py, image.py, paper_search.py, profile.py -- Kokua's own,
+                   needing at most the config
 ```
 
 `tests/` mirrors this layout.

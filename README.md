@@ -84,7 +84,7 @@ Logs rotate under `~/.kokua/data/logs/`, and `kill -USR1 <pid>` dumps every thre
 None of these is a mode. Each is the same declared machinery pointed at a different job.
 
 - **A market watch.** *"Every weekday at 4:30, check my positions, flag anything that moved more than 3%, and email me the digest."* A scheduled task fans out to sub-agents, one per ticker (independent lookups, the case delegation is for; declare a [`researcher`](https://saxman.info/kokua/how-to/add-a-sub-agent/) to give them a fixed role), delivers through the [`email-report`](https://github.com/saxman/kokua/tree/main/skills/email-report/) skill, and can have an independent reviewer check its numbers first. A scheduled run denies every gated tool, so it reaches only what you granted.
-- **A job hunt.** *"Here is the posting. Tailor my resume and draft the cover letter."* [jobme](https://github.com/saxman/jobme) is a separate package that registers a Kokua toolset through the same entry point Kokua's own 24 use. [Install a third-party toolset](https://saxman.info/kokua/how-to/install-a-third-party-toolset/) uses it as the worked example.
+- **A job hunt.** *"Here is the posting. Tailor my resume and draft the cover letter."* [jobme](https://github.com/saxman/jobme) is a separate package that registers a Kokua toolset through the same entry point Kokua's own 26 use. [Install a third-party toolset](https://saxman.info/kokua/how-to/install-a-third-party-toolset/) uses it as the worked example.
 - **A machine that looks after itself.** *"Check disk every morning, and back yourself up nightly."* Running commands and writing files ask first, while [`github_backup`](https://saxman.info/kokua/how-to/back-up-to-github/) takes no arguments at all, which is what lets it run ungated on a schedule.
 - **A reading desk that remembers.** *"Read these six papers and tell me where they disagree."* Search your own folders by passage, keep what it learns about you in files you can edit, and pull in past conversations. The [`synthesize-documents`](https://github.com/saxman/kokua/tree/main/skills/synthesize-documents/) skill reads past the first page of each paper.
 
@@ -146,6 +146,7 @@ None of these is a mode. Each is the same declared machinery pointed at a differ
 - **Attach a document.** The web UI's paperclip (or the CLI's `/attach <path>`) takes a PDF, `.txt`, or `.md` file too, and the model answers from its text in that conversation.
 - **PDFs and email**, as skills: [`markdown-to-pdf`](https://github.com/saxman/kokua/tree/main/skills/markdown-to-pdf/) and [`email-report`](https://github.com/saxman/kokua/tree/main/skills/email-report/), which can only email you.
 - **[AIMU agents](https://github.com/saxman/kokua/blob/main/src/kokua/toolsets/aimu_agents.py)** mounts AIMU's prebuilt orchestrators as tools, the worked example of bringing an AIMU agent into Kokua.
+- **[Paper search](https://saxman.info/kokua/how-to/set-up-toolsets/#searching-papers-search_papers)** reads arXiv, medRxiv, and bioRxiv listings by date and keeps what mentions your terms. It needs no approval, so a scheduled digest can use it.
 - **[Backup](https://saxman.info/kokua/how-to/back-up-to-github/)** commits Kokua's own state to a private GitHub repository.
 
 ### In the browser
