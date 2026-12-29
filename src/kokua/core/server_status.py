@@ -102,3 +102,37 @@ def _refusal(status: Optional[ServerStatus]) -> str:
             return "was disconnected this session. Adding it again with add_mcp_server brings it back."
         case _:
             return "is not connected"
+
+
+def settled_alert(status: ServerStatus, *, late_resident: bool) -> Optional[str]:
+    """What to tell the user once a server's connect has ended, or None when it ended as expected.
+
+    ``late_resident`` says the agent was to hold this server from its first turn and was built without it.
+    """
+    if status.state is ServerState.FAILED:
+        fix = (
+            "Fix it in config.toml and reload."
+            if status.command
+            else "Fix it and reload, or ask the assistant to remove it."
+        )
+        reason = status.reason.rstrip(".")
+        return f"The MCP server {status.name!r} could not connect: {reason}. The rest of Kokua works without it. {fix}"
+    if status.state is not ServerState.CONNECTED:
+        return None
+    if status.signed_in:
+        return f"Signed in. The MCP server {status.name!r} is connected."
+    if late_resident:
+        return f"The MCP server {status.name!r} is connected. The assistant loads it when it needs it."
+    return None
+
+
+_STATE_WORDS = {ServerState.SIGNING_IN: "waiting for a sign-in"}
+
+
+def status_lines(statuses: Iterable[ServerStatus]) -> list[str]:
+    """Each server and what it is doing, for the ``/diag`` report."""
+    return [
+        f"{status.name} {_STATE_WORDS.get(status.state, status.state.value)}"
+        + (f" ({status.reason})" if status.reason else "")
+        for status in statuses
+    ]

@@ -604,7 +604,10 @@ class Assistant:
         return self._book.resolve(conversation_id)
 
     async def _server_settled(self, status: ServerStatus) -> None:
-        """Hear that a configured server connected or failed."""
+        """Tell the user how a server's connect ended, on the card its sign-in link used if it had one."""
+        text = server_status.settled_alert(status, late_resident=status.name in self._state.registry.on_demand)
+        if text is not None:
+            await self._ui.alert(text, group=status.alert_group)
 
     @staticmethod
     async def _report_startup(progress: Optional[StartupProgress], step: StartupStep) -> None:
@@ -1486,6 +1489,7 @@ class Assistant:
             models=self.current_models(),
             pending_approvals=self._human.approval.count,
             pending_decision=self._human.decision.pending,
+            servers=self._state.servers.statuses(),
         )
 
     async def _proactive(

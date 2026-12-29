@@ -1707,6 +1707,10 @@ otherwise gate nothing and stop startup. The decision lives in
 registry, not the config, because every page's assistant shares one config. Which of two servers
 keeps a shared tool name follows the order an agent's tools resolve in, never which one answered first.
 
+A server that fails raises one alert naming the reason, and one that arrives late or after a sign-in says so on the card
+its link used (`server_status.settled_alert`); a server that connected on time says nothing. `/diag` lists all of
+them.
+
 A module-level lock in `mcp/servers.py` serializes every OAuth-mode connect, not
 only an interactive authorization: fastmcp decides inside `connect` whether a stored token is reusable,
 so the lock cannot tell in advance which kind of connect it is about to hold and wraps the whole call

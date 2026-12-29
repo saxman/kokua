@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import io
 import time
-from typing import Optional
+from typing import Optional, Sequence
 
 from kokua.config.schema import AssistantConfig
+from kokua.core.server_status import status_lines
 from kokua.core.turn_gate import TurnGate
 from kokua.core.turn_registry import TurnTracker
+from kokua.mcp.startup import ServerStatus
 
 
 def format_task_stack(task) -> str:
@@ -101,9 +103,10 @@ def diag_report(
     models: dict,
     pending_approvals: int,
     pending_decision: bool,
+    servers: Sequence[ServerStatus] = (),
 ) -> str:
-    """The `/diag` text: the models, reasoning effort, and generation parameters in play, in-flight
-    turns, gate depth, pending human decisions, and stuck-turn stacks.
+    """The `/diag` text: the models, reasoning effort, and generation parameters in play, each MCP
+    server's state, in-flight turns, gate depth, pending human decisions, and stuck-turn stacks.
 
     ``models`` is passed in rather than derived here because the caller already holds it: it is
     ``build.model_record``, which the web page's header label reads too, and this module reports what
@@ -119,6 +122,8 @@ def diag_report(
     generation = _generation_line(config)
     if generation is not None:
         lines.append(generation)
+    if servers:
+        lines.append(f"- MCP servers: {' | '.join(status_lines(servers))}")
     if turns:
         lines.append(f"- turn in flight: yes ({len(turns)})")
         for conversation_id, info in turns:

@@ -67,7 +67,8 @@ Diagnostics:
 - pending approvals: 0 | pending decision: no
 ```
 
-A turn that is waiting for your approval shows up here as a pending approval, which is a common reason for one that seems to hang.
+A turn that is waiting for your approval shows up here as a pending approval, which is a common reason for one that seems to hang. With
+MCP servers configured, a line lists each one and whether it is connected, still connecting, waiting for a sign-in, or failed.
 
 ## In Kokua
 

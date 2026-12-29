@@ -504,3 +504,33 @@ async def test_which_of_two_servers_keeps_a_shared_tool_name_follows_the_config(
     assert [connection.name for connection in assistant._mcp_servers] == ["second", "first"]
     (shared,) = [tool for tool in assistant._agent.tools if tool.__name__ == "shared"]
     assert shared.__doc__ == "https://first/mcp"
+
+
+async def test_a_failed_server_raises_one_alert_and_a_healthy_one_raises_none(tmp_path, monkeypatch):
+    from kokua.mcp import servers
+    from tests.channels import AlertCapturingChannel
+
+    async def connect(url, **kw):
+        if "bad" in url:
+            raise ConnectionError("offline")
+        return _FakeClient(["remote_tool"]), "none"
+
+    monkeypatch.setattr(servers, "connect_mcp", connect)
+    config = _config(
+        tmp_path,
+        agents={"assistant": AgentConfig(available=["good", "bad"])},
+        mcp_servers=[
+            MCPServerConfig(url="https://good/mcp", name="good"),
+            MCPServerConfig(url="https://bad/mcp", name="bad"),
+        ],
+        default_confirm=[],
+        default_review=[],
+    )
+    channel = AlertCapturingChannel()
+    assistant = await Assistant.create(config, channel, client=MockAsyncModelClient([]))
+    await assistant.start()
+    await asyncio.gather(*assistant._state.servers._tasks.values())
+
+    ((text, _, _, group),) = [alert for alert in channel.alerts if "MCP server" in alert[0]]
+    assert "'bad' could not connect: offline." in text
+    assert group == assistant._state.servers.status("bad").alert_group

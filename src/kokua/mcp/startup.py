@@ -50,6 +50,7 @@ class ServerStatus:
     reason: str = ""
     signed_in: bool = False
     alert_group: str = ""
+    command: bool = False  # a local command server, which only a hand edit of config.toml can change
 
 
 def failure_reason(error: BaseException) -> str:
@@ -93,6 +94,7 @@ class ServerConnector:
                 server.name,
                 server.source,
                 alert_group=alert_group(server.url) if server.url else f"mcp-server:{server.name}",
+                command=server.command is not None,
             )
             for server in config.mcp_servers
         }

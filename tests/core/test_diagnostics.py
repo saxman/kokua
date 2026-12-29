@@ -184,3 +184,30 @@ async def test_diag_counts_the_approvals_waiting(tmp_path):
     assert "- pending approvals: 2 |" in assistant._diag_report()
     assistant._human.leave(assistant._active_id)
     await asyncio.gather(*waiting)
+
+
+async def test_diag_reports_what_each_mcp_server_is_doing(tmp_path):
+    from kokua.config import MCPServerConfig
+    from kokua.mcp.startup import ServerState
+    from tests.channels import FakeChannel
+
+    config = _config(
+        tmp_path,
+        mcp_servers=[
+            MCPServerConfig(url="https://one/mcp", name="github"),
+            MCPServerConfig(url="https://two/mcp", name="stocks"),
+        ],
+    )
+    assistant = await Assistant.create(config, FakeChannel(), client=MockAsyncModelClient([]))
+    assistant._state.servers._set("github", state=ServerState.CONNECTED)
+    assistant._state.servers._set("stocks", state=ServerState.FAILED, reason="Name not known")
+
+    assert "- MCP servers: github connected | stocks failed (Name not known)" in assistant._diag_report()
+
+
+async def test_diag_says_nothing_of_mcp_servers_when_none_are_configured(tmp_path):
+    from tests.channels import FakeChannel
+
+    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient([]))
+
+    assert "MCP servers" not in assistant._diag_report()
