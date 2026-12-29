@@ -486,3 +486,19 @@ async def test_removing_a_url_removes_every_server_there(monkeypatch, tmp_path):
     assert harness.state("a") is ServerState.REMOVED and harness.state("b") is ServerState.REMOVED
     assert harness.connector._tasks["b"].done()
     assert "https://svc/mcp" not in config_path.read_text(encoding="utf-8")
+
+
+async def test_a_connect_that_cancels_itself_is_a_failure(monkeypatch, tmp_path):
+    """Nobody asked for it, so left as a teardown it would read as still connecting for the whole session."""
+
+    async def connect(url, **kwargs):
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(servers, "connect_mcp", connect)
+    harness = _Harness(tmp_path, _remote("svc"))
+    harness.connector.start()
+    await harness.connector.wait_until_settled(timeout=1)
+
+    status = harness.connector.status("svc")
+    assert status.state is ServerState.FAILED and status.reason == "the connection ended before it was ready"
+    assert [settled.name for settled in harness.settled] == ["svc"]

@@ -192,7 +192,9 @@ async def test_removing_a_server_the_config_still_names_says_where(tmp_path):
 async def test_removing_a_server_nothing_names_warns_of_nothing(tmp_path):
     _, remove_mcp_server = _configured(tmp_path, "failed")
 
-    assert "still names it" not in await remove_mcp_server(url="https://svc/mcp")
+    assert await remove_mcp_server(url="https://svc/mcp") == (
+        "Forgot https://svc/mcp. It was not connected, so no tools were lost."
+    )
 
 
 async def test_a_bearer_result_promises_no_reach_and_says_no_restart_brings_it_back(monkeypatch, tmp_path):

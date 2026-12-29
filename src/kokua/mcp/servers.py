@@ -1,4 +1,4 @@
-"""MCP connection management: connect, attach, the runtime add/remove, and the boot reconnect.
+"""MCP connection management: connect, attach, and the runtime add/remove.
 
 Two kinds of server: remote ones reached by URL, and local commands Kokua launches and talks to over
 stdio. Only a remote server can be added at runtime; a command server comes from config.toml alone (see
@@ -7,7 +7,7 @@ stdio. Only a remote server can be added at runtime; a command server comes from
 Split out of the assistant core (which only orchestrates); these functions touch the passed-in
 connections list, not `Assistant` state. Lives alongside `auth.py` (the OAuth flow). A runtime-added
 server is recorded straight into config.toml's ``[[mcp.server]]`` (via config_store), so config.toml is
-the single source of servers to reconnect at the next startup.
+the single source of servers to connect at the next startup, which ``startup.py`` does.
 
 Nothing here formats a sentence. ``add_server`` and ``remove_server`` return a result record or raise,
 and the ``mcp`` toolset renders what the model reads -- including the long explanation of what a
@@ -41,9 +41,8 @@ logger = logging.getLogger(__name__)
 # config.toml); persist that via a hand-authored [[mcp.server]] with a token_env instead.
 RECONNECTABLE = ("none", "oauth")
 
-#: Seconds a command server has to answer the MCP handshake. Every startup server is awaited together, so
-#: a command that launches but never speaks MCP (a wrong program, or one waiting on stdin) would otherwise
-#: hold the whole assistant at "starting" forever.
+#: Seconds a command server has to answer the MCP handshake. A command that launches but never speaks MCP (a
+#: wrong program, or one waiting on stdin) would otherwise read as still connecting for the whole session.
 COMMAND_CONNECT_TIMEOUT = 30.0
 
 
@@ -366,11 +365,12 @@ class ServerRemoved:
     """The outcome of :func:`remove_server`.
 
     ``freed_tool_names`` excludes any name a still-connected server also provides, since removing this
-    one did not actually take those away.
+    one did not actually take those away. ``was_connected`` is False for a server that was only forgotten.
     """
 
     url: str
     freed_tool_names: list[str]
+    was_connected: bool = True
 
 
 async def add_server(
@@ -482,7 +482,7 @@ async def remove_server(
             logger.debug("Error closing MCP client for %s", url, exc_info=True)
     while config_store.remove_mcp_server(config_path, url):
         pass
-    return ServerRemoved(url=url, freed_tool_names=freed)
+    return ServerRemoved(url=url, freed_tool_names=freed, was_connected=bool(going))
 
 
 def resolve_server_token(server: MCPServerConfig) -> Optional[str]:

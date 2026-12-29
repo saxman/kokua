@@ -189,7 +189,8 @@ def make_mcp_tools(
         """Disconnect a remote MCP server and stop offering its tools, or forget one that failed to connect.
 
         Closes the connection and forgets the server, so it is not reconnected on the next restart.
-        If the result says config.toml still names it, tell the user which settings to edit. A sub-agent spawned from then on will not have its tools. Pass the same URL used to add it.
+        If the result says config.toml still names it, tell the user which settings to edit. A sub-agent
+        spawned from then on will not have its tools. Pass the same URL used to add it.
         """
         try:
             result = await servers.remove_server(
@@ -202,6 +203,8 @@ def make_mcp_tools(
             )
         except NotConnected:
             return f"No MCP server is connected at {url!r}."
+        if not result.was_connected:
+            return f"Forgot {url}. It was not connected, so no tools were lost.{_still_named(url)}"
         names = ", ".join(result.freed_tool_names) if result.freed_tool_names else "(none)"
         # The mirror of the connect message, and wrong in the same way if it claimed the tools are gone
         # now: a live agent's tool list is not rewritten either, so the change shows up in the next

@@ -69,6 +69,8 @@ def failure_reason(error: BaseException) -> str:
     AIMU's own message repeats the whole transport, resolved ``env`` values and headers included, so the
     error it wraps is read instead.
     """
+    if isinstance(error, asyncio.CancelledError):
+        return "the connection ended before it was ready"
     if isinstance(error, MCPConnectionError) and error.__cause__ is not None:
         error = error.__cause__
     if isinstance(error, BaseExceptionGroup):
@@ -207,7 +209,8 @@ class ServerConnector:
     async def _attempt(self, server: MCPServerConfig) -> None:
         """Connect one server and record it, or record why not.
 
-        Only ``Exception`` becomes a failure: a cancellation is a teardown, not an unreachable endpoint.
+        A cancellation asked of this task is a teardown and passes through. One that came from inside the
+        connect is a failure like any other.
         A client that connected but was not recorded is closed on every way out, since nothing else holds
         it and a command server's child process would outlive the assistant.
         """
@@ -217,7 +220,9 @@ class ServerConnector:
             client, mode = await self._connect(server)
             tools = await servers.attach_server(self._connections, server.url, client, mode, name=server.name)
             recorded = True
-        except Exception as error:
+        except (Exception, asyncio.CancelledError) as error:
+            if isinstance(error, asyncio.CancelledError) and asyncio.current_task().cancelling():
+                raise
             # The traceback as redacted text, not `exc_info`: an error's message can quote the server's token.
             logger.warning(
                 "Could not connect MCP server %s; continuing without it.\n%s",

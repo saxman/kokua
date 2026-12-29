@@ -347,7 +347,7 @@ class HumanGate:
         # resolves against does not exist until that wiring finishes. An empty default would make the
         # window between the two read as "nothing is gated", which is the exact silent failure the
         # startup check exists to prevent, so `approve` raises in it instead. The window is wider than
-        # it looks: boot's remote half runs in `start`, so it spans every MCP handshake.
+        # it looks: it spans `start`'s wait for resident MCP servers.
         self.policies: Optional[ApprovalPolicies] = None
         # The gate [security.auto_approval] resolves to, or None when it is off, assigned from the same
         # place and at the same point as `policies` above (core.auto_approval.resolve_auto_approval,
