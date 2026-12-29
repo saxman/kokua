@@ -62,7 +62,7 @@ class Api:
         monkeypatch.setattr(paper_search, "_sleep", self._sleep)
         monkeypatch.setattr(paper_search, "_last_arxiv_request", float("-inf"))
 
-    def _get(self, url, timeout):
+    def _get(self, url, deadline):
         self.urls.append(url)
         self.requested_at.append(self.time)
         answer = self.answers.pop(0)
@@ -152,7 +152,7 @@ def test_arxiv_asks_for_every_category_and_both_whole_days(monkeypatch):
     _arxiv(["x"], categories=["cs.AI", "q-bio.PE"])
 
     query = urllib.parse.parse_qs(urllib.parse.urlsplit(api.urls[0]).query)["search_query"][0]
-    assert query == "(cat:cs.AI OR cat:q-bio.PE) AND submittedDate:[202612160000 TO 202612232359]"
+    assert query == "(cat:cs.AI OR cat:q-bio.PE) AND submittedDate:[202612160000 TO 202612240000]"
     assert urllib.parse.urlsplit(api.urls[0]).netloc == "export.arxiv.org"
 
 
@@ -327,10 +327,126 @@ def test_every_transport_error_becomes_one_type(monkeypatch, error, retry_after)
     monkeypatch.setattr(paper_search.urllib.request, "urlopen", fail)
 
     with pytest.raises(FetchFailed) as raised:
-        paper_search._get("https://export.arxiv.org/api/query", 5)
+        paper_search._get("https://export.arxiv.org/api/query", paper_search._now() + 5)
     assert raised.value.retry_after == retry_after
 
 
 def test_the_toolset_holds_the_one_tool_and_says_how_to_report_a_partial_scan():
     assert TOOLSET.build(None) == [search_papers]
     assert "INCOMPLETE" in TOOLSET.guidance and "fetch_page" in TOOLSET.guidance
+
+
+# --- answers the sites give that would otherwise misreport a search -----------------------------------
+
+
+@pytest.mark.parametrize(
+    ("abstract", "term"),
+    [
+        ("IntroductionMiltefosine is the only approved drug.", "miltefosine"),
+        ("Known. MethodsVirtual populations were built.", "virtual"),
+        ("<p>Background</p><p>Epidemic flu</p>", "epidem"),
+    ],
+)
+def test_a_heading_joined_to_the_next_word_does_not_hide_it(monkeypatch, abstract, term):
+    """medRxiv drops the break between a section heading and its text."""
+    Api(monkeypatch, _details([_preprint(1, abstract=abstract)]))
+
+    assert "1 match;" in _medrxiv([term])
+
+
+def test_a_total_that_drops_between_pages_is_still_incomplete(monkeypatch):
+    Api(monkeypatch, _feed([_entry(1, "harness")], total=1500), _feed([], total=0))
+
+    assert _arxiv(["harness"]).startswith("INCOMPLETE: scanned 1 of 1500")
+
+
+def test_a_paper_from_the_day_after_until_is_left_out(monkeypatch):
+    """The range has to end at the next midnight to hold the last minute of `until`."""
+    entries = [_entry(1, "harness", published="2026-12-24T00:00:00Z"), _entry(2, "harness")]
+    Api(monkeypatch, _feed(entries))
+
+    result = _arxiv(["harness"])
+
+    assert "2612.00002" in result and "2612.00001" not in result
+
+
+def test_the_last_representable_day_does_not_overflow(monkeypatch):
+    Api(monkeypatch, _feed([]))
+
+    assert _arxiv(["x"], until="9999-12-31").startswith("Scanned 0 of 0")
+
+
+def test_unreadable_data_keeps_the_papers_already_found(monkeypatch):
+    Api(monkeypatch, b'<?xml version="1.0" encoding="foo"?><feed/>')
+    assert _arxiv(["x"]).startswith("Error:")
+
+    undated = {**_preprint(2, "Malaria"), "date": None}
+    Api(
+        monkeypatch,
+        _details([_preprint(1, "Malaria")]),
+        _details([undated], category="oncology"),
+    )
+    result = _medrxiv(["malaria"], categories=["epidemiology", "oncology"])
+    assert result.startswith("INCOMPLETE:") and "10.64898/1v1" in result
+
+
+def test_a_wait_that_does_not_fit_names_the_refusal(monkeypatch):
+    Api(monkeypatch, FetchFailed("HTTP 429", retry_after=600))
+
+    result = _arxiv(["harness"])
+
+    assert "HTTP 429" in result and "600 seconds" in result
+
+
+def test_an_arxiv_retry_keeps_the_interval_even_when_told_not_to_wait(monkeypatch):
+    api = Api(monkeypatch, FetchFailed("HTTP 429", retry_after=0), _feed([]))
+
+    _arxiv(["harness"])
+
+    assert api.requested_at == [1000.0, 1003.0]
+
+
+def test_two_spellings_of_one_category_are_read_once(monkeypatch):
+    api = Api(monkeypatch, _details([_preprint(1, "Malaria")], category="infectious diseases"))
+
+    result = _medrxiv(["malaria"], categories=["Infectious_Diseases", "infectious diseases"])
+
+    assert result.startswith("Scanned 1 of 1") and len(api.urls) == 1
+
+
+def test_an_empty_category_beside_a_failed_one_was_still_searched(monkeypatch):
+    empty = json.dumps({"messages": [{"status": "no posts found"}], "collection": []}).encode()
+    Api(monkeypatch, empty, FetchFailed("HTTP 500"))
+
+    result = _medrxiv(["malaria"], categories=["epidemiology", "oncology"])
+
+    assert result.startswith("INCOMPLETE:") and "No papers at all in: epidemiology" in result
+    assert "oncology: HTTP 500" in result
+
+
+def test_a_response_that_trickles_in_is_stopped_at_the_deadline(monkeypatch):
+    clock = iter(range(1000, 2000))
+
+    class Trickle:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exception):
+            return False
+
+        def read1(self, size):
+            return b"x"
+
+    monkeypatch.setattr(paper_search, "_now", lambda: next(clock))
+    monkeypatch.setattr(paper_search.urllib.request, "urlopen", lambda *args, **kwargs: Trickle())
+
+    with pytest.raises(FetchFailed, match="limit of 60 seconds"):
+        paper_search._get("https://export.arxiv.org/api/query", deadline=1010)
+
+
+def test_a_call_waiting_on_another_gives_up_at_its_own_deadline(monkeypatch):
+    monkeypatch.setattr(paper_search, "MAX_SECONDS", 0.05)
+    with paper_search._arxiv_lock:
+        result = _arxiv(["harness"])
+
+    assert result.startswith("Error:") and "limit of 0.05 seconds" in result

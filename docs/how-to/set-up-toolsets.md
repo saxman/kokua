@@ -100,8 +100,9 @@ refused, because `execute_python` asks first and nobody is there to answer. This
 contacts only those sites, and runs and writes nothing. To be asked anyway, add `"paper_search"` to
 `[assistant.tools].confirm`.
 
-- **A partial search says so.** One call stops at 3,000 papers or 60 seconds. If it stops early, or a request fails,
-  the result starts with `INCOMPLETE:` and gives what was scanned and why it stopped.
+- **A partial search says so.** One call stops at 3,000 papers or about 60 seconds. If it stops early, or a request fails
+  partway, the result starts with `INCOMPLETE:` and gives what was scanned and why it stopped. If nothing could be
+  searched, it starts with `Error:`.
 - **Category names differ by site.** arXiv uses codes (`q-bio.PE`), medRxiv and bioRxiv use subject names
   (`infectious diseases`). A name the site does not know is reported, not searched.
 - **arXiv dates are submission dates, and papers appear later.** A paper submitted on Friday evening is announced after

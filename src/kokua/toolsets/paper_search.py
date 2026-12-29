@@ -30,7 +30,7 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
 from aimu.tools import tool
@@ -50,10 +50,19 @@ ARXIV_PAGE_SIZE = 1000
 ARXIV_INTERVAL_SECONDS = 3  # arXiv's terms of use for the API
 DEFAULT_RETRY_SECONDS = 5
 ABSTRACT_CHARS = 300
+READ_BYTES = 1 << 16
 
 _ATOM = "{http://www.w3.org/2005/Atom}"
 _OPENSEARCH = "{http://a9.com/-/spec/opensearch/1.1/}"
 _ARXIV_CATEGORY = re.compile(r"[A-Za-z-]+(\.([A-Za-z-]+|\*))?")
+
+# medRxiv and bioRxiv drop the break after a section heading ("MethodsVirtual populations"), which would hide
+# the next word from a match at the start of a word.
+_JOINED_HEADING = re.compile(
+    r"\b(Abstract|Backgrounds?|Introduction|Importance|Rationale|Aims?|Objectives?|Purpose|Design|Setting|"
+    r"Participants|Methods?|Methodology|Findings|Results?|Discussion|Interpretation|Conclusions?|Significance|"
+    r"Funding)(?=[A-Z0-9])"
+)
 
 _now = time.monotonic
 _sleep = time.sleep
@@ -93,11 +102,24 @@ class Scan:
     problems: list[str] = field(default_factory=list)
 
 
-def _get(url: str, timeout: float) -> bytes:
+def _out_of_time() -> FetchFailed:
+    return FetchFailed(f"it reached the limit of {MAX_SECONDS} seconds")
+
+
+def _get(url: str, deadline: float) -> bytes:
+    remaining = deadline - _now()
+    if remaining <= 0:
+        raise _out_of_time()
     request = urllib.request.Request(url, headers={"User-Agent": "kokua-papers"})
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            return response.read()
+        # The timeout covers one socket read, so a slow trickle is stopped by checking between reads.
+        with urllib.request.urlopen(request, timeout=min(REQUEST_TIMEOUT_SECONDS, remaining)) as response:
+            body = bytearray()
+            while chunk := response.read1(READ_BYTES):
+                body += chunk
+                if _now() >= deadline:
+                    raise _out_of_time()
+            return bytes(body)
     except urllib.error.HTTPError as error:
         retry_after = None
         if error.code in (429, 503):
@@ -112,39 +134,42 @@ def _wait(seconds: float, deadline: float) -> None:
     if seconds <= 0:
         return
     if _now() + seconds >= deadline:
-        raise FetchFailed(f"it reached the limit of {MAX_SECONDS} seconds")
+        raise _out_of_time()
     _sleep(seconds)
 
 
-def _fetch(url: str, deadline: float) -> bytes:
+def _fetch(url: str, deadline: float, minimum_retry_seconds: float = 0) -> bytes:
     """One response, retried once when the server says it is busy."""
-    for attempt in range(2):
-        remaining = deadline - _now()
-        if remaining <= 0:
-            raise FetchFailed(f"it reached the limit of {MAX_SECONDS} seconds")
-        try:
-            return _get(url, min(REQUEST_TIMEOUT_SECONDS, remaining))
-        except FetchFailed as error:
-            if error.retry_after is None or attempt:
-                raise
-            _wait(error.retry_after, deadline)
-    raise AssertionError("unreachable")
+    try:
+        return _get(url, deadline)
+    except FetchFailed as error:
+        if error.retry_after is None:
+            raise
+        delay = max(error.retry_after, minimum_retry_seconds)
+        if _now() + delay >= deadline:
+            raise FetchFailed(f"{error}, and the server asked for a wait of {delay} seconds") from error
+    _wait(delay, deadline)
+    return _get(url, deadline)
 
 
 def _fetch_arxiv(url: str, deadline: float) -> bytes:
     global _last_arxiv_request
-    with _arxiv_lock:
+    if not _arxiv_lock.acquire(timeout=max(0, deadline - _now())):
+        raise _out_of_time()
+    try:
         _wait(_last_arxiv_request + ARXIV_INTERVAL_SECONDS - _now(), deadline)
         try:
-            return _fetch(url, deadline)
+            return _fetch(url, deadline, minimum_retry_seconds=ARXIV_INTERVAL_SECONDS)
         finally:
             _last_arxiv_request = _now()
+    finally:
+        _arxiv_lock.release()
 
 
 def _clean(text: Optional[str]) -> str:
     """One line of plain text: both sites wrap lines, and bioRxiv escapes inline markup."""
-    without_markup = re.sub(r"</?(?:i|b|em|strong|sub|sup|sc|p)>", "", html.unescape(text or ""), flags=re.IGNORECASE)
-    return " ".join(without_markup.split())
+    without_markup = re.sub(r"</?(?:i|b|em|strong|sub|sup|sc)>", "", html.unescape(text or ""), flags=re.IGNORECASE)
+    return " ".join(re.sub(r"</?p>", " ", without_markup, flags=re.IGNORECASE).split())
 
 
 def _parse_arxiv(body: bytes) -> tuple[int, list[Paper]]:
@@ -164,7 +189,7 @@ def _parse_arxiv(body: bytes) -> tuple[int, list[Paper]]:
                     abstract=_clean(entry.findtext(f"{_ATOM}summary")),
                 )
             )
-    except (ElementTree.ParseError, TypeError, ValueError, AttributeError) as error:
+    except (ElementTree.ParseError, LookupError, TypeError, ValueError, AttributeError) as error:
         raise FetchFailed("the response was not a readable arXiv feed") from error
     return total, papers
 
@@ -178,7 +203,9 @@ def _in_category(paper: Paper, category: str) -> bool:
 def _scan_arxiv(categories: list[str], since: date, until: date, deadline: float) -> Scan:
     scan = Scan()
     any_category = " OR ".join(f"cat:{category}" for category in categories)
-    query = f"({any_category}) AND submittedDate:[{since:%Y%m%d}0000 TO {until:%Y%m%d}2359]"
+    # arXiv reads a bound as that minute's first second, so ending at 2359 would lose the day's last minute.
+    end = until + timedelta(days=1) if until < date.max else until
+    query = f"({any_category}) AND submittedDate:[{since:%Y%m%d}0000 TO {end:%Y%m%d}0000]"
     while True:
         parameters = {
             "search_query": query,
@@ -189,13 +216,14 @@ def _scan_arxiv(categories: list[str], since: date, until: date, deadline: float
         }
         try:
             body = _fetch_arxiv(f"{ARXIV_URL}?{urllib.parse.urlencode(parameters)}", deadline)
-            scan.total, papers = _parse_arxiv(body)
+            page_total, papers = _parse_arxiv(body)
+            scan.total = max(scan.total, page_total)
             if not papers and scan.scanned < scan.total:
                 raise FetchFailed("arXiv returned an empty page before the end")
         except FetchFailed as error:
             scan.problems.append(str(error))
             return scan
-        scan.papers += papers
+        scan.papers += [paper for paper in papers if paper.published[:10] <= until.isoformat()]
         scan.scanned += len(papers)
         if scan.scanned >= scan.total:
             scan.empty_categories = [
@@ -222,10 +250,10 @@ def _parse_preprints(body: bytes, source: str, category: str) -> tuple[int, int,
             Paper(
                 title=_clean(entry["title"]),
                 url=f"https://www.{source}.org/content/{urllib.parse.quote(entry['doi'])}v1",
-                published=entry["date"],
+                published=date.fromisoformat(entry["date"]).isoformat(),
                 date_label=f"posted {_clean(entry['date'])}",
                 categories=(_clean(entry["category"]),),
-                abstract=_clean(entry["abstract"]),
+                abstract=_JOINED_HEADING.sub(r"\1 ", _clean(entry["abstract"])),
             )
             for entry in entries
             if str(entry["version"]) == "1"
@@ -237,12 +265,11 @@ def _parse_preprints(body: bytes, source: str, category: str) -> tuple[int, int,
 
 def _scan_preprints(source: str, categories: list[str], since: date, until: date, deadline: float) -> Scan:
     scan = Scan()
-    for requested in categories:
-        category = requested.replace("_", " ").lower()
+    for category in categories:
         read = total = 0
         while True:
             if scan.scanned >= MAX_PAPERS:
-                scan.problems.append(f"{requested}: it reached the limit of {MAX_PAPERS} papers")
+                scan.problems.append(f"{category}: it reached the limit of {MAX_PAPERS} papers")
                 break
             url = f"{PREPRINT_URL}/{source}/{since}/{until}/{read}?{urllib.parse.urlencode({'category': category})}"
             try:
@@ -250,17 +277,17 @@ def _scan_preprints(source: str, categories: list[str], since: date, until: date
                 if not entry_count and read < max(total, page_total):
                     raise FetchFailed("the server returned an empty page before the end")
             except FetchFailed as error:
-                scan.problems.append(f"{requested}: {error}")
+                scan.problems.append(f"{category}: {error}")
                 break
-            scan.total += page_total - total
-            total = page_total
+            scan.total += max(0, page_total - total)
+            total = max(total, page_total)
             read += entry_count
             scan.scanned += entry_count
             scan.revisions += entry_count - len(papers)
             scan.papers += papers
             if read >= total:
                 if not total:
-                    scan.empty_categories.append(requested)
+                    scan.empty_categories.append(category)
                 break
     return scan
 
@@ -291,7 +318,7 @@ def _render(scan: Scan, source: str, terms: list[str], since: date, until: date,
     if scan.empty_categories:
         lines.append(f"No papers at all in: {', '.join(scan.empty_categories)} (check the spelling).")
     for paper, found in shown:
-        title = paper.title.replace("[", "\\[").replace("]", "\\]")
+        title = paper.title.replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
         abstract = paper.abstract
         if len(abstract) > ABSTRACT_CHARS:
             abstract = abstract[:ABSTRACT_CHARS].rstrip() + "..."
@@ -339,6 +366,8 @@ def search_papers(
         for category in categories:
             if not _ARXIV_CATEGORY.fullmatch(category):
                 return f"Error: {category!r} is not an arXiv category code such as cs.AI."
+    else:
+        categories = _listed([category.replace("_", " ").lower() for category in categories])
     try:
         first = date.fromisoformat(since.strip())
         last = date.fromisoformat(until.strip()) if until.strip() else datetime.now(timezone.utc).date()
@@ -354,7 +383,7 @@ def search_papers(
         scan = _scan_arxiv(categories, first, last, deadline)
     else:
         scan = _scan_preprints(source, categories, first, last, deadline)
-    if scan.problems and not scan.scanned:
+    if scan.problems and not scan.scanned and not scan.empty_categories:
         return f"Error: nothing was searched on {SOURCE_LABELS[source]}: {'; '.join(scan.problems)}."
     return _render(scan, source, terms, first, last, max_results)
 
