@@ -20,8 +20,8 @@ from aimu.tools import ToolGroup
 from aimu.tools.groups import CORE_TOOL_NAMES
 
 from kokua.config.schema import AssistantConfig, DocumentCollectionConfig
+from kokua.core import server_status
 from kokua.core.transcripts import SPAWN_SUBAGENT_TOOL_NAME, tool_results_by_call_id
-from kokua.mcp.servers import connection_for
 from kokua.registry.context import LiveState, ToolsetContext
 from kokua.registry.registry import Toolset, build_tools, select, with_parts
 
@@ -349,9 +349,9 @@ def tool_groups_for(
     the agent is constructed with these groups: the callable is only called at load time, when the agent
     exists, so no context is ever built half empty or changed after the fact.
 
-    A deferred MCP server that is not connected refuses to build. Resident, the same server builds empty
-    (a reconnect reaches the next rebuild), but a load is recorded as done, so an empty one would leave
-    the group unloadable for the conversation even after the server returns.
+    A deferred MCP server that is not connected refuses to build, after a bounded wait if it is still
+    connecting. A load is recorded as done, so an empty one would leave the group unloadable for the
+    conversation even after the server returns.
     """
     # Imported here, not at module level: see the comment in resolve_system_message.
     from kokua.core.agents import approval_note
@@ -361,9 +361,10 @@ def tool_groups_for(
     def group(toolset: Toolset, *, is_deferred: bool) -> ToolGroup:
         def build(toolset: Toolset = toolset) -> list:
             try:
-                return build_deferred(config, state, toolset, context)
+                return build_deferred(config, state, toolset, context, wait=server_status.LOAD_WAIT_SECONDS)
             except Exception as error:
-                if state.alert_soon is not None:
+                told = isinstance(error, server_status.ServerNotReady) and not error.alerts_user
+                if state.alert_soon is not None and not told:
                     state.alert_soon(f"Loading {toolset.name} for {agent_name} failed: {error}")
                 raise
 
@@ -381,7 +382,12 @@ def tool_groups_for(
 
 
 def build_deferred(
-    config: AssistantConfig, state: LiveState, toolset: Toolset, context: Callable[[], ToolsetContext]
+    config: AssistantConfig,
+    state: LiveState,
+    toolset: Toolset,
+    context: Callable[[], ToolsetContext],
+    *,
+    wait: float = 0.0,
 ) -> list:
     """The tools of one deferred toolset, through the build every late arrival shares.
 
@@ -389,10 +395,13 @@ def build_deferred(
     connected-server check and the approval hook are the same. Who is told of a failure is the caller's
     call: a load the model asked for alerts the user, while a restore stays in the log, since a rebuild
     happens on restart or when a conversation is switched back to and nobody asked for anything.
+
+    ``wait`` is how long a server still connecting is given. A restore leaves it at zero: it runs on the
+    event loop, where waiting would stop the connect it waited for.
     """
-    server = next((server for server in config.mcp_servers if server.name == toolset.name), None)
-    if server is not None and connection_for(server, state.connections) is None:
-        raise ConnectionError(f"the MCP server {toolset.name!r} ({server.source}) is not connected")
+    refusal = server_status.server_refusal(state, toolset.name, wait=wait)
+    if refusal is not None:
+        raise refusal
     return build_tools([toolset], context())
 
 

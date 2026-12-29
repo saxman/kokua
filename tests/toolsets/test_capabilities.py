@@ -1016,3 +1016,22 @@ async def test_background_is_refused_inside_a_completion_turn(tmp_path, monkeypa
 
     assert "only from a turn the user typed" in reply
     assert state.background.running("c1") == []
+
+
+async def test_composing_with_a_connecting_server_says_so_and_records_no_build(tmp_path, monkeypatch):
+    """Building it would record a toolset with no tools, which reads as a server that has none to offer."""
+    from kokua.config import MCPServerConfig
+    from tests.fakes import idle_connector
+
+    state = _state(
+        tmp_path,
+        sources=[("AIMU capability", [_toolset("web"), _toolset("remote", tools=[])])],
+        mcp_servers=[MCPServerConfig(url="https://svc/mcp", name="remote")],
+    )
+    state.servers = idle_connector(state.config, state.connections)
+    compose, spawn = _compose(state, monkeypatch)
+
+    result = await compose(name="finder", task="look it up", tools=["web", "remote"], instructions="")
+
+    assert "the MCP server 'remote' (https://svc/mcp) is still connecting" in result
+    assert "remote" not in state.tools_by_toolset and "web" not in state.tools_by_toolset

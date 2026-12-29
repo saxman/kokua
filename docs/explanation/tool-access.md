@@ -182,6 +182,11 @@ retry after the cause is fixed works. A deferred MCP server that is not connecte
 rather than loading empty: a load is recorded as done, so an empty one would leave the server unloadable for the rest
 of the conversation even after it came back.
 
+A server still connecting is given ten seconds to arrive first. After that the refusal says what the server is
+doing, so the model can act on it: it carries on without one that is still connecting, asks you to use the link of one waiting for a
+sign-in, and stops trying one that failed. Only the failure alerts you, since the sign-in already has a card. A
+composed sub-agent given such a server gets the same answer, without the wait.
+
 A resident MCP server is the one toolset that can miss its place. Startup waits up to five seconds for it,
 and no longer than its sign-in link takes to appear; if it has not connected by then, it is deferred for that
 session, and the agent loads it when it is needed. An approval entry naming it waits for that load, as

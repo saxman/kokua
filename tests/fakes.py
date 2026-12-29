@@ -238,3 +238,21 @@ def worker_reach(spec: dict) -> set[str]:
         except ToolsetError, ConnectionError:
             pass
     return names
+
+
+def idle_connector(config, connections: list):
+    """A ServerConnector for ``config`` that connects nothing, for a test that sets each server's status."""
+    from kokua.mcp.auth import OAuthSettings
+    from kokua.mcp.startup import ServerConnector
+
+    async def ignore(*args, **kwargs) -> None:
+        return None
+
+    return ServerConnector(
+        config,
+        connections,
+        notify=ignore,
+        retire_alert=ignore,
+        oauth=OAuthSettings(storage_dir=config.data_dir / "mcp-oauth"),
+        on_settled=ignore,
+    )

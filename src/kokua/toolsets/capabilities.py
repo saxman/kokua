@@ -89,6 +89,7 @@ def _compose_spec(
     # (through `core/build.py`) reaches back into `toolsets/` -- the same cycle `make_worker_spawn_tool`'s
     # import below is deferred to dodge.
     from kokua.core.messaging import WORKER_SOURCE
+    from kokua.core.server_status import server_refusal
     from kokua.registry.context import ToolsetContext
 
     if any(requested.strip().lower() == TOOLSET_NAME for requested in tools):
@@ -104,6 +105,11 @@ def _compose_spec(
     # value for `agent_name`: it names no `[agents.*]` table, so every per-agent accessor answers with
     # the `[assistant]` defaults, which is the tier this sub-agent actually runs on.
     context = ToolsetContext(state=state, agent=None, agent_name=name)
+    # Before any build: a server still connecting would build empty and read below as one with no tools.
+    for toolset in selected:
+        refusal = server_refusal(state, toolset.name)
+        if refusal is not None:
+            raise ToolsetError(str(refusal))
     # Built one toolset at a time so a toolset that yields nothing can be named. Some do that on purpose
     # when unconfigured (`image` without AIMU_IMAGE_MODEL, `github_backup` without its token), and
     # `planning` always does for a worker, which has no channel to run its command on. Composing anyway

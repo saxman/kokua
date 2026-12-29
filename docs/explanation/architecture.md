@@ -721,7 +721,8 @@ and step 6 its *approval* axis:
    AIMU's `available_tools` and `load_tools`. A resident MCP server that has not connected when the first agent is built is
    treated as deferred for the session (`server_status.defer_absent_servers` marks it on the registry, which
    `resident_for` reads), so it can still be loaded once it connects. A deferred server that is not connected refuses to
-   build, and a failing build alerts the user through `LiveState.alert_soon` before AIMU turns the
+   build (`server_status.server_refusal`, which waits up to ten seconds for one still connecting and then says what it is
+   doing), and a failing build alerts the user through `LiveState.alert_soon` before AIMU turns the
    exception into the model's `Could not load` result; the group stays loadable. A delegated worker gets
    the same groups through the agent `build_worker` builds for it.
 5. **Build.** `registry.build_tools(toolsets, ctx)` calls each `Toolset.build(ctx)` and concatenates,

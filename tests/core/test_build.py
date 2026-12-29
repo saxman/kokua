@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 
 import pytest
 
@@ -2168,3 +2169,131 @@ async def test_deferred_parts_load_as_one_scoped_toolset(tmp_path, monkeypatch):
     assert builds[0] == frozenset({"a", "b"})
     read_shelf = next(fn for fn in agent._effective_tools(None) if fn.__name__ == "read_shelf")
     assert read_shelf() == "a, b"
+
+
+# --- a server that is not ready ------------------------------------------------------------------
+
+
+_REMOTE_URL = "https://svc/mcp"
+
+
+def _remote_config(tmp_path):
+    return _residency_config(
+        tmp_path,
+        available=("time", "remote"),
+        resident=("time",),
+        mcp_servers=[MCPServerConfig(url=_REMOTE_URL, name="remote")],
+    )
+
+
+def _with_connector(config):
+    """A state whose connector has not started, so a test decides what its server is doing."""
+    from kokua.core.agents import build_registry
+    from tests.fakes import idle_connector
+
+    state = LiveState(gate_for=allow_all_gates, config=config, registry=build_registry(config))
+    state.servers = idle_connector(config, state.connections)
+    alerts = []
+    state.alert_soon = alerts.append
+    return state, alerts
+
+
+def _attached(name="remote", tool="remote_tool"):
+    from kokua.mcp.servers import ServerConnection
+
+    fn = _fake_mcp_tool(tool)
+    return ServerConnection(
+        url=_REMOTE_URL, client=_FakeMCP([fn]), tools=[tool], auth_mode="none", callables=[fn], name=name
+    )
+
+
+@pytest.mark.parametrize(
+    ("server_state", "reason", "said", "alerts_user"),
+    [
+        ("connecting", "", " is still connecting. Carry on without it, or try again shortly.", False),
+        (
+            "signing_in",
+            "",
+            " is waiting for the user to approve a sign-in. Ask them to use the authorization link, then try again.",
+            False,
+        ),
+        (
+            "failed",
+            "Name not known",
+            " could not connect: Name not known. Trying again will not help until that is fixed.",
+            True,
+        ),
+        (
+            "removed",
+            "",
+            " was disconnected this session. Adding it again with add_mcp_server brings it back.",
+            False,
+        ),
+    ],
+)
+async def test_a_load_says_what_an_absent_server_is_doing(
+    tmp_path, monkeypatch, server_state, reason, said, alerts_user
+):
+    """The model can act on each: carry on, ask for the sign-in, stop trying. Only a failure alerts the
+    user, who already has a card for a sign-in and knows what they removed."""
+    from kokua.core import server_status
+    from kokua.mcp.startup import ServerState
+
+    if server_state == "connecting":
+        monkeypatch.setattr(server_status, "LOAD_WAIT_SECONDS", 0.05)
+    config = _remote_config(tmp_path)
+    state, alerts = _with_connector(config)
+    state.servers._loop = asyncio.get_running_loop()
+    state.servers._set("remote", state=ServerState(server_state), reason=reason)
+    agent, _ = _wired(config, state)
+
+    result = await asyncio.wait_for(agent.load_tool_group("remote"), 1)
+
+    assert result == f"Could not load 'remote': the MCP server 'remote' ({_REMOTE_URL}){said}"
+    assert bool(alerts) is alerts_user
+
+
+async def test_loading_waits_for_a_server_that_is_about_to_connect(tmp_path):
+    from kokua.mcp.startup import ServerState
+
+    config = _remote_config(tmp_path)
+    state, _ = _with_connector(config)
+    loop = state.servers._loop = asyncio.get_running_loop()
+    agent, _ = _wired(config, state)
+
+    def connect():
+        state.connections.append(_attached())
+        state.servers._set("remote", state=ServerState.CONNECTED)
+
+    loop.call_later(0.1, connect)
+
+    assert (await agent.load_tool_group("remote")).startswith("Loaded 'remote': remote_tool")
+
+
+async def test_a_load_gives_up_at_its_limit_and_can_be_tried_again(tmp_path, monkeypatch):
+    from kokua.core import server_status
+
+    monkeypatch.setattr(server_status, "LOAD_WAIT_SECONDS", 0.05)
+    config = _remote_config(tmp_path)
+    state, _ = _with_connector(config)
+    state.servers._loop = asyncio.get_running_loop()
+    agent, _ = _wired(config, state)
+
+    assert "is still connecting" in await agent.load_tool_group("remote")
+    state.connections.append(_attached())
+
+    assert (await agent.load_tool_group("remote")).startswith("Loaded 'remote':")
+
+
+async def test_restoring_a_loaded_server_never_waits(tmp_path):
+    """A rebuild runs on the event loop, so a wait there would stop the connect it was waiting for."""
+    config = _remote_config(tmp_path)
+    state, _ = _with_connector(config)
+    state.servers._loop = asyncio.get_running_loop()
+
+    started = time.monotonic()
+    agent, _ = _preloaded(config, ["remote"], state)
+    assert time.monotonic() - started < 1
+
+    state.connections.append(_attached())
+    assert (await agent.load_tool_group("remote")).startswith("Loaded 'remote':")

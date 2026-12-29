@@ -7,11 +7,15 @@ gets in place of one that has not answered.
 
 from __future__ import annotations
 
-from typing import Iterable
+from typing import TYPE_CHECKING, Iterable, Optional
 
 from kokua.config import AssistantConfig
 from kokua.mcp.servers import connection_for
+from kokua.mcp.startup import ServerState, ServerStatus
 from kokua.registry.registry import ToolsetRegistry, with_on_demand
+
+if TYPE_CHECKING:
+    from kokua.registry.context import LiveState
 
 #: How long building the first agent waits for the servers it would hold. A healthy handshake takes well
 #: under a second or two, and past that the page and the prompt are worth more than the server's tools.
@@ -48,3 +52,53 @@ def defer_absent_servers(config: AssistantConfig, registry: ToolsetRegistry, con
     resident = resident_servers(config, registry)
     absent = [s.name for s in config.mcp_servers if s.name in resident and connection_for(s, connections) is None]
     return with_on_demand(registry, absent) if absent else registry
+
+
+class ServerNotReady(ConnectionError):
+    """A configured MCP server has no live connection to build from. The message is written for the model.
+
+    ``status`` is what its connector knew, or None where nothing is connecting it.
+    """
+
+    def __init__(self, message: str, status: Optional[ServerStatus]):
+        super().__init__(message)
+        self.status = status
+
+    @property
+    def alerts_user(self) -> bool:
+        """Whether a load refused for this is news to the user. A server still connecting is not a failure,
+        a sign-in already has a card, and a removed server was removed at their request."""
+        return self.status is None or self.status.state in (ServerState.FAILED, ServerState.CONNECTED)
+
+
+def server_refusal(state: LiveState, name: str, *, wait: float = 0.0) -> Optional[ServerNotReady]:
+    """Why the toolset ``name`` cannot be built yet, or None when it is no server or is connected.
+
+    ``wait`` gives a server still connecting that many seconds to arrive, and may be used only off the
+    event loop, which the connect it waits for runs on.
+    """
+    server = next((server for server in state.config.mcp_servers if server.name == name), None)
+    if server is None or connection_for(server, state.connections) is not None:
+        return None
+    status = state.servers.status(name) if state.servers is not None else None
+    if wait and status is not None and status.state is ServerState.CONNECTING:
+        status = state.servers.wait_in_thread(name, wait)
+        if connection_for(server, state.connections) is not None:
+            return None
+    return ServerNotReady(f"the MCP server {name!r} ({server.source}) {_refusal(status)}", status)
+
+
+def _refusal(status: Optional[ServerStatus]) -> str:
+    match status.state if status is not None else None:
+        case ServerState.CONNECTING:
+            return "is still connecting. Carry on without it, or try again shortly."
+        case ServerState.SIGNING_IN:
+            return (
+                "is waiting for the user to approve a sign-in. Ask them to use the authorization link, then try again."
+            )
+        case ServerState.FAILED:
+            return f"could not connect: {status.reason.rstrip('.')}. Trying again will not help until that is fixed."
+        case ServerState.REMOVED:
+            return "was disconnected this session. Adding it again with add_mcp_server brings it back."
+        case _:
+            return "is not connected"
