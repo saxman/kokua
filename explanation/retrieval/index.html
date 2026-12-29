@@ -2276,8 +2276,7 @@ as the model, and is not retried on every search; a file the index could not
 process is named. A file that changed and has not been re-indexed yet is left out rather than returned
 with text it no longer contains. And <code>list_documents</code> names the files it could not read and why, a
 scanned PDF with no extractable text among them, so the model can tell you instead of reporting the file
-missing. The list is capped (AIMU's <code>LIST_DOCUMENTS_LIMIT</code>) and says how many it left out (<code>... and N
-more</code>), so a folder of unreadable exports cannot fill the context either.</p>
+missing. The list is capped (AIMU's <code>LIST_DOCUMENTS_LIMIT</code>) and says how many it left out (<code>... and N more</code>), so a folder of unreadable exports cannot fill the context either.</p>
 <h2 id="the-index-is-a-cache-and-never-lives-in-a-vault">The index is a cache, and never lives in a vault<a class="headerlink" href="#the-index-is-a-cache-and-never-lives-in-a-vault" title="Permanent link">&para;</a></h2>
 <p>Each collection's index is a SQLite database and a Chroma directory under
 <code>$KOKUA_HOME/data/index/&lt;name&gt;/</code> (<code>AssistantConfig.index_dir</code>). It is derived from the folder and only

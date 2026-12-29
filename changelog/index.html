@@ -2569,6 +2569,19 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 <h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>Kokua no longer waits for its MCP servers to start.</strong> One slow server, or one waiting for you to sign in, used to
+  hold up the page and the terminal prompt until it finished. Servers now connect in the background, and an agent loads
+  one when it needs it. Startup gives up to five seconds to a server an agent lists as <code>resident</code>, or one the
+  open conversation was already using; a <code>resident</code> server that takes longer is loaded on demand for that session.
+  A server that fails raises an alert saying why, <code>/diag</code> lists them all, and the assistant can now remove a server that
+  is not connected. Removing one says which settings still name it, since Kokua does not start while they do.
+  Also fixed: a <code>resident</code> server that was offline stopped Kokua from starting if an approval list named it
+  (<a href="https://saxman.info/kokua/how-to/add-mcp-services/#what-happens-while-servers-connect">Add an MCP service</a>) (#75).</li>
+<li><strong>Connecting an MCP server from another machine no longer needs an SSH tunnel.</strong> After you approve, the provider sends
+  your browser to <code>localhost</code>, which is the wrong machine when Kokua runs elsewhere, and the page does not load. Copy
+  that page's address and paste it into the authorization card, or type <code>/authorize &lt;address&gt;</code> in the terminal. The address never reaches the model or the saved conversation. A forwarded
+  <code>[mcp].oauth_callback_port</code> still works
+  (<a href="https://saxman.info/kokua/how-to/add-mcp-services/#authorizing-when-kokua-runs-on-another-machine">Add an MCP service</a>) (#76).</li>
 <li><strong>A reply cut off at the output limit now says so.</strong> A reply that ran into <code>max_tokens</code> partway was recorded as
   <code>answered</code>, like a complete one. Its ending line now adds <code>; the reply was cut off at the output limit</code>, in the
   terminal, the web UI (which also tints the round's ⓘ button), and the export, for the assistant and for each
@@ -3059,10 +3072,8 @@ read-only document collections it can add), each gated and documented. Also: a s
 <li><strong>A slow startup says what it is waiting on</strong> (#49). <code>Assistant.start(progress=...)</code> reports each step as
   a <code>StartupStep</code> (<code>connecting</code> to the named MCP servers, then <code>building</code> the assistant's tools). In the
   terminal, both front ends print nothing for a start under about two seconds; past that they name each
-  step (<code>Kokua is still starting: connecting to MCP servers: github, stocks...</code>) and end with <code>Kokua is
-  ready (started in N s).</code> The web front end prints those lines, and its <code>ERROR:</code> line for a connection
-  whose assistant cannot be built (formerly <code>[error] ...</code>), in uvicorn's own format (<code>INFO:     Kokua is
-  ready ...</code>), so they no longer read as a different program's beside uvicorn's <code>connection open</code>. So does
+  step (<code>Kokua is still starting: connecting to MCP servers: github, stocks...</code>) and end with <code>Kokua is ready (started in N s).</code> The web front end prints those lines, and its <code>ERROR:</code> line for a connection
+  whose assistant cannot be built (formerly <code>[error] ...</code>), in uvicorn's own format (<code>INFO:     Kokua is ready ...</code>), so they no longer read as a different program's beside uvicorn's <code>connection open</code>. So does
   the agent access summary <code>--debug</code> prints, which each front end now prints itself rather than
   <code>kokua.cli</code>, since only the front end knows how its console reads. The web front end also sends each step as a <code>starting</code> frame, and the page's
   startup notice names it (<code>Starting up: building the assistant's tools...</code>). The notice now sits on its
@@ -3228,8 +3239,7 @@ the newest section above. Apache-2.0.</p>
 <li><strong>A turn that ends mid tool call no longer breaks the conversation.</strong> A stop that landed while a
   call waited for approval, or while one ran (a scheduled run's included), or a failure during dispatch,
   saved the assistant's tool call with no result after it. No provider accepts that transcript, so every
-  later message in the conversation failed (Anthropic: <code>tool_use ids were found without tool_result
-  blocks</code>). <code>TurnRunner._persist</code>, which every ending saves through, now answers each pending call
+  later message in the conversation failed (Anthropic: <code>tool_use ids were found without tool_result blocks</code>). <code>TurnRunner._persist</code>, which every ending saves through, now answers each pending call
   (<code>core.messages.answer_stranded_tool_calls</code>) first. The answer
   says the call may or may not have run, because a running call may have finished, and concurrent
   dispatch records no result until every call in the round returns. A conversation saved in the broken
@@ -3357,8 +3367,7 @@ the newest section above. Apache-2.0.</p>
   (<code>SubagentReporter.append</code>). That includes a worker built by <code>compose_subagent</code>, which hands the run
   that called it to the spawn as the worker's parent (an injected <code>ToolContext</code>, invisible to the model),
   the way AIMU's spawn tool does when the loop calls it. A channel without the frames shows no round button and gets one plain
-  line for a <code>wrap_up</code> or <code>error</code> ending only, such as <code>[assistant] ended: tool-use limit of 10 rounds
-  reached; answered on a forced wrap-up call</code>. Kokua's terminal channel defines <code>send_turn</code> and
+  line for a <code>wrap_up</code> or <code>error</code> ending only, such as <code>[assistant] ended: tool-use limit of 10 rounds reached; answered on a forced wrap-up call</code>. Kokua's terminal channel defines <code>send_turn</code> and
   <code>send_ending</code> itself and prints every ending and the <code>[turn N]</code> line; no other channel gets the turn
   line. Every surface counts rounds from 1.</li>
 <li><strong>Round buttons, turn badges, and tool character counts wait for a hover.</strong> A round button's tooltip reads
@@ -3403,8 +3412,7 @@ the newest section above. Apache-2.0.</p>
   stored preview is already <code>RESPONSE_PREVIEW_CHARS</code>, the same value as the default cap, so it would
   read as complete either way. It is therefore always noted, naming the real size and the reference,
   and <code>--full</code> reads the payload file back and shows the whole thing rather than the preview, falling
-  back to the preview with an explicit note if the file is gone. <code>kokua export [id-or-prefix]
-  [-o path|-] [--full]</code> reads the session store directly and writes the file: no <code>Assistant</code>, no model
+  back to the preview with an explicit note if the file is gone. <code>kokua export [id-or-prefix] [-o path|-] [--full]</code> reads the session store directly and writes the file: no <code>Assistant</code>, no model
   client, no agent, so it works with the model server down. Fidelity is part of the file's name
   (<code>&lt;id&gt;.md</code> plain, <code>&lt;id&gt;.full.md</code> for <code>--full</code>, both from <code>transcript_export.export_filename</code>, which
   the tool and the CLI share so they cannot drift): the two hold different amounts of one conversation
@@ -3486,8 +3494,7 @@ the newest section above. Apache-2.0.</p>
   the registry rather than at the thing that is actually stale:
   <code>ToolsetError: agent 'researcher' declares unknown toolset 'messaging'</code>, listing twenty-two
   toolsets, while <code>src/kokua/toolsets/messaging.py</code> sits right there in the tree. The failure is loud
-  and its cure is not visible from it, which is the whole reason this entry exists. <code>uv sync
-  --all-extras</code> fixes it. This is a fact about any toolset, not about this one; it has simply not come
+  and its cure is not visible from it, which is the whole reason this entry exists. <code>uv sync --all-extras</code> fixes it. This is a fact about any toolset, not about this one; it has simply not come
   up before, because every toolset the project shipped arrived with the install that first created the
   environment.</p>
 </li>
@@ -4063,8 +4070,7 @@ the newest section above. Apache-2.0.</p>
 - <strong>A shadowed resident tool raises an alert at startup.</strong> <code>build_tools</code> keeps the first of two
   same-named tools among toolsets built together and used to say nothing of the other. Once every startup
   build is done, each declared agent's resident toolsets are checked, and each hidden tool raises
-  <code>{agent}: {tool} from {shadowed!r} is shadowed by {kept!r} (the earlier resident toolset keeps the
-  name).</code> "Earlier" is the agent's declared order for a list and trust order for <code>"all"</code>. The shared
+  <code>{agent}: {tool} from {shadowed!r} is shadowed by {kept!r} (the earlier resident toolset keeps the name).</code> "Earlier" is the agent's declared order for a list and trust order for <code>"all"</code>. The shared
   <code>activate_skill</code> every skill carries is not counted, since a second skill offering it hides nothing.
   Startup builds the entry agent and every worker reachable from it by <code>delegates_to</code>, so an agent is skipped,
   and logged at INFO rather than reported as clean, when any of its resident toolsets was built by no
@@ -4077,8 +4083,7 @@ the newest section above. Apache-2.0.</p>
   compacts, respectively, and a second tool by that name either stopped a worker from spawning (AIMU
   refuses to construct it), reached the provider as two same-named tools, or hid the skill catalogue's
   <code>activate_skill</code>. The core tool now wins on the agent that holds it: the resident one is dropped, and
-  startup alerts <code>{agent}: {tool} from {shadowed!r} is shadowed by a core tool of the same name, so it was
-  dropped.</code> An agent that does not hold that core tool keeps the server's tool
+  startup alerts <code>{agent}: {tool} from {shadowed!r} is shadowed by a core tool of the same name, so it was dropped.</code> An agent that does not hold that core tool keeps the server's tool
   (<a href="https://github.com/saxman/kokua/issues/30">#30</a>).
 - <strong>A skill written mid-session reaches workers.</strong> After each <code>author_skill</code>, <code>add_skill_script</code>, or
   <code>update_skill</code>, the registry's skill toolsets are rescanned from disk (every other entry kept as startup
@@ -4144,8 +4149,7 @@ the newest section above. Apache-2.0.</p>
   like any other setting. Nothing about an agent is defaulted in code, so <strong>Kokua refuses to start
   without a config file, with one that defines no agents, or with one whose <code>[assistant].agent</code> names no
   table</strong>, naming a remedy that works from that state -- a config file that exists but declares no
-  agents is told to add an <code>[agents.&lt;name&gt;]</code> table by hand or overwrite it with <code>kokua config init
-  --force</code>, since plain <code>kokua config init</code> refuses a file that is already there -- rather than running
+  agents is told to add an <code>[agents.&lt;name&gt;]</code> table by hand or overwrite it with <code>kokua config init --force</code>, since plain <code>kokua config init</code> refuses a file that is already there -- rather than running
   something that looks alive and cannot work.</p>
 </li>
 <li><strong>One namespace of named toolsets.</strong> A <em>toolset</em> is one named capability an agent can declare: a name,
@@ -4585,8 +4589,7 @@ an unstated premise about delivery counts.
 <strong>The tag is a key on the stored message, which the model reading the turn live never sees</strong>, so a
 worker's note still read as bare words inside a recipient's own context, indistinguishable there from
 yours. <code>MessageBus</code>'s two drains (<code>reader</code>, <code>entry_reader</code>) now render that same distinction into the
-words themselves: yours passes through bare, and an agent's is rendered <code>[message from researcher#1]
-...</code>, the same form the CLI's own mid-turn marker uses. Done at the drain rather than at <code>send</code>, so the
+words themselves: yours passes through bare, and an agent's is rendered <code>[message from researcher#1] ...</code>, the same form the CLI's own mid-turn marker uses. Done at the drain rather than at <code>send</code>, so the
 prefix reaches what AIMU's loop takes as the next round's prompt, and so the stored content of the
 <em>appended</em> message it becomes (the words a reader sees are exactly the words the model saw), while
 <code>Message.text</code> itself stays bare: <code>close()</code>'s undelivered report, <code>entry_deliveries</code>'s tagging
@@ -4736,8 +4739,7 @@ alone. The case that does cost something is a configured MCP server, which conne
   the new name.</li>
 <li><strong>Every firing runs in its own conversation</strong>, stamped with the task's name, and a per-task
   <code>max_conversations</code> says how many of them survive: <code>1</code> means each run replaces the one before it,
-  <code>0</code> keeps every run forever, and a task that names no cap follows <code>[scheduling]
-  max_task_conversations</code> (default 3), read at fire time so a change reaches the next firing without a
+  <code>0</code> keeps every run forever, and a task that names no cap follows <code>[scheduling] max_task_conversations</code> (default 3), read at fire time so a change reaches the next firing without a
   restart. Pruning happens after every firing, successful or not, evicting runs that hold no report
   before ones that do, so a task that keeps failing cannot grow past its cap and a cap of <code>1</code> still
   keeps the last good report rather than the failure that followed it. Lowering a cap deletes nothing
@@ -4803,8 +4805,7 @@ alone. The case that does cost something is a configured MCP server, which conne
   The rich tier (a runner that also implements <code>run_turn()</code>) gets the channel, the human-decision
   slot, and control of the transcript instead, which is what lets deep planning persist a planned turn
   as a plain user/assistant pair.</li>
-<li><strong>A toolset can own a whole <code>config.toml</code> section.</strong> Declaring <code>settings=(Setting(key, kind,
-  default, hot=...), ...)</code> on a <code>Toolset</code> gives it a <code>[&lt;name&gt;]</code> section -- always named after the
+<li><strong>A toolset can own a whole <code>config.toml</code> section.</strong> Declaring <code>settings=(Setting(key, kind, default, hot=...), ...)</code> on a <code>Toolset</code> gives it a <code>[&lt;name&gt;]</code> section -- always named after the
   toolset itself, so the namespace's existing duplicate-name check also keeps two toolsets from
   claiming one section, and a name colliding with a section Kokua's own core already parses is refused
   at startup. <code>hot=True</code> is what lets <code>update_config</code> change a setting live; a cold one is a
@@ -5406,8 +5407,7 @@ notice on startup.</p>
   answered by a typed reply, abandoned by a switch, cancelled with the turn),
   and the page disables the card's controls while keeping the card, which is the record of what was
   asked. A terminal prompt is a printed line with nothing to take back, so it degrades to silence.</li>
-<li><strong>A gate names its toolset, and one that would gate nothing fails startup.</strong> A <code>[security]
-  confirm_tools</code> entry is <code>&lt;toolset&gt;</code> for every tool a capability provides, <code>&lt;toolset&gt;.*</code> for the same
+<li><strong>A gate names its toolset, and one that would gate nothing fails startup.</strong> A <code>[security] confirm_tools</code> entry is <code>&lt;toolset&gt;</code> for every tool a capability provides, <code>&lt;toolset&gt;.*</code> for the same
   thing said with a wildcard, or <code>&lt;toolset&gt;.&lt;tool&gt;</code> for one; <code>*</code> anywhere else is refused. A reserved
   <code>core</code> prefix holds the two tools no toolset provides, <code>spawn_subagent</code> and <code>activate_skill</code>, and a
   skill's scripts sit under the skill, which is also its toolset name. What the prefix buys is a gate
@@ -5509,8 +5509,7 @@ notice on startup.</p>
   for: the capability <em>is</em> the exported name), and a signature check -- <code>SkillManager(include=...)</code>, then
   <code>SkillAgent(script_env=...)</code>, then <code>aio.WebChannel(stream_thinking=...)</code>, the rename that carried
   the default flip Kokua relies on for reasoning and tool calls to reach a front end at all. A plain
-  name lookup on <code>aimu.tools.builtin.make_command_tool</code>, the factory behind <code>[compute]
-  command_env_passthrough</code> where the capability and its handle are the same object, was the surface
+  name lookup on <code>aimu.tools.builtin.make_command_tool</code>, the factory behind <code>[compute] command_env_passthrough</code> where the capability and its handle are the same object, was the surface
   until 0.25.0, when it gave way to a signature check again: <code>make_async_subagent_tool(events=...)</code>,
   the parameter that lets a spawned sub-agent's model turns reach the sink the delegating turn opened.
   AIMU 0.27.0 moved it to a plain name lookup once more, on <code>aimu.aio.ModelRefusalError</code>, and was the
@@ -5699,8 +5698,7 @@ notice on startup.</p>
   end builds its assistant per connection, so an unknown toolset name (a toolset renamed, or moved out
   to a skill that is not installed) used to surface only as a WebSocket that closed: the server came up,
   served the page, and refused every connection, leaving the browser able to say nothing but
-  "Disconnected." <code>build_app</code> now validates the agent tables while building the app, so <code>kokua
-  --frontend web</code> and <code>kokua-web</code> both print the offending name and exit 2, which is what the CLI front
+  "Disconnected." <code>build_app</code> now validates the agent tables while building the app, so <code>kokua --frontend web</code> and <code>kokua-web</code> both print the offending name and exit 2, which is what the CLI front
   end already did. A <code>ConfigError</code> reaching a connection anyway -- the registry is rebuilt per
   connection, so a skill deleted from disk under a running server is one -- is shown in the chat and
   printed to the terminal, like a model-client failure.</li>

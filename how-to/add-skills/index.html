@@ -2099,8 +2099,7 @@ agent:</p>
 </span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="k">[agents.reporter.tools]</span>
 </span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="n">available</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"markdown-to-pdf"</span><span class="p">,</span><span class="w"> </span><span class="s2">"email-report"</span><span class="p">,</span><span class="w"> </span><span class="s2">"fs"</span><span class="p">,</span><span class="w"> </span><span class="s2">"compute"</span><span class="p">,</span><span class="w"> </span><span class="s2">"time"</span><span class="p">]</span>
 </span></code></pre></div>
-<p>A skill name sits beside <code>web</code> and an MCP server's name and does not say which kind it is. <code>kokua
---list-toolsets</code> shows every skill on disk under a <code>skill:</code> group, and a name that is not there fails at
+<p>A skill name sits beside <code>web</code> and an MCP server's name and does not say which kind it is. <code>kokua --list-toolsets</code> shows every skill on disk under a <code>skill:</code> group, and a name that is not there fails at
 startup listing the ones that are.</p>
 <p><strong>Give a script-carrying skill an agent that can run scripts.</strong> A worker declaring a skill gets that
 skill's <code>{skill}__{stem}</code> script tools and <code>activate_skill</code> through the registry, and the skill's own

@@ -2898,24 +2898,25 @@ questions (which providers, which tools, which models support vision) are answer
 </span><span id="__span-0-68"><a id="__codelineno-0-68" name="__codelineno-0-68" href="#__codelineno-0-68"></a>  workflows/     protocol.py (Workflow, WorkflowContext, WorkflowResult, is_rich), critics.py (the
 </span><span id="__span-0-69"><a id="__codelineno-0-69" name="__codelineno-0-69" href="#__codelineno-0-69"></a>                 shared context-free reviewer), planning/ (runner.py's PlanningWorkflow, prompts.py,
 </span><span id="__span-0-70"><a id="__codelineno-0-70" name="__codelineno-0-70" href="#__codelineno-0-70"></a>                 critics.py's thin wrappers over the shared reviewer)
-</span><span id="__span-0-71"><a id="__codelineno-0-71" name="__codelineno-0-71" href="#__codelineno-0-71"></a>  mcp/           servers.py (connect, attach, reconnect, runtime add/remove), auth.py (ChatOAuth)
-</span><span id="__span-0-72"><a id="__codelineno-0-72" name="__codelineno-0-72" href="#__codelineno-0-72"></a>  scheduling/    recurrence.py (pure schedule math), tasks.py (TaskService, over the `[scheduling.task.*]`
-</span><span id="__span-0-73"><a id="__codelineno-0-73" name="__codelineno-0-73" href="#__codelineno-0-73"></a>                 tables in config.toml), history.py (each task's recent runs, in data/task_runs.json)
-</span><span id="__span-0-74"><a id="__codelineno-0-74" name="__codelineno-0-74" href="#__codelineno-0-74"></a>  channels/      ui.py (ChannelUI), protocol.py (RichChannel), cli.py, web.py
-</span><span id="__span-0-75"><a id="__codelineno-0-75" name="__codelineno-0-75" href="#__codelineno-0-75"></a>  frontends/     cli.py, web.py -- registered as plugins, exactly like a third party's
-</span><span id="__span-0-76"><a id="__codelineno-0-76" name="__codelineno-0-76" href="#__codelineno-0-76"></a>  registry/      the machinery a toolset is built against, and no toolsets
-</span><span id="__span-0-77"><a id="__codelineno-0-77" name="__codelineno-0-77" href="#__codelineno-0-77"></a>    registry.py    the Toolset and Setting dataclasses, `register`, `with_parts`, `select`, `build_tools`
-</span><span id="__span-0-78"><a id="__codelineno-0-78" name="__codelineno-0-78" href="#__codelineno-0-78"></a>    context.py     LiveState (process-wide shared state) and the per-agent ToolsetContext
-</span><span id="__span-0-79"><a id="__codelineno-0-79" name="__codelineno-0-79" href="#__codelineno-0-79"></a>  toolsets/      the named capabilities themselves, and nothing else: one file per toolset, each file
-</span><span id="__span-0-80"><a id="__codelineno-0-80" name="__codelineno-0-80" href="#__codelineno-0-80"></a>                 named for the toolset it declares, each exporting a module-level TOOLSET, and each
-</span><span id="__span-0-81"><a id="__codelineno-0-81" name="__codelineno-0-81" href="#__codelineno-0-81"></a>                 listed in pyproject.toml's kokua.toolsets entry-point table, which is the only index
-</span><span id="__span-0-82"><a id="__codelineno-0-82" name="__codelineno-0-82" href="#__codelineno-0-82"></a>    audio.py, compute.py, documents.py, fs.py, fs_write.py, memory.py, misc.py, skills.py, speech.py,
-</span><span id="__span-0-83"><a id="__codelineno-0-83" name="__codelineno-0-83" href="#__codelineno-0-83"></a>                   time.py, transcription.py, web.py -- wrappers over AIMU's tool groups and stores
-</span><span id="__span-0-84"><a id="__codelineno-0-84" name="__codelineno-0-84" href="#__codelineno-0-84"></a>    capabilities.py, config.py, conversations.py, lifecycle.py, mcp.py, messaging.py, scheduling.py --
-</span><span id="__span-0-85"><a id="__codelineno-0-85" name="__codelineno-0-85" href="#__codelineno-0-85"></a>                   one Kokua subsystem's logic each, as agent tools (capabilities wraps the registry
-</span><span id="__span-0-86"><a id="__codelineno-0-86" name="__codelineno-0-86" href="#__codelineno-0-86"></a>                   itself)
-</span><span id="__span-0-87"><a id="__codelineno-0-87" name="__codelineno-0-87" href="#__codelineno-0-87"></a>    planning.py    a Workflow instead of tools: the only toolset that contributes no tool at all
-</span><span id="__span-0-88"><a id="__codelineno-0-88" name="__codelineno-0-88" href="#__codelineno-0-88"></a>    aimu_agents.py, benchmark.py, github_backup.py, image.py -- Kokua's own, needing only the config
+</span><span id="__span-0-71"><a id="__codelineno-0-71" name="__codelineno-0-71" href="#__codelineno-0-71"></a>  mcp/           servers.py (connect, attach, runtime add/remove), startup.py (connecting the
+</span><span id="__span-0-72"><a id="__codelineno-0-72" name="__codelineno-0-72" href="#__codelineno-0-72"></a>                 configured servers in the background), auth.py (ChatOAuth)
+</span><span id="__span-0-73"><a id="__codelineno-0-73" name="__codelineno-0-73" href="#__codelineno-0-73"></a>  scheduling/    recurrence.py (pure schedule math), tasks.py (TaskService, over the `[scheduling.task.*]`
+</span><span id="__span-0-74"><a id="__codelineno-0-74" name="__codelineno-0-74" href="#__codelineno-0-74"></a>                 tables in config.toml), history.py (each task's recent runs, in data/task_runs.json)
+</span><span id="__span-0-75"><a id="__codelineno-0-75" name="__codelineno-0-75" href="#__codelineno-0-75"></a>  channels/      ui.py (ChannelUI), protocol.py (RichChannel), cli.py, web.py
+</span><span id="__span-0-76"><a id="__codelineno-0-76" name="__codelineno-0-76" href="#__codelineno-0-76"></a>  frontends/     cli.py, web.py -- registered as plugins, exactly like a third party's
+</span><span id="__span-0-77"><a id="__codelineno-0-77" name="__codelineno-0-77" href="#__codelineno-0-77"></a>  registry/      the machinery a toolset is built against, and no toolsets
+</span><span id="__span-0-78"><a id="__codelineno-0-78" name="__codelineno-0-78" href="#__codelineno-0-78"></a>    registry.py    the Toolset and Setting dataclasses, `register`, `with_parts`, `select`, `build_tools`
+</span><span id="__span-0-79"><a id="__codelineno-0-79" name="__codelineno-0-79" href="#__codelineno-0-79"></a>    context.py     LiveState (process-wide shared state) and the per-agent ToolsetContext
+</span><span id="__span-0-80"><a id="__codelineno-0-80" name="__codelineno-0-80" href="#__codelineno-0-80"></a>  toolsets/      the named capabilities themselves, and nothing else: one file per toolset, each file
+</span><span id="__span-0-81"><a id="__codelineno-0-81" name="__codelineno-0-81" href="#__codelineno-0-81"></a>                 named for the toolset it declares, each exporting a module-level TOOLSET, and each
+</span><span id="__span-0-82"><a id="__codelineno-0-82" name="__codelineno-0-82" href="#__codelineno-0-82"></a>                 listed in pyproject.toml's kokua.toolsets entry-point table, which is the only index
+</span><span id="__span-0-83"><a id="__codelineno-0-83" name="__codelineno-0-83" href="#__codelineno-0-83"></a>    audio.py, compute.py, documents.py, fs.py, fs_write.py, memory.py, misc.py, skills.py, speech.py,
+</span><span id="__span-0-84"><a id="__codelineno-0-84" name="__codelineno-0-84" href="#__codelineno-0-84"></a>                   time.py, transcription.py, web.py -- wrappers over AIMU's tool groups and stores
+</span><span id="__span-0-85"><a id="__codelineno-0-85" name="__codelineno-0-85" href="#__codelineno-0-85"></a>    capabilities.py, config.py, conversations.py, lifecycle.py, mcp.py, messaging.py, scheduling.py --
+</span><span id="__span-0-86"><a id="__codelineno-0-86" name="__codelineno-0-86" href="#__codelineno-0-86"></a>                   one Kokua subsystem's logic each, as agent tools (capabilities wraps the registry
+</span><span id="__span-0-87"><a id="__codelineno-0-87" name="__codelineno-0-87" href="#__codelineno-0-87"></a>                   itself)
+</span><span id="__span-0-88"><a id="__codelineno-0-88" name="__codelineno-0-88" href="#__codelineno-0-88"></a>    planning.py    a Workflow instead of tools: the only toolset that contributes no tool at all
+</span><span id="__span-0-89"><a id="__codelineno-0-89" name="__codelineno-0-89" href="#__codelineno-0-89"></a>    aimu_agents.py, benchmark.py, github_backup.py, image.py -- Kokua's own, needing only the config
 </span></code></pre></div>
 <p><code>tests/</code> mirrors this layout.</p>
 <h2 id="the-core">The core<a class="headerlink" href="#the-core" title="Permanent link">&para;</a></h2>
@@ -3298,8 +3299,7 @@ invariant 11 in <code>core/turns.py</code>.</p>
 out. Both of Kokua's front ends pass a <code>RequestHolder</code>. The terminal front end loops, building the next
 assistant on the same <code>CLIChannel</code>; the web front end already builds an assistant per connection, so a
 reload swaps the config the app serves from and ends the connection (see the <a href="#web-front-end">web front
-end</a>). A restart ends in <code>kokua.cli</code>, which calls <code>os.execv(sys.executable,
-sys.orig_argv)</code> once the event loop has returned. The outcome reaches the next assistant as a note file
+end</a>). A restart ends in <code>kokua.cli</code>, which calls <code>os.execv(sys.executable, sys.orig_argv)</code> once the event loop has returned. The outcome reaches the next assistant as a note file
 (<code>AssistantConfig.lifecycle_note_path</code>), which it records in the asking conversation as a display-only
 item, replayed like any other and never part of the model's context.</p>
 <p>The first-run welcome note travels the same way: it is kept in <code>metadata["welcome"]</code>, never as a message,
@@ -3346,9 +3346,10 @@ sibling's by accident, and there is no mode to branch on.</p>
   <code>validate_agents</code>
   proving the graph acyclic is what makes that recursion terminate, which is why a cycle is a startup
   error.</li>
-<li><strong>A runtime MCP change is applied by rebuilding the delegate.</strong> A worker's tools are snapshotted when
-  <code>spawn_subagent</code> is built, so <code>add_mcp_server</code> fans <code>rebuild_delegation_tool</code> across every live agent;
-  appending to an <code>agent.tools</code> list would never reach that snapshot.</li>
+<li><strong>A runtime MCP change is applied by rebuilding the delegate.</strong> The tools a worker holds from its first
+  turn are snapshotted when <code>spawn_subagent</code> is built, so <code>add_mcp_server</code> and <code>remove_mcp_server</code> fan
+  <code>rebuild_delegation_tool</code> across every live agent; appending to an <code>agent.tools</code> list would never reach that
+  snapshot. A server a worker loads on demand needs no rebuild, since each load looks up the live connection.</li>
 </ul>
 <p>At least one agent is therefore required, and <code>Assistant.create</code> refuses a config with none, or one whose
 <code>[assistant].agent</code> names a table that does not exist.</p>
@@ -3400,8 +3401,7 @@ owed "stopped" outcome. Deleting a conversation cancels its workers and drops th
 <p>The front ends draw it from the records. The card reads "Running in the background" with a Stop control and
 survives later messages and switching away and back (<code>with_running_cards</code> re-adds it to the saved
 conversation's metadata); the result is a compact marker <code>Background task "&lt;label&gt;" finished</code>, <code>failed</code>, or
-<code>stopped</code> with the body folded; the CLI prints one line; an export labels it <code>Background task bg-N
-(&lt;label&gt;)</code>; retrying a completion turn keeps its record. Known limits: a web disconnect cancels workers
+<code>stopped</code> with the body folded; the CLI prints one line; an export labels it <code>Background task bg-N (&lt;label&gt;)</code>; retrying a completion turn keeps its record. Known limits: a web disconnect cancels workers
 (<a href="https://github.com/saxman/kokua/issues/62">#62</a>); a composed worker's round cap is the global
 <code>[assistant].max_iterations</code> (<a href="https://github.com/saxman/kokua/issues/66">#66</a>); the worker's model cost is
 counted in no turn's metrics; images it generates are saved but not shown. Only the entry agent can start
@@ -3478,8 +3478,11 @@ and step 6 its <em>approval</em> axis:</p>
    which is <code>build_tools</code> over that one toolset, so a toolset arriving late goes through the same call
    a resident one does. A deferred group also carries the toolset's <code>guidance</code>, which AIMU returns as the
    load's result, and an <code>Asks first</code> note from <code>agents.approval_note</code>. Any deferred group gives the agent
-   AIMU's <code>available_tools</code> and <code>load_tools</code>. A deferred MCP server that is not connected refuses to
-   build, and a failing build alerts the user through <code>LiveState.alert_soon</code> before AIMU turns the
+   AIMU's <code>available_tools</code> and <code>load_tools</code>. A resident MCP server that has not connected when the first agent is built is
+   treated as deferred for the session (<code>server_status.defer_absent_servers</code> marks it on the registry, which
+   <code>resident_for</code> reads), so it can still be loaded once it connects. A deferred server that is not connected refuses to
+   build (<code>server_status.server_refusal</code>, which waits up to ten seconds for one still connecting and then says what it is
+   doing), and a failing build alerts the user through <code>LiveState.alert_soon</code> before AIMU turns the
    exception into the model's <code>Could not load</code> result; the group stays loadable. A delegated worker gets
    the same groups through the agent <code>build_worker</code> builds for it.</li>
 <li><strong>Build.</strong> <code>registry.build_tools(toolsets, ctx)</code> calls each <code>Toolset.build(ctx)</code> and concatenates,
@@ -3826,8 +3829,7 @@ one whose current turn the model should read out of its own context. A test cons
 registry bound, so any accidental <code>agent_for</code> path fails rather than passing quietly.</p>
 <p><code>ConversationBook.summaries()</code> is the single place the store's bulk-metadata read and the <code>updated_at</code>
 ordering live: one call to <code>list_summaries()</code>, not one <code>get()</code> per stored conversation. <code>list()</code> projects
-it into the shape the sidebar wants, and <code>most_recent_or_new</code> (and <code>cli.py</code>'s <code>_export</code>, for <code>kokua
-export latest</code>) takes its head and fetches only that one winning conversation's messages with a single
+it into the shape the sidebar wants, and <code>most_recent_or_new</code> (and <code>cli.py</code>'s <code>_export</code>, for <code>kokua export latest</code>) takes its head and fetches only that one winning conversation's messages with a single
 <code>get</code>. That is what makes a switch, a sidebar repaint, or an export independent of how many other
 conversations are stored: none of them costs more than the one conversation being shown.
 <code>sessions()</code> is the one method still paying for every conversation's messages, because it is the one
@@ -4268,8 +4270,7 @@ stays absent from the request, so a model card's own tuned sampling profile surv
 <p>Three places apply the result, all of them startup-only reads:</p>
 <ol>
 <li><strong>Every client the factory builds.</strong> <code>core.build.build_model_client</code> serves the entry agent and each
-   per-conversation client alike, and right after construction it sets <code>client.default_generate_kwargs =
-   config.generation_for(agent_name)</code>, but only <code>if generation:</code>, so a config that declares nothing
+   per-conversation client alike, and right after construction it sets <code>client.default_generate_kwargs = config.generation_for(agent_name)</code>, but only <code>if generation:</code>, so a config that declares nothing
    leaves the attribute as AIMU built it and the model card's own profile is what <code>select_profile</code>
    returns. Writing an empty dict would be writing this tier, and this tier sits above the card. An
    injected client (tests, <code>make_agent_builder</code>) is left alone: these parameters live on the client, so
@@ -4444,13 +4445,24 @@ than markup. A fetch can fail, since payloads are never garbage collected but a 
 folder by hand; that leaves the preview in place and turns the control into a short disabled note,
 since a button would only fail again.</p>
 <h2 id="mcp">MCP<a class="headerlink" href="#mcp" title="Permanent link">&para;</a></h2>
-<p>All servers come from <code>[[mcp.server]]</code> at startup (<code>mcp.reconnect_mcp_servers</code> is a single pass over
-<code>config.mcp_servers</code>, connecting them concurrently and attaching them in declaration order, so a
-duplicate tool name still resolves the same way every run). Two servers whose connects each take 1.5
-seconds finish their handshakes together in about 1.5 seconds (a serial pass would take roughly 3),
-but <code>attach_server</code> still awaits each server's <code>client.as_tools()</code> inside that same ordered
-attach pass, one <code>list_tools()</code> round trip per server, so the tool fetch itself stays serial and only
-the handshakes overlap. A module-level lock in <code>mcp/servers.py</code> serializes every OAuth-mode connect, not
+<p>All servers come from <code>[[mcp.server]]</code>, and startup does not wait for all of them. A handshake waits on a
+machine Kokua does not control, and a sign-in waits on a person, so
+<a href="https://github.com/saxman/kokua/blob/main/src/kokua/mcp/startup.py">mcp/startup.py</a>'s <code>ServerConnector</code> connects each
+server in a task of its own and keeps one status for each: connecting, waiting for a sign-in, connected, failed, or
+removed. <code>Assistant.start</code> waits only for the servers the first agent would be built with, and for at most
+<code>STARTUP_WAIT_SECONDS</code> (five): those some agent holds as resident, and those the open conversation had
+already loaded, whose tools a page reload would otherwise take away. A posted sign-in link ends the wait at
+once. A resident server still absent when the wait ends becomes one to load on demand for that session,
+which keeps two promises: its tools are a <code>load_tools</code> away once it connects, and an approval entry naming it
+waits for that load (step 4 of <a href="#how-an-agents-tools-resolve">How an agent's tools resolve</a>) where it would
+otherwise gate nothing and stop startup. The decision lives in
+<a href="https://github.com/saxman/kokua/blob/main/src/kokua/core/server_status.py">core/server_status.py</a>, and the mark on the
+registry, not the config, because every page's assistant shares one config. Which of two servers
+keeps a shared tool name follows the order an agent's tools resolve in, never which one answered first.</p>
+<p>A server that fails raises one alert naming the reason, and one that arrives late or after a sign-in says so on the card
+its link used (<code>server_status.settled_alert</code>); a server that connected on time says nothing. <code>/diag</code> lists all of
+them.</p>
+<p>A module-level lock in <code>mcp/servers.py</code> serializes every OAuth-mode connect, not
 only an interactive authorization: fastmcp decides inside <code>connect</code> whether a stored token is reusable,
 so the lock cannot tell in advance which kind of connect it is about to hold and wraps the whole call
 either way. Two OAuth servers therefore never overlap each other, even when both hold valid cached
@@ -4464,10 +4476,10 @@ link is not even posted until the first server's flow completes.</p>
 <p>A server is remote (<code>url</code>) or a local command (<code>command</code>), which Kokua launches as a child process and
 reaches over stdio through <code>mcp.connect_command</code>, built with FastMCP's <code>keep_alive</code> off so closing the
 client at reload or shutdown ends the process too. The process belongs to an assistant, not to the Kokua
-process: <code>reconnect_mcp_servers</code> runs in <code>Assistant.start</code>, and the web front end builds and starts an assistant
-per connection, so each open page has its own child. The two kinds are told apart in one place,
-<code>mcp.connection_for</code>, which is how the build finds a configured server's live connection: a remote one by
-URL (a runtime add has no name until config.toml gives it one), a command one by name (it has no URL). A
+process: <code>Assistant.start</code> begins the connects, and the web front end builds and starts an assistant
+per connection, so each open page has its own child. <code>mcp.connection_for</code> is how the build finds a
+configured server's live connection: by name, since two servers can share a URL with different credentials, and by URL
+only for one added at runtime, which has no name until config.toml gives it one. A
 command server can only come from a hand edit; <code>add_mcp_server</code> takes a URL and nothing else, because a
 server the model could add as a command would be arbitrary code execution with no gate.</p>
 <p>Each server is also a toolset, named by its required <code>name</code>, which is how an agent
@@ -4498,6 +4510,16 @@ loop. So <code>ChatOAuth</code> binds the address itself before posting the link
 when it cannot; that leaves only a narrow window between its check and FastMCP's bind, and
 <code>callback_handler</code> turns a <code>SystemExit</code> there into the same error. Either way one server fails to
 connect and the process carries on.</p>
+<p>A redirect that lands on the wrong machine can also be handed back by the user. The page fails to load,
+but its address holds the code and <code>state</code>, and <code>deliver_callback</code> checks that <code>state</code> against the flows
+waiting and replays the query to Kokua's own listener, so both routes finish the same way. It ignores the
+pasted host, and refuses a bad address before the listener sees it, since FastMCP ends a flow on the first
+request it gets. Each front end takes the address outside its message path, for two reasons: it holds a
+credential, which must not reach the model or a transcript, and a link can be posted while the assistant is
+still starting, when neither front end is reading messages yet. So the page posts it to <code>/oauth-callback</code> instead of
+sending it on the socket, and the terminal acts on <code>/authorize</code> in its stdin reader, which starts before
+the assistant does. The page's address decides only whether the card's paste field starts open: Kokua
+cannot tell whether a browser is local, since a tunnelled one looks it.</p>
 <h2 id="workflows">Workflows<a class="headerlink" href="#workflows" title="Permanent link">&para;</a></h2>
 <p>A workflow is a named turn strategy carried by a <code>Toolset</code> (its <code>workflow</code> field): declaring that
 toolset in an agent's <code>available</code> is what gives the agent the workflow's <code>/</code>-command, resolved by
@@ -4689,19 +4711,17 @@ out with the rest of the old log.</p>
 wait. Boot has two halves. <code>Assistant.create</code> reads local state only: it validates the agent registry,
 opens the session store, adopts the most recently updated conversation, and builds the <code>LiveState</code> and
 the agent registry, reaching no network at all. <code>Assistant.start()</code> is the remainder, and it is the
-expensive one: it connects every configured MCP server, builds the entry agent (which resolves a
+expensive one: it begins connecting the configured MCP servers and waits briefly for those the first agent
+would hold (see <a href="#mcp">MCP</a>), builds the entry agent (which resolves a
 model), resolves each agent's approval policy against the tools that now exist, and arms the scheduled
-tasks. On a
-config with two remote servers that is most of startup, and it is dominated by round trips Kokua does
-not control. So <code>serve_connection</code> sends the conversation list, the history and the settings <em>between</em>
-the two calls, and the page renders them while the servers are still being asked for their tool lists.
+tasks. So <code>serve_connection</code> sends the conversation list, the history and the settings <em>between</em>
+the two calls, and the page renders them while the rest is still going on.
 <code>run()</code> awaits <code>start()</code> itself, so serving a turn always implies a started assistant; a front end
 calls it explicitly, as both of Kokua's do, only to choose where its errors get reported. <code>start()</code> is
 also idempotent and terminal: it records that it ran before its body does anything, so a failed start is
-not retried, since a retry would reconnect a server that a first attempt already appended to the live
-connection list.</p>
+not retried, since the first attempt's connects are already under way.</p>
 <p><code>start(progress=...)</code> also says what it is waiting on. It reports each step as it begins, as a
-<code>StartupStep</code> record (<code>connecting</code>, naming the MCP servers, then <code>building</code>, the synchronous wiring of the
+<code>StartupStep</code> record (<code>connecting</code>, naming the MCP servers being waited for and skipped when there are none, then <code>building</code>, the synchronous wiring of the
 entry agent), and leaves the words to the front ends, which share them through <code>startup_notice.describe</code>.
 Both front ends hand it a <code>StartupNotice</code>, which keeps the terminal quiet unless startup passes about two
 seconds, since the web front end starts an assistant on every page load. Past that it prints each step
@@ -4838,7 +4858,7 @@ somewhere. That fallback is the reason an alert's <code>text</code> is always se
 naming the conversation in words; <code>conversation_id</code>, <code>url</code>, and <code>group</code> are additions a front end that
 can draw a control turns into one.</p>
 <p>The card is a pointer, never a decision. Open switches to the conversation the alert names; Authorize
-is an anchor. Approving a tool call from a card was considered and rejected: the card cannot hold
+is an anchor, with a field beside it for the address the browser was sent to. Approving a tool call from a card was considered and rejected: the card cannot hold
 <code>execute_python</code>'s body or <code>add_skill_script</code>'s script, and a truncated argument blob beside an Allow
 button trains the user to approve unread, which is the one thing the gate exists to prevent.</p>
 <p>Each property of the layer below answers a failure this shape can have:</p>

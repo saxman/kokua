@@ -2035,8 +2035,7 @@ dependencies, so a later <code>git pull</code> in Kokua can conflict with that e
 durability: <code>uv sync</code> performs an exact sync (<code>uv help sync</code>) that removes any installed package
 not declared as a dependency, and <code>uv sync</code> is the very first command in Kokua's own setup and what
 you run after every pull. Without a declared dependency, the next plain <code>uv sync</code> silently
-uninstalls jobme again, and Kokua's next start fails with <code>agent 'assistant' declares unknown
-toolset 'jobme'</code>, an error that says nothing about the sync that caused it. This does not make
+uninstalls jobme again, and Kokua's next start fails with <code>agent 'assistant' declares unknown toolset 'jobme'</code>, an error that says nothing about the sync that caused it. This does not make
 Kokua-the-project depend on jobme in any deeper sense: the plugin still arrives purely through the
 entry point described above, so "no code change on Kokua's side" stays true of the code; it is only
 this checkout's dependency list that changed.</p>

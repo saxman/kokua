@@ -2058,8 +2058,7 @@ run streamed a <code>thinking</code> block or a verbose trace's <code>reasoning<
 each tool call, the tool's name, its arguments, and what it returned. A line under the turn heading
 names the model and reasoning effort it ran at, when either was recorded, and a line beneath that
 reports what the turn cost. Every tool loop ends with a closing italic line saying which rule ended it,
-such as <code>_[ended: answered at round 2 of 10]_</code> or <code>_[ended: tool-use limit of 10 rounds reached; answered
-on a forced wrap-up call]_</code>. When the output limit cut the last reply off, the line adds
+such as <code>_[ended: answered at round 2 of 10]_</code> or <code>_[ended: tool-use limit of 10 rounds reached; answered on a forced wrap-up call]_</code>. When the output limit cut the last reply off, the line adds
 <code>; the reply was cut off at the output limit</code>. A sub-agent the turn spawned gets its own nested card with the same
 shape (its own ending line included): its own reasoning, tool calls, and answer. If a turn stopped short (a tool call was
 denied, a reviewer sent it back for revision, an error cut it off), the reason appears as a quoted
@@ -2196,8 +2195,7 @@ capability here both are lines in your <code>config.toml</code>: leave the agent
 still works (it will read the file itself, or hand you the path).</p>
 <h2 id="the-store-mid-write">The store, mid-write<a class="headerlink" href="#the-store-mid-write" title="Permanent link">&para;</a></h2>
 <p>TinyDB (the session store's format) rewrites its whole file on every save, so an export that races
-the assistant's own write can land on a partial file. Rather than parse whatever arrived, <code>kokua
-export</code> reports that the store is busy and asks you to try again in a moment: presenting half a
+the assistant's own write can land on a partial file. Rather than parse whatever arrived, <code>kokua export</code> reports that the store is busy and asks you to try again in a moment: presenting half a
 conversation as the conversation would be worse than making you wait.</p>
 <h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
 <ul>

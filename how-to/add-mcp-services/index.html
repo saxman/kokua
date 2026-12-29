@@ -1271,6 +1271,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Authorizing when Kokua runs on another machine">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#making-the-redirect-arrive-by-itself" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Making the redirect arrive by itself
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -1294,6 +1311,17 @@
     <span class="md-ellipsis">
       
         Add one mid-conversation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-happens-while-servers-connect" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What happens while servers connect
       
     </span>
   </a>
@@ -1966,6 +1994,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Authorizing when Kokua runs on another machine">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#making-the-redirect-arrive-by-itself" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Making the redirect arrive by itself
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -1989,6 +2034,17 @@
     <span class="md-ellipsis">
       
         Add one mid-conversation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-happens-while-servers-connect" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What happens while servers connect
       
     </span>
   </a>
@@ -2073,7 +2129,7 @@
 <h1 id="add-an-mcp-service">Add an MCP service<a class="headerlink" href="#add-an-mcp-service" title="Permanent link">&para;</a></h1>
 <p>Kokua connects to <a href="https://modelcontextprotocol.io">MCP</a> servers, remote ones by URL and
 <a href="#local-command-servers">local programs</a> it launches itself, and hands their tools to the agents that ask
-for them. You add one with a <code>[[mcp.server]]</code> table in <code>config.toml</code>, connected at startup, or with the
+for them. You add one with a <code>[[mcp.server]]</code> table in <code>config.toml</code>, connected when Kokua starts, or with the
 assistant's own <code>add_mcp_server</code> tool, called mid-conversation (remote servers only). Both end at the same
 place, and it is the step people miss:</p>
 <blockquote>
@@ -2165,12 +2221,7 @@ absolute); unset, it is Kokua's own working directory. The process gets the MCP 
 minimal environment (<code>HOME</code>, <code>PATH</code>, <code>USER</code>, <code>SHELL</code>, <code>TERM</code>, <code>LOGNAME</code>); to pass more, list the variable
 <em>names</em> in <code>env</code> (<code>env = ["ANTHROPIC_API_KEY"]</code>), whose values are read from Kokua's own environment, so
 no secret enters <code>config.toml</code>. A command that is missing, exits at once, or does not answer the MCP
-handshake within 30 seconds is logged as <code>Could not connect MCP server &lt;command line&gt;; continuing without
-it</code>, and Kokua starts without it, with one exception: a server that an approval list gates <em>and</em> an agent
-holds resident. That gate would hold back nothing, and Kokua treats a gate holding back nothing as a
-mistake rather than a no-op, so it refuses to start until the command works or the entry goes. Leave a
-gated command server out of the agent's <code>resident</code> list, so it loads on demand, and a missing command
-costs only that server.</p>
+handshake within 30 seconds raises an alert saying why, is logged as <code>Could not connect MCP server &lt;command line&gt;; continuing without it</code>, and costs only that server: Kokua runs without it, even when an approval list names it.</p>
 <p>Whatever the process writes to stderr appears in the terminal Kokua runs in, interleaved with Kokua's own
 output (and, in the terminal front end, with the chat). Most servers are quiet; for a noisy one, a wrapper
 script that redirects its stderr to a file is the way out for now.</p>
@@ -2210,18 +2261,34 @@ own is decided by Claude Code's permission settings, not by Kokua's approval gat
 dynamic client registration. <code>add_mcp_server</code> detects this and returns a message asking for a token;
 the assistant relays that request to you.</p>
 <p>A server already on file at startup has no chat turn to relay that into, so it reports to the log
-instead: <code>Could not connect MCP server &lt;url&gt;; continuing without it</code>, with the underlying failure
-beneath it, in <code>data/logs/kokua.log</code>. Look there when a server you configured turns up with no tools.
+and to you: an alert names the server and why it could not connect, <code>/diag</code> lists every server's state, and
+<code>data/logs/kokua.log</code> has <code>Could not connect MCP server &lt;url&gt;; continuing without it</code> with the full failure
+beneath it.
 The MCP SDK's own traceback for the same failure goes to that file too, rather than to the terminal,
 where it used to arrive with no server name attached to say which connection it belonged to.</p>
 <h3 id="authorizing-when-kokua-runs-on-another-machine">Authorizing when Kokua runs on another machine<a class="headerlink" href="#authorizing-when-kokua-runs-on-another-machine" title="Permanent link">&para;</a></h3>
 <p>The OAuth handshake ends with the provider redirecting <em>your browser</em> to a callback address that Kokua
 is listening on, and by default that address is <code>http://localhost:&lt;random port&gt;/callback</code>. When the
 browser and Kokua are on the same machine this is invisible and correct. When they are not, <code>localhost</code>
-is your own computer, the approved code is delivered there, nothing is listening, and Kokua's own
-listener waits five minutes before failing. Nothing about the failure points at the cause, which is why
-the authorization message names the callback address.</p>
-<p>Fix it by pinning the callback to a port you can reach, in <code>[mcp]</code>:</p>
+is your own computer, nothing is listening there, and the page fails to load.</p>
+<p>That is expected, and the address of that page is all Kokua needs:</p>
+<ol>
+<li>Follow the authorization link and approve.</li>
+<li>When the browser lands on a page that will not load, copy its whole address. It looks like
+   <code>http://localhost:8765/callback?code=...&amp;state=...</code>.</li>
+<li>Within five minutes of the link appearing, give it back to Kokua. In the web UI, paste it into the
+   field on the authorization card and press <strong>Finish</strong>. In the terminal, type <code>/authorize &lt;address&gt;</code>.</li>
+</ol>
+<p>Use the field or the command, not a chat message: the address holds a one-time authorization code, and
+these two routes keep it away from the model and out of the saved conversation. Kokua accepts only an
+address belonging to the sign-in it is waiting for, and tokens are saved, so you do this again only when
+a service needs a new approval.</p>
+<p>The web UI opens the field for you when you reach Kokua at anything but <code>localhost</code>, and keeps it behind
+"Page didn't load after approving?" otherwise. It is always there, because an SSH tunnel to the web UI
+makes a remote Kokua look local. Some terminals cut off a pasted line at about 1,000 characters; if an
+address longer than that is refused, use the web UI or a tunnel.</p>
+<h4 id="making-the-redirect-arrive-by-itself">Making the redirect arrive by itself<a class="headerlink" href="#making-the-redirect-arrive-by-itself" title="Permanent link">&para;</a></h4>
+<p>To skip the pasting, pin the callback to a port you can reach, in <code>[mcp]</code>:</p>
 <div class="language-toml highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">[mcp]</span>
 </span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="n">oauth_callback_port</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8765</span>
 </span></code></pre></div>
@@ -2257,8 +2324,8 @@ without the verifier Kokua holds, but nothing else should receive it.)</p>
 </span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="n">oauth_callback_port</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8767</span>
 </span></code></pre></div>
 <p>Forward the new port instead if you tunnel. A provider that rejects the new redirect URI is holding the
-client registration made under the old port. Delete that server's file from the <code>client_info</code> folder
-under <code>$KOKUA_HOME/data/mcp-oauth</code> (its name spells out the server's URL), and Kokua registers again on
+client registration made under the old port. Delete that server's file from the
+<code>S_mcp_oauth_client_info-...</code> folder under <code>$KOKUA_HOME/data/mcp-oauth</code> (its name spells out the server's URL), and Kokua registers again on
 the next connect.</p>
 <h2 id="add-one-mid-conversation">Add one mid-conversation<a class="headerlink" href="#add-one-mid-conversation" title="Permanent link">&para;</a></h2>
 <p>The shipped entry agent declares the <code>mcp</code> toolset, so it carries <code>add_mcp_server</code> and
@@ -2274,10 +2341,10 @@ startup, and the difference is the whole story of this section:</strong></p>
 <ul>
 <li><strong>A server already declared in <code>[[mcp.server]]</code></strong> (even one that was unreachable at startup, or that
   you disconnected earlier in the session) already has a name in the toolset namespace, so an agent's
-  <code>available</code> may already reference it (and an <code>"all"</code> agent already holds it). Connecting it reaches the next <strong>worker</strong> spawned by such an agent, in
-  the same turn. The agent you are talking to is the exception even here: it resolved its own tools when
-  it was built, so if <em>it</em> declares the server, it picks them up only the next time it is built (a new
-  conversation, or a restart).</li>
+  <code>available</code> may already reference it (and an <code>"all"</code> agent already holds it). Once it connects, such an agent
+  loads it with <code>load_tools</code>, in the same turn, and so do its workers. The exception is a server you
+  disconnected whose tools the agent already held, as <code>resident</code> or loaded earlier in the conversation: it keeps the old
+  ones, which no longer work, until you start a new conversation or <code>/reload</code>.</li>
 <li><strong>A server new to this session reaches nothing at all until you restart.</strong> The toolset namespace is
   built once, at startup, from the <code>[[mcp.server]]</code> tables as they were then (skills are the one source
   re-read mid-session; servers never are). So a newly connected server's name is not in that namespace,
@@ -2335,15 +2402,33 @@ restart.</p>
 <li><strong>restart Kokua</strong>, because the namespace and the agent tables are both read only at startup.</li>
 </ul>
 <p>Until you do, the server connects and reconnects on each start, and no agent can call its tools.
-- <code>remove_mcp_server</code> disconnects, drops the entry, and fans the rebuild out to every live agent. A worker
-  spawned after it will not have the server's tools.</p>
+- <code>remove_mcp_server</code> disconnects every server at the URL, drops their entries, and fans the rebuild out to every live agent. A worker
+  spawned after it will not have the server's tools. It also works on a server that failed to connect or is still
+  connecting, which is how to stop the alert a broken one raises on each start.
+- <strong>Removing a server leaves its name wherever else <code>config.toml</code> uses it</strong>: an agent's <code>available</code> or
+  <code>resident</code>, or a <code>confirm</code> or <code>review</code> list. Kokua does not start while a list names a server that no longer exists, so the
+  result says which settings to edit. Take the name out of each before you restart.
+- <strong>One sign-in runs at a time.</strong> Adding a server that needs one while another's link is unanswered returns at
+  once and names the one to finish first.</p>
 <p>If you want a server the assistant can connect <em>and use</em> within one session, declare it in
-<code>[[mcp.server]]</code> and name it in an agent up front. It does not have to be reachable at startup: an
-unconnected server contributes no tools rather than failing the build, so a later <code>add_mcp_server</code> for the
-same URL reaches that agent's next worker immediately.</p>
+<code>[[mcp.server]]</code> and name it in an agent up front. It does not have to be reachable at startup: a server
+that is not connected yet is one the agent loads on demand, so a later <code>add_mcp_server</code> for the
+same URL makes it usable immediately.</p>
+<h2 id="what-happens-while-servers-connect">What happens while servers connect<a class="headerlink" href="#what-happens-while-servers-connect" title="Permanent link">&para;</a></h2>
+<p>Kokua does not wait for its servers to start. Each connects in the background, and the page or prompt is
+ready without them. The exceptions are a server an agent lists as <code>resident</code> (or an agent with no
+<code>resident</code> list, which holds everything it names from the start) and one the open conversation had already loaded: those get up to five seconds, so
+their tools are there from the first turn.</p>
+<ul>
+<li><strong>Still connecting:</strong> an agent that loads it waits up to ten seconds, then is told to carry on or try again.</li>
+<li><strong>Waiting for a sign-in:</strong> the link is on its card in the web UI, or printed in the terminal. Kokua is usable
+  meanwhile, and the card is replaced by a line saying the server is connected.</li>
+<li><strong>Failed:</strong> an alert says why. Fix the cause and <code>/reload</code>, or ask the assistant to remove the server.</li>
+</ul>
+<p><code>/diag</code> lists every configured server and which of these it is in.</p>
 <h2 id="check-that-it-reached-an-agent">Check that it reached an agent<a class="headerlink" href="#check-that-it-reached-an-agent" title="Permanent link">&para;</a></h2>
 <p>A connected-but-unreachable server is the failure mode this design invites, and <strong>nothing warns you
-about it.</strong> A server configured here connects at startup, spends a handshake, and holds whatever
+about it.</strong> A server configured here connects when Kokua starts, spends a handshake, and holds whatever
 credential its <code>token_env</code> names, whether or not any <code>[agents.*]</code> table reaches it.</p>
 <p>Kokua used to log a line about it. That warning is gone, along with the equivalent one for an unnamed
 toolset, because telling the two cases apart meant keeping a provenance rule for every capability in the

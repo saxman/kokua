@@ -1952,8 +1952,7 @@ way it reads everything else. Tool output is therefore just more text in the <a 
 window</a>, and it competes for space with everything else there.</p>
 <p>Which is why a failing tool should usually return its error to the model rather than raise. If the
 tool raises and the exception escapes the loop, the turn is over and the user gets a stack trace. If
-instead the loop catches it and appends something like <code>Tool 'X' raised an error: unknown timezone
-'Tokyo'</code>, the model reads that on the next round and gets to respond to it: fix the argument, try a
+instead the loop catches it and appends something like <code>Tool 'X' raised an error: unknown timezone 'Tokyo'</code>, the model reads that on the next round and gets to respond to it: fix the argument, try a
 different tool, or tell the user it cannot do this. That single design choice is most of what people
 mean when they say an agent "recovers".</p>
 <p>The freedom in "whether and how to run it" is the other half. Between the request and the call, your

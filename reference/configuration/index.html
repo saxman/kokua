@@ -4185,8 +4185,7 @@ or <code>compute.run_command</code>) can rewrite <code>config.toml</code> whole,
 ask first in the shipped config. A <code>/reload</code> or <code>/restart</code> report flags every changed key this list covers,
 since <code>update_config</code> did not write it, except a <code>[scheduling.task.*]</code> key, which the scheduling tools
 write routinely. Default:
-<code>["security.*", "email.to", "paths.data_dir", "agents.*", "assistant.tools.*", "reviewers.*",
-"scheduling.task.*", "compute.command_env_passthrough", "documents.embedding_model", "fs.folders"]</code>. Startup-only, and
+<code>["security.*", "email.to", "paths.data_dir", "agents.*", "assistant.tools.*", "reviewers.*", "scheduling.task.*", "compute.command_env_passthrough", "documents.embedding_model", "fs.folders"]</code>. Startup-only, and
 always locked against <code>update_config</code> regardless of its own value. See
 <a href="#who-may-change-which-key">Who may change which key</a> for the pattern forms and what each shipped
 pattern is holding back. Later releases have added patterns to this default, which an existing file
@@ -4524,8 +4523,11 @@ every available toolset is resident. Why the axis exists, and what a load costs 
   a toolset some other agent holds resident, and a skill the entry agent's <code>SkillAgent</code> holds (every skill when it declares <code>skills</code>, otherwise the skills it names),
   even when a worker could also load that skill later. An entry that matches nothing then refuses the build, so the toolset will not load
   until you fix the entry and restart.</li>
+<li><strong>An MCP server is resident only if it connects in time.</strong> Startup waits up to five seconds for a
+  resident server; one that has not connected by then, or that needs you to sign in, is deferred for that
+  session.</li>
 <li><strong>A deferred MCP server that is not connected refuses to load</strong>, and stays loadable for a retry once it
-  is, where a resident one builds empty.</li>
+  is.</li>
 <li><strong>Parts are resident or deferred with their toolset.</strong> Every part an agent names builds as that one
   toolset, so <code>resident</code> naming the part <code>work</code> while <code>available</code> also grants <code>personal</code>, or <code>documents</code>
   whole, is a startup error: name every part <code>available</code> grants for that toolset, or none of them.</li>
@@ -4775,8 +4777,7 @@ stdio by <code>command</code>. An array of tables: one <code>[[mcp.server]]</cod
 an auth challenge. The token stays in the environment, never in this file.</p>
 <p><code>description</code> is the server's line in the catalogue: what an agent deferring the server reads in
 <code>available_tools</code> when deciding whether to load it (see <a href="#resident"><code>resident</code></a>), and what
-<code>list_capabilities</code> and <code>kokua --list-toolsets</code> print. Unset, it reads <code>Tools from the MCP server at
-&lt;url&gt;.</code> (or <code>Tools from the local MCP server</code> and the command line), which says where the server is and nothing about what it does, so it is worth writing for any
+<code>list_capabilities</code> and <code>kokua --list-toolsets</code> print. Unset, it reads <code>Tools from the MCP server at &lt;url&gt;.</code> (or <code>Tools from the local MCP server</code> and the command line), which says where the server is and nothing about what it does, so it is worth writing for any
 server an agent defers. It must be a string.</p>
 <div class="language-toml highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="k">[[mcp.server]]</span>
 </span><span id="__span-16-2"><a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="n">url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"https://api.githubcopilot.com/mcp/"</span>
@@ -4839,12 +4840,12 @@ sends your browser once you approve, which is also where Kokua listens for the c
 </span><span id="__span-17-2"><a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="n">oauth_callback_port</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8765</span>
 </span></code></pre></div>
 <p>The defaults assume the browser runs on the same machine as Kokua. If it does not, the provider sends
-your approval to <em>your</em> loopback, Kokua never receives it, and the connection fails only when the flow
-times out. Pin the port and forward it (<code>ssh -L 8765:localhost:8765 kokua-host</code>), or set the host to
+your approval to <em>your</em> loopback, where the page does not load. You can paste that page's address back to
+Kokua, which needs no setting here. To have the redirect arrive by itself, pin the port and forward it (<code>ssh -L 8765:localhost:8765 kokua-host</code>), or set the host to
 Kokua's own name if your provider accepts a non-loopback redirect URI. Pinning the port also protects a
 re-authorization in a later session, since the client registration is cached across restarts while a
 random port is not. <a href="../../how-to/add-mcp-services/#authorizing-when-kokua-runs-on-another-machine">Add an MCP service</a>
-covers both setups.</p>
+covers all three.</p>
 <p>A pinned port that another program already holds is refused before the authorization link is posted:
 Kokua posts the reason in place of the link and skips that server for the session. See
 <a href="../../how-to/add-mcp-services/#when-the-callback-port-is-already-taken">when the callback port is already taken</a>.</p>
