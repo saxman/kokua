@@ -9,12 +9,12 @@
   A server that fails raises an alert saying why, `/diag` lists them all, and the assistant can now remove a server that
   is not connected. Removing one says which settings still name it, since Kokua does not start while they do.
   Also fixed: a `resident` server that was offline stopped Kokua from starting if an approval list named it
-  ([Add an MCP service](https://saxman.info/kokua/how-to/add-mcp-services/#what-happens-while-servers-connect)).
+  ([Add an MCP service](https://saxman.info/kokua/how-to/add-mcp-services/#what-happens-while-servers-connect)) (#75).
 - **Connecting an MCP server from another machine no longer needs an SSH tunnel.** After you approve, the provider sends
   your browser to `localhost`, which is the wrong machine when Kokua runs elsewhere, and the page does not load. Copy
   that page's address and paste it into the authorization card, or type `/authorize <address>` in the terminal. The address never reaches the model or the saved conversation. A forwarded
   `[mcp].oauth_callback_port` still works
-  ([Add an MCP service](https://saxman.info/kokua/how-to/add-mcp-services/#authorizing-when-kokua-runs-on-another-machine)).
+  ([Add an MCP service](https://saxman.info/kokua/how-to/add-mcp-services/#authorizing-when-kokua-runs-on-another-machine)) (#76).
 - **A reply cut off at the output limit now says so.** A reply that ran into `max_tokens` partway was recorded as
   `answered`, like a complete one. Its ending line now adds `; the reply was cut off at the output limit`, in the
   terminal, the web UI (which also tints the round's ⓘ button), and the export, for the assistant and for each
