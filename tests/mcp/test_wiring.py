@@ -88,7 +88,9 @@ def _worker_tools(assistant) -> set[str]:
     from kokua.core.agents import build_agent_specs, build_registry
     from kokua.registry.context import LiveState
 
-    servers = [MCPServerConfig(url=conn.url, name=f"server-{i}") for i, conn in enumerate(assistant._mcp_servers)]
+    servers = [
+        MCPServerConfig(url=conn.url, name=conn.name or f"server-{i}") for i, conn in enumerate(assistant._mcp_servers)
+    ]
     agents = {
         "assistant": AgentConfig(delegates_to=["remote"]),
         "remote": AgentConfig(description="Uses every connected server.", available=[s.name for s in servers]),

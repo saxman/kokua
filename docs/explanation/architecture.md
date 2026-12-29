@@ -1727,9 +1727,9 @@ A server is remote (`url`) or a local command (`command`), which Kokua launches 
 reaches over stdio through `mcp.connect_command`, built with FastMCP's `keep_alive` off so closing the
 client at reload or shutdown ends the process too. The process belongs to an assistant, not to the Kokua
 process: `Assistant.start` begins the connects, and the web front end builds and starts an assistant
-per connection, so each open page has its own child. The two kinds are told apart in one place,
-`mcp.connection_for`, which is how the build finds a configured server's live connection: a remote one by
-URL (a runtime add has no name until config.toml gives it one), a command one by name (it has no URL). A
+per connection, so each open page has its own child. `mcp.connection_for` is how the build finds a
+configured server's live connection: by name, since two servers can share a URL with different credentials, and by URL
+only for one added at runtime, which has no name until config.toml gives it one. A
 command server can only come from a hand edit; `add_mcp_server` takes a URL and nothing else, because a
 server the model could add as a command would be arbitrary code execution with no gate.
 

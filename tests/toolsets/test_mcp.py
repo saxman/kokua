@@ -145,7 +145,7 @@ async def test_adding_a_configured_server_says_an_agent_can_load_it_now(monkeypa
     message = await add_mcp_server(url="https://svc/mcp")
 
     assert "An agent that lists this server in available can now load it with load_tools." in message
-    assert "restart" not in message
+    assert "An agent that already held its tools" in message and "new conversation" in message
 
 
 async def test_adding_a_server_in_progress_says_what_it_is_doing(tmp_path):

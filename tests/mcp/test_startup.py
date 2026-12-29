@@ -221,7 +221,7 @@ async def test_cancelling_an_attempt_retires_its_card(monkeypatch, tmp_path):
     await harness.connector.wait_until_settled({"stocks"})
 
     await harness.connector.cancel("stocks")
-    await harness.connector.record_removed("https://stocks/mcp")
+    await harness.connector.record_removed("stocks")
 
     assert harness.alerts[-1] == ("retired", "mcp-auth:https://stocks/mcp")
     assert harness.state("stocks") is ServerState.REMOVED and harness.state("other") is ServerState.CONNECTING
@@ -235,7 +235,7 @@ async def test_a_connection_made_elsewhere_is_recorded(monkeypatch, tmp_path):
     harness.connector.start()
     await harness.connector.wait_until_settled()
 
-    await harness.connector.record_connected("https://down/mcp")
+    await harness.connector.record_connected("down")
 
     assert harness.alerts[-1] == ("retired", "mcp-auth:https://down/mcp")  # the card saying it failed
     status = harness.connector.status_for_url("https://down/mcp")
@@ -396,3 +396,93 @@ async def test_closing_part_way_through_a_connect_stops_the_command_server(monke
     await harness.connector.aclose()
 
     await _assert_exits(int(started.read_text(encoding="utf-8").splitlines()[0]))
+
+
+@pytest.mark.parametrize("token", ["SECRETTOKEN", "SECRETTOKEN\n"])
+async def test_a_token_in_a_connection_error_reaches_neither_the_reason_nor_the_log(
+    monkeypatch, tmp_path, caplog, token
+):
+    """An HTTP client quotes a header it refuses, and AIMU's message quotes the transport, so the token can
+    be in either. The reason goes to an alert, the model, and `/diag`."""
+
+    async def connect(url, *, bearer_token=None, **kwargs):
+        error = MCPConnectionError(f"failed to connect headers={{'Authorization': {f'Bearer {token}'!r}}}")
+        raise error from RuntimeError(f"Illegal header value {f'Bearer {token}'.encode()!r}")
+
+    monkeypatch.setenv("SVC_TOKEN", token)
+    monkeypatch.setattr(servers, "connect_mcp", connect)
+    harness = _Harness(tmp_path, MCPServerConfig(url="https://svc/mcp", name="svc", token_env="SVC_TOKEN"))
+    harness.connector.start()
+    await harness.connector.wait_until_settled()
+
+    assert "Illegal header value" in harness.connector.status("svc").reason
+    assert "SECRETTOKEN" not in harness.connector.status("svc").reason
+    assert "Illegal header value" in caplog.text and "SECRETTOKEN" not in caplog.text
+
+
+def test_a_token_read_from_the_environment_loses_its_trailing_newline(monkeypatch):
+    monkeypatch.setenv("SVC_TOKEN", "t\n")
+
+    assert servers.resolve_server_token(MCPServerConfig(url="https://x/mcp", name="x", token_env="SVC_TOKEN")) == "t"
+
+
+@pytest.mark.parametrize("first", ["work", "home"])
+async def test_each_of_two_servers_at_one_url_is_found_by_its_own_name(monkeypatch, tmp_path, first):
+    """Two accounts on one service. Connections are recorded as they answer, so matching by URL alone would
+    hand an agent whichever account answered first."""
+    monkeypatch.setenv("WORK", "work")
+    monkeypatch.setenv("HOME_TOKEN", "home")
+
+    async def connect(url, *, bearer_token=None, **kwargs):
+        if bearer_token != first:
+            await asyncio.sleep(0.05)
+        return _FakeMCP([_fake_mcp_tool(bearer_token)]), "bearer"
+
+    monkeypatch.setattr(servers, "connect_mcp", connect)
+    work = MCPServerConfig(url="https://svc/mcp", name="work", token_env="WORK")
+    home = MCPServerConfig(url="https://svc/mcp", name="home", token_env="HOME_TOKEN")
+    harness = _Harness(tmp_path, work, home)
+    harness.connector.start()
+    await harness.connector.wait_until_settled()
+
+    assert servers.connection_for(work, harness.connections).tools == ["work"]
+    assert servers.connection_for(home, harness.connections).tools == ["home"]
+
+
+async def test_removing_a_url_removes_every_server_there(monkeypatch, tmp_path):
+    """The tool takes a URL, so one left connecting would come back after the user was told it was gone."""
+    monkeypatch.setenv("SVC_TOKEN", "slow")
+    never = asyncio.Event()
+
+    async def connect(url, *, bearer_token=None, **kwargs):
+        if bearer_token:
+            await never.wait()
+        return _FakeMCP([_fake_mcp_tool("quote")]), "none"
+
+    monkeypatch.setattr(servers, "connect_mcp", connect)
+    config_path = tmp_path / "config.toml"
+    config_path.write_text(
+        '[[mcp.server]]\nurl = "https://svc/mcp"\nname = "a"\n\n'
+        '[[mcp.server]]\nurl = "https://svc/mcp"\nname = "b"\ntoken_env = "SVC_TOKEN"\n',
+        encoding="utf-8",
+    )
+    harness = _Harness(
+        tmp_path,
+        MCPServerConfig(url="https://svc/mcp", name="a"),
+        MCPServerConfig(url="https://svc/mcp", name="b", token_env="SVC_TOKEN"),
+    )
+    harness.connector.start()
+    await harness.connector.wait_until_settled({"a"})
+
+    result = await servers.remove_server(
+        harness.connections,
+        "https://svc/mcp",
+        config_path=config_path,
+        for_each_agent=lambda fn: None,
+        connector=harness.connector,
+    )
+
+    assert result.freed_tool_names == ["quote"] and harness.connections == []
+    assert harness.state("a") is ServerState.REMOVED and harness.state("b") is ServerState.REMOVED
+    assert harness.connector._tasks["b"].done()
+    assert "https://svc/mcp" not in config_path.read_text(encoding="utf-8")

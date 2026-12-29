@@ -14,6 +14,8 @@ from __future__ import annotations
 import asyncio
 import concurrent.futures
 import logging
+import os
+import traceback
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import Any, Awaitable, Callable, Collection, Optional
@@ -74,6 +76,20 @@ def failure_reason(error: BaseException) -> str:
     return str(error) or type(error).__name__
 
 
+def _redacted(text: str, server: MCPServerConfig) -> str:
+    """``text`` without the values of the environment variables ``server`` reads its secrets from.
+
+    Each is looked for as itself, without surrounding whitespace, and as ``repr`` escapes it, since an
+    HTTP client that refuses a header quotes the header.
+    """
+    for variable in (server.token_env, *server.env):
+        value = os.environ.get(variable, "") if variable else ""
+        for form in (value, repr(value)[1:-1], value.strip()):
+            if form.strip():
+                text = text.replace(form, f"[{variable}]")
+    return text
+
+
 class ServerConnector:
     """Connects every configured server in the background and says how each is getting on.
 
@@ -123,8 +139,12 @@ class ServerConnector:
         """The named server's status, or None for a name config.toml gave no server."""
         return self._statuses.get(name)
 
+    def statuses_at(self, url: str) -> list[ServerStatus]:
+        """Every configured server at ``url``: usually one, but two accounts on one service share a URL."""
+        return [self._statuses[server.name] for server in self._servers.values() if server.url == url]
+
     def status_for_url(self, url: str) -> Optional[ServerStatus]:
-        return next((self._statuses[name] for name in self._names_at(url)), None)
+        return next(iter(self.statuses_at(url)), None)
 
     def statuses(self) -> list[ServerStatus]:
         return list(self._statuses.values())
@@ -155,18 +175,17 @@ class ServerConnector:
                 waiting.cancel()
         return self.status(name)
 
-    async def record_connected(self, url: str) -> None:
+    async def record_connected(self, name: str) -> None:
         """Note a connection made outside this class, by ``add_mcp_server``."""
-        await self._record(url, ServerState.CONNECTED)
+        await self._record(name, ServerState.CONNECTED)
 
-    async def record_removed(self, url: str) -> None:
-        await self._record(url, ServerState.REMOVED)
+    async def record_removed(self, name: str) -> None:
+        await self._record(name, ServerState.REMOVED)
 
-    async def _record(self, url: str, state: ServerState) -> None:
+    async def _record(self, name: str, state: ServerState) -> None:
         """Set what the user just did to a server, and take down a card saying it failed."""
-        for name in self._names_at(url):
-            self._set(name, state=state, reason="")
-            await self._retire_alert(self._statuses[name].alert_group)
+        self._set(name, state=state, reason="")
+        await self._retire_alert(self._statuses[name].alert_group)
 
     async def cancel(self, name: str) -> None:
         """End an attempt still in progress and take down the card it may have up."""
@@ -199,8 +218,13 @@ class ServerConnector:
             tools = await servers.attach_server(self._connections, server.url, client, mode, name=server.name)
             recorded = True
         except Exception as error:
-            logger.warning("Could not connect MCP server %s; continuing without it.", server.source, exc_info=True)
-            self._set(server.name, state=ServerState.FAILED, reason=failure_reason(error))
+            # The traceback as redacted text, not `exc_info`: an error's message can quote the server's token.
+            logger.warning(
+                "Could not connect MCP server %s; continuing without it.\n%s",
+                server.source,
+                _redacted("".join(traceback.format_exception(error)), server),
+            )
+            self._set(server.name, state=ServerState.FAILED, reason=_redacted(failure_reason(error), server))
         else:
             _log_connected(server, mode, tools)
             self._set(server.name, state=ServerState.CONNECTED)
@@ -232,9 +256,6 @@ class ServerConnector:
             retire_alert=retire_alert,
             oauth=self._oauth,
         )
-
-    def _names_at(self, url: str) -> list[str]:
-        return [server.name for server in self._servers.values() if server.url == url]
 
     def _set(self, name: str, **changes: Any) -> None:
         self._statuses[name] = replace(self._statuses[name], **changes)

@@ -12,9 +12,10 @@ is reachable in-process:
   earlier this session) has a name in the toolset registry, so an agent's ``available`` may already
   reference it, and an ``available = "all"`` agent already holds it. An agent that defers it, as every
   agent does one that was not connected when the assistant started, loads it from the next ``load_tools``.
-  An agent holding it as resident built its tool list once, so a change reaches that agent's *workers*
-  on their next spawn, through ``refresh_workers``, and the agent itself when it is rebuilt (a new
-  conversation, an LRU eviction, a restart).
+  An agent already holding its tools, as resident or from an earlier load, keeps those callables, which
+  are dead once it is disconnected. A change reaches that agent's *workers* on their next spawn, through
+  ``refresh_workers``, and the agent itself when it is rebuilt (a new conversation, an LRU eviction, a
+  reload or restart).
 * **A genuinely new server reaches nothing at all until a restart,** and then only an agent that
   declares ``available = "all"`` holds it without being told its name; a list agent needs a human to
   name it too. ``build_registry`` runs once, in ``Assistant.create``, over ``config.mcp_servers`` as
@@ -56,7 +57,11 @@ logger = logging.getLogger(__name__)
 
 # The toolset registry is built once, in Assistant.create, so a server that was not a [[mcp.server]] entry
 # at startup has no name in it, and only a restart makes it referable. One that was has a name already.
-_REACH_CONFIGURED = "An agent that lists this server in available can now load it with load_tools."
+_REACH_CONFIGURED = (
+    "An agent that lists this server in available can now load it with load_tools. An agent that already held "
+    "its tools before it was disconnected still has the old ones, which no longer work: it needs a new "
+    "conversation or a reload."
+)
 _REACH_NEW = (
     "Nothing can use them this session, and you cannot call these yourself: after Kokua restarts, an agent "
     'declaring available = "all" can, and any other agent once the user names the server in its available '
@@ -103,7 +108,8 @@ def make_mcp_tools(
         starts; a bearer-token one lasts only this session, since its secret is never written to disk.
         Returns the tool names the server exposes and which agents can use them. A server that was already
         declared in config.toml when Kokua started can be loaded with load_tools by an agent that names it
-        or declares available = "all". A server new to this session is usable only after a restart, and
+        or declares available = "all", unless that agent already held its tools before a disconnect: then the
+        old ones stay, broken, until a new conversation or a reload. A server new to this session is usable only after a restart, and
         only if it was remembered (see above): by an agent declaring available = "all" or one the user
         edits config.toml to name. Do not promise to use a new server in this conversation.
 
@@ -165,8 +171,12 @@ def make_mcp_tools(
 
     def _still_named(url: str) -> str:
         """The settings that would stop the next start, now that the entry they name is gone."""
-        status = connector.status_for_url(url) if connector is not None else None
-        settings = servers.references_to(config, status.name) if status is not None and config is not None else []
+        if connector is None or config is None:
+            return ""
+        named = [
+            setting for status in connector.statuses_at(url) for setting in servers.references_to(config, status.name)
+        ]
+        settings = list(dict.fromkeys(named))
         if not settings:
             return ""
         return (

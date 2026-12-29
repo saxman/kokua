@@ -270,14 +270,14 @@ def _resolve_server_env(server: MCPServerConfig) -> dict[str, str]:
 def connection_for(server: MCPServerConfig, connections: Iterable) -> Optional[Any]:
     """The live connection for a configured server, or None when it is not connected.
 
-    Two keys, because neither works for both kinds: a remote connection is matched by URL, since a
-    server added at runtime has no name until config.toml gives it one, and a command server has no URL.
+    By name, since two configured servers can share a URL with different credentials. A server added at
+    runtime has no name until config.toml gives it one, so an unnamed connection is matched by URL.
     """
     for connection in connections:
-        if server.command is not None:
-            if getattr(connection, "name", None) == server.name:
-                return connection
-        elif getattr(connection, "url", None) == server.url:
+        name = getattr(connection, "name", None)
+        if name == server.name:
+            return connection
+        if name is None and server.url is not None and getattr(connection, "url", None) == server.url:
             return connection
     return None
 
@@ -414,20 +414,19 @@ async def add_server(
             oauth=oauth,
             wait_for_sign_in=False,
         )
-        added = await attach_server(connections, url, client, auth_mode)
+        name = configured.name if configured is not None else None
+        added = await attach_server(connections, url, client, auth_mode, name=name)
     except BearerTokenRequired, SignInPending:
         raise
     except Exception as exc:
         raise ConnectFailed(url, exc) from exc
     if configured is not None:
-        await connector.record_connected(url)
+        await connector.record_connected(configured.name)
     if refresh_workers is not None:
         for_each_agent(refresh_workers)  # rebuild spawn_subagent so a worker declaring it resolves it
     persisted = auth_mode in RECONNECTABLE
     if persisted:
-        config_store.add_mcp_server(
-            config_path, url, name=configured.name if configured is not None else None, taken=taken_names
-        )
+        config_store.add_mcp_server(config_path, url, name=name, taken=taken_names)
     return ServerAdded(
         url=url,
         tool_names=added,
@@ -446,7 +445,7 @@ async def remove_server(
     refresh_workers: Optional[Callable] = None,
     connector: Optional[ServerConnector] = None,
 ) -> ServerRemoved:
-    """Disconnect a server, forget it, and stop connecting it at startup.
+    """Disconnect every server at ``url``, forget them, and stop connecting them at startup.
 
     A configured server that failed or is still connecting can be removed too: ``connector`` ends the
     attempt, so nothing connects it behind the removal.
@@ -456,33 +455,33 @@ async def remove_server(
 
     Raises :class:`NotConnected`.
     """
-    configured = connector.status_for_url(url) if connector is not None else None
-    forgettable = configured is not None and (configured.in_progress or configured.failed)
-    if configured is not None and configured.in_progress:
-        await connector.cancel(configured.name)
+    configured = connector.statuses_at(url) if connector is not None else []
+    for status in configured:
+        if status.in_progress:
+            await connector.cancel(status.name)
     # Looked up after the cancel, which an attempt about to finish can beat.
-    entry = next((conn for conn in connections if conn.url == url), None)
-    if entry is None and not forgettable:
+    going = [conn for conn in connections if conn.url == url]
+    if not going and not any(status.in_progress or status.failed for status in configured):
         raise NotConnected(url)
-    if configured is not None:
-        await connector.record_removed(url)
-    if entry is None:
-        config_store.remove_mcp_server(config_path, url)
-        return ServerRemoved(url=url, freed_tool_names=[])
+    for status in configured:
+        await connector.record_removed(status.name)
 
-    # `entry.tools` lists every tool name this server exposes, but a same-named tool from another
+    # `conn.tools` lists every tool name a server exposes, but a same-named tool from another
     # still-connected server was never separately recorded; only report names this removal actually
     # frees up.
-    still_owned = {name for conn in connections if conn is not entry for name in conn.tools}
-    freed = sorted(set(entry.tools) - still_owned)
-    connections.remove(entry)
-    if refresh_workers is not None:
+    still_owned = {name for conn in connections if conn not in going for name in conn.tools}
+    freed = sorted({name for conn in going for name in conn.tools} - still_owned)
+    for conn in going:
+        connections.remove(conn)
+    if going and refresh_workers is not None:
         for_each_agent(refresh_workers)  # rebuild spawn_subagent so a worker declaring it stops seeing it
-    try:
-        await entry.client.aclose()
-    except Exception:
-        logger.debug("Error closing MCP client for %s", url, exc_info=True)
-    config_store.remove_mcp_server(config_path, url)
+    for conn in going:
+        try:
+            await conn.client.aclose()
+        except Exception:
+            logger.debug("Error closing MCP client for %s", url, exc_info=True)
+    while config_store.remove_mcp_server(config_path, url):
+        pass
     return ServerRemoved(url=url, freed_tool_names=freed)
 
 
@@ -495,7 +494,7 @@ def resolve_server_token(server: MCPServerConfig) -> Optional[str]:
     """
     if not server.token_env:
         return None
-    token = os.environ.get(server.token_env)
+    token = os.environ.get(server.token_env, "").strip()  # a secret read from a file often ends in a newline
     if not token:
         logger.warning(
             "MCP server %s: environment variable %s is unset; connecting without a token.",

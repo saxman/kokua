@@ -82,12 +82,8 @@ absolute); unset, it is Kokua's own working directory. The process gets the MCP 
 minimal environment (`HOME`, `PATH`, `USER`, `SHELL`, `TERM`, `LOGNAME`); to pass more, list the variable
 *names* in `env` (`env = ["ANTHROPIC_API_KEY"]`), whose values are read from Kokua's own environment, so
 no secret enters `config.toml`. A command that is missing, exits at once, or does not answer the MCP
-handshake within 30 seconds is logged as `Could not connect MCP server <command line>; continuing without
-it`, and Kokua starts without it, with one exception: a server that an approval list gates *and* an agent
-holds resident. That gate would hold back nothing, and Kokua treats a gate holding back nothing as a
-mistake rather than a no-op, so it refuses to start until the command works or the entry goes. Leave a
-gated command server out of the agent's `resident` list, so it loads on demand, and a missing command
-costs only that server.
+handshake within 30 seconds raises an alert saying why, is logged as `Could not connect MCP server <command line>; continuing without
+it`, and costs only that server: Kokua runs without it, even when an approval list names it.
 
 Whatever the process writes to stderr appears in the terminal Kokua runs in, interleaved with Kokua's own
 output (and, in the terminal front end, with the chat). Most servers are quiet; for a noisy one, a wrapper
@@ -246,8 +242,8 @@ startup, and the difference is the whole story of this section:**
   you disconnected earlier in the session) already has a name in the toolset namespace, so an agent's
   `available` may already reference it (and an `"all"` agent already holds it). Once it connects, such an agent
   loads it with `load_tools`, in the same turn, and so do its workers. The exception is a server you
-  disconnected that the agent held as `resident`: it resolved those tools when it was built, so it gets them back only the
-  next time it is built (a new conversation, or a restart).
+  disconnected whose tools the agent already held, as `resident` or loaded earlier in the conversation: it keeps the old
+  ones, which no longer work, until you start a new conversation or `/reload`.
 - **A server new to this session reaches nothing at all until you restart.** The toolset namespace is
   built once, at startup, from the `[[mcp.server]]` tables as they were then (skills are the one source
   re-read mid-session; servers never are). So a newly connected server's name is not in that namespace,
@@ -288,7 +284,7 @@ When you add or remove a server at runtime:
   2. **restart Kokua**, because the namespace and the agent tables are both read only at startup.
 
   Until you do, the server connects and reconnects on each start, and no agent can call its tools.
-- `remove_mcp_server` disconnects, drops the entry, and fans the rebuild out to every live agent. A worker
+- `remove_mcp_server` disconnects every server at the URL, drops their entries, and fans the rebuild out to every live agent. A worker
   spawned after it will not have the server's tools. It also works on a server that failed to connect or is still
   connecting, which is how to stop the alert a broken one raises on each start.
 - **Removing a server leaves its name wherever else `config.toml` uses it**: an agent's `available` or
