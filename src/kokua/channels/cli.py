@@ -19,7 +19,8 @@ neither channel is a special case there.
 
 ``/authorize <address>`` hands back the address a browser on another machine was sent to after approving
 an MCP server, as the web page's authorization card does with a field. It is acted on as the line is read,
-not in ``receive``, because servers connect while the assistant starts and nothing receives until then.
+not in ``receive``, so the credential it holds never becomes a message, and a link posted while the assistant
+is still starting can be answered then.
 
 ``/attach`` and ``/think`` stage differently on purpose. An attachment is consumed by the message it
 rides, since sending the same image again is almost never what someone meant. An effort holds until it is changed,

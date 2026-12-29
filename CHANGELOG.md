@@ -2,10 +2,17 @@
 
 ## Unreleased
 
+- **Kokua no longer waits for its MCP servers to start.** One slow server, or one waiting for you to sign in, used to
+  hold up the page and the terminal prompt until it finished. Servers now connect in the background, and an agent loads
+  one when it needs it. Startup gives up to five seconds to a server an agent lists as `resident`, or one the
+  open conversation was already using; a `resident` server that takes longer is loaded on demand for that session.
+  A server that fails raises an alert saying why, `/diag` lists them all, and the assistant can now remove a server that
+  is not connected. Removing one says which settings still name it, since Kokua does not start while they do.
+  Also fixed: a `resident` server that was offline stopped Kokua from starting if an approval list named it
+  ([Add an MCP service](https://saxman.info/kokua/how-to/add-mcp-services/#what-happens-while-servers-connect)).
 - **Connecting an MCP server from another machine no longer needs an SSH tunnel.** After you approve, the provider sends
   your browser to `localhost`, which is the wrong machine when Kokua runs elsewhere, and the page does not load. Copy
-  that page's address and paste it into the authorization card, or type `/authorize <address>` in the terminal. It
-  works while Kokua is still starting, and the address never reaches the model or the saved conversation. A forwarded
+  that page's address and paste it into the authorization card, or type `/authorize <address>` in the terminal. The address never reaches the model or the saved conversation. A forwarded
   `[mcp].oauth_callback_port` still works
   ([Add an MCP service](https://saxman.info/kokua/how-to/add-mcp-services/#authorizing-when-kokua-runs-on-another-machine)).
 - **A reply cut off at the output limit now says so.** A reply that ran into `max_tokens` partway was recorded as

@@ -236,6 +236,7 @@ src/kokua/
                 gate, and `decide`), artifacts (files a tool publishes for the user, per turn),
                 settings_runtime, diagnostics, startup_notices (what the user is told once startup is done),
                 memory_import (an older Kokua's memories into topic files, once), build, agents (build_registry, validate_agents, prompt assembly, delegation), agent_registry, turn_gate, turn_registry, messages,
+                server_status (which MCP servers startup waits for, and what is said about one that is not ready),
                 titles (the model calls and `TitleWriter`, which runs them in the background), frames
                 (alerts and sidebar redraws from any thread), errors, transcripts, metrics (what a turn
                 cost, accumulated from AIMU's run events), lifecycle (/reload and /restart: the check, the
@@ -249,7 +250,8 @@ src/kokua/
                 upward, so the rest of the layer stays at the bottom)
   workflows/    protocol (Workflow, WorkflowContext, WorkflowResult, the two tiers), critics
                 (the shared independent reviewer), planning/ (the /plan workflow)
-  mcp/          servers (connect, attach, add, remove), auth
+  mcp/          servers (connect, attach, add, remove), startup (connecting the configured servers in the
+                background, and each one's status), auth
   scheduling/   recurrence (pure math), tasks (TaskService, over config.toml's [scheduling.task.*])
   channels/     ui (ChannelUI), protocol (RichChannel), cli, web
   frontends/    cli, web           -- registered as plugins, exactly like a third party's

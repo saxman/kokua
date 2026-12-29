@@ -35,7 +35,7 @@ from aimu.models import StreamChunk, StreamingContentType  # noqa: E402
 from tests.channels import example_agents, shipped_default_confirm  # noqa: E402
 from tests.helpers import MockAsyncModelClient  # noqa: E402
 
-from kokua.config.schema import AssistantConfig, MCPServerConfig  # noqa: E402
+from kokua.config.schema import AgentConfig, AssistantConfig, MCPServerConfig  # noqa: E402
 from kokua.frontends.web import build_app  # noqa: E402
 
 pytestmark = pytest.mark.e2e
@@ -247,16 +247,11 @@ def restartable_server():
 
 @pytest.fixture
 def slow_boot_server(monkeypatch):
-    """Factory: a server with one declared MCP connection that stays pending for a couple of seconds
-    before handing back a tool-less fake client.
+    """Factory: a server whose agent holds one MCP server from its first turn, slow to connect.
 
-    `Assistant.start()` reconnects every configured MCP server before it can build the first agent, so
-    a boot window wide enough to observe requires at least one server and a slow connect: with
-    neither, `start()` returns before a test's first assertion could ever run, and the state this is
-    for would go untested regardless of what the page does. Patches `connect_mcp` on
-    `kokua.mcp.servers` in place rather than passing a delay through `AssistantConfig`, since
-    `reconnect_mcp_servers` looks the name up from that module's own globals at call time; scoped to
-    this fixture so no other test's boot timing moves.
+    `Assistant.start()` waits a bounded time for a server like that before it builds the first agent, which
+    is what makes a boot window wide enough to observe. Without one, `start()` returns before a test's first
+    assertion could run, and the state this is for would go untested whatever the page does.
     """
 
     class _FakeMCPClient:
@@ -272,11 +267,11 @@ def slow_boot_server(monkeypatch):
     started: list[tuple] = []
 
     def start() -> str:
-        agents = example_agents()
+        agents = {**example_agents(), "assistant": AgentConfig(available=["slow"])}
         config = AssistantConfig(
             agents=agents,
             entry_agent="assistant",
-            default_confirm=shipped_default_confirm(agents),
+            default_confirm=[],
             mcp_servers=[MCPServerConfig(url="http://mcp.invalid", name="slow")],
         )
         app = build_app(config, client_factory=lambda conversation_id: _SlowClient(0.0))
@@ -784,7 +779,7 @@ def test_the_sidebar_is_marked_starting_until_the_ready_frame(page, slow_boot_se
     until the `ready` frame lands: both the mid-boot state and its clearing have to be observed, since
     a test that only waits for the end state would pass identically with the feature missing entirely.
 
-    Needs `slow_boot_server` rather than the plain fixture: with no MCP server to wait on, `start()`
+    Needs `slow_boot_server` rather than the plain fixture: with no resident MCP server to wait on, `start()`
     returns before a test could ever catch the mid-boot state, so every assertion below the first
     `wait_for_selector` would be checking a boot that already finished.
     """
@@ -4338,9 +4333,8 @@ def test_a_notice_frame_draws_a_notice_not_a_proactive_message(page, live_server
 # --- signing in to an MCP server from a browser on another machine ------------------------------------
 
 
-def test_a_pasted_callback_finishes_a_sign_in_the_startup_is_waiting_on(page, monkeypatch, tmp_path):
-    """The whole path, against FastMCP's own callback listener. Startup is the case that matters: the socket
-    is unread until the connect returns, so an address sent over it would wait for itself."""
+def test_a_pasted_callback_finishes_a_sign_in_posted_at_startup(page, monkeypatch, tmp_path):
+    """The whole path, against FastMCP's own callback listener, on a page already usable while it waits."""
     from fastmcp.client.auth.oauth import OAuth
 
     from kokua.mcp.auth import OAuthSettings, build_chat_oauth
@@ -4374,7 +4368,7 @@ def test_a_pasted_callback_finishes_a_sign_in_the_startup_is_waiting_on(page, mo
         page.goto(_serve(build_app(config, client_factory=lambda _: _SlowClient(0.0)), _free_port(), started))
         card = page.locator("#alerts .alert-card")
         expect(card.locator(".alert-link")).to_be_visible()
-        expect(page.locator("body")).to_have_class(re.compile("booting"))
+        page.wait_for_selector("body:not(.booting)")
         field = card.locator(".alert-paste input")
         expect(field).to_be_hidden()  # opened at a loopback address, so the redirect probably works
         card.locator("summary").click()
@@ -4388,8 +4382,30 @@ def test_a_pasted_callback_finishes_a_sign_in_the_startup_is_waiting_on(page, mo
         field.fill("http://localhost:1/callback?code=c&state=expected")
         card.locator(".alert-paste button").click()
         expect(page.locator(".alert-paste")).to_have_count(0)
-        page.wait_for_selector("body:not(.booting)")
+        expect(page.locator("#alerts")).to_contain_text("Signed in. The MCP server 'remote' is connected.")
         assert codes == [("c", "expected")]
+    finally:
+        _stop(started)
+
+
+def test_the_page_answers_while_a_server_never_connects(page, monkeypatch):
+    async def connect(url, **_):
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr("kokua.mcp.servers.connect_mcp", connect)
+    agents = example_agents()
+    config = AssistantConfig(
+        agents=agents,
+        entry_agent="assistant",
+        default_confirm=shipped_default_confirm(agents),
+        mcp_servers=[MCPServerConfig(url="http://mcp.invalid", name="remote")],
+    )
+    started: list[tuple] = []
+    try:
+        _open(page, _serve(build_app(config, client_factory=lambda _: _SlowClient(0.0)), _free_port(), started))
+        page.fill("#msg", "ping")
+        page.click("#send")
+        expect(page.locator(".bubble.assistant")).to_be_visible()
     finally:
         _stop(started)
 

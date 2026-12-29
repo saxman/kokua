@@ -564,7 +564,7 @@ def build_app(
 
     async def oauth_callback(request):
         # The address pasted into an authorization card, as the raw body. A request of its own because the
-        # socket is not read until `start()` returns, and `start()` is what waits for this. It never becomes
+        # socket is not read until `start()` returns, and a link can be posted before then. It never becomes
         # a message, so the code in it reaches neither the model nor a transcript. Another site posting here
         # gains nothing: it would need the `state` of the flow that is waiting.
         try:
@@ -643,10 +643,10 @@ def build_app(
             try:
                 # Sent BEFORE `start()`, which is the point of the split: the conversation list, the active
                 # conversation's history and the current settings all read the store and the config, so
-                # they are ready in well under a second, while `start()` waits on every remote MCP server's
-                # handshake. Painting them first is what turns a reload from several seconds of empty
-                # sidebar into an immediate one, with the page showing that it is still starting until
-                # `send_ready` in `serve_connection`.
+                # they are ready in well under a second, while `start()` builds the agent and may
+                # wait a few seconds for an MCP server. Painting them first is what turns a reload from
+                # seconds of empty sidebar into an immediate one, with the page showing that it is still
+                # starting until `send_ready` in `serve_connection`.
                 await _sync_view(channel, assistant)
                 await channel.send_settings(assistant.current_settings())
 

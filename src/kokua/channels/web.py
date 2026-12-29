@@ -780,7 +780,7 @@ class WebChannel(BaseWebChannel):
         """Say that this connection's assistant has finished starting.
 
         Sent once, after ``Assistant.start()``, and it is what makes the early sidebar honest: the page
-        renders its conversation list before the remote MCP servers are connected, so until this lands
+        renders its conversation list before there is an agent to act on it, so until this lands
         it shows that state rather than offering rows that cannot act yet.
 
         Like ``send_settings``, a front-end concern rather than part of

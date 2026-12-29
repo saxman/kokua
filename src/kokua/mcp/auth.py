@@ -135,8 +135,8 @@ class WaitingSignIn:
 
 
 # Each flow whose listener is up, by the `state` its authorization link carried.
-# Module-level because the front end that receives a pasted address has no assistant to ask yet: servers
-# connect inside `Assistant.start`, before either front end reads what the user sends.
+# Module-level because the listener's port is the process's, while the web front end builds an assistant
+# per connection: a pasted address has to find its flow whichever page it came from.
 _waiting: dict[str, WaitingSignIn] = {}
 
 

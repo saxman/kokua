@@ -1767,8 +1767,8 @@ but its address holds the code and `state`, and `deliver_callback` checks that `
 waiting and replays the query to Kokua's own listener, so both routes finish the same way. It ignores the
 pasted host, and refuses a bad address before the listener sees it, since FastMCP ends a flow on the first
 request it gets. Each front end takes the address outside its message path, for two reasons: it holds a
-credential, which must not reach the model or a transcript, and servers connect inside `Assistant.start`,
-when neither front end is reading messages yet. So the page posts it to `/oauth-callback` instead of
+credential, which must not reach the model or a transcript, and a link can be posted while the assistant is
+still starting, when neither front end is reading messages yet. So the page posts it to `/oauth-callback` instead of
 sending it on the socket, and the terminal acts on `/authorize` in its stdin reader, which starts before
 the assistant does. The page's address decides only whether the card's paste field starts open: Kokua
 cannot tell whether a browser is local, since a tunnelled one looks it.
