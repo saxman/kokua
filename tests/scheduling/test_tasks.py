@@ -814,6 +814,35 @@ def test_a_rename_without_a_conversation_book_still_moves_the_task(tmp_path):
     assert [r["name"] for r in store.load_tasks(path)] == ["b"]
 
 
+# -- releasing conversations -------------------------------------------------------------------------
+
+
+def test_cancelling_a_task_releases_its_conversations_and_counts_them(tmp_path):
+    released = []
+    _scheduler, _path, tasks = _make(tmp_path, release_conversations=lambda name: released.append(name) or 3)
+    tasks.create("p", EVERY_MINUTE, name="r")
+    released.clear()
+
+    record, kept = tasks.cancel("r")
+
+    assert (record["name"], kept, released) == ("r", 3, ["r"])
+
+
+def test_a_task_taking_a_name_releases_conversations_stranded_under_it(tmp_path):
+    """A table deleted by hand leaves its runs stamped, and a task that adopted them would prune them."""
+    calls = []
+    _scheduler, _path, tasks = _make(
+        tmp_path,
+        release_conversations=lambda name: calls.append(("release", name)) or 0,
+        rename_conversations=lambda old, new: calls.append(("rename", old, new)) or 0,
+    )
+
+    tasks.create("p", EVERY_MINUTE, name="a")
+    tasks.update("a", new_name="b")
+
+    assert calls == [("release", "a"), ("release", "b"), ("rename", "a", "b")]
+
+
 # -- announcing changes ------------------------------------------------------------------------------
 
 

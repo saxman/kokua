@@ -155,6 +155,17 @@
        stays until it is dismissed. -->
   <div id="alerts" role="region" aria-label="Alerts" aria-live="assertive"></div>
 
+  <!-- Asked only for a task that has conversations; app.js fills in the names and counts. Cancel takes the
+       initial focus, so a stray Enter deletes nothing. -->
+  <dialog id="delete-task-dialog" aria-labelledby="delete-task-title">
+    <p id="delete-task-title"></p>
+    <div class="actions">
+      <button id="delete-task-all" type="button" class="danger"></button>
+      <button id="delete-task-only" type="button" class="secondary"></button>
+      <button id="delete-task-cancel" type="button" class="secondary" autofocus>Cancel</button>
+    </div>
+  </dialog>
+
   <!-- Vendored markdown renderer + sanitizer + math typesetter (offline; see the pinned versions in
        each file's own header). katex.min.js must load before auto-render.min.js (which reads
        window.katex), and all four must load before app.js, which calls into them at top level. -->

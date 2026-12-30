@@ -1030,6 +1030,18 @@ class Assistant:
             raise ValueError(f"unknown task action {action!r}")
         run()
 
+    async def delete_task_with_conversations(self, name: str) -> None:
+        """Delete a scheduled task and every conversation its runs made, stopping a run in progress.
+
+        Raises ``TaskNotFound`` having deleted nothing, and ``LifecyclePending`` while a reload or restart waits.
+        """
+        self._lifecycle.refuse_while_pending()
+        owned = [session.key for session in self._book.sessions_for_task(name)]  # read first: cancel releases them
+        self._tasks.cancel(name)
+        # The viewed one last, so the view moves once, to a conversation that is staying.
+        for conversation_id in sorted(owned, key=lambda key: key == self._active_id):
+            await self._delete_conversation(conversation_id)
+
     async def _maybe_push_conversations(self) -> None:
         """If the channel supports it, send a refreshed conversation list (e.g. after a new title)."""
         await self._ui.push_conversations(self.list_conversations())

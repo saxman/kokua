@@ -66,6 +66,57 @@ async def test_task_action_disables_a_task_through_the_shared_service(tmp_path):
     assert assistant.list_tasks()[0]["status"] == "disabled"
 
 
+def _write_brief(cfg):
+    store.write_task(
+        cfg.config_path,
+        "brief",
+        {"prompt": "p", "schedule": {"type": "interval", "seconds": 3600}, "created_at": "x", "enabled": True},
+    )
+
+
+async def test_deleting_a_task_keeps_its_conversations_and_releases_them(tmp_path):
+    cfg = _config(tmp_path)
+    assistant = await Assistant.create(cfg, FakeChannel(), client=MockAsyncModelClient([]))
+    _write_brief(cfg)
+    run = assistant._book.new_session(title="brief", task_id="brief")
+
+    assistant.task_action("delete", "brief")
+
+    assert store.load_tasks(cfg.config_path) == []
+    assert assistant._book.exists(run.key)
+    assert assistant._book.sessions_for_task("brief") == []
+
+
+async def test_deleting_a_task_with_its_conversations_leaves_every_other_one(tmp_path):
+    """The viewed run is among the deleted, so the view has to land on a conversation that survives."""
+    cfg = _config(tmp_path)
+    assistant = await Assistant.create(cfg, FakeChannel(), client=MockAsyncModelClient([]))
+    _write_brief(cfg)
+    mine = assistant._book.new_session(title="mine")
+    runs = [assistant._book.new_session(title="brief", task_id="brief") for _ in range(3)]
+    await assistant.select_conversation(runs[1].key)
+
+    await assistant.delete_task_with_conversations("brief")
+
+    assert store.load_tasks(cfg.config_path) == []
+    assert not any(assistant._book.exists(run.key) for run in runs)
+    assert assistant._book.exists(mine.key)
+    assert assistant._book.exists(assistant.active_id)
+
+
+async def test_deleting_an_unknown_task_with_its_conversations_deletes_nothing(tmp_path):
+    import pytest
+    from kokua.scheduling import TaskNotFound
+
+    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient([]))
+    stranded = assistant._book.new_session(title="brief", task_id="brief")
+
+    with pytest.raises(TaskNotFound):
+        await assistant.delete_task_with_conversations("brief")
+
+    assert assistant._book.exists(stranded.key)
+
+
 async def test_task_action_rejects_an_unknown_action(tmp_path):
     """The action arrives from the browser, so it is checked against an allowlist rather than
     dispatched on whatever string was sent."""

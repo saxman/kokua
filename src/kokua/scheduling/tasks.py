@@ -147,6 +147,10 @@ class TaskService:
     conversations exist is the assistant's bookkeeping, not the store's. Left unset, a rename moves the
     task and orphans its history, which is the truth for a service with no conversations behind it.
 
+    ``release_conversations`` detaches the conversations minted under a name, returning how many there were.
+    Called when a task is cancelled, and when one takes a name by creation or rename, since a table deleted by
+    hand leaves its conversations stamped and the new task's retention would delete them as its own runs.
+
     ``history_path`` is where each finished run is recorded. Left unset, nothing is recorded and
     :meth:`runs` reports none, which is the truth for a service with no store behind it.
 
@@ -164,6 +168,7 @@ class TaskService:
     stop_run: Optional[Callable[[str], tuple[int, bool]]] = None
     run_refused: Callable[[], bool] = lambda: False
     rename_conversations: Optional[Callable[[str, str], int]] = None
+    release_conversations: Callable[[str], int] = lambda name: 0
     on_change: Callable[[], None] = lambda: None
     history_path: Optional[Path] = None
 
@@ -455,8 +460,9 @@ class TaskService:
             "enabled": True,
         }
         store.write_task(self.config_path, stripped_name, record)
-        # A task deleted by hand mid-session leaves its runs behind until the next boot's sweep, and a new
-        # task under that name must not report them as its own.
+        # A task deleted by hand mid-session leaves its conversations behind, and its runs until the next boot's
+        # sweep, and a new task under that name must not treat either as its own.
+        self.release_conversations(stripped_name)
         self._update_history(remove_runs, stripped_name)
         self._arm(record)
         self.on_change()
@@ -515,6 +521,7 @@ class TaskService:
         record["schedule"] = merged
         if old_name is not None:
             store.rename_task(self.config_path, old_name, record["name"])
+            self.release_conversations(record["name"])
             if self.rename_conversations:
                 self.rename_conversations(old_name, record["name"])
             self._update_history(rename_runs, old_name, record["name"])
@@ -528,8 +535,10 @@ class TaskService:
         self.on_change()
         return record, changed
 
-    def cancel(self, name: str) -> dict:
-        """Disarm and delete a task's table. Returns the record as it was. Raises :class:`TaskNotFound`.
+    def cancel(self, name: str) -> tuple[dict, int]:
+        """Disarm and delete a task's table, keeping its conversations as ordinary ones.
+
+        Returns ``(the record as it was, how many conversations were kept)``. Raises :class:`TaskNotFound`.
 
         Deletes the table outright: cancelling is an explicit instruction to forget the task, which is
         why it differs from a spent one-shot reaching the end of its own schedule, which is left in
@@ -549,8 +558,9 @@ class TaskService:
                 self.config_path,
             )
         self._update_history(remove_runs, name)
+        kept = self.release_conversations(name)
         self.on_change()
-        return record
+        return record, kept
 
     def set_enabled(self, name: str, enabled: bool) -> EnabledResult:
         """Flip a task's enabled flag and (un)arm it to match. Raises :class:`TaskNotFound`."""

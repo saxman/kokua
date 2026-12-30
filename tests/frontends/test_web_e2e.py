@@ -1961,6 +1961,55 @@ def test_an_orphaned_task_conversation_falls_back_to_the_chat_list(page, live_se
     assert titles.count("morning-brief") == 2
 
 
+def _open_delete_task_dialog(page):
+    row = page.locator(".task-row")
+    row.hover()
+    row.locator(".task-delete").click()
+    dialog = page.locator("#delete-task-dialog")
+    expect(dialog).to_be_visible()
+    expect(dialog).to_contain_text("morning-brief")
+    return dialog
+
+
+def test_deleting_a_task_with_its_conversations(page, live_server):
+    _open(page, live_server(delay=0.0, seed=_seed_task_and_conversations))
+    expect(page.locator("#task-list .task-conv")).to_have_count(2)
+
+    _open_delete_task_dialog(page).get_by_role("button", name="Delete task and 2 conversations").click()
+
+    expect(page.locator("#tasks")).to_be_hidden()
+    page.reload()
+    page.wait_for_selector("#conv-list li")
+    titles = page.locator("#conv-list .conv-title").all_inner_texts()
+    assert "my own chat" in titles
+    assert "morning-brief" not in titles
+
+
+def test_deleting_a_task_and_keeping_its_conversations(page, live_server):
+    _open(page, live_server(delay=0.0, seed=_seed_task_and_conversations))
+
+    _open_delete_task_dialog(page).get_by_role("button", name="Delete task, keep conversations").click()
+
+    expect(page.locator("#tasks")).to_be_hidden()
+    expect(page.locator("#conv-list .conv-title", has_text="morning-brief")).to_have_count(2)
+
+
+@pytest.mark.parametrize("dismiss", ["button", "escape"])
+def test_dismissing_the_delete_task_dialog_deletes_nothing(page, live_server, dismiss):
+    _open(page, live_server(delay=0.0, seed=_seed_task_and_conversations))
+    dialog = _open_delete_task_dialog(page)
+
+    if dismiss == "button":
+        dialog.get_by_role("button", name="Cancel").click()
+    else:
+        page.keyboard.press("Escape")
+
+    expect(dialog).to_be_hidden()
+    page.reload()
+    expect(page.locator(".task-row")).to_have_count(1)
+    expect(page.locator("#task-list .task-conv")).to_have_count(2)
+
+
 def test_disabling_a_task_round_trips_through_the_server(page, live_server):
     _open(page, live_server(delay=0.0, seed=_seed_task_and_conversations))
     row = page.locator(".task-row")

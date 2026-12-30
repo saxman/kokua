@@ -2248,6 +2248,7 @@ def test_the_web_front_end_routes_a_stop_background_control(tmp_path, monkeypatc
         ({"type": "retitle"}, "no new title was written"),
         ({"type": "task", "action": "run", "name": "anything"}, "that task was not run"),
         ({"type": "delete"}, "that conversation was not deleted"),
+        ({"type": "delete_task_with_conversations", "name": "anything"}, "nothing was deleted"),
         ({"type": "truncate", "message_index": 0}, "nothing was deleted"),
         ({"type": "retry", "message_index": 0}, "nothing was retried"),
     ],

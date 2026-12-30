@@ -659,6 +659,12 @@ button:disabled { opacity: 0.5; cursor: default; }
 #stop { background: none; border-color: var(--border); color: var(--fg-dim); }
 #stop:hover { color: var(--fg); border-color: var(--fg-dim); }
 button.secondary { background: none; border-color: var(--border); color: var(--fg-dim); }
+button.danger { background: none; border-color: var(--danger); color: var(--danger); }
+#delete-task-dialog { max-width: 26rem; padding: 18px; background: var(--surface); color: var(--fg);
+  border: 1px solid var(--border); border-radius: 12px; }
+#delete-task-dialog::backdrop { background: rgb(0 0 0 / 0.4); }
+#delete-task-dialog p { margin: 0 0 14px; overflow-wrap: anywhere; }
+#delete-task-dialog .actions { display: flex; flex-direction: column; gap: 8px; }
 /* An inline image, in the composer preview row or a chat bubble. `fit-content` so the hover fill
    hugs the picture instead of trailing across the measure the block would otherwise stretch to; the
    resting layout is unchanged, since the box is left-aligned either way.

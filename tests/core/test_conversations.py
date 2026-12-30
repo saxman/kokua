@@ -669,6 +669,19 @@ async def test_retag_task_is_zero_when_the_task_minted_nothing(tmp_path):
     assert book.retag_task("never-ran", "renamed") == 0
 
 
+async def test_release_task_leaves_its_conversations_owned_by_no_task(tmp_path):
+    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient([]))
+    book = assistant._book
+    run = book.new_session(title="run 1", task_id="morning-brief")
+    book.new_session(title="another task's", task_id="evening-brief")
+
+    assert book.release_task("morning-brief") == 1
+
+    assert book.sessions_for_task("morning-brief") == []
+    assert book.exists(run.key)
+    assert len(book.sessions_for_task("evening-brief")) == 1
+
+
 async def test_delete_does_not_wait_for_a_turn_on_another_conversation(tmp_path):
     """Deleting one conversation waits for that conversation, not for every conversation.
 

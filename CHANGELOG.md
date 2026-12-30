@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Deleting a task in the sidebar now asks what to do with its conversations.** They used to move to the main
+  conversation list without a word, which for a frequent task could bury your own chats. The dialog offers to delete the
+  task and its conversations, delete the task and keep them, or cancel. Conversations you keep no longer belong to the
+  deleted task's name; before, a new task with that name took them over and could delete them as its own old runs. When
+  the assistant cancels a task it always keeps the conversations, and now says how many there are.
 - **Scheduled task prompts can now plan for the step limit.** A run is not told that `max_iterations` caps its steps, so a
   long one could reach the cap before saving anything, and the assistant writing its prompt was not told either.
   `get_scheduled_task` now shows the limit for each agent a run uses, and `schedule_task` tells the assistant to put it in

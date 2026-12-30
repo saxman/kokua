@@ -172,6 +172,14 @@ async def test_cancel_scheduled_task(tmp_path):
     assert "No scheduled task" in await tools["cancel_scheduled_task"]("k")
 
 
+async def test_cancel_scheduled_task_reports_the_conversations_it_left(tmp_path):
+    _scheduler, _path, tasks, tools = _make(tmp_path)
+    await tools["schedule_task"]("x", "interval", interval_seconds=60, name="k")
+    object.__setattr__(tasks, "release_conversations", lambda name: 2)  # the service is frozen
+
+    assert "2 conversations" in await tools["cancel_scheduled_task"]("k")
+
+
 async def test_disable_and_enable_report_the_transition_and_the_no_op(tmp_path):
     scheduler, path, tasks, tools = _make(tmp_path)
     await tools["schedule_task"]("x", "interval", interval_seconds=60, name="d")

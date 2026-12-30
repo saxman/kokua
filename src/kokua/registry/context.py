@@ -585,6 +585,9 @@ class LiveState:
             rename_conversations=(
                 (lambda old, new: self.conversation_book.retag_task(old, new)) if self.conversation_book else None
             ),
+            release_conversations=lambda name: (
+                self.conversation_book.release_task(name) if self.conversation_book else 0
+            ),
             # Read per call for the reason `run_refused` is: the hook is assigned after construction.
             on_change=lambda: self.tasks_changed and self.tasks_changed(),
         )

@@ -163,6 +163,7 @@ _CONTROL_TYPES = (
     "get_collections",
     "export",
     "stop_background",
+    "delete_task_with_conversations",
 )
 
 # The frame the page's Allow and Deny send. Not a control: an answer has to travel the serve loop's own
@@ -977,7 +978,8 @@ def build_app(
                         # "stop" is the one action whose effect is not in the task list at all: the page
                         # reads whether a task is running off the running marker on its conversations, so
                         # the button it just used would otherwise linger until the run's own push landed.
-                        if action == "stop":
+                        # "delete" releases the task's conversations, which the page's copy still ties to it.
+                        if action in ("stop", "delete"):
                             await channel.send_conversations(assistant.list_conversations())
                         try:
                             await channel.send_tasks(assistant.list_tasks())
@@ -1009,6 +1011,16 @@ def build_app(
                             logger.warning("Could not build agent after conversation delete", exc_info=True)
                             await channel.send("Sorry, that conversation could not be deleted.")
                             continue
+                    elif control["type"] == "delete_task_with_conversations":
+                        try:
+                            await assistant.delete_task_with_conversations(str(control.get("name", "")))
+                        except LifecyclePending as error:
+                            await channel.send(_pending_refusal(error, "nothing was deleted"))
+                            continue
+                        except Exception:
+                            # Falls through to the repaint, since some conversations may already be gone.
+                            logger.warning("Could not delete a task with its conversations", exc_info=True)
+                            await channel.send("Sorry, that task and its conversations could not all be deleted.")
                     elif control["type"] == "branch":
                         try:
                             index = int(control.get("message_index", -1))

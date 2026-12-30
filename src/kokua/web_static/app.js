@@ -609,6 +609,37 @@ function taskAction(action, name) {
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "task", action, name }));
 }
 
+const deleteTaskDialog = document.getElementById("delete-task-dialog");
+const deleteTaskAll = document.getElementById("delete-task-all");
+const deleteTaskOnly = document.getElementById("delete-task-only");
+
+// Three answers, which `confirm` cannot offer: a task's conversations may be clutter or may be worth
+// keeping, and only the user knows which. The buttons are reassigned on each open, so they act on the
+// task that was asked about even if the list redraws underneath.
+function askDeleteTask(task) {
+  const count = conversationsOfTask(task).length;
+  const conversations = count === 1 ? "conversation" : "conversations";
+  document.getElementById("delete-task-title").textContent = `Delete the task "${task.name}"?`
+    + (taskIsRunning(task) ? " Deleting its conversations also stops the run in progress." : "");
+  deleteTaskAll.textContent = `Delete task and ${count} ${conversations}`;
+  deleteTaskOnly.textContent = `Delete task, keep ${conversations}`;
+  deleteTaskAll.onclick = () => {
+    deleteTaskDialog.close();
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: "delete_task_with_conversations", name: task.name }));
+    }
+  };
+  deleteTaskOnly.onclick = () => {
+    deleteTaskDialog.close();
+    taskAction("delete", task.name);
+  };
+  deleteTaskDialog.showModal();
+}
+
+document.getElementById("delete-task-cancel").addEventListener("click", () => deleteTaskDialog.close());
+// The browser closes the dialog on Escape; the document's own Escape handler would also dismiss an alert.
+deleteTaskDialog.addEventListener("keydown", (e) => e.stopPropagation());
+
 function actionButton(label, title, handler) {
   const button = document.createElement("button");
   button.type = "button";
@@ -660,7 +691,8 @@ function taskRow(task) {
       : actionButton("⟲", "Run this task now", () => taskAction("run", task.name))
   );
   const del = actionButton("×", "Delete this task", () => {
-    if (confirm(`Delete the task "${task.name || task.prompt}"?`)) taskAction("delete", task.name);
+    if (conversationsOfTask(task).length) askDeleteTask(task);
+    else if (confirm(`Delete the task "${task.name}"?`)) taskAction("delete", task.name);
   });
   del.className = "task-delete";
   actions.appendChild(del);

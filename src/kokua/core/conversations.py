@@ -408,6 +408,19 @@ class ConversationBook:
             self._store.save(session)
         return len(owned)
 
+    def release_task(self, task_id: str) -> int:
+        """Make every conversation a task minted an ordinary one. Returns how many there were.
+
+        For a task that is gone while its conversations stay: a later task taking the name would otherwise own
+        them, and its retention would delete them as old runs of its own.
+        """
+        owned = self.sessions_for_task(task_id)
+        for summary in owned:
+            session = self._store.get(summary.key)
+            del session.metadata["task_id"]
+            self._store.save(session)
+        return len(owned)
+
     def list(self) -> list[dict]:
         """All conversations as {id, title, updated_at, active, task_id}, most-recently-updated first.
 

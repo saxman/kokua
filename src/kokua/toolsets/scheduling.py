@@ -419,12 +419,16 @@ def make_scheduling_tools(
 
     @tool
     async def cancel_scheduled_task(name: str) -> str:
-        """Cancel a scheduled task by name."""
+        """Cancel a scheduled task by name. The conversations its runs made are kept."""
         try:
-            record = tasks.cancel(name)
+            record, kept = tasks.cancel(name)
         except TaskNotFound:
             return _unknown(name)
-        return f"Cancelled scheduled task {_handle(record)}."
+        cancelled = f"Cancelled scheduled task {_handle(record)}."
+        if not kept:
+            return cancelled
+        conversations = "1 conversation" if kept == 1 else f"{kept} conversations"
+        return f"{cancelled} Kept {conversations} from its runs, now in the main conversation list."
 
     def _set_enabled(name: str, enabled: bool) -> str:
         """Render a set_enabled outcome. Shared by the two tools below, which stay separate because the
