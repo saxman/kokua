@@ -16,6 +16,10 @@
 - **Switching into a conversation while its model is reasoning no longer splits the reasoning in two.** The web page
   drew the reasoning so far as a finished block, so the rest arrived in a second block below it. It now continues the
   same block.
+- **The web page's Think picker shows the effort your config sets.** It read "Think: default", which did not say what a
+  message would run at. It now starts on the configured level, such as "Think: high", and the "default" entry is gone.
+  With `thinking = true` it reads "Think: on". With no `thinking` set, Kokua sends the provider nothing, so it reads
+  "Think: model default".
 
 ## 0.5.0 (2026-12-29)
 

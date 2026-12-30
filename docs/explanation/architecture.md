@@ -1424,10 +1424,10 @@ It is an ordinary cold key, so `update_config` writes it and reports that a rest
 
 Both front ends name it, since a running session otherwise has no surface that does. `/diag` reports the
 entry agent's model plus every override as a line of prose, and the web page shows the entry agent's in
-its header with the whole record in the label's tooltip. Neither works the answer out for itself:
+its header with every model in the label's tooltip. Neither works the answer out for itself:
 `build.model_record` is the one answer to "which models is this session running", returning the entry
 agent's name, its resolved label (`build.model_label`, which renders `model_for`'s string, and is also
-what the stored record uses), and each agent whose own table declares one. It returns a record
+what the stored record uses), its configured reasoning effort, and each agent whose own table declares a model. It returns a record
 because the two readers want different words for it, which is the same split the sidebar makes
 for a task's status.
 
@@ -1472,7 +1472,10 @@ level. What differs:
    resolved value goes to `_record_provenance`, which is why that method now takes the effort as a required
    argument and no longer reads the config: with a per-turn request the two can disagree, and the
    record has to say what the turn did. A workflow turn resolves to the
-   config regardless, so a request that reaches one is neither applied nor recorded.
+   config regardless, so a request that reaches one is neither applied nor recorded. The picker starts on
+   the configured effort, which the page learns from the `models` frame, and leaving it there sends no
+   request. With `true` or nothing declared there is no level to name, so it reads "Think: on" or
+   "Think: model default".
 
 One consequence: `false` also selects a model card's instruct-mode sampling profile where
 the card declares one (`select_profile` in AIMU). Only the Qwen 3.5/3.6/3.8 cards do today; every other

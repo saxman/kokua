@@ -648,7 +648,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 #attach-btn:hover, #plan-toggle:hover { color: var(--fg); }
 #plan-toggle.active { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
 /* The composer's effort picker, styled to sit with the outlined buttons beside it rather than as a
-   browser-default select. `.active` (set by app.js for any non-default choice) is the same accent the
+   browser-default select. `.active` (set by app.js for any choice but the configured effort) is the same accent the
    Plan toggle uses, so a request in force is visible without reading the words. */
 #thinking-level { padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px;
   background: none; color: var(--fg-dim); font-family: inherit; font-size: 0.95em; line-height: 1.15;

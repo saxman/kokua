@@ -2702,6 +2702,7 @@ function handleFrame(event) {
     renderCollections(frame.items);
   } else if (frame.type === "models") {
     renderModels(frame);
+    renderConfiguredEffort(frame.thinking);
   } else if (frame.type === "download") {
     // A synthetic anchor rather than location.href. Today /download/{name} answers as an attachment
     // (Content-Disposition, from FileResponse(path, filename=name) on the server), so Chromium never
@@ -3355,24 +3356,44 @@ planToggle.addEventListener("click", () => {
   input.focus();
 });
 
-// Reasoning effort for the messages that follow: sticky, like the Plan toggle beside it. "default" is
-// the absence of a request, which is what leaves the configured effort in force, so it sends no field
-// and no frame of its own.
+// Reasoning effort for the messages that follow: sticky, like the Plan toggle beside it. Showing the
+// configured effort is the absence of a request, so it sends no field and no frame of its own.
+//
+// The picker value that stands for the configured effort: a level when the config names one, else
+// "default", the entry for a config that names none (and for a page the server has not told yet).
+let configuredEffort = "default";
+const unnamedEffortOption = thinkingLevel.querySelector('option[value="default"]');
+
+// `thinking` is config.toml's value: a level, true, false, or null when nothing is declared. A reconnect
+// can bring a different one, so a picker still on the configured effort follows it and a choice stays.
+function renderConfiguredEffort(thinking) {
+  const wasConfigured = thinkingLevel.value === configuredEffort;
+  if (thinking === false) configuredEffort = "off";
+  else configuredEffort = typeof thinking === "string" ? thinking : "default";
+  if (configuredEffort === "default") {
+    unnamedEffortOption.textContent = thinking === true ? "Think: on" : "Think: model default";
+    thinkingLevel.prepend(unnamedEffortOption);
+  } else {
+    unnamedEffortOption.remove();
+  }
+  if (wasConfigured) thinkingLevel.value = configuredEffort;
+  syncThinkingAccent();
+}
 function thinkingChoice() {
   // A disabled select keeps whatever it was showing, so the disabled state has to be read here too and
   // not only when it is set: Plan turning on must silence a choice made before it.
-  if (thinkingLevel.disabled || thinkingLevel.value === "default") return null;
+  if (thinkingLevel.disabled || thinkingLevel.value === configuredEffort) return null;
   return thinkingLevel.value;
 }
 function syncThinkingAccent() {
-  thinkingLevel.classList.toggle("active", thinkingLevel.value !== "default");
+  thinkingLevel.classList.toggle("active", thinkingLevel.value !== configuredEffort);
 }
 thinkingLevel.addEventListener("change", () => {
   syncThinkingAccent();
   input.focus();
 });
 // A browser restores a <select>'s value across an ordinary reload without firing "change", so a
-// reload with a non-default choice would otherwise leave the accent off while thinkingChoice() still
+// reload with a choice made would otherwise leave the accent off while thinkingChoice() still
 // returns the restored value. Called once at startup so the two can never disagree.
 syncThinkingAccent();
 

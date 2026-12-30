@@ -145,8 +145,21 @@ def test_model_record_names_the_entry_agent_and_only_the_agents_that_override_it
     assert model_record(config) == {
         "agent": "assistant",
         "model": "ollama:qwen3:8b",
+        "thinking": None,
         "overrides": {"researcher": "ollama:qwen4:35b-a3b"},
     }
+
+
+def test_model_record_reports_the_entry_agents_own_effort_over_the_default(tmp_path):
+    """The web picker shows this as what a message runs at, so a declared ``False`` has to survive."""
+    from kokua.core.build import model_record
+
+    agents = delegating_agents()
+    config = _config(tmp_path, model="ollama:qwen3:8b", agents=agents, thinking="high")
+    assert model_record(config)["thinking"] == "high"
+
+    agents["assistant"].thinking = False
+    assert model_record(config)["thinking"] is False
 
 
 def test_model_record_falls_back_to_the_model_aimu_resolved(tmp_path):

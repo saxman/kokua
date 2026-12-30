@@ -125,11 +125,12 @@
             <button id="plan-toggle" type="button" title="Plan this request before acting"
                     aria-pressed="false">Plan</button>
             <!-- Reasoning effort for the messages that follow. Sticky like the Plan toggle: it holds until
-                 changed, and resets to the configured default on reload, since nothing about it persists.
-                 "default" sends no request at all, which is what leaves config.toml in force. -->
+                 changed, and returns to the configured effort on reload, since nothing about it persists.
+                 "default" stands for the configured effort until the server says what that is; app.js
+                 removes it when the config names a level, and the level itself is then selected. -->
             <select id="thinking-level" aria-label="Reasoning effort" autocomplete="off"
                     title="Reasoning effort for the messages you send">
-              <option value="default">Think: default</option>
+              <option value="default">Think</option>
               <option value="off">Think: off</option>
               <option value="low">Think: low</option>
               <option value="medium">Think: medium</option>

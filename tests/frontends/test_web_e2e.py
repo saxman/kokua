@@ -190,10 +190,14 @@ def live_server():
         blank_lead: str = "",
         lead_delay: float = 0.0,
         emit_request: bool = False,
+        configured_effort: bool | str | None = None,
     ) -> str:
         agents = example_agents()
         config = AssistantConfig(
-            agents=agents, entry_agent="assistant", default_confirm=shipped_default_confirm(agents)
+            agents=agents,
+            entry_agent="assistant",
+            default_confirm=shipped_default_confirm(agents),
+            thinking=configured_effort,
         )
         if seed is not None:
             seed(config)
@@ -2109,14 +2113,55 @@ def test_a_non_default_effort_is_visible_without_reading_the_words(page, live_se
     expect(page.locator("#thinking-level")).not_to_have_class(re.compile(r"\bactive\b"))
 
 
-def test_a_reload_returns_the_picker_to_default(page, live_server):
-    """Nothing about the choice persists (README, CHANGELOG, and the picker's own comment all promise
-    this), and a freshly loaded page has to actually show that: the value the markup ships is
-    "default", with no accent."""
-    _open(page, live_server(delay=0.0))
+@pytest.mark.parametrize(
+    ("configured", "shown", "entries"),
+    [
+        ("high", "Think: high", 4),
+        (False, "Think: off", 4),
+        (True, "Think: on", 5),
+        (None, "Think: model default", 5),
+    ],
+)
+def test_a_fresh_page_shows_the_configured_effort(page, live_server, configured, shown, entries):
+    """The picker names what a message will run at. Only a config that names no level gets an extra
+    entry, since a named one is already in the list."""
+    _open(page, live_server(delay=0.0, configured_effort=configured))
 
-    expect(page.locator("#thinking-level")).to_have_value("default")
-    expect(page.locator("#thinking-level")).not_to_have_class(re.compile(r"\bactive\b"))
+    picker = page.locator("#thinking-level")
+    expect(picker.locator("option:checked")).to_have_text(shown)
+    expect(picker.locator("option")).to_have_count(entries)
+    expect(picker).not_to_have_class(re.compile(r"\bactive\b"))
+
+
+def test_the_configured_level_sends_no_request_and_another_level_does(page, live_server):
+    frames = []
+    page.on("websocket", lambda ws: ws.on("framesent", lambda payload: frames.append(payload)))
+    _open(page, live_server(delay=0.0, configured_effort="high"))
+
+    for count, level in enumerate(("high", "low", "high"), start=1):
+        page.select_option("#thinking-level", level)
+        page.fill("#msg", f"question {count}")
+        page.click("#send")
+        expect(page.locator(".bubble", has_text=REPLY)).to_have_count(count, timeout=10_000)
+
+    inputs = [json.loads(f) for f in frames if isinstance(f, str) and f.startswith('{"type":"input"')]
+    assert [f.get("thinking") for f in inputs] == [None, "low", None]
+
+
+def test_a_changed_config_moves_the_picker_only_when_nothing_was_chosen(page, live_server):
+    """A reconnect after a reload can bring a different configured effort to a page already open."""
+    _open(page, live_server(delay=0.0, configured_effort="high"))
+    picker = page.locator("#thinking-level")
+
+    page.evaluate("renderConfiguredEffort('low')")
+    expect(picker).to_have_value("low")
+    page.evaluate("renderConfiguredEffort(null)")
+    expect(picker).to_have_value("default")
+
+    page.select_option("#thinking-level", "medium")
+    page.evaluate("renderConfiguredEffort('high')")
+    expect(picker).to_have_value("medium")
+    expect(picker).to_have_class(re.compile(r"\bactive\b"))
 
 
 def test_a_value_restored_without_a_change_event_still_shows_the_accent(page, live_server):

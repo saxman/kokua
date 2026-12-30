@@ -118,7 +118,7 @@ def model_label(config: AssistantConfig, agent_name: str) -> str:
 
 
 def model_record(config: AssistantConfig) -> dict:
-    """Which models this session runs on: the entry agent's, and each worker that overrides it.
+    """Which models this session runs on: the entry agent's with its reasoning effort, and each worker override.
 
     A record rather than a sentence, because two readers want different words for the same answer:
     ``/diag`` prints one line of prose (``core/diagnostics.py``) and the web page paints a header label
@@ -129,6 +129,10 @@ def model_record(config: AssistantConfig) -> dict:
     default once per table and bury the exception among them. Those are the strings the tables declare,
     not resolved labels, because an agent that declares nothing is not an override of anything.
 
+    ``thinking`` is the entry agent's configured effort in ``AssistantConfig.thinking``'s own value forms,
+    None included: nothing declared means nothing is sent, so there is no level to report. The web page's
+    picker shows it as what a message runs at when it asks for nothing else.
+
     Resolving the entry agent's label can raise, since ``AssistantConfig.default_model`` asks AIMU what
     is locally available when no table names one. Call it where that failure is already handled: after
     ``Assistant.start()`` has built a client on the same answer, it is cached and cannot raise again.
@@ -136,6 +140,7 @@ def model_record(config: AssistantConfig) -> dict:
     return {
         "agent": config.entry_agent,
         "model": model_label(config, config.entry_agent),
+        "thinking": config.thinking_for(config.entry_agent),
         "overrides": {name: agent.model for name, agent in sorted(config.agents.items()) if agent.model},
     }
 
