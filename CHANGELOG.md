@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **A conversation can now wait and carry on by itself.** To see how a task turned out, or to check on a coding agent it had
+  started, the assistant ran a shell `sleep`, which held its turn open and guessed how long to wait. The new `wake_me` tool
+  ends the turn and starts another in the same conversation after up to 24 hours, with a note the assistant wrote to itself.
+  `run_scheduled_task` can wake the conversation with the run's result when the run ends. You can keep chatting meanwhile,
+  `/stop` cancels what is pending, and wake-ups survive a restart. The assistant gets 20 in a row before it has to hear from
+  you. Both come with the `scheduling` toolset, so no config change is needed
+  ([Proactive work](https://saxman.info/kokua/how-agents-work/proactive-work/#waiting-without-holding-a-turn)).
 - **A scheduled task can now search paper listings.** The new `paper_search` toolset adds `search_papers`, which reads
   arXiv, medRxiv, or bioRxiv for the categories and dates you give and lists the papers that mention any of your terms. An
   unattended run is refused `execute_python`, so a digest had to page through listings one search term at a time.

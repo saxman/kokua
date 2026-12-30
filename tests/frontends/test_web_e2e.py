@@ -2434,6 +2434,33 @@ def _start_background_worker(captured: dict, release=None, spawned_at=None) -> s
     return asyncio.run_coroutine_threadsafe(start(), loop).result(timeout=5)
 
 
+def test_a_wake_up_appends_a_labeled_marker(page, live_server, monkeypatch):
+    """The page draws a due wake-up as Kokua's marker, never as something the user typed, live and replayed."""
+    from kokua.core.background import BackgroundOutcome
+
+    captured = _capture_assistant(monkeypatch)
+    _open(page, live_server(delay=0.0))
+    assistant, loop = captured["assistant"], captured["loop"]
+    outcome = BackgroundOutcome(
+        assistant.active_id,
+        "wake-1",
+        "check the agent",
+        "due",
+        "check the agent, log /tmp/a.log",
+        "run it",
+        source="timer",
+    )
+    loop.call_soon_threadsafe(assistant._deliver_background, outcome)
+
+    marker = page.locator(".bubble.background-result")
+    expect(marker.locator(".origin-label")).to_have_text("Wake-up: check the agent", timeout=10_000)
+    expect(page.locator(".bubble.assistant", has_text=REPLY)).to_be_visible(timeout=10_000)
+    expect(page.locator(".bubble.user")).to_have_count(0)
+    page.reload()
+    page.wait_for_selector("body:not(.booting)")
+    expect(marker.locator(".origin-label")).to_have_text("Wake-up: check the agent")
+
+
 def test_a_background_card_offers_stop_and_a_result_bubble_is_labeled(page, live_server, monkeypatch):
     """A real worker on the conversation in view: its card says it runs in the background, the card's Stop
     reaches the server, and the stopped result is appended live as a compact marker, not a user bubble, with

@@ -216,3 +216,59 @@ async def test_a_pending_wake_up_does_not_hold_a_reload(tmp_path):
     await assistant.request_lifecycle(Action.RELOAD, source="command", conversation_id=assistant.active_id)
     await asyncio.wait_for(run, timeout=5)
     assert host.held is not None
+
+
+class _ListingChannel(QueueChannel):
+    """Has a conversation list, so a task's run gets a conversation of its own, as on the web."""
+
+    async def send_conversations(self, items):
+        pass
+
+
+def _scheduling_tools(assistant, agent):
+    """The toolset as `build_tools` builds it: ``agent`` is None for every worker."""
+    from kokua.registry.context import ToolsetContext
+    from kokua.toolsets.scheduling import TOOLSET
+
+    context = ToolsetContext(state=assistant._state, agent=agent, agent_name="assistant")
+    return {tool.__name__: tool for tool in TOOLSET.build(context)}
+
+
+async def test_waiting_for_a_task_run_wakes_the_conversation_with_what_the_run_said(tmp_path):
+    """The case that prompted wake-ups: run a new task and report how it went, with no sleep in between."""
+    channel = _ListingChannel()
+    clients = []
+
+    def factory(conversation_id):
+        clients.append(MockAsyncModelClient(["Reported."] if not clients else ["Three new papers."]))
+        return clients[-1]
+
+    assistant = await Assistant.create(_config(tmp_path), channel, client_factory=factory)
+    asking = assistant._active_id
+    run = asyncio.create_task(assistant.run())
+    try:
+        await _until(lambda: assistant._scheduler._tg is not None)
+        agent = assistant._book.agent_for(asking)
+        tools = _scheduling_tools(assistant, agent)
+        await tools["schedule_task"]("find papers", "daily", time_of_day="09:00", name="digest")
+
+        async def ask():
+            from kokua.channels.web import streaming_conversation
+            from kokua.core.auto_approval import ReviewContext
+
+            streaming_conversation.set(asking)
+            current_review_context.set(ReviewContext(request="make a digest and tell me how it goes"))
+            return await tools["run_scheduled_task"]("digest", wake_when_done=True)
+
+        assert "wakes with its result" in await asyncio.create_task(ask())
+        await _until(lambda: any(m.get("content") == "Reported." for m in assistant._store.get(asking).messages))
+        woken = next(m for m in assistant._store.get(asking).messages if m["role"] == "user")
+        assert woken["content"].startswith('[The run of scheduled task "digest" finished]')
+        assert woken["content"].endswith("Three new papers.")
+    finally:
+        run.cancel()
+        await asyncio.gather(run, return_exceptions=True)
+
+
+async def test_a_worker_holding_the_scheduling_toolset_cannot_wait(assistant):
+    assert "sub-agent" in await _scheduling_tools(assistant, None)["wake_me"](10, "n")

@@ -6,9 +6,11 @@ surface, which is the half that exists for the model.
 
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from kokua.config import store
-from kokua.scheduling import RunOutcome, TaskRun, TaskService, append_run, current_task
-from kokua.toolsets.scheduling import make_scheduling_tools
+from kokua.scheduling import FiringResult, RunOutcome, TaskRun, TaskService, append_run, current_task
+from kokua.toolsets.scheduling import SCHEDULING_GUIDANCE, make_scheduling_tools
 from tests.scheduling.test_tasks import _MINIMAL, FakeScheduler, _noop_fire
 
 
@@ -560,3 +562,187 @@ def test_schedule_task_tells_the_writer_what_a_run_does_not_know(tmp_path):
     assert "question or an offer" in doc
     assert "get_task_runs" in doc and "the last 24 hours" in doc
     assert "as ``schedule_task`` describes" in tools["update_scheduled_task"].__doc__
+
+
+# -- waking this conversation ------------------------------------------------------------------------
+
+
+class _Wakes:
+    """The scheduling tools as the entry agent holds them, inside a turn the user typed."""
+
+    def __init__(self, tmp_path, *, entry_agent=True, answers=None):
+        import asyncio
+
+        from aimu.sessions import InMemorySessionStore
+
+        from kokua.core.conversations import ConversationBook
+        from kokua.core.turn_gate import TurnGate
+        from kokua.core.wakeups import WakeUps
+        from tests.channels import _config
+
+        self.scheduler, path, tasks, _ = _make(tmp_path)
+        self.ended = None  # the result the next run ends with
+        self.refused = False
+
+        async def fire(prompt, **kwargs):
+            return self.ended
+
+        self.tasks = TaskService(self.scheduler, path, fire, run_refused=lambda: self.refused)
+        self.book = ConversationBook(
+            InMemorySessionStore(),
+            TurnGate(lambda cid: asyncio.Lock()),
+            _config(tmp_path),
+            on_active_change=lambda _cid: None,
+        )
+        self.cid = self.book.new_session().key
+        self.delivered = []
+        self.wake_ups = WakeUps(self.book, self.scheduler, deliver=self.delivered.append, held=lambda: False)
+        built = make_scheduling_tools(
+            self.tasks, wake_ups=self.wake_ups, final_answer=(answers or {}).get, entry_agent=entry_agent
+        )
+        self.tools = {fn.__name__: fn for fn in built}
+
+    async def create_task(self):
+        await self.tools["schedule_task"]("ping", "daily", time_of_day="09:00", name="digest")
+
+    async def finish_run(self, outcome, conversation_id=None):
+        """End the enqueued run as `fire` would, then run the wake-up it armed. Returns what was delivered."""
+        self.ended = FiringResult(outcome, conversation_id, datetime.now().astimezone())
+        await self.scheduler.jobs["run-now:digest"][1]()
+        [wake] = self.wake_ups.pending(self.cid)
+        await self.scheduler.jobs[f"wake-up:{wake.handle}"][1]()
+        return self.delivered[-1]
+
+
+def _in_turn(conversation_id, request: str | None = "run the agent"):
+    """Set what a turn sets: the conversation it runs in and, unless unattended, its review context. Each async
+    test runs in a context of its own, so nothing is reset."""
+    from kokua.channels.web import streaming_conversation
+    from kokua.core.auto_approval import ReviewContext, current_review_context
+
+    streaming_conversation.set(conversation_id)
+    current_review_context.set(ReviewContext(request=request) if request is not None else None)
+
+
+async def test_wake_me_says_when_and_how_to_cancel(tmp_path):
+    wakes = _Wakes(tmp_path)
+    _in_turn(wakes.cid)
+    out = await wakes.tools["wake_me"](10, "check the agent")
+    [wake] = wakes.wake_ups.pending(wakes.cid)
+    assert f"{wake.due:%H:%M}" in out and f'cancel_wake_up("{wake.handle}")' in out
+    assert (wake.body, wake.request) == ("check the agent", "run the agent")
+
+
+async def _wait(wakes, how):
+    if how == "timer":
+        return await wakes.tools["wake_me"](10, "n")
+    return await wakes.tools["run_scheduled_task"]("digest", wake_when_done=True)
+
+
+@pytest.mark.parametrize("how", ["timer", "task"])
+@pytest.mark.parametrize(
+    ("entry_agent", "request_text", "why"), [(True, None, "unattended"), (False, "run the agent", "sub-agent")]
+)
+async def test_waiting_is_refused_where_nobody_would_be_woken(tmp_path, how, entry_agent, request_text, why):
+    wakes = _Wakes(tmp_path, entry_agent=entry_agent)
+    await wakes.create_task()
+    _in_turn(wakes.cid, request_text)
+    assert why in await _wait(wakes, how)
+    assert wakes.wake_ups.pending(wakes.cid) == []
+    assert "run-now:digest" not in wakes.scheduler.jobs
+
+
+@pytest.mark.parametrize("how", ["timer", "task"])
+async def test_the_limit_sends_the_model_back_to_the_user(tmp_path, how):
+    wakes = _Wakes(tmp_path)
+    await wakes.create_task()
+    _in_turn(wakes.cid)
+    for _ in range(20):
+        await wakes.tools["wake_me"](1, "n")
+    out = await _wait(wakes, how)
+    assert "20" in out and "tell the user" in out.lower()
+    assert "run-now:digest" not in wakes.scheduler.jobs
+
+
+async def test_wake_me_reports_a_bad_delay_and_a_blank_note(tmp_path):
+    wakes = _Wakes(tmp_path)
+    _in_turn(wakes.cid)
+    out = await wakes.tools["wake_me"](0.2, "n")
+    assert "1 minute" in out and "24 hours" in out and "schedule_task" in out
+    assert "note" in await wakes.tools["wake_me"](10, "  ")
+    assert wakes.wake_ups.pending(wakes.cid) == []
+
+
+async def test_cancel_wake_up_lists_what_is_pending_for_an_unknown_id(tmp_path):
+    wakes = _Wakes(tmp_path)
+    _in_turn(wakes.cid)
+    assert "none pending" in await wakes.tools["cancel_wake_up"]("wake-nope")
+    await wakes.tools["wake_me"](10, "check the agent")
+    [wake] = wakes.wake_ups.pending(wakes.cid)
+    task = wakes.wake_ups.expect_task(wakes.cid, "digest", "r")
+
+    out = await wakes.tools["cancel_wake_up"]("wake-nope")
+    assert wake.handle in out and f"{wake.due:%H:%M}" in out and "check the agent" in out
+    assert task.handle in out and "digest" in out
+    assert "Cancelled" in await wakes.tools["cancel_wake_up"](wake.handle)
+    assert wakes.wake_ups.pending(wakes.cid) == [task]
+
+
+async def test_run_scheduled_task_wakes_with_the_runs_final_answer(tmp_path):
+    wakes = _Wakes(tmp_path, answers={"c9": "3 papers"})
+    await wakes.create_task()
+    _in_turn(wakes.cid)
+    out = await wakes.tools["run_scheduled_task"]("digest", wake_when_done=True)
+    assert "End your turn" in out
+
+    outcome = await wakes.finish_run(RunOutcome.COMPLETED, "c9")
+    assert (outcome.source, outcome.outcome, outcome.request) == ("task", "answer", "run the agent")
+    assert outcome.body.endswith("3 papers") and "c9" in outcome.body
+
+
+async def test_a_run_with_no_answer_names_its_conversation(tmp_path):
+    wakes = _Wakes(tmp_path, answers={"c9": ""})
+    await wakes.create_task()
+    _in_turn(wakes.cid)
+    await _wait(wakes, "task")
+    outcome = await wakes.finish_run(RunOutcome.COMPLETED, "c9")
+    assert "no text" in outcome.body and "c9" in outcome.body
+
+
+async def test_a_run_on_the_terminal_says_the_output_is_already_shown(tmp_path):
+    wakes = _Wakes(tmp_path)
+    await wakes.create_task()
+    _in_turn(wakes.cid)
+    await _wait(wakes, "task")
+    assert (await wakes.finish_run(RunOutcome.COMPLETED)).body == "Its output was printed on screen."
+
+
+@pytest.mark.parametrize(
+    ("ended", "outcome", "conversation_id", "says"),
+    [
+        (RunOutcome.FAILED, "failed", "c9", "c9"),
+        (RunOutcome.STOPPED, "stopped", None, "get_task_runs"),
+        (RunOutcome.SKIPPED, "skipped", None, "never started"),
+    ],
+)
+async def test_a_run_that_did_not_complete_says_where_to_look(tmp_path, ended, outcome, conversation_id, says):
+    wakes = _Wakes(tmp_path)
+    await wakes.create_task()
+    _in_turn(wakes.cid)
+    await _wait(wakes, "task")
+    delivered = await wakes.finish_run(ended, conversation_id)
+    assert delivered.outcome == outcome and says in delivered.body
+
+
+async def test_an_unknown_task_or_a_pending_reload_leaves_no_wake_up(tmp_path):
+    wakes = _Wakes(tmp_path)
+    await wakes.create_task()
+    _in_turn(wakes.cid)
+    assert "No scheduled task" in await wakes.tools["run_scheduled_task"]("nope", wake_when_done=True)
+    wakes.refused = True
+    assert "Not started" in await _wait(wakes, "task")
+    assert wakes.wake_ups.pending(wakes.cid) == []
+
+
+def test_the_guidance_says_not_to_sleep():
+    assert "`wake_me`" in SCHEDULING_GUIDANCE and "sleep" in SCHEDULING_GUIDANCE

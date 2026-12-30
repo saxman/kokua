@@ -104,6 +104,7 @@ tasks from the file and arms them at every start. When one fires, this is the ce
                 record["prompt"], task_name=name, task_id=name, max_conversations=self._retention(record)
             )
             self._record_run(name, started_at, result, manual=not rearm)
+            return result
         finally:
             if rearm:
                 self._rearm(name, armed_schedule)
@@ -128,6 +129,45 @@ In the web UI each run gets its own conversation, named for the task, and a card
 the last three are kept (`max_task_conversations`). In the terminal, a run prints into the conversation you have open,
 as above. The history behind `get_task_runs` is a separate file holding each task's last 20 runs, so deleting old
 conversations does not erase when they happened.
+
+### Waiting without holding a turn
+
+Some work takes longer than a turn should. Say you ask Kokua to start a coding agent and tell you when it is done. Kokua
+cannot see that agent finish, so it has to look, wait, and look again. A model with only a shell will run `sleep`, and the
+turn stays open the whole time: saving settings and `/reload` wait behind it, and in the terminal a scheduled task it is
+waiting for cannot start, because both need the same conversation.
+
+An agent waits by ending its turn and being started again. `wake_me` takes a number of minutes, up to 24 hours, and a note
+the model writes to itself:
+
+```text
+wake_me(minutes=10, note="Check the coding agent on issue 41. Log: /tmp/agent-41.log. Report the PR when it is done.")
+```
+
+The turn ends. Ten minutes later Kokua starts a new one in the same conversation with that note, shown as a
+`Wake-up` marker. If the agent is still working, the model sets another. You can keep talking in the meantime.
+
+When the wait is for a scheduled task's run, there is nothing to guess. Asked to create a task, run it, and say how it went,
+the assistant calls `run_scheduled_task` with `wake_when_done`, and the conversation wakes with the run's result when it ends.
+
+- **Start the work detached, with something to look at.** A command that blocks until the coding agent finishes leaves nothing
+  to check on. Have it write a log, or keep its session id. If you want the blocking call, give it to a
+  [background sub-agent](delegation.md), which reports when it returns.
+- **A check may ask you.** `run_command` asks first in the shipped config, so a woken turn that reads a log with it waits
+  for your answer. Unlike a scheduled run, it is not refused: you asked for this work, and the call is judged against what you
+  asked. A read-only tool that is not gated, or [auto-approval](../explanation/auto-approval.md), avoids the wait.
+- **It stops after 20.** Each check is a full turn that sends the whole conversation again, and a model can check forever. After
+  20 wake-ups without a message from you, the next is refused and it reports what it knows. Typing anything starts the
+  count over.
+- **`/stop` cancels them.** It ends the running turn and every wake-up that conversation has pending. Deleting or retrying one
+  of its turns cancels them too.
+- **Kokua has to be running, with a page open in the web UI.** Wake-ups are saved, so one that came due while it was closed runs
+  when you open it again, and the model is told it is late
+  ([#62](https://github.com/saxman/kokua/issues/62)).
+
+A scheduled run and a sub-agent cannot set one. The first has nobody to approve what it would do later, and the second has no
+conversation to come back to. The code is
+[`core/wakeups.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/wakeups.py).
 
 ## What it costs
 

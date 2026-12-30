@@ -67,6 +67,8 @@ src/kokua/
     agent_registry.py    per-conversation agent cache with LRU eviction and pinning
     background.py        BackgroundWorkers: sub-agents that outlive their turn, the outcome each hands back,
                          and what is owed when no turn read it
+    wakeups.py           WakeUps: what a conversation is waiting for, kept in its metadata, and the job that
+                         delivers it as an outcome when it is due
     turn_gate.py         writer-preferring readers-writer gate
     turn_registry.py     in-flight turn bookkeeping
     keep_alive.py        apply_keep_alive: how long Ollama keeps a model loaded, set on every client
@@ -648,6 +650,31 @@ counted in no turn's metrics; images it generates are saved but not shown. Only 
 one: a nested composer and a declared worker holding `capabilities` are refused, as are an unattended turn,
 a completion turn, and anything while a reload or restart is pending.
 
+### Wake-ups
+
+`wake_me(minutes, note)` and `run_scheduled_task(..., wake_when_done=True)` let a conversation end its turn and carry
+on later. [`core/wakeups.py`](https://github.com/saxman/kokua/blob/main/src/kokua/core/wakeups.py) stores each one in
+the conversation's own metadata and arms a job for it on the `Scheduler` that scheduled tasks use:
+
+```json
+"wake_ups": {
+  "used": 3,
+  "pending": [{"handle": "wake-3f9a1c", "source": "timer", "label": "check the agent", "body": "check the agent, log /tmp/a.log",
+               "request": "run the agent on issue 41", "due": "2026-12-30T14:12:00-08:00", "outcome": "due"}]
+}
+```
+
+`used` counts wake-ups since the user last typed, and at 20 the next is refused. `request` is what the user asked for in
+the turn that set it, and is what auto-approval judges the woken turn's calls against. A task run still going has no
+`due` or `outcome`; one found that way at startup was cut off when Kokua stopped, and is reported as stopped.
+
+A due wake-up becomes a `BackgroundOutcome` and takes the delivery path above, so it joins a running turn or starts one,
+and the woken turn is a completion turn. It differs in one case. While a reload or restart is pending, a worker's result
+is owed and waits for its conversation to be selected; a wake-up stays pending instead and tries again every few seconds,
+or after the restart, because it is meant to run with nobody looking. Nothing waits for a pending wake-up: it holds no turn,
+no gate reader, and no lock. `/stop`, deleting the conversation, and deleting or retrying any of its turns cancel it, and
+a branch or a duplicate starts with none.
+
 ### How an agent's tools resolve
 
 Six steps. The first two run once at startup, before Kokua opens or connects to anything; the next
@@ -883,9 +910,9 @@ unconfigured, which is what `email-report` did on the entry agent until the seco
 
 #### The shipped entry agent's inventory
 
-All 61 tools the shipped `[agents.assistant]` table resolves to, and where each comes from. This is what
+All 63 tools the shipped `[agents.assistant]` table resolves to, and where each comes from. This is what
 `config.example.toml` declares; a different `available` list produces a different set.
-Twenty-nine of the 61 come from AIMU, nearly half, and so are not greppable in this repository (more
+Twenty-nine of the 63 come from AIMU, nearly half, and so are not greppable in this repository (more
 once skills are installed, since AIMU injects a tool per skill script on top of this set), which is why
 a naming convention alone is not enough and this table exists. The table declares a `resident` list too, so
 only part of the inventory is in the agent's tools from its first turn; the rest arrives when the model
@@ -908,14 +935,14 @@ loads it:
 | `add_document_collection` | `toolsets/documents.py`, on a whole `documents` grant only | `documents` | deferred |
 | `author_skill`, `update_skill`, `add_skill_script` | AIMU `make_skill_authoring_tool` / `make_skill_update_tool` / `make_skill_script_tool`, wrapped by `toolsets/skills.py` to refresh the registry after each write and refuse a taken name | `skills` (entry agent only) | deferred |
 | `add_mcp_server`, `remove_mcp_server` | `toolsets/mcp.py` | `mcp` | deferred |
-| `schedule_task`, `list_scheduled_tasks`, `get_scheduled_task`, `update_scheduled_task`, `cancel_scheduled_task`, `enable_scheduled_task`, `disable_scheduled_task`, `run_scheduled_task`, `stop_scheduled_task`, `get_task_runs` | `toolsets/scheduling.py` | `scheduling` | deferred |
+| `schedule_task`, `list_scheduled_tasks`, `get_scheduled_task`, `update_scheduled_task`, `cancel_scheduled_task`, `enable_scheduled_task`, `disable_scheduled_task`, `run_scheduled_task`, `stop_scheduled_task`, `get_task_runs`, `wake_me`, `cancel_wake_up` | `toolsets/scheduling.py` | `scheduling` | deferred |
 | `benchmark_model` | `toolsets/benchmark.py` | `benchmark` | deferred |
 | `reload`, `restart` | `toolsets/lifecycle.py` | `lifecycle` (entry agent only) | deferred |
 
 `planning` is resident too and contributes no tools, only its `/plan` workflow and its guidance. Holding
 anything deferred adds AIMU's `available_tools` and `load_tools`, which no toolset provides (a gate names
 them `core.available_tools` and `core.load_tools`). So the agent starts each conversation with twenty-four
-of the 61 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
+of the 63 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
 21,091 bytes, against 57,016 bytes once every deferred toolset is loaded: 63.0% smaller, on every round of
 every turn that loads nothing. It declares no `delegates_to`, so it holds no `spawn_subagent`; an agent
 that does gets one, built by AIMU's `make_async_subagent_tool` and gated as `core.spawn_subagent`.

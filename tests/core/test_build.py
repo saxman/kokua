@@ -332,6 +332,8 @@ ENTRY_AGENT_TOOLS = {
         "run_scheduled_task",
         "stop_scheduled_task",
         "get_task_runs",
+        "wake_me",
+        "cancel_wake_up",
     },
     "aimu make_skill_authoring_tool / make_skill_update_tool / make_skill_script_tool": {
         "author_skill",

@@ -244,6 +244,7 @@ src/kokua/
                 change report, the front-end seam), lifecycle_runner (the pending request and the drain),
                 lifecycle_commands (what those two commands accept and print),
                 background (sub-agents that outlive their turn, the outcome each hands back, and what is owed),
+                wakeups (what a conversation is waiting for, and starting it again when that is ready),
                 messaging (the per-turn message bus a message typed mid-turn reaches, its two sources,
                 and the addresses an agent can send to)
   config/       schema, paths, file, store (writes + write policy), table, settings_sources (joins a
@@ -363,7 +364,7 @@ function that needs it, because `toolsets/config.py` imports `settings_sources` 
 its cold-key schema; hoisting the upward import to module scope would close that loop and break
 `import kokua.toolsets.core` on a partially-initialized module.
 
-Note the convention is only part of the answer: twenty-nine of the 61 tools the shipped entry agent can
+Note the convention is only part of the answer: twenty-nine of the 63 tools the shipped entry agent can
 reach come from AIMU and are not in this repo at all, and so do the `available_tools` / `load_tools` pair
 it holds because its `resident` list defers eleven of its toolsets. That is why
 [docs/explanation/architecture.md](docs/explanation/architecture.md#how-an-agents-tools-resolve) carries

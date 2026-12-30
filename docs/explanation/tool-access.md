@@ -155,7 +155,7 @@ config [resident]: Read config.toml and change a runtime setting, persisted back
 ...
 skills [loadable]: Author skills, revise them, and attach runnable scripts to them. Asks first: add_skill_script.
 mcp [loadable]: Connect and disconnect remote MCP servers at runtime. Asks first: add_mcp_server.
-scheduling [loadable]: Schedule, list, edit, and cancel recurring or one-off proactive tasks.
+scheduling [loadable]: Schedule, list, edit, and cancel proactive tasks, and wake this conversation later.
 ```
 
 The description is the toolset's own (for an MCP server, its

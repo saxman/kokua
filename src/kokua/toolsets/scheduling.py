@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Callable, Literal, Optional
 from aimu.tools import tool
 
 from kokua.config.store import disambiguate_name
-from kokua.scheduling.history import RUNS_KEPT, current_task
+from kokua.scheduling.history import RUNS_KEPT, FiringResult, RunOutcome, current_task
 from kokua.scheduling.tasks import (
     STATUS_DISABLED,
     STATUS_INVALID,
@@ -36,6 +36,9 @@ from kokua.registry.registry import Setting, Toolset
 
 if TYPE_CHECKING:
     from kokua.core.approval import UnattendedReach
+    from kokua.core.background import Outcome
+    from kokua.core.wakeups import WakeUp, WakeUps
+    from kokua.registry.context import ToolsetContext
 
 PROMPT_PREVIEW_CHARS = 60
 
@@ -45,8 +48,16 @@ SCHEDULING_GUIDANCE = (
     " Before telling the user what a scheduled task can or cannot do, read its reach from "
     "`get_scheduled_task` rather than reasoning about it. To show what a task produces, offer to run it with "
     "`run_scheduled_task` (a run makes every ungated call for real), and never report the output of a run "
-    "you did not observe."
+    "you did not observe. To wait for something, end your turn with `wake_me` (a set time) or with "
+    "`run_scheduled_task`'s `wake_when_done`; never run a shell `sleep`."
 )
+
+_OUTCOMES: dict[RunOutcome, Outcome] = {
+    RunOutcome.COMPLETED: "answer",
+    RunOutcome.FAILED: "failed",
+    RunOutcome.STOPPED: "stopped",
+    RunOutcome.SKIPPED: "skipped",
+}
 
 _STATUS_TEXT = {
     STATUS_DISABLED: "disabled",
@@ -182,7 +193,38 @@ def _reach_lines(reach: UnattendedReach) -> list[str]:
     return lines
 
 
-def make_scheduling_tools(tasks: TaskService, reach: Optional[Callable[[], UnattendedReach]] = None) -> list[Callable]:
+def _run_report(result: FiringResult, final_answer: Optional[Callable[[str], str]]) -> str:
+    """What a conversation woken by a task's run is told about it, below the line naming the task and its ending."""
+    if result.outcome is RunOutcome.SKIPPED:
+        return (
+            "The run never started: the task was cancelled first, config.toml could not be read, or Kokua was "
+            "about to reload or restart."
+        )
+    if result.conversation_id is None:  # the terminal, where a run prints into the conversation on screen
+        if result.outcome is RunOutcome.COMPLETED:
+            return "Its output was printed on screen."
+        return "`get_task_runs` has its times. What it did before ending is on screen."
+    where = f"Its conversation is {result.conversation_id}."
+    if result.outcome is not RunOutcome.COMPLETED:
+        return where
+    answer = final_answer(result.conversation_id) if final_answer is not None else ""
+    return f"{where} Its final answer:\n\n{answer}" if answer else f"{where} It ended with no text."
+
+
+def _wake_up_line(wake: WakeUp) -> str:
+    if wake.source == "task":
+        return f"- {wake.handle}: when the run of scheduled task {wake.label!r} ends"
+    return f"- {wake.handle}: at {wake.due:%Y-%m-%d %H:%M}, {wake.label!r}"
+
+
+def make_scheduling_tools(
+    tasks: TaskService,
+    reach: Optional[Callable[[], UnattendedReach]] = None,
+    wake_ups: Optional[WakeUps] = None,
+    *,
+    final_answer: Optional[Callable[[str], str]] = None,
+    entry_agent: bool = False,
+) -> list[Callable]:
     """Build the schedule/read/edit/cancel agent tools over a live :class:`TaskService`.
 
     ``reach`` is ``LiveState.unattended_reach``; without it ``get_scheduled_task`` leaves out what a task
@@ -407,7 +449,7 @@ def make_scheduling_tools(tasks: TaskService, reach: Optional[Callable[[], Unatt
         return _set_enabled(name, True)
 
     @tool
-    async def run_scheduled_task(name: str) -> str:
+    async def run_scheduled_task(name: str, wake_when_done: bool = False) -> str:
         """Run an existing scheduled task now, without changing its schedule.
 
         Reproduces exactly what the task's next scheduled firing would do (in the web UI a conversation
@@ -416,18 +458,49 @@ def make_scheduling_tools(tasks: TaskService, reach: Optional[Callable[[], Unatt
         task's output arrives as a separate message shortly after, not as this tool's return value. Works
         on a disabled task too.
         To see what a task can reach without running it, use ``get_scheduled_task``.
+
+        Args:
+            name: The task's name.
+            wake_when_done: Set true when the user wants to know how the run turned out. End your turn after
+                this call; when the run ends, a new turn starts in this conversation with its outcome and its
+                final answer. Do not wait or poll for it.
         """
+        wake = on_done = None
+        if wake_when_done:
+            from kokua.core.wakeups import WakeUpLimitReached
+
+            refusal = _cannot_wait()
+            if refusal is not None:
+                return f"Not started. {refusal}"
+            try:
+                tasks.get(name)  # before a wake-up is spent on a task that does not exist
+                wake = wake_ups.expect_task(task_name=name, **_waiting_turn())
+            except TaskNotFound:
+                return _unknown(name)
+            except WakeUpLimitReached:
+                return f"Not started. {_limit_text()}"
+
+            def on_done(result: FiringResult) -> None:
+                wake_ups.task_finished(wake, _OUTCOMES[result.outcome], _run_report(result, final_answer))
+
         try:
-            record = tasks.run_now(name)
-        except TaskNotFound:
-            return _unknown(name)
-        except RunRefused:
+            record = tasks.run_now(name, on_done=on_done)
+        except (TaskNotFound, RunRefused) as error:
+            if wake is not None:
+                wake_ups.cancel(wake.conversation_id, wake.handle)
+            if isinstance(error, TaskNotFound):
+                return _unknown(name)
             return (
                 f"Not started: the assistant is about to reload or restart, so a run of {name!r} would be "
                 "cancelled before it began. Try again once it is back."
             )
         handle = _handle(record)
         note = " (note: this task is disabled)" if not record.get("enabled", True) else ""
+        if wake is not None:
+            return (
+                f"Running task {handle} now.{note} This conversation wakes with its result when the run ends "
+                f'({wake.handle}). End your turn now. To stop waiting, call cancel_wake_up("{wake.handle}").'
+            )
         return (
             f"Running task {handle} now. Its output will appear shortly: in the web UI in a new conversation, "
             f"in the terminal in this one.{note}"
@@ -488,6 +561,93 @@ def make_scheduling_tools(tasks: TaskService, reach: Optional[Callable[[], Unatt
             lines.append(line)
         return "\n".join(lines)
 
+    def _cannot_wait() -> Optional[str]:
+        """Why the calling run cannot be woken, or None if it can."""
+        from kokua.core.auto_approval import current_review_context
+
+        if not entry_agent:
+            return (
+                "Only the agent the user talks to can be woken: a sub-agent has no conversation of its own. "
+                "Return what you have, and say what still needs checking."
+            )
+        if current_review_context.get() is None:
+            return (
+                "This is an unattended run, which cannot be woken later: nobody could approve what it does then. "
+                "Finish here, and report what is still going on."
+            )
+        if wake_ups is None:
+            return "Wake-ups are not available in this session."
+        return None
+
+    def _waiting_turn() -> dict:
+        """The conversation to wake and the request its woken turn is judged against, from the running turn."""
+        from kokua.channels.web import streaming_conversation
+        from kokua.core.auto_approval import current_review_context
+
+        return {"conversation_id": streaming_conversation.get(), "request": current_review_context.get().request}
+
+    def _limit_text() -> str:
+        from kokua.core.wakeups import WAKE_UP_LIMIT
+
+        return (
+            f"This conversation has had {WAKE_UP_LIMIT} wake-ups since the user last typed, which is the limit. Tell "
+            "the user what you were waiting for and what you know so far; a message from them starts the count over."
+        )
+
+    @tool
+    async def wake_me(minutes: float, note: str) -> str:
+        """Pause this conversation and carry on in it later, by yourself.
+
+        Use this to wait for something you cannot be told has finished, such as a coding agent you started, a
+        deploy, or a build. After calling it, tell the user when you will look again and end your turn. When the
+        time is up, a new turn starts here with your note. Look, and if the work is still going, call this again.
+
+        Never wait by running a shell ``sleep``: that holds this turn open, and the user's settings and reloads wait
+        behind it. For a scheduled task's run, use ``run_scheduled_task`` with ``wake_when_done``, which does not
+        guess. When a single blocking call would do the waiting, a background sub-agent can make it.
+
+        Args:
+            minutes: How long to wait, from 1 to 1440 (24 hours). For longer, or on a schedule, use schedule_task.
+            note: What to do when you wake: what to check, where (a path, a session id, a URL), and what to tell
+                the user.
+        """
+        from kokua.core.wakeups import WakeUpDelayInvalid, WakeUpLimitReached
+
+        refusal = _cannot_wait()
+        if refusal is not None:
+            return refusal
+        if not note.strip():
+            return "Not set: the note is blank, and it is all you will have to go on when you wake."
+        try:
+            wake = wake_ups.set_timer(minutes=minutes, note=note, **_waiting_turn())
+        except WakeUpDelayInvalid:
+            return "Not set: the wait must be from 1 minute to 24 hours. For longer, use schedule_task."
+        except WakeUpLimitReached:
+            return f"Not set. {_limit_text()}"
+        return (
+            f"Set {wake.handle}: this conversation wakes at {wake.due:%Y-%m-%d %H:%M} with your note. Tell the user "
+            f'when you will look again, and end your turn. To cancel it, call cancel_wake_up("{wake.handle}").'
+        )
+
+    @tool
+    async def cancel_wake_up(id: str) -> str:
+        """Cancel a wake-up this conversation is waiting on, by its id.
+
+        A scheduled task's run keeps going; only the wake-up at its end is dropped. An id that matches nothing is
+        answered with the ones pending, so call it with an empty id to list them.
+        """
+        from kokua.channels.web import streaming_conversation
+
+        conversation_id = streaming_conversation.get()
+        if wake_ups is None or conversation_id is None:
+            return "Wake-ups are not available in this session."
+        if wake_ups.cancel(conversation_id, id):
+            return f"Cancelled {id}."
+        pending = wake_ups.pending(conversation_id)
+        if not pending:
+            return "This conversation has none pending."
+        return "\n".join([f"No wake-up {id!r} here. Pending:", *(_wake_up_line(wake) for wake in pending)])
+
     return [
         schedule_task,
         list_scheduled_tasks,
@@ -499,7 +659,26 @@ def make_scheduling_tools(tasks: TaskService, reach: Optional[Callable[[], Unatt
         run_scheduled_task,
         stop_scheduled_task,
         get_task_runs,
+        wake_me,
+        cancel_wake_up,
     ]
+
+
+def _build(ctx: ToolsetContext) -> list[Callable]:
+    from kokua.core.messages import last_assistant_index, message_text
+
+    def final_answer(conversation_id: str) -> str:
+        messages = ctx.state.conversation_book.get(conversation_id).messages
+        index = last_assistant_index(messages)
+        return message_text(messages[index].get("content")).strip() if index >= 0 else ""
+
+    return make_scheduling_tools(
+        ctx.state.tasks,
+        ctx.state.unattended_reach,
+        ctx.state.wake_ups,
+        final_answer=final_answer,
+        entry_agent=ctx.agent is not None,  # None for a declared worker and a composed one alike
+    )
 
 
 #: The ``[scheduling]`` section of config.toml. Hot because ``update_config`` should be able to change
@@ -513,8 +692,8 @@ SCHEDULING_SETTINGS: tuple[Setting, ...] = (
 
 TOOLSET = Toolset(
     name="scheduling",
-    description="Schedule, list, edit, and cancel recurring or one-off proactive tasks.",
-    build=lambda ctx: make_scheduling_tools(ctx.state.tasks, ctx.state.unattended_reach),
+    description="Schedule, list, edit, and cancel proactive tasks, and wake this conversation later.",
+    build=_build,
     guidance=SCHEDULING_GUIDANCE,
     settings=SCHEDULING_SETTINGS,
     cross_cutting=True,
