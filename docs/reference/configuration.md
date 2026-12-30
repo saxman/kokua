@@ -411,6 +411,27 @@ Anthropic SDKs' own, so the providers built on those SDKs (OpenAI, Anthropic, Ge
 OpenAI-compatible server) behave as before. Ollama's client has no default timeout, so on Ollama, `600`
 replaces waiting forever.
 
+### `model_keep_alive_seconds`
+
+How long an Ollama server keeps a model loaded after each request. Unset by default, which leaves it to the server:
+its `OLLAMA_KEEP_ALIVE`, or five minutes if that is not set either.
+
+```toml
+[assistant]
+model_keep_alive_seconds = -1
+```
+
+`-1` keeps a model loaded until the server stops or needs the memory, `0` unloads it as soon as it answers, and any
+other value is a number of seconds. Set it when a model that is used now and then, such as a local approval reviewer,
+has to load again each time.
+
+It applies to every `ollama:` model Kokua chats with, and a value set here overrides the server's. The timer restarts on every
+request, so all of Kokua's calls send the same value: agents, workers, titles, reviewers, and critics. Other providers
+ignore it, including `ollama-openai:`, whose endpoint has no such option. `ollama ps` shows when each model will unload.
+
+A model that stays loaded holds its memory. With two of them, check with `ollama ps` that both fit, since Ollama
+unloads one to make room for the other whatever this says.
+
 The value is a looser bound on the wait than it looks. The OpenAI and Anthropic SDKs retry a timed-out request,
 twice by default (a streamed one only if it times out before the stream opens), so a stalled call can
 fail only after three times this value. And it replaces those SDKs' shorter connect timeout too, so a host that silently drops the

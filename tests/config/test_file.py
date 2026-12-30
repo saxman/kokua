@@ -1119,6 +1119,25 @@ def test_request_timeout_rejects_anything_but_a_positive_number(tmp_path, value)
         _load_toml(tmp_path, f"[assistant]\nrequest_timeout_seconds = {value}\n")
 
 
+# --- [assistant].model_keep_alive_seconds ---------------------------------------------------------
+
+
+def test_keep_alive_is_left_to_the_server_by_default():
+    assert AssistantConfig().model_keep_alive_seconds is None
+
+
+@pytest.mark.parametrize("value", [-1, 0, 3600])
+def test_keep_alive_parses(tmp_path, value):
+    config = _load_toml(tmp_path, f"[assistant]\nmodel_keep_alive_seconds = {value}\n")
+    assert config.model_keep_alive_seconds == value
+
+
+@pytest.mark.parametrize("value", ["-2", "1.5", "true", '"24h"'])
+def test_keep_alive_rejects_anything_but_seconds_or_minus_one(tmp_path, value):
+    with pytest.raises(settings.ConfigError, match="model_keep_alive_seconds"):
+        _load_toml(tmp_path, f"[assistant]\nmodel_keep_alive_seconds = {value}\n")
+
+
 # --- [reviewers.<name>] ------------------------------------------------------------------------
 
 

@@ -267,6 +267,13 @@ def _positive_number(section: str, key: str, value: Any) -> float:
     return float(value)
 
 
+def _keep_alive(section: str, key: str, value: Any) -> int:
+    """Validate a model's keep-alive. Ollama reads any negative as "indefinitely"; one spelling of it is enough."""
+    if value < -1:
+        raise ConfigError(f"[{section}].{key} must be -1 (indefinitely), 0, or a number of seconds, got {value!r}")
+    return value
+
+
 def _generation(section: str, key: str, value: Any) -> dict:
     """Validate a ``[<agent>.generation]`` sub-table into a dict of checked parameters."""
     if not isinstance(value, dict):
@@ -753,6 +760,12 @@ _STARTUP_SCHEMA: dict[tuple[str, str], tuple[str, tuple[type, ...], str, Optiona
         (int, float),
         "a positive number of seconds",
         _positive_number,
+    ),
+    ("assistant", "model_keep_alive_seconds"): (
+        "model_keep_alive_seconds",
+        (int,),
+        "a whole number of seconds, or -1",
+        _keep_alive,
     ),
     # [email]: SMTP send settings. No `password` key on purpose -- the password comes from the
     # KOKUA_EMAIL_PASSWORD env var, so putting it here is a hard "unknown config key" error.

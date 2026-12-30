@@ -69,6 +69,7 @@ src/kokua/
                          and what is owed when no turn read it
     turn_gate.py         writer-preferring readers-writer gate
     turn_registry.py     in-flight turn bookkeeping
+    keep_alive.py        apply_keep_alive: how long Ollama keeps a model loaded, set on every client
     messages.py          transcript helpers: text extraction, the placeholder title, image compaction
     titles.py            conversation titles: the context-free model calls, and TitleWriter, which runs
                           them and a rename in background tasks outside every turn
@@ -2582,9 +2583,9 @@ spec keys (builder mode refuses them).
 sibling `../aimu` as an editable path source, which uv does not check against the specifier, so `kokua.aimu_compat`
 checks at startup and prints the fix. It makes two checks: the version floor, for capabilities that are not
 importable symbols (a changed default, a bug fix), and one capability probe, for a checkout whose version string
-reads new enough while its code does not. The probe is `SemanticMemoryStore.close`, which the import of old
-memories calls so the old store gives back its share of a Chroma system; on an older AIMU, an import that had read
-every memory would be reported as a failure at each start. The rules for choosing a probe are in `aimu_compat`'s docstring, what a probe cannot
+reads new enough while its code does not. The probe is `AsyncModelClient.model_keep_alive_seconds`,
+which `core/keep_alive.py` sets; on an older AIMU, `[assistant].model_keep_alive_seconds` would do nothing without
+saying so. No AIMU release has it yet, so until 0.50.0 this needs AIMU's main branch. The rules for choosing a probe are in `aimu_compat`'s docstring, what a probe cannot
 see is pinned by behavior in `tests/test_aimu_compat.py`, and each release's reason for moving the floor is in
 `CHANGELOG.md`.
 

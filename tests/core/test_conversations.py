@@ -1033,7 +1033,7 @@ async def test_both_title_calls_carry_the_request_timeout(tmp_path, monkeypatch)
     """A title is written in the background, but a stalled one still holds a client open forever."""
     timeouts: list = []
 
-    async def title(model, text, *, request_timeout_seconds):
+    async def title(model, text, *, request_timeout_seconds, model_keep_alive_seconds):
         timeouts.append(request_timeout_seconds)
         return "Kauai trip planning"
 

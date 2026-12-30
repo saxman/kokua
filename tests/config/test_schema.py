@@ -140,6 +140,7 @@ def test_reviewer_for_falls_back_to_assistant_tiers():
         generation={"temperature": 0.7},
         system_message="",
         request_timeout_seconds=600.0,
+        model_keep_alive_seconds=None,
     )
 
 

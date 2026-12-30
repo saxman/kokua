@@ -54,17 +54,17 @@ from typing import Optional
 # so it does not take the probe (rule 1).
 MINIMUM_AIMU = (0, 49, 0)
 
-# The probe is `SemanticMemoryStore.close` (0.42.0), which `core/memory_import.py` calls so the old memory store
-# gives back its share of a Chroma system, about seventeen native threads. Without it, an import that had read
-# every memory would raise `AttributeError` and be reported as a failure, at every start. Later floors have not displaced it: each was loud (rule 1) or had no public handle (rule 2).
-_PROBE_MODULE = "aimu.memory"
-_PROBE_CLASS: Optional[str] = "SemanticMemoryStore"
-_PROBE_SYMBOL = "close"
+# The probe is `AsyncModelClient.model_keep_alive_seconds`, which `core/keep_alive.py` sets. That module skips a client
+# without it, as other providers' clients are, so on an older AIMU the setting would do nothing and say nothing (rule 1).
+# It displaced `SemanticMemoryStore.close` (0.42.0), which the floor covers.
+_PROBE_MODULE = "aimu.aio"
+_PROBE_CLASS: Optional[str] = "AsyncModelClient"
+_PROBE_SYMBOL = "model_keep_alive_seconds"
 _PROBE_PARAMETER: Optional[str] = None
 _PROBE_MEMBER: Optional[str] = None
 #: The first AIMU release that will carry the probed surface, when no published release does yet; None
 #: once one does. Set, it replaces the "install the floor from PyPI" remedy, which cannot work.
-_PROBE_UNRELEASED: Optional[str] = None
+_PROBE_UNRELEASED: Optional[str] = "0.50.0"
 
 
 class AimuVersionError(RuntimeError):

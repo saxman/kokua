@@ -67,11 +67,15 @@ def build(config: AssistantConfig) -> list:
     """
 
     def run_prebuilt(agent_class, task: str, **kwargs) -> str:
+        # Deferred: a toolset module loads before kokua.core has finished importing.
+        from kokua.core.keep_alive import apply_keep_alive
+
         # A tool that raises breaks the agent's tool loop, so an unresolvable model comes back as text.
         try:
             client = aimu.client(config.default_model)
         except (ValueError, TypeError) as e:
             return f"Could not start the {agent_class.__name__}: {e}"
+        apply_keep_alive(client, config.model_keep_alive_seconds)
         return agent_class(client, **kwargs).run(task)
 
     @tool

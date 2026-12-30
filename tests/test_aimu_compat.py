@@ -181,29 +181,35 @@ def test_the_probe_catches_a_sibling_whose_base_class_alone_was_updated(monkeypa
     require_aimu()
 
 
-def test_the_probe_targets_the_memory_store_close_the_import_calls():
-    """The surface today is ``aimu.memory.SemanticMemoryStore.close``, published in 0.42.0.
+def test_the_probe_targets_the_keep_alive_setting():
+    """The surface today is ``aimu.aio.AsyncModelClient.model_keep_alive_seconds``, first released in 0.50.0.
 
-    A name lookup resolved on the class: neither ``SemanticMemoryStore`` nor its ``MemoryStore`` base had
-    a ``close`` before 0.42.0, and without the probe an older store fails ``core/memory_import.py`` after it
-    has read every memory, rather than at startup.
+    ``apply_keep_alive`` skips a client without it, as it does another provider's, so without the probe an older AIMU
+    would ignore ``[assistant].model_keep_alive_seconds`` in silence.
     """
     import importlib
 
     module = importlib.import_module(aimu_compat._PROBE_MODULE)
     holder = getattr(module, aimu_compat._PROBE_CLASS)
-    assert callable(getattr(holder, aimu_compat._PROBE_SYMBOL))
-    assert aimu_compat._PROBE_MODULE == "aimu.memory"
-    assert aimu_compat._PROBE_CLASS == "SemanticMemoryStore"
-    assert aimu_compat._PROBE_SYMBOL == "close"
+    assert isinstance(getattr(holder, aimu_compat._PROBE_SYMBOL), property)
+    assert aimu_compat._PROBE_MODULE == "aimu.aio"
+    assert aimu_compat._PROBE_CLASS == "AsyncModelClient"
+    assert aimu_compat._PROBE_SYMBOL == "model_keep_alive_seconds"
     assert aimu_compat._PROBE_PARAMETER is None
     assert aimu_compat._PROBE_MEMBER is None
-    # 0.42.0 is published, so no probe is running ahead of a release.
-    assert aimu_compat._PROBE_UNRELEASED is None
+    # Reset this to None, and raise the floor, once 0.50.0 is published.
+    assert aimu_compat._PROBE_UNRELEASED == "0.50.0"
+
+
+def test_the_floor_has_the_memory_store_close_the_import_calls():
+    """0.42.0's probe surface is the floor's job now. ``core/memory_import.py`` calls it after reading every memory."""
+    from aimu.memory import SemanticMemoryStore
+
+    assert callable(SemanticMemoryStore.close)
 
 
 def test_the_floor_covers_the_collection_tools_the_documents_toolset_builds():
-    """0.41.0's probe surface is the floor's job now that ``SemanticMemoryStore.close`` holds the probe.
+    """0.41.0's probe surface is the floor's job now.
 
     ``toolsets/documents.py`` imports ``make_collection_tools`` at module scope and passes it each
     collection's ``descriptions``, so both the export and that parameter are pinned here.
@@ -248,6 +254,7 @@ def _aimu_without_the_probed_module(monkeypatch):
 def test_a_checkout_claiming_the_floor_without_the_module_is_sent_to_pypi(monkeypatch):
     """With the probe's surface published, an AIMU claiming the floor and lacking it is a stale editable
     checkout, and installing the floor from PyPI is a real remedy."""
+    monkeypatch.setattr(aimu_compat, "_PROBE_UNRELEASED", None)
     _aimu_without_the_probed_module(monkeypatch)
     with pytest.raises(AimuVersionError) as excinfo:
         require_aimu()

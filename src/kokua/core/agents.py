@@ -24,6 +24,7 @@ from aimu.tools.groups import CORE_TOOL_NAMES
 from kokua.config.file import ConfigError, check_resident_within_available
 from kokua.config.schema import ALL_TOOLSETS, DEFAULT_SYSTEM_MESSAGE, AssistantConfig, MCPServerConfig
 from kokua.core import conversation_commands, lifecycle_commands
+from kokua.core.keep_alive import apply_keep_alive
 from kokua.core.messaging import BACKGROUND, EVERYONE, USER, WORKER_SOURCE
 from kokua.core.metrics import record_event
 from kokua.core.transcripts import SPAWN_SUBAGENT_TOOL_NAME
@@ -1164,6 +1165,7 @@ def build_worker(agent_type: str, worker: dict, client, config: AssistantConfig)
     inherits its delegator's pin. ``subagent-<type>`` is the name Kokua's run ids, cards, and transcripts
     key on.
     """
+    apply_keep_alive(client, config.model_keep_alive_seconds)
     return aio.Agent(
         client,
         system_message=worker["system_message"],

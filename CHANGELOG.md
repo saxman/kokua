@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Ollama models stay loaded for as long as your server says, or as long as you do.** Every request told Ollama to
+  unload the model a minute later, overriding the server's `OLLAMA_KEEP_ALIVE`, so a local approval reviewer loaded
+  again for almost every review. Kokua now leaves it to the server, and the new
+  [`[assistant].model_keep_alive_seconds`](https://saxman.info/kokua/reference/configuration/#model_keep_alive_seconds)
+  sets it from here: `-1` keeps models loaded. Needs the AIMU release after 0.49.0.
 - **Kokua no longer waits for its MCP servers to start.** One slow server, or one waiting for you to sign in, used to
   hold up the page and the terminal prompt until it finished. Servers now connect in the background, and an agent loads
   one when it needs it. Startup gives up to five seconds to a server an agent lists as `resident`, or one the

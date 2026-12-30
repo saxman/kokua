@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING, Mapping, Optional, Sequence
 
 from kokua.config.file import ConfigError
 from kokua.config.schema import AssistantConfig, ResolvedReviewer
+from kokua.core.keep_alive import apply_keep_alive
 
 if TYPE_CHECKING:
     from kokua.core.approval import ApprovalPolicies, ApprovalPolicy
@@ -421,6 +422,7 @@ def _build_client(reviewer: ResolvedReviewer):
     from aimu import aio
 
     client = aio.client(reviewer.model, system=reviewer.system_message, timeout=reviewer.request_timeout_seconds)
+    apply_keep_alive(client, reviewer.model_keep_alive_seconds)
     # Only when the reviewer declared something, since this tier sits above the model card's own tuned
     # profile and an empty write would shadow it.
     if reviewer.generation:

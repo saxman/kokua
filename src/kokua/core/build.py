@@ -21,6 +21,7 @@ from aimu.tools.groups import CORE_TOOL_NAMES
 
 from kokua.config.schema import AssistantConfig, DocumentCollectionConfig
 from kokua.core import server_status
+from kokua.core.keep_alive import apply_keep_alive
 from kokua.core.transcripts import SPAWN_SUBAGENT_TOOL_NAME, tool_results_by_call_id
 from kokua.registry.context import LiveState, ToolsetContext
 from kokua.registry.registry import Toolset, build_tools, select, with_parts
@@ -74,6 +75,7 @@ def build_model_client(config: AssistantConfig, system_message: str, agent_name:
         client = aio.client(model, system=system_message, timeout=config.request_timeout_seconds, **provider_options)
     except (ValueError, TypeError) as e:
         raise ModelClientError(str(e)) from e
+    apply_keep_alive(client, config.model_keep_alive_seconds)
     # Only when something is declared, and only the keys that are: this is AIMU's third precedence
     # tier, above the model card, so writing an empty or defaulted dict would shadow a card's own
     # tuned sampling profile. See AssistantConfig.generation_for.

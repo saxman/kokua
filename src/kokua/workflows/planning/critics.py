@@ -41,6 +41,7 @@ async def review_plan(
         thinking=reviewer.thinking,
         generate_kwargs=reviewer.generation,
         request_timeout_seconds=reviewer.request_timeout_seconds,
+        model_keep_alive_seconds=reviewer.model_keep_alive_seconds,
         name=name,
     )
 
@@ -68,6 +69,7 @@ async def review_result(
         thinking=reviewer.thinking,
         generate_kwargs=reviewer.generation,
         request_timeout_seconds=reviewer.request_timeout_seconds,
+        model_keep_alive_seconds=reviewer.model_keep_alive_seconds,
         name=name,
     )
 
@@ -88,6 +90,7 @@ async def stream_plan_review(
         thinking=reviewer.thinking,
         generate_kwargs=reviewer.generation,
         request_timeout_seconds=reviewer.request_timeout_seconds,
+        model_keep_alive_seconds=reviewer.model_keep_alive_seconds,
         name=name,
     )
 
@@ -110,5 +113,6 @@ async def stream_result_review(
         thinking=reviewer.thinking,
         generate_kwargs=reviewer.generation,
         request_timeout_seconds=reviewer.request_timeout_seconds,
+        model_keep_alive_seconds=reviewer.model_keep_alive_seconds,
         name=name,
     )

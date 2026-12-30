@@ -196,6 +196,7 @@ class ResolvedReviewer:
     generation: dict
     system_message: str
     request_timeout_seconds: float
+    model_keep_alive_seconds: Optional[int]
 
 
 #: The collection every install has: the documents the assistant itself saves under ``documents_path``.
@@ -347,6 +348,9 @@ class AssistantConfig:
     # arrives for minutes. 600 is the OpenAI and Anthropic SDKs' own default, so the shipped value changes only
     # the providers that had none. Startup-only: a client is built with it.
     request_timeout_seconds: float = 600.0
+    # How long an Ollama server keeps a model loaded after each request: -1 for indefinitely, 0 to unload at
+    # once. None sends nothing, leaving it to the server's OLLAMA_KEEP_ALIVE. See core/keep_alive.py.
+    model_keep_alive_seconds: Optional[int] = None
     # Whether a new conversation's title is written by the model (core/titles.py) rather than left as
     # the first message truncated. Runtime-mutable, so it is also a CORE_RUNTIME_SETTINGS entry: the
     # spawn reads it per conversation, which is what makes a change apply with no restart.
@@ -553,6 +557,7 @@ class AssistantConfig:
             generation={**self.generation, **(reviewer.generation if reviewer else {})},
             system_message=(reviewer.system_message if reviewer else ""),
             request_timeout_seconds=self.request_timeout_seconds,
+            model_keep_alive_seconds=self.model_keep_alive_seconds,
         )
 
     @property

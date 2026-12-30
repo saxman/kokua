@@ -24,6 +24,7 @@ from typing import Callable, Optional, Union
 from aimu import aio
 from aimu.tools import builtin
 
+from kokua.core.keep_alive import apply_keep_alive
 from kokua.core.metrics import record_event
 
 # The reviewer's verification toolset: an independent critic that can look things up and check
@@ -72,6 +73,7 @@ def reviewer_agent(
     generate_kwargs: Optional[dict] = None,
     name: str = "reviewer",
     request_timeout_seconds: Optional[float] = None,
+    model_keep_alive_seconds: Optional[int] = None,
 ) -> aio.Agent:
     """A fresh, context-free reviewer agent with the verification toolset (an independent, tool-using
     critic). ``tools`` overrides ``REVIEWER_TOOLS``, for a workflow that needs its judge grounded in a
@@ -110,6 +112,7 @@ def reviewer_agent(
     turns it into a typed ``Verdict`` is not, and nothing in this module can close that gap.
     """
     client = aio.client(model, system=system, timeout=request_timeout_seconds)
+    apply_keep_alive(client, model_keep_alive_seconds)
     # Only when there is something to set: this is the tier above the model card's own tuned profile, so
     # an empty write would shadow it. The caller's to decide, like the model and the effort -- a reviewer
     # is no [agents.*] agent, so [assistant.generation] is the only tier it has.
@@ -150,6 +153,7 @@ async def review(
     generate_kwargs: Optional[dict] = None,
     name: str = "reviewer",
     request_timeout_seconds: Optional[float] = None,
+    model_keep_alive_seconds: Optional[int] = None,
 ) -> Verdict:
     """Run one context-free review: a bounded tool-calling assessment, then the typed verdict.
 
@@ -164,6 +168,7 @@ async def review(
         generate_kwargs=generate_kwargs,
         name=name,
         request_timeout_seconds=request_timeout_seconds,
+        model_keep_alive_seconds=model_keep_alive_seconds,
     )
     await agent.run(user_input)  # free-text tool-calling loop; assessment lands in the agent's client
     return await finalize_verdict(agent.model_client)
@@ -177,6 +182,7 @@ async def stream_review(
     generate_kwargs: Optional[dict] = None,
     name: str = "reviewer",
     request_timeout_seconds: Optional[float] = None,
+    model_keep_alive_seconds: Optional[int] = None,
 ):
     """Open a streamed review. Returns ``(client, chunk_stream)``; the caller streams the chunks (the
     reviewer's prose reasoning and tool activity) then calls :func:`finalize_verdict`.
@@ -195,6 +201,7 @@ async def stream_review(
         generate_kwargs=generate_kwargs,
         name=name,
         request_timeout_seconds=request_timeout_seconds,
+        model_keep_alive_seconds=model_keep_alive_seconds,
     )
     stream = await agent.run(user_input, stream=True)
     return agent.model_client, stream

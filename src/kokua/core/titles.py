@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, Awaitable, Callable, Coroutine, Optional
 
 from aimu import aio
 
+from kokua.core.keep_alive import apply_keep_alive
 from kokua.core.messages import TITLE_MAX, first_user_text, normalized_title
 from kokua.core.transcripts import flatten_transcript, truncate_lines
 
@@ -81,7 +82,11 @@ def _sanitize(answer: str) -> Optional[str]:
 
 
 async def summarize_title(
-    model: str, first_message: str, *, request_timeout_seconds: Optional[float] = None
+    model: str,
+    first_message: str,
+    *,
+    request_timeout_seconds: Optional[float] = None,
+    model_keep_alive_seconds: Optional[int] = None,
 ) -> Optional[str]:
     """Ask *model* for a title for a conversation opening with *first_message*, or None.
 
@@ -95,6 +100,7 @@ async def summarize_title(
     """
     try:
         client = aio.client(model, system=TITLE_SYSTEM_MESSAGE, timeout=request_timeout_seconds)
+        apply_keep_alive(client, model_keep_alive_seconds)
         answer = await client.chat(
             TITLE_PROMPT_PREFIX + first_message[:MAX_INPUT],
             use_tools=False,
@@ -153,7 +159,11 @@ def condense_transcript(messages: list[dict], budget: int = MAX_TRANSCRIPT_INPUT
 
 
 async def summarize_conversation_title(
-    model: str, transcript: str, *, request_timeout_seconds: Optional[float] = None
+    model: str,
+    transcript: str,
+    *,
+    request_timeout_seconds: Optional[float] = None,
+    model_keep_alive_seconds: Optional[int] = None,
 ) -> Optional[str]:
     """Ask *model* for a title for the conversation in *transcript*, or None.
 
@@ -166,6 +176,7 @@ async def summarize_conversation_title(
         return None
     try:
         client = aio.client(model, system=RETITLE_SYSTEM_MESSAGE, timeout=request_timeout_seconds)
+        apply_keep_alive(client, model_keep_alive_seconds)
         answer = await client.chat(
             RETITLE_PROMPT_PREFIX + transcript[:MAX_TRANSCRIPT_INPUT],
             use_tools=False,
@@ -273,6 +284,7 @@ class TitleWriter:
                 self._config.model_for(self._config.entry_agent),
                 opening,
                 request_timeout_seconds=self._config.request_timeout_seconds,
+                model_keep_alive_seconds=self._config.model_keep_alive_seconds,
             )
             if title and title != placeholder:
                 if await self._book.retitle(conversation_id, title, replacing=placeholder):
@@ -300,6 +312,7 @@ class TitleWriter:
                     self._config.model_for(self._config.entry_agent),
                     transcript,
                     request_timeout_seconds=self._config.request_timeout_seconds,
+                    model_keep_alive_seconds=self._config.model_keep_alive_seconds,
                 )
                 if title and title != current:
                     await self._book.retitle(conversation_id, title, replacing=current)
