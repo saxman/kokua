@@ -159,8 +159,8 @@ the assistant calls `run_scheduled_task` with `wake_when_done`, and the conversa
 - **It stops after 20.** Each check is a full turn that sends the whole conversation again, and a model can check forever. After
   20 wake-ups without a message from you, the next is refused and it reports what it knows. Typing anything starts the
   count over.
-- **`/stop` cancels them.** It ends the running turn and every wake-up that conversation has pending. Deleting or retrying one
-  of its turns cancels them too.
+- **`/stop` cancels them.** It ends the running turn and every wake-up that conversation has pending. Deleting or
+  retrying a turn cancels the ones set in that turn and after it.
 - **Kokua has to be running, with a page open in the web UI.** Wake-ups are saved, so one that came due while it was closed runs
   when you open it again, and the model is told it is late
   ([#62](https://github.com/saxman/kokua/issues/62)).

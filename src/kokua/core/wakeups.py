@@ -17,8 +17,10 @@ Either becomes a ``BackgroundOutcome`` when it is ready and is delivered as a ba
   deleted conversation needs no job found and stopped, and ``restore`` can arm everything again after a restart.
 - **The clock decides, not the sleep.** ``asyncio.sleep`` can pause while the computer is suspended, so a job
   sleeps at most ``MAX_SLEEP_SECONDS`` before checking the time again.
-- **One that is ready while a reload is pending stays pending.** A worker's result is owed there instead, but an
-  owed result waits for its conversation to be opened, and a wake-up is meant to run without anyone looking.
+- **One that is ready while no turn may start stays pending.** While a reload is pending, a worker's result is owed
+  instead, but an owed result waits for its conversation to be opened, and a wake-up is meant to run without anyone
+  looking. On the terminal it also waits out a scheduled task's run in the same conversation, which would read it
+  with nobody there to approve the check it asks for.
 - **The limit is what ends a loop.** A woken turn may set the next wake-up, so nothing else stops a model that
   checks forever. It counts per conversation since the user last typed, so a turn setting two at once spends
   two and cannot multiply.
@@ -68,7 +70,8 @@ class WakeUpDelayInvalid(WakeUpRefused):
 class WakeUp:
     """One pending wait. ``due`` and ``outcome`` are None only for a task run that has not ended; a timer's
     outcome is ``"due"`` from the start, since reaching its time is the only way it ends. ``request`` is the user's
-    request in the turn that set it, which the woken turn judges gated calls against."""
+    request in the turn that set it, which the woken turn judges gated calls against. ``position`` is how many messages
+    the conversation had stored when it was set, which is where the turn that set it begins."""
 
     handle: str
     conversation_id: str
@@ -78,6 +81,7 @@ class WakeUp:
     due: Optional[datetime]
     outcome: Optional[Outcome]
     body: str
+    position: int
 
     def to_record(self) -> dict:
         record = asdict(self)
@@ -98,9 +102,11 @@ class WakeUp:
         if (
             not all(isinstance(text, str) for text in texts)
             or wake.source not in ("timer", "task")
+            or not isinstance(wake.position, int)
             or wake.outcome not in (None, *get_args(Outcome))
+            or (wake.outcome is None) != (due is None)
+            or (wake.outcome == "due") != (wake.source == "timer")
             or (due is not None and due.tzinfo is None)
-            or (wake.source == "timer" and (due is None or wake.outcome is None))
         ):
             raise ValueError(f"not a wake-up record: {record!r}")
         return wake
@@ -109,8 +115,9 @@ class WakeUp:
 class WakeUps:
     """Every conversation's pending wake-ups.
 
-    ``held`` says whether nothing may start a turn right now (a reload or restart is pending, or Kokua is
-    closing). ``now`` returns a timezone-aware time.
+    ``held`` says whether a wake-up may not reach the conversation it is given right now: a reload or restart is
+    pending, Kokua is closing, or a scheduled task is running in that conversation. ``now`` returns
+    a timezone-aware time.
     """
 
     def __init__(
@@ -119,7 +126,7 @@ class WakeUps:
         scheduler: object,
         *,
         deliver: Callable[[BackgroundOutcome], None],
-        held: Callable[[], bool],
+        held: Callable[[str], bool],
         now: Callable[[], datetime] = lambda: datetime.now().astimezone(),
     ) -> None:
         self._book = book
@@ -170,6 +177,13 @@ class WakeUps:
         """Cancel every one a conversation has pending and return how many there were."""
         return sum(self.cancel(conversation_id, wake.handle) for wake in self.pending(conversation_id))
 
+    def cancel_from(self, conversation_id: str, message_index: int) -> int:
+        """Cancel those set by the turn opening at ``message_index`` or a later one, for a cut that removes them.
+        One an earlier turn set stays: the transcript still says it is coming."""
+        # A first turn is set with nothing stored and opens at index 1, behind the system message saved with it.
+        cut = [wake for wake in self.pending(conversation_id) if max(wake.position, 1) >= message_index]
+        return sum(self.cancel(conversation_id, wake.handle) for wake in cut)
+
     def user_typed(self, conversation_id: str) -> None:
         """Start the limit over: someone is here. Those still pending stay counted."""
         state = self._book.wake_ups(conversation_id)
@@ -204,7 +218,8 @@ class WakeUps:
             raise WakeUpLimitReached(conversation_id)
         # Random rather than numbered, so one kept across a restart cannot share a new one's handle.
         handle = f"wake-{secrets.token_hex(3)}"
-        wake = WakeUp(handle, conversation_id, source, label, request, **fields)
+        position = len(self._book.get(conversation_id).messages)
+        wake = WakeUp(handle, conversation_id, source, label, request, position=position, **fields)
         state["used"] += 1
         state["pending"].append(wake.to_record())
         self._book.save_wake_ups(conversation_id, state)
@@ -237,7 +252,7 @@ class WakeUps:
         if wake.due > self._now():
             self._arm(wake)
             return
-        if self._held():
+        if self._held(conversation_id):
             self._arm(wake, HELD_RETRY_SECONDS)
             return
         # Removed before delivery, so a failure part way can lose a retry but never run the same one twice.

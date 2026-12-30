@@ -291,7 +291,10 @@ class Assistant:
             self._book,
             scheduler,
             deliver=self._deliver_background,
-            held=lambda: self._closing or self._lifecycle.pending is not None,
+            # A terminal's task run shares the conversation, and is no place to deliver one (`core/wakeups.py`).
+            held=lambda cid: (
+                self._closing or self._lifecycle.pending is not None or getattr(self._tracker.get(cid), "task_id", None)
+            ),
         )
         # Conversations a delete is under way on, so a result owed there starts no turn (`_deliver_background`).
         self._deleting: set[str] = set()
@@ -705,7 +708,7 @@ class Assistant:
         if self._busy(conversation_id):
             raise TurnInFlight(f"Conversation {conversation_id} has a turn in flight.")
         removed = await self._book.truncate(conversation_id, message_index, turn_running=self._busy)
-        self._wake_ups.cancel_all(conversation_id)  # a cut turn may have set one, and a retry of it sets another
+        self._wake_ups.cancel_from(conversation_id, message_index)  # or a retry of the turn that set one sets two
         return removed
 
     def _busy(self, conversation_id: str) -> bool:

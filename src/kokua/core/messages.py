@@ -85,8 +85,8 @@ PROVENANCE_BACKGROUND = "kokua_background_result"
 
 def background_attribution(record: dict) -> dict:
     """The keys marking a turn-opening user item as a background task's result rather than the user's words:
-    ``from``, and the task's ``handle``, ``label``, ``outcome``, and ``source`` from its stored record (any it lacks are left
-    out). Shared by the stored replay, the live catch-up item, and the live marker, so a page draws all three alike.
+    ``from``, and the task's ``handle``, ``label``, ``outcome``, and ``source`` from its stored record (any it
+    lacks are left out). Shared by the stored replay, the live catch-up item, and the live marker, so a page draws all three alike.
     ``request`` is never copied: it is what a reviewer judges against, not anything a reader is shown."""
     return {
         "from": "background",

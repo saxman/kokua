@@ -8,10 +8,12 @@ from datetime import datetime, timedelta
 import pytest
 
 from aimu import PROVENANCE_KEY
+from aimu.aio import RunHandle
 
 from kokua.core.assistant import Assistant
 from kokua.core.auto_approval import current_review_context
 from kokua.core.messages import PROVENANCE_BACKGROUND
+from kokua.core.turn_registry import TurnInfo
 from kokua.core.wakeups import WAKE_UP_LIMIT, WakeUpLimitReached
 from tests.channels import FakeChannel, _config
 from tests.core.test_lifecycle import FakeHost, QueueChannel, lifecycle_assistant, stored_session
@@ -171,6 +173,56 @@ async def test_retrying_the_turn_that_set_a_wake_up_does_not_leave_two(assistant
     await assistant.retry_turn(conversation_id, index)
     await settle_background(assistant)
     assert assistant._wake_ups.pending(conversation_id) == []
+
+
+async def test_retrying_a_later_turn_keeps_a_wake_up_an_earlier_one_set(assistant):
+    """The transcript still promises that check, so dropping it would leave the user waiting for nothing."""
+    conversation_id = assistant._active_id
+    agent = assistant._book.agent_for(conversation_id)
+    original = agent.run
+
+    async def run(text, *args, **kwargs):
+        if text in ("start the agent", "and the tests"):
+            _set(assistant, note=text)
+        return await original(text, *args, **kwargs)
+
+    agent.run = run
+    for text in ("start the agent", "and the tests", "unrelated"):
+        await assistant._handle(message(text), conversation_id=conversation_id)
+    stored = assistant._store.get(conversation_id).messages
+    first, second, third = (i for i, m in enumerate(stored) if m["role"] == "user")
+
+    def pending():
+        return [wake.body for wake in assistant._wake_ups.pending(conversation_id)]
+
+    await assistant.truncate_conversation(conversation_id, third)
+    assert pending() == ["start the agent", "and the tests"]
+    await assistant.truncate_conversation(conversation_id, second)
+    assert pending() == ["start the agent"]
+    await assistant.truncate_conversation(conversation_id, first)
+    assert pending() == []
+
+
+async def test_a_wake_up_due_during_a_task_run_on_the_terminal_waits_for_it(assistant):
+    """The run shares the conversation there, and would read the wake-up with nobody to approve the check it asks
+    for and no way to set the next one."""
+    from kokua.core.messaging import MessageBus
+
+    conversation_id = assistant._active_id
+    wake = _set(assistant)
+    firing = RunHandle.start(asyncio.Event().wait())
+    bus = MessageBus()
+    assistant._tracker.add(conversation_id, TurnInfo(handle=firing, started=0.0, preview="", task_id="digest", bus=bus))
+    await _come_due(assistant, wake)
+    assert bus._messages == []
+    assert len(assistant._wake_ups.pending(conversation_id)) == 1
+
+    firing.cancel()
+    await asyncio.gather(firing.task, return_exceptions=True)
+    assistant._tracker.remove_if(conversation_id, firing)
+    await _come_due(assistant, wake)
+    await settle_background(assistant)
+    assert assistant._store.get(conversation_id).messages[-1]["content"] == "ok"
 
 
 async def test_deleting_a_conversation_drops_its_wake_ups(assistant):

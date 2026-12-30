@@ -49,7 +49,7 @@ class _Harness:
             self.book,
             self.scheduler,
             deliver=lambda outcome: self.deliver(outcome),
-            held=lambda: self.held,
+            held=lambda conversation_id: self.held,
             now=lambda: self.clock,
         )
 
@@ -190,6 +190,27 @@ def test_restore_arms_a_future_timer_and_fires_an_overdue_one(wakes):
     [
         "nonsense",
         {"handle": "wake-x"},
+        # A task's run that ended has a time to be delivered at, and only a timer can be "due".
+        {
+            "handle": "wake-x",
+            "source": "task",
+            "label": "l",
+            "request": "r",
+            "due": None,
+            "outcome": "answer",
+            "body": "b",
+            "position": 0,
+        },
+        {
+            "handle": "wake-x",
+            "source": "task",
+            "label": "l",
+            "request": "r",
+            "due": "2026-12-30T14:00:00+00:00",
+            "outcome": "due",
+            "body": "b",
+            "position": 0,
+        },
         {
             "handle": "wake-x",
             "source": "timer",
@@ -198,6 +219,7 @@ def test_restore_arms_a_future_timer_and_fires_an_overdue_one(wakes):
             "due": "2026-12-30T14:00:00",  # no offset, so not comparable with an aware clock
             "outcome": "due",
             "body": "b",
+            "position": 0,
         },
     ],
 )
@@ -218,12 +240,13 @@ def test_restore_drops_a_malformed_record_and_keeps_the_rest(wakes, bad, caplog)
 
 
 @pytest.mark.parametrize("value", ["nonsense", {"pending": "x"}, {"used": "many", "pending": []}])
-def test_metadata_that_is_not_a_wake_up_state_reads_as_none(wakes, value):
+def test_metadata_that_is_not_a_wake_up_state_reads_as_none_and_is_logged(wakes, value, caplog):
     session = wakes.book.get(wakes.cid)
     session.metadata["wake_ups"] = value
     wakes.book._store.save(session)
     wakes.service.restore()
     assert wakes.book.wake_ups(wakes.cid) == {"used": 0, "pending": []}
+    assert "wake-ups" in caplog.text
 
 
 async def test_a_cancelled_wake_up_never_fires(wakes):

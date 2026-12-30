@@ -308,8 +308,8 @@ Every rule here was learned from a bug. Read them before changing anything in th
 
 14. **A worker's outcome, or a wake-up that is due, reaches a running turn or becomes a turn of its own, never both,
     never neither, never as the user's words, and never as the request a reviewer judges against.** A wake-up due
-    while neither may start stays pending instead of being owed (``core/wakeups.py``). An outcome travels as a ``BACKGROUND`` message,
-    which ``close`` hands back undrained like a user's (invariant 9), not reported like an agent's (invariant 10):
+    while neither may start stays pending instead of being owed (``core/wakeups.py``). An outcome travels
+    as a ``BACKGROUND`` message, which ``close`` hands back undrained like a user's (invariant 9), not reported like an agent's (invariant 10):
     it is work someone asked for, and a sentence would lose it. A workflow turn's bus refuses one, since a planner's
     rolled-back draft would drain it and keep nothing to owe; it is owed instead, since a turn of its own would take
     the workflow's tracker entry from ``/stop`` (invariant 7). A delivery that

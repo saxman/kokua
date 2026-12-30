@@ -660,7 +660,7 @@ the conversation's own metadata and arms a job for it on the `Scheduler` that sc
 "wake_ups": {
   "used": 3,
   "pending": [{"handle": "wake-3f9a1c", "source": "timer", "label": "check the agent", "body": "check the agent, log /tmp/a.log",
-               "request": "run the agent on issue 41", "due": "2026-12-30T14:12:00-08:00", "outcome": "due"}]
+               "request": "run the agent on issue 41", "due": "2026-12-30T14:12:00-08:00", "outcome": "due", "position": 6}]
 }
 ```
 
@@ -669,11 +669,14 @@ the turn that set it, and is what auto-approval judges the woken turn's calls ag
 `due` or `outcome`; one found that way at startup was cut off when Kokua stopped, and is reported as stopped.
 
 A due wake-up becomes a `BackgroundOutcome` and takes the delivery path above, so it joins a running turn or starts one,
-and the woken turn is a completion turn. It differs in one case. While a reload or restart is pending, a worker's result
-is owed and waits for its conversation to be selected; a wake-up stays pending instead and tries again every few seconds,
-or after the restart, because it is meant to run with nobody looking. Nothing waits for a pending wake-up: it holds no turn,
-no gate reader, and no lock. `/stop`, deleting the conversation, and deleting or retrying any of its turns cancel it, and
-a branch or a duplicate starts with none.
+and the woken turn is a completion turn. It differs in when it waits. While a reload or restart is pending, a worker's
+result is owed and waits for its conversation to be selected; a wake-up stays pending instead and tries again every few
+seconds, or after the restart, because it is meant to run with nobody looking. On the terminal it also waits out a
+scheduled task's run in the same conversation, which could neither ask for approval nor set the next wake-up.
+
+Nothing waits for a pending wake-up: it holds no turn, no gate reader, and no lock. `/stop` and deleting the conversation
+cancel it. So does deleting or retrying the turn that set it, or an earlier one, which `position` (how many messages were
+stored when it was set) is there to tell. A branch or a duplicate starts with none.
 
 ### How an agent's tools resolve
 

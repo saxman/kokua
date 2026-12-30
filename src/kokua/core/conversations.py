@@ -13,6 +13,7 @@ module stays about state and the transport concern stays in ``channels/``.
 from __future__ import annotations
 
 import copy
+import logging
 import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING, Callable, Optional, Union
@@ -31,6 +32,8 @@ from kokua.core.messages import (
     is_user_turn,
 )
 from kokua.core.turn_gate import TurnGate
+
+logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from kokua.core.background import BackgroundOutcome
@@ -877,11 +880,13 @@ class ConversationBook:
             or not isinstance(stored.get("used"), int)
             or not isinstance(stored.get("pending"), list)
         ):
+            if stored is not None:
+                logger.warning("Ignored unreadable wake-ups in conversation %s: %r", conversation_id, stored)
             return {"used": 0, "pending": []}
         return copy.deepcopy(stored)
 
     def save_wake_ups(self, conversation_id: str, state: dict) -> None:
-        """Store what :meth:`wake_ups` returned, changed. Checked against :meth:`exists` as :meth:`owe_background` is."""
+        """Store what :meth:`wake_ups` returned, changed. Checked with :meth:`exists` as :meth:`owe_background` is."""
         if not self.exists(conversation_id):
             return
         session = self._store.get(conversation_id)

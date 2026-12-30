@@ -596,7 +596,9 @@ class _Wakes:
         )
         self.cid = self.book.new_session().key
         self.delivered = []
-        self.wake_ups = WakeUps(self.book, self.scheduler, deliver=self.delivered.append, held=lambda: False)
+        self.wake_ups = WakeUps(
+            self.book, self.scheduler, deliver=self.delivered.append, held=lambda conversation_id: False
+        )
         built = make_scheduling_tools(
             self.tasks, wake_ups=self.wake_ups, final_answer=(answers or {}).get, entry_agent=entry_agent
         )

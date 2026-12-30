@@ -77,8 +77,8 @@ _TASK_RUN_ENDINGS = {"answer": "finished", "failed": "failed", "stopped": "was s
 class BackgroundOutcome:
     """How one worker or wake-up ended, and the text the model reads about it.
 
-    ``body`` is the answer, or the failure's description, or ``""`` when a worker was stopped, or a timer's note. ``request`` is the
-    spawning turn's request, which the turn that reads this outcome judges gated calls against.
+    ``body`` is the answer, or the failure's description, or ``""`` when a worker was stopped, or a
+    timer's note. ``request`` is the spawning turn's request, which the turn that reads this outcome judges gated calls against.
     """
 
     conversation_id: str
