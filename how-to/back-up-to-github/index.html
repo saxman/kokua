@@ -2121,6 +2121,11 @@ nothing to interpret.</p>
 <td>what Kokua remembers about you, one Markdown file per topic</td>
 </tr>
 <tr>
+<td><code>data/profile.md</code></td>
+<td><code>data/profile.md</code></td>
+<td>your profile, which the assistant sees on every turn</td>
+</tr>
+<tr>
 <td><code>data/memory/</code></td>
 <td><code>data/memory/</code></td>
 <td>the memory store of a Kokua from before topic files, if you had one</td>
@@ -2139,6 +2144,16 @@ nothing to interpret.</p>
 <td><code>data/skills/</code></td>
 <td><code>data/skills/</code></td>
 <td>your skills, both authored and installed</td>
+</tr>
+<tr>
+<td><code>data/images/</code></td>
+<td><code>data/images/</code></td>
+<td>generated and attached images, which the transcripts link to</td>
+</tr>
+<tr>
+<td><code>data/task_runs.json</code></td>
+<td><code>data/task_runs.json</code></td>
+<td>the recent run history of each scheduled task</td>
 </tr>
 </tbody>
 </table>
@@ -2160,8 +2175,16 @@ nothing to interpret.</p>
 <td>generated artifacts such as rendered PDFs</td>
 </tr>
 <tr>
-<td><code>data/images/</code></td>
-<td>generated and attached images, which are binary and bulky</td>
+<td><code>data/attachments/</code></td>
+<td>the original files you attached to messages; the text read from them is in the transcript</td>
+</tr>
+<tr>
+<td><code>data/payloads/</code></td>
+<td>the full text of large sub-agent results and captured requests, often hundreds of megabytes; the transcript keeps a preview of each result</td>
+</tr>
+<tr>
+<td><code>data/lifecycle-note.json</code></td>
+<td>a note a reload or restart leaves for the next start</td>
 </tr>
 <tr>
 <td><code>data/pages/</code></td>
@@ -2336,14 +2359,16 @@ repository somewhere scratch:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>cp<span class="w"> </span>/tmp/kokua-restore/config.toml<span class="w"> </span>~/.kokua/config.toml
 </span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>cp<span class="w"> </span>-R<span class="w"> </span>/tmp/kokua-restore/data/.<span class="w"> </span>~/.kokua/data/
 </span></code></pre></div>
-<p>Start Kokua and its memories, documents, skills, and conversations are as they were at that commit. The search
-indexes are not in the backup, so they are rebuilt on the first search.</p>
+<p>Start Kokua and its memories, your profile, its documents, skills, and conversations are as they were at that commit. The search
+indexes are not in the backup, so they are rebuilt on the first search. On a new machine, restored conversations keep
+their text and images, but the attached files and full sub-agent results they link to are missing. To keep those, copy
+<code>data/attachments/</code> and <code>data/payloads/</code> from the old machine yourself.</p>
 <p>When you restore:</p>
 <ul>
 <li><strong>Stop Kokua first.</strong> A running Kokua holds conversations in memory and would write them back over the
   files you restored.</li>
-<li><strong><code>cp -R</code> merges.</strong> Your <code>data/logs/</code>, <code>data/images/</code>, and <code>data/downloads/</code> are untouched, since the
-  backup has no copy of them to write over yours. If you want an exact restore, move the old <code>data/</code>
+<li><strong><code>cp -R</code> merges.</strong> Your <code>data/logs/</code> and <code>data/downloads/</code> are untouched, since the backup has no
+  copy of them to write over yours, and an image you added since stays. If you want an exact restore, move the old <code>data/</code>
   aside first instead.</li>
 <li><strong>Restoring an older commit</strong> is <code>git checkout &lt;sha&gt;</code> in the clone before you copy. Every backup is an
   ordinary commit, so <code>git log</code> is your list of restore points.</li>
