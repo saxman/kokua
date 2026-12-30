@@ -175,7 +175,7 @@ def backup_paths(config: AssistantConfig) -> list[tuple[Path, str]]:
     """Each source path and where it lands in the repository.
 
     An explicit allowlist rather than a walk of the state directory, which is what keeps the exclusions
-    (rotating logs, binary downloads and images, the working tree itself) a consequence of this list
+    (rotating logs, generated downloads, the working tree itself) a consequence of this list
     instead of a second list that could drift from it.
 
     Addressed through ``AssistantConfig`` properties so a ``[paths] data_dir`` override moves all of it
@@ -187,10 +187,14 @@ def backup_paths(config: AssistantConfig) -> list[tuple[Path, str]]:
         (config.sessions_path, "data/sessions.json"),
         (config.memory_path, "data/memory"),
         (config.topics_path, "data/topics"),
+        (config.profile_path, "data/profile.md"),
         # Without it, a restore would import the old memory store a second time.
         (config.memory_import_path, "data/memory-import.json"),
         (config.documents_path, "data/documents"),
         (config.skills_dir, "data/skills"),
+        # A transcript holds only a reference to each image, so a restored conversation needs the files.
+        (config.images_path, "data/images"),
+        (config.task_runs_path, "data/task_runs.json"),
     ]
 
 
@@ -514,10 +518,11 @@ def build(config: AssistantConfig, *, verify: Callable[[str, str], None] = verif
     def backup_kokua_state() -> str:
         """Back up Kokua's own state to the user's private GitHub repository.
 
-        Copies the configuration file, the memory store, saved documents, authored skills, and the
-        conversation transcripts into a private repository as a git commit. Takes no arguments: the
-        repository, the branch, and the files copied are all fixed by the user's configuration, and
-        nothing here can be redirected. Makes no commit when nothing has changed since the last backup.
+        Copies the configuration file, the memory store, the user's profile, saved documents, authored
+        skills, the conversation transcripts and their images, and the scheduled tasks' run history into a
+        private repository as a git commit. Takes no arguments: the repository, the branch, and the files
+        copied are all fixed by the user's configuration, and nothing here can be redirected. Makes no
+        commit when nothing has changed since the last backup.
         """
         try:
             return run_backup(config, verify=verify)
@@ -532,8 +537,9 @@ def build(config: AssistantConfig, *, verify: Callable[[str, str], None] = verif
 # blank has no `backup_kokua_state` in its schema, and being told what to do about that is more use than
 # being promised a tool that is not there.
 GUIDANCE = (
-    " You can back up Kokua's own state (its configuration, memory, documents, skills, and conversation "
-    "transcripts) to the user's private GitHub repository by calling `backup_kokua_state`. That tool "
+    " You can back up Kokua's own state (its configuration, memory, user profile, documents, skills, "
+    "conversation transcripts and their images, and scheduled tasks' run history) to the user's private "
+    "GitHub repository by calling `backup_kokua_state`. That tool "
     "exists only once [github_backup].repo names a repository in config.toml: if you do not have it, say "
     "that the key needs setting and a restart, rather than copying the files some other way. It takes no "
     "arguments; the repository and the files copied are fixed by the user's configuration."

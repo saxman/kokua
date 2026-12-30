@@ -25,10 +25,13 @@ nothing to interpret.
 | `config.toml` | `config.toml` | your whole configuration, including `[agents.*]` and your scheduled tasks |
 | `data/sessions.json` | `data/sessions.json` | every conversation transcript, task conversations included |
 | `data/topics/` | `data/topics/` | what Kokua remembers about you, one Markdown file per topic |
+| `data/profile.md` | `data/profile.md` | your profile, which the assistant sees on every turn |
 | `data/memory/` | `data/memory/` | the memory store of a Kokua from before topic files, if you had one |
 | `data/memory-import.json` | `data/memory-import.json` | that the store above was imported, so a restore does not import it again |
 | `data/documents/` | `data/documents/` | the document store |
 | `data/skills/` | `data/skills/` | your skills, both authored and installed |
+| `data/images/` | `data/images/` | generated and attached images, which the transcripts link to |
+| `data/task_runs.json` | `data/task_runs.json` | the recent run history of each scheduled task |
 
 Everything else under `data/` is left out:
 
@@ -36,7 +39,9 @@ Everything else under `data/` is left out:
 | --- | --- |
 | `data/logs/` | rotating, noisy, and rewritten on every run |
 | `data/downloads/` | generated artifacts such as rendered PDFs |
-| `data/images/` | generated and attached images, which are binary and bulky |
+| `data/attachments/` | the original files you attached to messages; the text read from them is in the transcript |
+| `data/payloads/` | the full text of large sub-agent results and captured requests, often hundreds of megabytes; the transcript keeps a preview of each result |
+| `data/lifecycle-note.json` | a note a reload or restart leaves for the next start |
 | `data/pages/` | pages the `web` toolset's `fetch_page` stored, a cache of pages that are still on the web |
 | `data/index/` | the document search indexes, a cache rebuilt from the folders they index |
 | `data/mcp-oauth/` | the OAuth tokens Kokua holds for your MCP servers, which are credentials |
@@ -255,15 +260,17 @@ cp /tmp/kokua-restore/config.toml ~/.kokua/config.toml
 cp -R /tmp/kokua-restore/data/. ~/.kokua/data/
 ```
 
-Start Kokua and its memories, documents, skills, and conversations are as they were at that commit. The search
-indexes are not in the backup, so they are rebuilt on the first search.
+Start Kokua and its memories, your profile, its documents, skills, and conversations are as they were at that commit. The search
+indexes are not in the backup, so they are rebuilt on the first search. On a new machine, restored conversations keep
+their text and images, but the attached files and full sub-agent results they link to are missing. To keep those, copy
+`data/attachments/` and `data/payloads/` from the old machine yourself.
 
 When you restore:
 
 - **Stop Kokua first.** A running Kokua holds conversations in memory and would write them back over the
   files you restored.
-- **`cp -R` merges.** Your `data/logs/`, `data/images/`, and `data/downloads/` are untouched, since the
-  backup has no copy of them to write over yours. If you want an exact restore, move the old `data/`
+- **`cp -R` merges.** Your `data/logs/` and `data/downloads/` are untouched, since the backup has no
+  copy of them to write over yours, and an image you added since stays. If you want an exact restore, move the old `data/`
   aside first instead.
 - **Restoring an older commit** is `git checkout <sha>` in the clone before you copy. Every backup is an
   ordinary commit, so `git log` is your list of restore points.

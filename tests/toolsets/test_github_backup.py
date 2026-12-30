@@ -132,6 +132,9 @@ def _seed_state(config: AssistantConfig) -> None:
     for directory, name in (
         (config.memory_path, "chroma.sqlite3"),
         (config.topics_path, "travel.md"),
+        (config.profile_path.parent, config.profile_path.name),
+        (config.images_path, "cat.png"),
+        (config.task_runs_path.parent, config.task_runs_path.name),
         (config.documents_path, "notes.md"),
         (config.skills_dir, "dice-roller/SKILL.md"),
     ):
@@ -147,10 +150,36 @@ def test_the_allowlist_mirrors_the_state_layout(tmp_path):
         "data/sessions.json",
         "data/memory",
         "data/topics",
+        "data/profile.md",
         "data/memory-import.json",
         "data/documents",
         "data/skills",
+        "data/images",
+        "data/task_runs.json",
     ]
+
+
+def test_the_guide_says_whether_every_state_path_is_copied(tmp_path):
+    """A path added to the config but not to the allowlist is lost on restore, and nothing else reports it."""
+    config = _config(tmp_path)
+    guide = Path(__file__).parents[2] / "docs/how-to/back-up-to-github.md"
+    copied_section, _, excluded_section = guide.read_text(encoding="utf-8").partition("| Not copied | Why |")
+    copied = {source for source, _ in backup_paths(config)}
+    properties = [name for name, value in vars(AssistantConfig).items() if isinstance(value, property)]
+    state_paths = {
+        path
+        for path in (getattr(config, name) for name in properties)
+        if isinstance(path, Path) and path.parent == config.data_dir
+    }
+    assert config.profile_path in state_paths
+
+    undocumented = [
+        path.name
+        for path in sorted(state_paths)
+        if f"| `data/{path.name}" not in (copied_section if path in copied else excluded_section)
+    ]
+
+    assert undocumented == []
 
 
 def test_mirror_copies_every_allowlisted_path(tmp_path):
@@ -165,6 +194,9 @@ def test_mirror_copies_every_allowlisted_path(tmp_path):
     assert (tree / "data/sessions.json").read_text(encoding="utf-8") == "{}"
     assert (tree / "data/memory/chroma.sqlite3").is_file()
     assert (tree / "data/topics/travel.md").is_file()
+    assert (tree / "data/profile.md").is_file()
+    assert (tree / "data/images/cat.png").is_file()
+    assert (tree / "data/task_runs.json").is_file()
     assert (tree / "data/documents/notes.md").is_file()
     assert (tree / "data/skills/dice-roller/SKILL.md").is_file()
 
@@ -176,7 +208,7 @@ def test_mirror_copies_nothing_that_is_not_allowlisted(tmp_path):
     for directory, name in (
         (config.logs_path, "kokua.log"),
         (config.downloads_path, "report.pdf"),
-        (config.images_path, "cat.png"),
+        (config.payloads_path, "0" * 64),
     ):
         directory.mkdir(parents=True, exist_ok=True)
         (directory / name).write_text("x", encoding="utf-8")
@@ -187,7 +219,7 @@ def test_mirror_copies_nothing_that_is_not_allowlisted(tmp_path):
 
     assert not (tree / "data/logs").exists()
     assert not (tree / "data/downloads").exists()
-    assert not (tree / "data/images").exists()
+    assert not (tree / "data/payloads").exists()
 
 
 def test_mirror_removes_what_the_source_no_longer_has(tmp_path):
@@ -288,7 +320,9 @@ def test_first_run_against_an_empty_remote_creates_the_branch_and_pushes(tmp_pat
 
     assert result is not None
     sha, changed = result
-    assert changed == 6  # config.toml, sessions.json, and one file in each of the four folders
+    assert (
+        changed == 9
+    )  # config.toml, sessions.json, profile.md, task_runs.json, and one file in each of the five folders
     assert _run_git("rev-parse", "--short", "main", cwd=bare) == sha
 
 
@@ -862,7 +896,7 @@ def test_a_backup_reports_the_repository_the_branch_and_the_commit(tmp_path, mon
     message = run_backup(config, verify=_accepts_anything)
 
     assert message.startswith("Backed up to you/kokua-backup@main:")
-    assert "6 files changed" in message
+    assert "9 files changed" in message
 
 
 @needs_git

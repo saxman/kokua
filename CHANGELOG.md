@@ -8,6 +8,11 @@
   `search_papers` needs no approval, since it contacts only those sites and runs and writes nothing. A search that
   stops early starts with `INCOMPLETE`. Add `"paper_search"` to an agent's `available` list; `"all"` includes it
   ([Set up toolsets](https://saxman.info/kokua/how-to/set-up-toolsets/#searching-papers-search_papers)).
+- **GitHub backups now include your profile, images, and task run history.** `data/profile.md` was left out, so a Kokua
+  restored from a backup started with no profile and did not say so. Images in conversations and `data/task_runs.json`
+  were left out too. The next backup adds all three, so expect it to be larger if you have many images. The guide now
+  also lists every file a backup leaves out, and what a restored conversation is missing without them
+  ([Back up to GitHub](https://saxman.info/kokua/how-to/back-up-to-github/#what-is-copied-and-what-is-not)).
 
 ## 0.5.0 (2026-12-29)
 
