@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-29)
+
+Memory you can open and edit: what the assistant remembers is now Markdown files, one per topic, and existing
+memories are copied over on the first start. MCP servers connect in the background, so a slow one no longer delays
+startup, and signing in to one works from another machine. New configs ask before a file outside your folders is
+read; startup tells an existing config how to turn that on. Also: sub-agents that run in the background, a timeout
+for stalled model requests, `kokua config check`, prompt caching on Anthropic models, and AIMU 0.50.0 as the floor,
+which rebuilds each document collection's search index the first time it is opened.
 
 - **Ollama models stay loaded for as long as your server says, or as long as you do.** Every request told Ollama to
   unload the model a minute later, overriding the server's `OLLAMA_KEEP_ALIVE`, so a local approval reviewer loaded
