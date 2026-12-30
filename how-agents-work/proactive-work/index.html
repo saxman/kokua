@@ -2094,6 +2094,9 @@ which also stops it asking in chat, or have the task report what it would have d
 <p><strong>Everything not gated will.</strong> A run uses every other tool without you watching. A task that reads web pages reads
 <a href="../looking-things-up/">text written by strangers</a> at a time when you are not there to notice an odd call. Keep a
 task's job narrow, and gate what you would not want done unseen.</p>
+<p><strong>A long run can end before it saves.</strong> A run gets the agent's usual number of steps (<code>max_iterations</code>) and is not told
+the number. At the limit its tools are turned off and it can only write a final answer. For a task with many steps, put
+the limit in the prompt (<code>get_scheduled_task</code> shows it) and have the run save its output before any optional work.</p>
 <p><strong>Kokua has to be running.</strong> A task due while the process is stopped does not run late. A recurring one waits for its
 next time, and a one-off whose time has passed is retired.</p>
 <p><strong>A fixed window drifts.</strong> "The last 24 hours" misses items when a run is late and repeats them when one comes early.
