@@ -167,6 +167,7 @@ class LiveState:
     conversation_book: Optional[Any] = None
     # Typed Any for the reason conversation_book is: kokua.core.background is under kokua.core.
     background: Optional[Any] = None
+    wake_ups: Optional[Any] = None  # a kokua.core.wakeups.WakeUps, Any for the same reason
     turn_running: Optional[Callable[[str], bool]] = None
     # Queues a conversation rename to be written once the calling turn's gate hold is released. A
     # callable rather than the book's own ``retitle`` because a tool runs inside a turn and ``retitle``

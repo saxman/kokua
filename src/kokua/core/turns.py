@@ -131,11 +131,12 @@ Every rule here was learned from a bug. Read them before changing anything in th
    reactive turn the user has switched away from does open one, and is reviewed off screen: someone asked for it,
    and invariant 12 says what they are shown.) A background worker and a completion turn open one too, judging
    against the spawning turn's request, never the result's text, which is a model's words; a completion turn's is
-   marked (``ReviewContext.completion``) so ``compose_subagent`` starts no background work from it, and work nobody
-   typed cannot start more.
+   marked (``ReviewContext.completion``) so ``compose_subagent`` starts no background work from it. The one thing it
+   may start is its next wake-up, which carries the same request and is limited (``WAKE_UP_LIMIT``).
    (Regressions: ``test_the_worker_judges_against_the_spawning_request_with_its_own_budget``,
    ``test_a_completion_turn_judges_against_the_spawning_request``,
-   ``test_background_is_refused_inside_a_completion_turn``.)
+   ``test_background_is_refused_inside_a_completion_turn``,
+   ``test_a_woken_turn_can_set_the_next_wake_up_and_keeps_the_request``.)
 
 9. **A message typed mid-turn reaches the running turn or becomes the next one, never both and never neither.**
    ``MessageBus.send`` and ``close`` are both synchronous and asyncio is single-threaded, so the serve loop cannot
@@ -305,8 +306,9 @@ Every rule here was learned from a bug. Read them before changing anything in th
     ``test_a_spawning_turn_records_its_index_for_its_background_workers``,
     ``test_a_settings_save_does_not_wait_for_a_background_worker``.)
 
-14. **A worker's outcome reaches a running turn or becomes a turn of its own, never both, never neither, never as
-    the user's words, and never as the request a reviewer judges against.** It travels as a ``BACKGROUND`` message,
+14. **A worker's outcome, or a wake-up that is due, reaches a running turn or becomes a turn of its own, never both,
+    never neither, never as the user's words, and never as the request a reviewer judges against.** A wake-up due
+    while neither may start stays pending instead of being owed (``core/wakeups.py``). An outcome travels as a ``BACKGROUND`` message,
     which ``close`` hands back undrained like a user's (invariant 9), not reported like an agent's (invariant 10):
     it is work someone asked for, and a sentence would lose it. A workflow turn's bus refuses one, since a planner's
     rolled-back draft would drain it and keep nothing to owe; it is owed instead, since a turn of its own would take

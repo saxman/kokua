@@ -74,6 +74,7 @@ from kokua.core.settings_runtime import SettingsApplier
 from kokua.core.turn_gate import TurnGate
 from kokua.core.turns import TurnRunner
 from kokua.core.turn_registry import TurnInfo, TurnTracker
+from kokua.core.wakeups import WakeUps
 from kokua.registry.context import LiveState
 from kokua.scheduling import FiringResult, RunOutcome
 
@@ -286,6 +287,12 @@ class Assistant:
             merge_record=self._book.merge_worker_record,
             owe=self._book.owe_background,
         )
+        self._wake_ups = WakeUps(
+            self._book,
+            scheduler,
+            deliver=self._deliver_background,
+            held=lambda: self._closing or self._lifecycle.pending is not None,
+        )
         # Conversations a delete is under way on, so a result owed there starts no turn (`_deliver_background`).
         self._deleting: set[str] = set()
         self._lifecycle = LifecycleRunner(
@@ -437,6 +444,7 @@ class Assistant:
         state.request_lifecycle = assistant.request_lifecycle
         state.lifecycle_pending = lambda: assistant._lifecycle.pending is not None
         state.background = assistant._background
+        state.wake_ups = assistant._wake_ups
         assistant._state = state
         assistant._tasks = state.tasks
         assistant._turns.state = state
@@ -529,6 +537,7 @@ class Assistant:
                 logger.warning("Could not raise a startup notice: %s", notice, exc_info=True)
 
         state.tasks.arm_all()
+        self._wake_ups.restore()
         await self._lifecycle.deliver_note(active_id=self._active_id)
 
     @property
@@ -695,7 +704,9 @@ class Assistant:
         self._lifecycle.refuse_while_pending()
         if self._busy(conversation_id):
             raise TurnInFlight(f"Conversation {conversation_id} has a turn in flight.")
-        return await self._book.truncate(conversation_id, message_index, turn_running=self._busy)
+        removed = await self._book.truncate(conversation_id, message_index, turn_running=self._busy)
+        self._wake_ups.cancel_all(conversation_id)  # a cut turn may have set one, and a retry of it sets another
+        return removed
 
     def _busy(self, conversation_id: str) -> bool:
         """Whether a turn or a background worker is in flight on ``conversation_id``."""
@@ -974,7 +985,8 @@ class Assistant:
             info.handle.cancel()
 
     def _cancel_every_turn(self, conversation_id: str) -> None:
-        """Cancel a conversation's turns, displaced ones included, and its workers, which deliver nothing; no await."""
+        """Cancel a deleted conversation's turns, displaced ones included, its workers, and its wake-ups; no await."""
+        self._wake_ups.cancel_all(conversation_id)
         for handle in self._tracker.live_on(conversation_id):
             handle.cancel()
         self._background.cancel_conversation(conversation_id)
@@ -1169,6 +1181,10 @@ class Assistant:
                         self._stop_waited_turns()
                     else:
                         self._stop_active_turn()
+                        # Or the next check would start what was just stopped.
+                        cancelled = self._wake_ups.cancel_all(self._active_id)
+                        if cancelled:
+                            await self._ui.send(f"Cancelled {cancelled} pending wake-up{'s' * (cancelled > 1)}.")
                     continue
                 # /diag never touches the turn gate, so it still answers when a hung turn holds it.
                 if text == "/diag":
@@ -1217,6 +1233,7 @@ class Assistant:
                             "your config.toml."
                         )
                         continue
+                self._wake_ups.user_typed(self._active_id)
                 # Attached documents join the text after a workflow has taken its command word off it, so a
                 # workflow turn and a plain one see the same words, as does the turn's review context.
                 documents = (msg.metadata or {}).get("documents")
