@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 
 import pytest
 
@@ -754,8 +755,6 @@ async def test_an_assistant_holds_no_gate_when_the_feature_is_off(tmp_path):
 
 
 # --- Resolving one approval policy per agent -------------------------------------------------------
-
-import dataclasses  # noqa: E402
 
 from kokua.core.approval import DEFAULT_POLICY, resolve_approval_policies  # noqa: E402
 
@@ -2537,6 +2536,18 @@ async def test_unattended_reach_reports_composed_sub_agents_only_when_capabiliti
     finally:
         with_capabilities._state.close()
         without._state.close()
+
+
+async def test_unattended_reach_reports_each_agents_own_step_limit(tmp_path):
+    agents = delegating_agents()
+    agents["assistant"] = dataclasses.replace(agents["assistant"], max_iterations=25)
+    assistant = await _started(_config(tmp_path, agents=agents, max_iterations=7))
+    try:
+        entry, *workers = assistant.unattended_reach().agents
+        assert entry.max_iterations == 25
+        assert workers and all(worker.max_iterations == 7 for worker in workers)
+    finally:
+        assistant._state.close()
 
 
 async def test_unattended_reach_refuses_before_policies_resolve(tmp_path):

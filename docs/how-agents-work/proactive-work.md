@@ -179,6 +179,10 @@ which also stops it asking in chat, or have the task report what it would have d
 [text written by strangers](looking-things-up.md) at a time when you are not there to notice an odd call. Keep a
 task's job narrow, and gate what you would not want done unseen.
 
+**A long run can end before it saves.** A run gets the agent's usual number of steps (`max_iterations`) and is not told
+the number. At the limit its tools are turned off and it can only write a final answer. For a task with many steps, put
+the limit in the prompt (`get_scheduled_task` shows it) and have the run save its output before any optional work.
+
 **Kokua has to be running.** A task due while the process is stopped does not run late. A recurring one waits for its
 next time, and a one-off whose time has passed is retired.
 

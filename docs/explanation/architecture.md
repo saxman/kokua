@@ -2343,15 +2343,18 @@ task's table does not change when a run starts or stops, and a `tasks` frame is 
 something the page asked for.
 
 **What a firing sees, and what it can look up.** A firing sends the task's prompt exactly as stored, and
-nothing else: the model is not told it is unattended, which task it is, or when it last ran. Two things go
-wrong when a prompt is written as if it were a chat message. A run that ends on a clarifying question or
-an offer ("want me to also check X?") produces nothing, because nobody is there to answer. And a fixed
-window ("the last 24 hours") repeats or misses items whenever a run is late, failed, or skipped. Both are
-addressed where the prompt is written: `schedule_task`'s docstring tells the scheduling agent to make the
-prompt the run's complete brief, saying that nobody will answer and, for a differential task, to call
-`get_task_runs` for its window. Kokua adds no preamble of its own, because one the scheduling agent cannot
-see is one it writes against, repeating or contradicting it. So what the scheduling agent writes, what the
-user reads in `config.toml`, and what the run receives are the same text.
+nothing else: the model is not told it is unattended, which task it is, when it last ran, or how many
+steps it gets. Three things go wrong when a prompt is written as if it were a chat message. A run that
+ends on a clarifying question or an offer ("want me to also check X?") produces nothing, because nobody
+is there to answer. And a fixed window ("the last 24 hours") repeats or misses items whenever a run is
+late, failed, or skipped. And a long run that reaches `max_iterations` has its tools turned off for one
+last answer, so a file it meant to save at the end is never written. All three are addressed where the
+prompt is written: `schedule_task`'s docstring tells the scheduling agent to make the prompt the run's
+complete brief, saying that nobody will answer, for a long task giving the step limit
+`get_scheduled_task` reports and saving output before optional work, and for a differential task calling
+`get_task_runs` for its window. Kokua adds no preamble of its own, because one the scheduling agent
+cannot see is one it writes against, repeating or contradicting it. So what the scheduling agent writes,
+what the user reads in `config.toml`, and what the run receives are the same text.
 
 `get_task_runs` is how a differential run finds its window: the start time of the last run that ended the
 way it needs. It is read-only and named in no shipped `confirm` or `review` list, which

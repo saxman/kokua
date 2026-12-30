@@ -132,6 +132,7 @@ class AgentReach:
     deferred: tuple[str, ...]
     denied: tuple[str, ...]
     delegates: tuple[str, ...]
+    max_iterations: int
     # The entry agent is a SkillAgent, so every skill its catalogue holds is in reach from the first turn
     # whatever `resident` says; empty for a worker, whose skills arrive as ordinary toolsets.
     skills: tuple[str, ...] = ()
@@ -186,6 +187,7 @@ def unattended_reach(
             deferred=tuple(deferred),
             denied=denied(policies.for_agent(name)),
             delegates=tuple(config.agents[name].delegates_to),
+            max_iterations=config.max_iterations_for(name),
             skills=held_skills,
         )
 

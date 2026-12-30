@@ -1432,8 +1432,8 @@ toolsets, its skills, its delegates, and, if it holds `capabilities`, any sub-ag
 installed toolsets). Its turn is unattended, so every call the calling agent's approval policy gates (a
 `confirm` or `review` entry, in `[assistant.tools]` or the agent's own tools table) is denied rather than
 prompted, in the entry agent and in any worker it delegates to or composes. Give a task
-work its agent can finish unattended. The assistant's `get_scheduled_task` reports what a task can reach,
-read from the configuration as it stands, so ask it.
+work its agent can finish unattended. The assistant's `get_scheduled_task` reports what a task can reach
+and its step limit (`max_iterations`), read from the configuration as it stands, so ask it.
 
 ```toml
 [scheduling.task.morning-brief]

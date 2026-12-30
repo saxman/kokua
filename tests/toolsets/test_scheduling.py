@@ -404,9 +404,10 @@ def _reach(composable=None, composed_denied=None, skills=()):
                 deferred=("documents",),
                 denied=("config.update_config", "lifecycle"),
                 delegates=("researcher",),
+                max_iterations=25,
                 skills=skills,
             ),
-            AgentReach(name="researcher", resident=("web",), deferred=(), denied=(), delegates=()),
+            AgentReach(name="researcher", resident=("web",), deferred=(), denied=(), delegates=(), max_iterations=10),
         ),
         composable=composable,
         composed_denied=composed_denied,
@@ -432,6 +433,16 @@ async def test_get_scheduled_task_reports_what_an_unattended_run_reaches(tmp_pat
     assert "researcher holds: web" in out
     assert "researcher loads on demand" not in out
     assert "researcher delegates to" not in out
+
+
+async def test_get_scheduled_task_reports_each_agents_step_limit(tmp_path):
+    tasks, tools = _make_with_reach(tmp_path, _reach())
+    await tools["schedule_task"]("ping", "interval", interval_seconds=60, name="t")
+
+    out = await tools["get_scheduled_task"]("t")
+
+    assert "assistant step limit: 25 model calls" in out
+    assert "researcher step limit: 10 model calls" in out
 
 
 async def test_get_scheduled_task_says_nothing_is_denied_rather_than_leaving_it_blank(tmp_path):
@@ -561,6 +572,7 @@ def test_schedule_task_tells_the_writer_what_a_run_does_not_know(tmp_path):
     assert "all the run sees" in doc
     assert "question or an offer" in doc
     assert "get_task_runs" in doc and "the last 24 hours" in doc
+    assert "steps are limited" in doc and "save its output" in doc
     assert "as ``schedule_task`` describes" in tools["update_scheduled_task"].__doc__
 
 

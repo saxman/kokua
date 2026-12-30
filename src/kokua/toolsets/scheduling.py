@@ -177,6 +177,7 @@ def _reach_lines(reach: UnattendedReach) -> list[str]:
         f"runs as: {entry}, unattended. A call that would ask the user first is denied; everything else below runs."
     ]
     for agent in reach.agents:
+        lines.append(f"{agent.name} step limit: {agent.max_iterations} model calls (tools called together share one)")
         lines.append(f"{agent.name} holds: {_names(agent.resident)}")
         if agent.skills:
             lines.append(f"{agent.name} skills: {_names(agent.skills)}")
@@ -250,12 +251,18 @@ def make_scheduling_tools(
 
         Write ``prompt`` as the run's complete brief, because it is all the run sees: it is not told that
         it is a scheduled task, which one, or when it last ran. Say that nobody will be there to answer,
-        so it should finish the task without ending on a question or an offer. For a task about what
-        changed ("anything new since last time"), tell it to call ``get_task_runs`` (in the "scheduling"
-        group, which the run may first need to load with ``load_tools``) and start its window at the
-        previous completed run's start, rather than a fixed window such as "the last 24 hours", which
-        repeats or misses items whenever a run is late, failed, or skipped. Check ``get_scheduled_task``
-        first if you are unsure the run can reach that tool.
+        so it should finish the task without ending on a question or an offer.
+
+        A run is also not told that its steps are limited. At the limit its tools are turned off and it
+        can only write a final answer, so anything not yet saved or sent is lost. For a task with many
+        steps, give the limit in the prompt (``get_scheduled_task`` shows the current one), and tell the
+        run to call independent tools together and to save its output before any optional work.
+
+        For a task about what changed ("anything new since last time"), tell it to call ``get_task_runs``
+        (in the "scheduling" group, which the run may first need to load with ``load_tools``) and start its
+        window at the previous completed run's start, rather than a fixed window such as
+        "the last 24 hours", which repeats or misses items whenever a run is late, failed, or skipped. Check
+        ``get_scheduled_task`` first if you are unsure the run can reach that tool.
 
         Args:
             prompt: The run's complete brief, written as described above.
@@ -320,7 +327,7 @@ def make_scheduling_tools(
 
         Read a task with this before editing it, so ``update_scheduled_task`` can revise the existing
         prompt rather than replace it with a guess. It also shows what an unattended run of the task can
-        reach, read from the live configuration.
+        reach and how many steps it gets, read from the live configuration.
         """
         try:
             record = tasks.get(name)

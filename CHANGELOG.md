@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Scheduled task prompts can now plan for the step limit.** A run is not told that `max_iterations` caps its steps, so a
+  long one could reach the cap before saving anything, and the assistant writing its prompt was not told either.
+  `get_scheduled_task` now shows the limit for each agent a run uses, and `schedule_task` tells the assistant to put it in
+  the prompt of a long task and to save output before optional work. Existing tasks keep their prompts, so ask the
+  assistant to revise any that run long
+  ([Proactive work](https://saxman.info/kokua/how-agents-work/proactive-work/#what-it-costs)).
 - **The assistant can open a conversation with a draft already in it.** Asked to move a draft into a conversation of its
   own, it could only open an empty one, and nothing told it so until you were there. `start_conversation` now takes a
   `message` that begins the new conversation, labeled "Sent by Kokua", and the assistant answers it there. Opened with
