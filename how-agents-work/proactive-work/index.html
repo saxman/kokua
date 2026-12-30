@@ -2065,7 +2065,8 @@ the model writes to itself:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>wake_me(minutes=10, note="Check the coding agent on issue 41. Log: /tmp/agent-41.log. Report the PR when it is done.")
 </span></code></pre></div>
 <p>The turn ends. Ten minutes later Kokua starts a new one in the same conversation with that note, shown as a
-<code>Wake-up</code> marker. If the agent is still working, the model sets another. You can keep talking in the meantime.</p>
+<code>Wake-up</code> marker. If the agent is still working, the model sets another. You can keep talking in the meantime; a
+wake-up that comes due during a turn waits for that turn to end.</p>
 <p>When the wait is for a scheduled task's run, there is nothing to guess. Asked to create a task, run it, and say how it went,
 the assistant calls <code>run_scheduled_task</code> with <code>wake_when_done</code>, and the conversation wakes with the run's result when it ends.</p>
 <ul>
