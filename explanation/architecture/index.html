@@ -3680,9 +3680,9 @@ forgets raises nothing anywhere: the script runs with the settings missing and r
 unconfigured, which is what <code>email-report</code> did on the entry agent until the second route was wired.
 <code>tests/core/test_build.py</code> pins it, because nothing else would notice.</p>
 <h4 id="the-shipped-entry-agents-inventory">The shipped entry agent's inventory<a class="headerlink" href="#the-shipped-entry-agents-inventory" title="Permanent link">&para;</a></h4>
-<p>All 63 tools the shipped <code>[agents.assistant]</code> table resolves to, and where each comes from. This is what
+<p>All 64 tools the shipped <code>[agents.assistant]</code> table resolves to, and where each comes from. This is what
 <code>config.example.toml</code> declares; a different <code>available</code> list produces a different set.
-Twenty-nine of the 63 come from AIMU, nearly half, and so are not greppable in this repository (more
+Thirty of the 64 come from AIMU, nearly half, and so are not greppable in this repository (more
 once skills are installed, since AIMU injects a tool per skill script on top of this set), which is why
 a naming convention alone is not enough and this table exists. The table declares a <code>resident</code> list too, so
 only part of the inventory is in the agent's tools from its first turn; the rest arrives when the model
@@ -3764,7 +3764,7 @@ loads it:</p>
 <td>deferred</td>
 </tr>
 <tr>
-<td><code>save_document</code>, <code>read_document</code>, <code>edit_document</code>, <code>list_documents</code>, <code>search_documents</code></td>
+<td><code>save_document</code>, <code>read_document</code>, <code>edit_document</code>, <code>delete_document</code>, <code>list_documents</code>, <code>search_documents</code></td>
 <td>AIMU <code>make_collection_tools</code>, over every collection's store (<code>LiveState.document_stores</code>)</td>
 <td><code>documents</code></td>
 <td>deferred</td>
@@ -3810,8 +3810,8 @@ loads it:</p>
 <p><code>planning</code> is resident too and contributes no tools, only its <code>/plan</code> workflow and its guidance. Holding
 anything deferred adds AIMU's <code>available_tools</code> and <code>load_tools</code>, which no toolset provides (a gate names
 them <code>core.available_tools</code> and <code>core.load_tools</code>). So the agent starts each conversation with twenty-four
-of the 63 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
-21,091 bytes, against 57,016 bytes once every deferred toolset is loaded: 63.0% smaller, on every round of
+of the 64 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
+21,043 bytes, against 59,447 bytes once every deferred toolset is loaded: 64.6% smaller, on every round of
 every turn that loads nothing. It declares no <code>delegates_to</code>, so it holds no <code>spawn_subagent</code>; an agent
 that does gets one, built by AIMU's <code>make_async_subagent_tool</code> and gated as <code>core.spawn_subagent</code>.</p>
 <p>Two conventions keep this accurate. Every Kokua-side agent tool lives under <code>toolsets/</code> and nowhere else,
@@ -5310,7 +5310,7 @@ lands on the same DOM. This is the one render the page still defers to a termina
 assistant's own reply renders as it streams (see <a href="#streaming-the-answer">Streaming the answer</a>), and a
 card would need the same treatment per answer block to match.</p>
 <h2 id="which-aimu-kokua-needs">Which AIMU Kokua needs<a class="headerlink" href="#which-aimu-kokua-needs" title="Permanent link">&para;</a></h2>
-<p>The floor is now <strong><code>aimu&gt;=0.50.0</code></strong>, for <code>AsyncModelClient.model_keep_alive_seconds</code>. The <code>memory</code> toolset is made of
+<p>The floor is now <strong><code>aimu&gt;=0.51.0</code></strong>, for <code>DocumentStore.trash</code>. The <code>memory</code> toolset is made of
 <code>make_topic_memory_tools</code> (0.49.0). Workers are built through <code>make_async_subagent_tool</code>'s <code>build_agent</code> (0.47.0): AIMU makes the client from the spec's <code>model</code> and <code>generate_kwargs</code> and hands it to
 <code>build_worker</code>, which assembles the agent, so a worker's gate, inbox, tool groups, round cap, and compaction are not
 spec keys (builder mode refuses them).</p>
@@ -5318,8 +5318,8 @@ spec keys (builder mode refuses them).</p>
 sibling <code>../aimu</code> as an editable path source, which uv does not check against the specifier, so <code>kokua.aimu_compat</code>
 checks at startup and prints the fix. It makes two checks: the version floor, for capabilities that are not
 importable symbols (a changed default, a bug fix), and one capability probe, for a checkout whose version string
-reads new enough while its code does not. The probe is <code>AsyncModelClient.model_keep_alive_seconds</code>,
-which <code>core/keep_alive.py</code> sets; on an older AIMU, <code>[assistant].model_keep_alive_seconds</code> would do nothing without
+reads new enough while its code does not. The probe is <code>DocumentStore.trash</code>,
+which AIMU's <code>delete_document</code> tool calls; on an older AIMU the <code>documents</code> toolset would lack that tool without
 saying so. The rules for choosing a probe are in <code>aimu_compat</code>'s docstring, what a probe cannot
 see is pinned by behavior in <code>tests/test_aimu_compat.py</code>, and each release's reason for moving the floor is in
 <code>CHANGELOG.md</code>.</p>

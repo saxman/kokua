@@ -2406,7 +2406,7 @@ default for the approval half. The whole reference is
 <a href="../../reference/configuration/#agentsnametools"><code>[agents.&lt;name&gt;.tools]</code></a>; this page is the argument.</p>
 <div class="language-toml highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="k">[assistant.tools]</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="n">confirm</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"skills.add_skill_script"</span><span class="p">,</span><span class="w"> </span><span class="s2">"mcp.add_mcp_server"</span><span class="p">,</span><span class="w"> </span><span class="s2">"config.update_config"</span><span class="p">,</span>
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">           </span><span class="s2">"documents.save_document"</span><span class="p">,</span><span class="w"> </span><span class="s2">"documents.edit_document"</span><span class="p">]</span><span class="w">                     </span><span class="c1"># asks you</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">           </span><span class="s2">"documents.save_document"</span><span class="p">,</span><span class="w"> </span><span class="s2">"documents.edit_document"</span><span class="p">,</span><span class="w"> </span><span class="s2">"documents.delete_document"</span><span class="p">]</span><span class="w">   </span><span class="c1"># asks you</span>
 </span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="n">review</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"compute.run_command"</span><span class="p">,</span><span class="w"> </span><span class="s2">"compute.execute_python"</span><span class="p">,</span><span class="w"> </span><span class="s2">"fs_write"</span><span class="p">]</span><span class="w">              </span><span class="c1"># asks a reviewer, then you</span>
 </span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>
 </span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="k">[agents.researcher.tools]</span>
@@ -2614,9 +2614,9 @@ when it is.</p>
 <p>The shipped entry agent keeps <code>memory</code>, <code>profile</code>, <code>config</code>, <code>conversations</code>, <code>planning</code>, <code>time</code>, and <code>web</code>
 resident, the toolsets it reaches for on most turns, and loads <code>documents</code>, <code>skills</code>, <code>mcp</code>,
 <code>scheduling</code>, <code>capabilities</code>, <code>benchmark</code>, <code>messaging</code>, <code>lifecycle</code>, <code>fs</code>, <code>fs_write</code>, and <code>compute</code> on
-demand. Measured as the JSON of every tool spec the model is sent, its tool block is 21,091 bytes for
-twenty-six tools (twenty-four resident, plus the two loaders), against 57,016 bytes with everything loaded:
-63.0% smaller, on every round of every turn that loads nothing. The approval gate covers the same tools whether they are
+demand. Measured as the JSON of every tool spec the model is sent, its tool block is 21,043 bytes for
+twenty-six tools (twenty-four resident, plus the two loaders), against 59,447 bytes with everything loaded:
+64.6% smaller, on every round of every turn that loads nothing. The approval gate covers the same tools whether they are
 resident or deferred. What it costs is a round: a turn that needs a deferred toolset spends one model
 call on <code>load_tools</code> before it can use it. Each model call in the web UI still shows its <code>N tools</code>
 count, which is residency as the model experienced it.</p>

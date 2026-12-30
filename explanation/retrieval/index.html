@@ -1716,6 +1716,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-delete-can-be-undone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A delete can be undone
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#privacy" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2028,6 +2039,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-delete-can-be-undone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A delete can be undone
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#privacy" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2142,9 +2164,9 @@ counts do not update as the assistant saves documents; the section's refresh but
 naming both. Its files are the outer collection's files too, and the outer one can write them, so
 <code>writable = false</code> there would protect nothing while reading as though it did. A writable folder inside a
 read-only one, or a read-only one inside another read-only one, says what it does.</p>
-<p>The model reaches every collection it holds through five tools AIMU's <code>make_collection_tools</code> builds:
+<p>The model reaches every collection it holds through six tools AIMU's <code>make_collection_tools</code> builds:
 <code>list_documents</code>, <code>read_document</code>, <code>search_documents</code>, and, only when it may write somewhere,
-<code>save_document</code> and <code>edit_document</code>. A search covers every held collection at once, and each result
+<code>save_document</code>, <code>edit_document</code>, and <code>delete_document</code>. A search covers every held collection at once, and each result
 names where it came from:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>[work] /papers/sampling-review.pdf (page 3)
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>Temperature sampling rescales the logits before ...
@@ -2337,7 +2359,7 @@ for reasons worth knowing for a toolset of your own:</p>
 <li><strong>First-wins deduplication.</strong> <code>build_tools</code> keeps the first tool of a name among toolsets built
   together. Two toolsets each providing <code>search_documents</code> would silently lose the second one's, so a
   collection per toolset with shared tool names cannot work, and distinct names are the next problem.</li>
-<li><strong>Context size.</strong> About five tool schemas per collection, sent on every request, against a local
+<li><strong>Context size.</strong> About six tool schemas per collection, sent on every request, against a local
   model's window that long conversations already fill. And a search across three vaults would become
   three calls merged by the model instead of one ranking fused by code built to do it.</li>
 <li><strong>One approval vocabulary.</strong> However an agent was granted its collections, its tools were built by one
@@ -2352,7 +2374,7 @@ silently made more resident than it said. <code>kokua --list-toolsets</code> and
 parts beneath it, <code>kokua agents</code> shows the parts an agent was granted, and a part name shares the namespace every toolset name lives in, so a collection, a skill,
 and an MCP server can never take one name.</p>
 <h2 id="writes-ask-first">Writes ask first<a class="headerlink" href="#writes-ask-first" title="Permanent link">&para;</a></h2>
-<p>The shipped <code>config.example.toml</code> puts <code>documents.save_document</code> and <code>documents.edit_document</code> in
+<p>The shipped <code>config.example.toml</code> puts <code>documents.save_document</code>, <code>documents.edit_document</code>, and <code>documents.delete_document</code> in
 <code>[assistant.tools].confirm</code>, and so does the code default a config without that table gets, so every
 document write asks you, in Kokua's own folder as much as in a
 vault. That is coarser than it might be, and on purpose for now: the gate decides by tool name, so it
@@ -2360,11 +2382,21 @@ cannot tell a write to <code>kokua</code> from one to your personal vault, and t
 "ask". Loosen it in your own config if Kokua's folder is the only one you mark writable. A
 <code>config.toml</code> whose <code>[assistant.tools]</code> table predates these entries has neither, so startup raises a
 notice when an agent can reach a <code>writable = true</code> collection and its policy names neither writer, with
-the two lines to add (<code>ungated_document_writes</code> in <code>core/approval.py</code>). It is a notice and not an error,
+the two lines to add (<code>ungated_document_writes</code> in <code>core/approval.py</code>). <code>delete_document</code> is newer than the other
+two, so a policy that names them and not it gets a notice of its own (<code>ungated_document_deletes</code>). It is a notice and not an error,
 because leaving a tool ungated is a choice a policy may make; what the notice catches is the choice
 nobody made. A scheduled task
 that tries to write a document is refused, and told that nobody is there to approve it, so it reports what
 it would have written instead.</p>
+<h2 id="a-delete-can-be-undone">A delete can be undone<a class="headerlink" href="#a-delete-can-be-undone" title="Permanent link">&para;</a></h2>
+<p><code>delete_document</code> moves the file to a <code>.trash</code> folder inside its collection, keeping its path, and numbers it if an
+earlier one has the name. The document leaves listings and search at once, because collections skip folders whose name
+starts with a dot. To get it back, move the file out of <code>.trash</code>. Nothing empties that folder, so do that yourself
+when you want the space or want a document gone; a GitHub backup copies the one in Kokua's own folder along with the
+rest.</p>
+<p>The tool exists because an assistant without it used the shell. An <code>rm</code> cannot be undone, and its approval prompt shows
+a command where this one shows a collection and a path. The tool does not stop <code>run_command</code> from deleting files: the
+approval gate on <code>run_command</code> is still what holds that back.</p>
 <h2 id="privacy">Privacy<a class="headerlink" href="#privacy" title="Permanent link">&para;</a></h2>
 <p>Everything above runs on your machine by default: the index is local files, and the default embedding
 model runs locally once downloaded. But retrieval exists to put your documents in front of a model, so

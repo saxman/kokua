@@ -2591,6 +2591,16 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 <h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>The assistant can delete a document without the shell.</strong> The <code>documents</code> toolset could save and edit but not delete, so
+  asked to remove a document the assistant ran <code>rm</code>, which cannot be undone. The new <code>delete_document</code> tool moves the
+  file to a <code>.trash</code> folder inside its collection, where it is no longer listed or searched and you can move it back.
+  Nothing empties that folder. It works only in writable collections, and the shipped config asks you first. <strong>If your
+  <code>config.toml</code> has its own <code>confirm</code> list, add <code>"documents.delete_document"</code> to it</strong>, or deletes will not ask; startup
+  and <code>kokua config check</code> tell you when it is missing
+  (<a href="https://saxman.info/kokua/explanation/retrieval/#a-delete-can-be-undone">Retrieval</a>, #83).</li>
+<li><strong>Requires <a href="https://github.com/saxman/aimu">AIMU</a> 0.51.0 or newer.</strong> Today the floor is <strong>0.51.0</strong>, for
+  <code>DocumentStore.trash</code>, which the startup check also looks for, since an older AIMU would leave out <code>delete_document</code>
+  without saying so.</li>
 <li><strong>Deleting a task in the sidebar now asks what to do with its conversations.</strong> They used to move to the main
   conversation list without a word, which for a frequent task could bury your own chats. The dialog offers to delete the
   task and its conversations, delete the task and keep them, or cancel. Conversations you keep no longer belong to the
@@ -2720,7 +2730,7 @@ which rebuilds each document collection's search index the first time it is open
 <li><strong>Startup and <code>kokua config check</code> say when your profile is not in context.</strong> An agent that lists <code>profile</code> in
   <code>available</code> but not in its <code>resident</code> list sees the profile only after loading the toolset, though the
   toolset's description promises it is always there. This does not change the check's exit code.</li>
-<li><strong>Requires <a href="https://github.com/saxman/aimu">AIMU</a> 0.50.0 or newer.</strong> Today the floor is <strong>0.50.0</strong>, for
+<li><strong>Requires <a href="https://github.com/saxman/aimu">AIMU</a> 0.50.0.</strong> The floor became <strong>0.50.0</strong>, for
   <code>AsyncModelClient.model_keep_alive_seconds</code>, which the startup check also looks for, since an older AIMU would ignore
   the keep-alive setting without saying so. Topic memory needs 0.49.0. AIMU 0.50.0 rebuilds each document collection's
   search index the first time it is opened, because searches now read headings too.</li>

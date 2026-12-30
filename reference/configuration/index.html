@@ -3994,11 +3994,12 @@ worker (see <a href="#capabilities"><code>[capabilities]</code></a>) always uses
 </span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="w">    </span><span class="s2">"memory.edit_topic"</span><span class="p">,</span>
 </span><span id="__span-9-8"><a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="w">    </span><span class="s2">"documents.save_document"</span><span class="p">,</span>
 </span><span id="__span-9-9"><a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a><span class="w">    </span><span class="s2">"documents.edit_document"</span><span class="p">,</span>
-</span><span id="__span-9-10"><a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="w">    </span><span class="s2">"documents.add_document_collection"</span><span class="p">,</span>
-</span><span id="__span-9-11"><a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a><span class="w">    </span><span class="s2">"fs"</span><span class="p">,</span>
-</span><span id="__span-9-12"><a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a><span class="w">    </span><span class="s2">"lifecycle"</span><span class="p">,</span>
-</span><span id="__span-9-13"><a id="__codelineno-9-13" name="__codelineno-9-13" href="#__codelineno-9-13"></a><span class="p">]</span>
-</span><span id="__span-9-14"><a id="__codelineno-9-14" name="__codelineno-9-14" href="#__codelineno-9-14"></a><span class="n">review</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"compute.run_command"</span><span class="p">,</span><span class="w"> </span><span class="s2">"compute.execute_python"</span><span class="p">,</span><span class="w"> </span><span class="s2">"fs_write"</span><span class="p">]</span>
+</span><span id="__span-9-10"><a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="w">    </span><span class="s2">"documents.delete_document"</span><span class="p">,</span>
+</span><span id="__span-9-11"><a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a><span class="w">    </span><span class="s2">"documents.add_document_collection"</span><span class="p">,</span>
+</span><span id="__span-9-12"><a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a><span class="w">    </span><span class="s2">"fs"</span><span class="p">,</span>
+</span><span id="__span-9-13"><a id="__codelineno-9-13" name="__codelineno-9-13" href="#__codelineno-9-13"></a><span class="w">    </span><span class="s2">"lifecycle"</span><span class="p">,</span>
+</span><span id="__span-9-14"><a id="__codelineno-9-14" name="__codelineno-9-14" href="#__codelineno-9-14"></a><span class="p">]</span>
+</span><span id="__span-9-15"><a id="__codelineno-9-15" name="__codelineno-9-15" href="#__codelineno-9-15"></a><span class="n">review</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"compute.run_command"</span><span class="p">,</span><span class="w"> </span><span class="s2">"compute.execute_python"</span><span class="p">,</span><span class="w"> </span><span class="s2">"fs_write"</span><span class="p">]</span>
 </span></code></pre></div>
 <table>
 <thead>
@@ -4056,8 +4057,9 @@ its conversation, where they are asked as usual.
 <code>--confirm-tools</code> overrides this key for one run.</p>
 <p>The shipped entries each reach past the model: <code>config.update_config</code> rewrites this file (except the
 locked keys it can never change, and this table is one of them by default), <code>skills.add_skill_script</code>
-and <code>mcp.add_mcp_server</code> each install something that will run later, and <code>documents.save_document</code> and
-<code>documents.edit_document</code> change a file in a folder that may be your own vault,
+and <code>mcp.add_mcp_server</code> each install something that will run later, and <code>documents.save_document</code>,
+<code>documents.edit_document</code>, and <code>documents.delete_document</code> change a file in a folder that may be your own vault
+(a delete moves it to that folder's <code>.trash</code>),
 <code>documents.add_document_collection</code> makes a folder readable, and
 <code>profile.update_profile</code> writes text into the system message of every later turn, so a poisoned page the
 assistant read could otherwise plant instructions that outlive the conversation. <code>memory.edit_topic</code>
@@ -5407,7 +5409,7 @@ toolset to search, read, and, where you allow it, write. An array of tables: one
 <tr>
 <td><code>writable</code></td>
 <td>no</td>
-<td><code>true</code> to allow <code>save_document</code> and <code>edit_document</code> here. Default <code>false</code></td>
+<td><code>true</code> to allow <code>save_document</code>, <code>edit_document</code>, and <code>delete_document</code> here. Default <code>false</code></td>
 </tr>
 <tr>
 <td><code>description</code></td>
