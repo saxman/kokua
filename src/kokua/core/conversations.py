@@ -865,6 +865,34 @@ class ConversationBook:
         self._store.save(session)
         return [BackgroundOutcome.from_record(conversation_id, entry, entry["body"]) for entry in owed]
 
+    def wake_ups(self, conversation_id: str) -> dict:
+        """A conversation's wake-ups as ``{"used": int, "pending": [record, ...]}``, a copy the caller may change.
+
+        ``core/wakeups.py`` owns what the records mean. Not in ``TURN_KEYED_METADATA``, so a branch or a duplicate
+        starts with none: a copy would run the same check in a conversation that never asked for it.
+        """
+        stored = self._store.get(conversation_id).metadata.get("wake_ups") if self.exists(conversation_id) else None
+        if (
+            not isinstance(stored, dict)
+            or not isinstance(stored.get("used"), int)
+            or not isinstance(stored.get("pending"), list)
+        ):
+            return {"used": 0, "pending": []}
+        return copy.deepcopy(stored)
+
+    def save_wake_ups(self, conversation_id: str, state: dict) -> None:
+        """Store what :meth:`wake_ups` returned, changed. Checked against :meth:`exists` as :meth:`owe_background` is."""
+        if not self.exists(conversation_id):
+            return
+        session = self._store.get(conversation_id)
+        session.metadata["wake_ups"] = state
+        self._store.save(session)
+
+    def conversations_with_wake_ups(self) -> list[str]:
+        """Every conversation with a wake-up pending, from the summaries, so no message is parsed."""
+        keys = [summary.key for summary in self.summaries() if summary.metadata.get("wake_ups")]
+        return [key for key in keys if self.wake_ups(key)["pending"]]
+
     def record_lifecycle(self, conversation_id: str, text: str) -> None:
         """Persist the outcome of a reload or restart in the conversation that asked, display-only.
 

@@ -2576,3 +2576,17 @@ async def test_retry_turn_resends_the_stored_composed_text_without_its_file(tmp_
 
     [(_, msg, _, _)] = submitted
     assert msg.text == composed
+
+
+async def test_a_branch_and_a_duplicate_inherit_no_wake_ups(tmp_path):
+    """They would run the same check twice, once in a conversation that never asked for it."""
+    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=MockAsyncModelClient(["ok"]))
+    original = assistant._active_id
+    await assistant._handle(ChannelMessage(text="hello", channel="fake"), conversation_id=original)
+    assistant._book.save_wake_ups(original, {"used": 1, "pending": [{"handle": "wake-1"}]})
+    index = next(i for i, m in enumerate(assistant._store.get(original).messages) if m["role"] == "user")
+
+    copies = [assistant._book.duplicate(original), assistant._book.branch(original, index)]
+
+    assert [assistant._book.wake_ups(copy) for copy in copies] == [{"used": 0, "pending": []}] * 2
+    assert assistant._book.conversations_with_wake_ups() == [original]
