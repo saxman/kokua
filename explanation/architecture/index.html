@@ -4207,10 +4207,10 @@ not a <code>RuntimeSetting</code>: a hot setting is one the change reaches in th
 It is an ordinary cold key, so <code>update_config</code> writes it and reports that a restart is needed.</p>
 <p>Both front ends name it, since a running session otherwise has no surface that does. <code>/diag</code> reports the
 entry agent's model plus every override as a line of prose, and the web page shows the entry agent's in
-its header with the whole record in the label's tooltip. Neither works the answer out for itself:
+its header with every model in the label's tooltip. Neither works the answer out for itself:
 <code>build.model_record</code> is the one answer to "which models is this session running", returning the entry
 agent's name, its resolved label (<code>build.model_label</code>, which renders <code>model_for</code>'s string, and is also
-what the stored record uses), and each agent whose own table declares one. It returns a record
+what the stored record uses), its configured reasoning effort, and each agent whose own table declares a model. It returns a record
 because the two readers want different words for it, which is the same split the sidebar makes
 for a task's status.</p>
 <p>The page is told once per connection, by a <code>models</code> frame sent after <code>Assistant.start()</code> returns. It waits
@@ -4252,7 +4252,10 @@ level. What differs:</p>
    resolved value goes to <code>_record_provenance</code>, which is why that method now takes the effort as a required
    argument and no longer reads the config: with a per-turn request the two can disagree, and the
    record has to say what the turn did. A workflow turn resolves to the
-   config regardless, so a request that reaches one is neither applied nor recorded.</li>
+   config regardless, so a request that reaches one is neither applied nor recorded. The picker starts on
+   the configured effort, which the page learns from the <code>models</code> frame, and leaving it there sends no
+   request. With <code>true</code> or nothing declared there is no level to name, so it reads "Think: on" or
+   "Think: model default".</li>
 </ol>
 <p>One consequence: <code>false</code> also selects a model card's instruct-mode sampling profile where
 the card declares one (<code>select_profile</code> in AIMU). Only the Qwen 3.5/3.6/3.8 cards do today; every other

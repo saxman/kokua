@@ -2605,6 +2605,10 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 <li><strong>Switching into a conversation while its model is reasoning no longer splits the reasoning in two.</strong> The web page
   drew the reasoning so far as a finished block, so the rest arrived in a second block below it. It now continues the
   same block.</li>
+<li><strong>The web page's Think picker shows the effort your config sets.</strong> It read "Think: default", which did not say what a
+  message would run at. It now starts on the configured level, such as "Think: high", and the "default" entry is gone.
+  With <code>thinking = true</code> it reads "Think: on". With no <code>thinking</code> set, Kokua sends the provider nothing, so it reads
+  "Think: model default".</li>
 </ul>
 <h2 id="050-2026-12-29">0.5.0 (2026-12-29)<a class="headerlink" href="#050-2026-12-29" title="Permanent link">&para;</a></h2>
 <p>Memory you can open and edit: what the assistant remembers is now Markdown files, one per topic, and existing
