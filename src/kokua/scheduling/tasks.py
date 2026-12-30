@@ -14,10 +14,11 @@ displayed prose written to steer a model.
 
 from __future__ import annotations
 
+import asyncio
 import contextvars
 import functools
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Awaitable, Callable, Optional
@@ -27,6 +28,7 @@ from kokua.config.file import ConfigError
 
 from .history import (
     FiringResult,
+    RunOutcome,
     TaskRun,
     append_run,
     load_runs,
@@ -275,8 +277,9 @@ class TaskService:
         """
         contextvars.Context().run(self.scheduler.at, delay, job, name=name)
 
-    async def _fire(self, name: str, armed_schedule: dict, *, rearm: bool) -> None:
-        """Run a task's prompt through the proactive path, as a scheduled firing would.
+    async def _fire(self, name: str, armed_schedule: dict, *, rearm: bool) -> Optional[FiringResult]:
+        """Run a task's prompt through the proactive path, as a scheduled firing would. Returns how it ended, or
+        None when nothing ran (the task was cancelled first, or the config cannot be read).
 
         ``rearm=False`` is a manual "run it now": identical execution, but none of the schedule
         bookkeeping, so running a task by hand must not disturb when it next fires.
@@ -292,18 +295,38 @@ class TaskService:
             )
             if rearm:
                 self._arm({"name": name, "schedule": armed_schedule})
-            return
+            return None
         if record is None:  # cancelled between arming and firing
-            return
+            return None
         started_at = datetime.now().astimezone()
         try:
             result = await self.fire(
                 record["prompt"], task_name=name, task_id=name, max_conversations=self._retention(record)
             )
             self._record_run(name, started_at, result, manual=not rearm)
+            return result
         finally:
             if rearm:
                 self._rearm(name, armed_schedule)
+
+    async def _run_and_report(
+        self, name: str, schedule: dict, on_done: Optional[Callable[[FiringResult], None]]
+    ) -> None:
+        """A manual run, telling ``on_done`` how it ended. A cancellation tells it nothing: the process is closing,
+        and whoever waits across a restart keeps its own record of waiting."""
+        result = FiringResult(RunOutcome.FAILED, None, datetime.now().astimezone())
+        try:
+            fired = await self._fire(name, schedule, rearm=False)
+            result = fired or replace(result, outcome=RunOutcome.SKIPPED)
+        except asyncio.CancelledError:
+            on_done = None
+            raise
+        finally:
+            if on_done is not None:
+                try:
+                    on_done(result)
+                except Exception:
+                    logger.warning("Could not report the end of a run of scheduled task %r.", name, exc_info=True)
 
     def _record_run(self, name: str, started_at: datetime, result: FiringResult, *, manual: bool) -> None:
         """Append a finished run, unless the task was cancelled or renamed while it ran.
@@ -553,8 +576,10 @@ class TaskService:
         stopped, skipped_self = self.stop_run(name) if self.stop_run else (0, False)
         return StopResult(record, stopped, skipped_self)
 
-    def run_now(self, name: str) -> dict:
+    def run_now(self, name: str, on_done: Optional[Callable[[FiringResult], None]] = None) -> dict:
         """Enqueue a task to run immediately, without changing its schedule.
+
+        ``on_done`` is called once with how the run ended, ``SKIPPED`` if it never started.
 
         The firing is enqueued rather than awaited: ``fire`` re-acquires the assistant lock that the
         caller's own turn is holding, so running it inline here would deadlock. ``at(0)`` runs it once
@@ -565,5 +590,5 @@ class TaskService:
         record = self._require(name)
         if self.run_refused():
             raise RunRefused(name)
-        self._schedule(0, functools.partial(self._fire, name, record["schedule"], rearm=False), f"run-now:{name}")
+        self._schedule(0, functools.partial(self._run_and_report, name, record["schedule"], on_done), f"run-now:{name}")
         return record

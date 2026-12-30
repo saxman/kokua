@@ -1079,3 +1079,86 @@ async def test_a_job_armed_inside_a_turn_does_not_inherit_its_context(tmp_path):
         await asyncio.create_task(job(), context=scheduler.contexts[name])
 
     assert seen == [("armed", None, False), ("manual", None, False)]
+
+
+# -- telling a caller how a manual run ended ---------------------------------------------------------
+
+
+def _with_task(tmp_path, fire=_noop_fire, **kwargs):
+    scheduler, path, service = _make(tmp_path, fire, **kwargs)
+    service.create("say hi", DAILY_NINE, name="r")
+    return scheduler, path, service
+
+
+async def _run_job(scheduler):
+    await scheduler.jobs["run-now:r"][1]()
+
+
+async def test_a_manual_run_reports_how_it_ended(tmp_path):
+    ended = _done(RunOutcome.STOPPED, "c9")
+
+    async def fire(prompt, **kwargs):
+        return ended
+
+    scheduler, _, service = _with_task(tmp_path, fire)
+    seen = []
+    service.run_now("r", on_done=seen.append)
+    assert seen == []
+    await _run_job(scheduler)
+    assert seen == [ended]
+
+
+async def test_a_run_whose_task_was_cancelled_first_reports_skipped(tmp_path):
+    scheduler, _, service = _with_task(tmp_path)
+    seen = []
+    service.run_now("r", on_done=seen.append)
+    service.cancel("r")
+    await _run_job(scheduler)
+    assert [result.outcome for result in seen] == [RunOutcome.SKIPPED]
+
+
+async def test_a_run_that_cannot_read_the_config_reports_skipped(tmp_path):
+    scheduler, path, service = _with_task(tmp_path)
+    seen = []
+    service.run_now("r", on_done=seen.append)
+    path.write_text("[broken", encoding="utf-8")
+    await _run_job(scheduler)
+    assert [result.outcome for result in seen] == [RunOutcome.SKIPPED]
+
+
+async def test_a_run_that_raises_reports_failed_and_still_raises(tmp_path):
+    async def fire(prompt, **kwargs):
+        raise RuntimeError("boom")
+
+    scheduler, _, service = _with_task(tmp_path, fire)
+    seen = []
+    service.run_now("r", on_done=seen.append)
+    with pytest.raises(RuntimeError):
+        await _run_job(scheduler)
+    assert [result.outcome for result in seen] == [RunOutcome.FAILED]
+
+
+async def test_a_run_cancelled_at_shutdown_reports_nothing(tmp_path):
+    """The next start reports it, from the wake-up still stored: this process is closing its store."""
+
+    async def fire(prompt, **kwargs):
+        raise asyncio.CancelledError
+
+    scheduler, _, service = _with_task(tmp_path, fire)
+    seen = []
+    service.run_now("r", on_done=seen.append)
+    with pytest.raises(asyncio.CancelledError):
+        await _run_job(scheduler)
+    assert seen == []
+
+
+async def test_an_on_done_that_raises_does_not_fail_the_run(tmp_path, caplog):
+    def broken(result):
+        raise RuntimeError("listener")
+
+    history = tmp_path / "runs.json"
+    scheduler, _, service = _with_task(tmp_path, history_path=history)
+    service.run_now("r", on_done=broken)
+    await _run_job(scheduler)
+    assert len(load_runs(history, "r")) == 1
+    assert "listener" in caplog.text
