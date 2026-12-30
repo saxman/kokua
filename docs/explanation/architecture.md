@@ -2574,8 +2574,8 @@ card would need the same treatment per answer block to match.
 
 ## Which AIMU Kokua needs
 
-The floor is now **`aimu>=0.49.0`**, for `make_topic_memory_tools`, which the `memory` toolset is made
-of. Workers are built through `make_async_subagent_tool`'s `build_agent` (0.47.0): AIMU makes the client from the spec's `model` and `generate_kwargs` and hands it to
+The floor is now **`aimu>=0.50.0`**, for `AsyncModelClient.model_keep_alive_seconds`. The `memory` toolset is made of
+`make_topic_memory_tools` (0.49.0). Workers are built through `make_async_subagent_tool`'s `build_agent` (0.47.0): AIMU makes the client from the spec's `model` and `generate_kwargs` and hands it to
 `build_worker`, which assembles the agent, so a worker's gate, inbox, tool groups, round cap, and compaction are not
 spec keys (builder mode refuses them).
 
@@ -2585,7 +2585,7 @@ checks at startup and prints the fix. It makes two checks: the version floor, fo
 importable symbols (a changed default, a bug fix), and one capability probe, for a checkout whose version string
 reads new enough while its code does not. The probe is `AsyncModelClient.model_keep_alive_seconds`,
 which `core/keep_alive.py` sets; on an older AIMU, `[assistant].model_keep_alive_seconds` would do nothing without
-saying so. No AIMU release has it yet, so until 0.50.0 this needs AIMU's main branch. The rules for choosing a probe are in `aimu_compat`'s docstring, what a probe cannot
+saying so. The rules for choosing a probe are in `aimu_compat`'s docstring, what a probe cannot
 see is pinned by behavior in `tests/test_aimu_compat.py`, and each release's reason for moving the floor is in
 `CHANGELOG.md`.
 

@@ -1,6 +1,6 @@
 """Startup preflight: confirm the installed AIMU is new enough to run Kokua.
 
-The ``aimu>=0.49.0`` requirement in ``pyproject.toml`` constrains a normal install and nothing else: uv
+The ``aimu>=0.50.0`` requirement in ``pyproject.toml`` constrains a normal install and nothing else: uv
 installs a ``[tool.uv.sources]`` path source without checking it against the specifier, so in a
 development checkout the pin says nothing about the AIMU actually running. Left unchecked, an old sibling
 fails as an ``ImportError`` or ``TypeError`` deep inside the composition root, naming a symbol rather
@@ -49,12 +49,10 @@ import inspect
 from importlib.metadata import PackageNotFoundError, version
 from typing import Optional
 
-# The floor is 0.49.0, for `make_topic_memory_tools`, which the `memory` toolset is made of, and for `list_topics`
-# and `render_topic` beside it. An older AIMU raises `ImportError` when that toolset is loaded, which is loud,
-# so it does not take the probe (rule 1).
-MINIMUM_AIMU = (0, 49, 0)
+# The floor is 0.50.0, for `AsyncModelClient.model_keep_alive_seconds`.
+MINIMUM_AIMU = (0, 50, 0)
 
-# The probe is `AsyncModelClient.model_keep_alive_seconds`, which `core/keep_alive.py` sets. That module skips a client
+# The probe is that same property, which `core/keep_alive.py` sets. That module skips a client
 # without it, as other providers' clients are, so on an older AIMU the setting would do nothing and say nothing (rule 1).
 # It displaced `SemanticMemoryStore.close` (0.42.0), which the floor covers.
 _PROBE_MODULE = "aimu.aio"
@@ -64,7 +62,7 @@ _PROBE_PARAMETER: Optional[str] = None
 _PROBE_MEMBER: Optional[str] = None
 #: The first AIMU release that will carry the probed surface, when no published release does yet; None
 #: once one does. Set, it replaces the "install the floor from PyPI" remedy, which cannot work.
-_PROBE_UNRELEASED: Optional[str] = "0.50.0"
+_PROBE_UNRELEASED: Optional[str] = None
 
 
 class AimuVersionError(RuntimeError):

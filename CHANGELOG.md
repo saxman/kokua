@@ -6,7 +6,7 @@
   unload the model a minute later, overriding the server's `OLLAMA_KEEP_ALIVE`, so a local approval reviewer loaded
   again for almost every review. Kokua now leaves it to the server, and the new
   [`[assistant].model_keep_alive_seconds`](https://saxman.info/kokua/reference/configuration/#model_keep_alive_seconds)
-  sets it from here: `-1` keeps models loaded. Needs the AIMU release after 0.49.0.
+  sets it from here: `-1` keeps models loaded (#77).
 - **Kokua no longer waits for its MCP servers to start.** One slow server, or one waiting for you to sign in, used to
   hold up the page and the terminal prompt until it finished. Servers now connect in the background, and an agent loads
   one when it needs it. Startup gives up to five seconds to a server an agent lists as `resident`, or one the
@@ -80,8 +80,10 @@
 - **Startup and `kokua config check` say when your profile is not in context.** An agent that lists `profile` in
   `available` but not in its `resident` list sees the profile only after loading the toolset, though the
   toolset's description promises it is always there. This does not change the check's exit code.
-- **Requires [AIMU](https://github.com/saxman/aimu) 0.49.0 or newer.** Today the floor is **0.49.0**, for
-  `make_topic_memory_tools`. An older AIMU fails at import, so the preflight's probe stays on `SemanticMemoryStore.close`.
+- **Requires [AIMU](https://github.com/saxman/aimu) 0.50.0 or newer.** Today the floor is **0.50.0**, for
+  `AsyncModelClient.model_keep_alive_seconds`, which the startup check also looks for, since an older AIMU would ignore
+  the keep-alive setting without saying so. Topic memory needs 0.49.0. AIMU 0.50.0 rebuilds each document collection's
+  search index the first time it is opened, because searches now read headings too.
 - **A turn's cost record and the export show prompt-cache use.** When a provider reports them, the tokens read
   from and written to its cache are stored with the turn and printed inside the input figure:
   `3,205 in (3,000 read from cache, 200 written to cache) / 10 out tokens`. Turns recorded earlier are unchanged.

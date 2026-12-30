@@ -55,7 +55,7 @@ Line length is 120 (configured in `pyproject.toml`). Run lint + tests before com
 
 ## AIMU dependency (important)
 
-Kokua is built on the [AIMU](https://github.com/saxman/aimu) library and requires `aimu>=0.49.0`. That
+Kokua is built on the [AIMU](https://github.com/saxman/aimu) library and requires `aimu>=0.50.0`. That
 floor is the requirement that ships in the wheel. Separately, `[tool.uv.sources]` points AIMU at
 `{ path = "../aimu", editable = true }`, so `uv sync` here installs the sibling checkout live: the two
 projects are developed together and architectural changes move code across the boundary.
@@ -64,13 +64,13 @@ Consequences for working in this repo:
 
 - **The version floor does not constrain your sibling checkout.** uv installs a path source without
   checking it against the specifier (a declared `aimu>=0.99.0` installs a 0.13.1 sibling and locks it
-  without complaint), so `>=0.49.0` governs an installed Kokua and nothing about your working copy.
+  without complaint), so `>=0.50.0` governs an installed Kokua and nothing about your working copy.
 - **So a sibling on an older branch is the failure mode to expect, and the startup preflight is what
   catches it.** `kokua.aimu_compat` checks the version floor plus one capability probe, and prints the
   fix. The floor catches capabilities that are not importable symbols (a changed default, a bug fix); the
   probe catches an editable checkout whose version string reads new enough while its code does not.
-  AIMU 0.49.0 is the current floor, for `make_topic_memory_tools`; the probe is
-  `AsyncModelClient.model_keep_alive_seconds`, which no release has yet. Why each, and the rules for choosing a probe, are in `aimu_compat`'s
+  AIMU 0.50.0 is the current floor, for `AsyncModelClient.model_keep_alive_seconds`, which is also
+  the probe. Why each, and the rules for choosing a probe, are in `aimu_compat`'s
   docstring; what a probe cannot see is pinned by behavior in `tests/test_aimu_compat.py`.
 - **If you add a Kokua feature needing a newer AIMU,** raise `MINIMUM_AIMU` and the `pyproject.toml`
   floor in the same commit, and move the probe only if `aimu_compat`'s rules say to.

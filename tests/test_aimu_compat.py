@@ -197,8 +197,8 @@ def test_the_probe_targets_the_keep_alive_setting():
     assert aimu_compat._PROBE_SYMBOL == "model_keep_alive_seconds"
     assert aimu_compat._PROBE_PARAMETER is None
     assert aimu_compat._PROBE_MEMBER is None
-    # Reset this to None, and raise the floor, once 0.50.0 is published.
-    assert aimu_compat._PROBE_UNRELEASED == "0.50.0"
+    # 0.50.0 is published, so no probe is running ahead of a release.
+    assert aimu_compat._PROBE_UNRELEASED is None
 
 
 def test_the_floor_has_the_memory_store_close_the_import_calls():
@@ -687,10 +687,10 @@ def test_the_floor_covers_the_skill_agent_parameter_the_probe_no_longer_grips():
     assert "steering" not in inspect.signature(SkillAgent.run).parameters
 
 
-def test_the_floor_is_0_49_0():
+def test_the_floor_is_0_50_0():
     from kokua.aimu_compat import MINIMUM_AIMU
 
-    assert MINIMUM_AIMU == (0, 49, 0)
+    assert MINIMUM_AIMU == (0, 50, 0)
 
 
 @pytest.mark.parametrize("awaited", [False, True], ids=["plain", "coroutine"])
