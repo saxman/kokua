@@ -55,12 +55,14 @@ from kokua.core.agents import (
 )
 from kokua.core.approval import (
     UngatedCollectionAdds,
+    UngatedDocumentDeletes,
     UngatedDocumentWrites,
     UngatedFileReads,
     UngatedMemoryEdits,
     UngatedProfileWrites,
     on_code_default,
     ungated_collection_adds,
+    ungated_document_deletes,
     ungated_document_writes,
     ungated_file_reads,
     ungated_memory_edits,
@@ -139,6 +141,7 @@ class ConfigCheck:
     malformed: tuple[MalformedGateEntry, ...] = ()
     unheld: tuple[UnheldGateEntry, ...] = ()
     document_writes: tuple[UngatedDocumentWrites, ...] = ()
+    document_deletes: tuple[UngatedDocumentDeletes, ...] = ()
     profile_writes: tuple[UngatedProfileWrites, ...] = ()
     memory_edits: tuple[UngatedMemoryEdits, ...] = ()
     file_reads: tuple[UngatedFileReads, ...] = ()
@@ -161,6 +164,7 @@ class ConfigCheck:
         """
         return (
             len(self.document_writes)
+            + len(self.document_deletes)
             + len(self.profile_writes)
             + len(self.memory_edits)
             + len(self.file_reads)
@@ -193,6 +197,7 @@ def check_config(config: AssistantConfig) -> ConfigCheck:
     return ConfigCheck(
         path=config.config_path,
         document_writes=tuple(ungated_document_writes(config, registry)),
+        document_deletes=tuple(ungated_document_deletes(config, registry)),
         profile_writes=tuple(ungated_profile_writes(config, registry)),
         memory_edits=tuple(ungated_memory_edits(config, registry)),
         file_reads=tuple(ungated_file_reads(config, registry)),

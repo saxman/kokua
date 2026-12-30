@@ -133,7 +133,7 @@ def test_documents_guidance_teaches_search_then_read_and_citation():
     guidance = DOCUMENTS.guidance
 
     assert guidance.index("search_documents") < guidance.index("read_document")
-    for phrase in ("collection", "path", "page", "edit_document"):
+    for phrase in ("collection", "path", "page", "edit_document", "delete_document"):
         assert phrase in guidance
 
 
@@ -192,7 +192,7 @@ def test_whole_documents_holds_every_collection(tmp_path):
         "- personal (writable): Personal research notes.",
         "- work (read-only)",
     ]
-    assert {"save_document", "edit_document"} <= tools.keys()
+    assert {"save_document", "edit_document", "delete_document"} <= tools.keys()
     state.close()
 
 
@@ -213,6 +213,21 @@ def test_whole_grant_tools_built_before_an_add_see_it(tmp_path):
     assert "- papers (read-only): Papers." in tools["list_documents"]()
     assert "[papers] /zebra.md" in tools["search_documents"]("zebra")
     assert tools["read_document"]("/zebra.md", collection="papers") == "A zebra is striped."
+    state.close()
+
+
+def test_delete_document_moves_the_file_to_the_collections_trash(tmp_path):
+    state = _state(_collections_config(tmp_path))
+    delete = _granted(state, "personal_write", "work")["delete_document"]
+
+    assert "/.trash/attention.md" in delete("/attention.md", collection="personal")
+    assert delete("/roadmap.md", collection="work").startswith("Refusing")
+
+    vaults = tmp_path / "vaults"
+    assert not (vaults / "personal" / "attention.md").exists()
+    assert (vaults / "personal" / ".trash" / "attention.md").is_file()
+    assert (vaults / "work" / "roadmap.md").is_file()
+    assert "delete_document" not in _granted(state, "work")
     state.close()
 
 

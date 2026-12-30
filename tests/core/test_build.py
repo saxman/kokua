@@ -41,6 +41,7 @@ _MEMORY_TOOL_NAMES = {
     "save_document",
     "read_document",
     "edit_document",
+    "delete_document",
     "list_documents",
     "search_documents",
 }
@@ -367,6 +368,7 @@ STORE_TOOLS = {
         "save_document",
         "read_document",
         "edit_document",
+        "delete_document",
         "list_documents",
         "search_documents",
     },

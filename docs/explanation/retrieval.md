@@ -72,9 +72,9 @@ naming both. Its files are the outer collection's files too, and the outer one c
 `writable = false` there would protect nothing while reading as though it did. A writable folder inside a
 read-only one, or a read-only one inside another read-only one, says what it does.
 
-The model reaches every collection it holds through five tools AIMU's `make_collection_tools` builds:
+The model reaches every collection it holds through six tools AIMU's `make_collection_tools` builds:
 `list_documents`, `read_document`, `search_documents`, and, only when it may write somewhere,
-`save_document` and `edit_document`. A search covers every held collection at once, and each result
+`save_document`, `edit_document`, and `delete_document`. A search covers every held collection at once, and each result
 names where it came from:
 
 ```text
@@ -260,7 +260,7 @@ for reasons worth knowing for a toolset of your own:
 - **First-wins deduplication.** `build_tools` keeps the first tool of a name among toolsets built
   together. Two toolsets each providing `search_documents` would silently lose the second one's, so a
   collection per toolset with shared tool names cannot work, and distinct names are the next problem.
-- **Context size.** About five tool schemas per collection, sent on every request, against a local
+- **Context size.** About six tool schemas per collection, sent on every request, against a local
   model's window that long conversations already fill. And a search across three vaults would become
   three calls merged by the model instead of one ranking fused by code built to do it.
 - **One approval vocabulary.** However an agent was granted its collections, its tools were built by one
@@ -277,7 +277,7 @@ and an MCP server can never take one name.
 
 ## Writes ask first
 
-The shipped `config.example.toml` puts `documents.save_document` and `documents.edit_document` in
+The shipped `config.example.toml` puts `documents.save_document`, `documents.edit_document`, and `documents.delete_document` in
 `[assistant.tools].confirm`, and so does the code default a config without that table gets, so every
 document write asks you, in Kokua's own folder as much as in a
 vault. That is coarser than it might be, and on purpose for now: the gate decides by tool name, so it
@@ -285,11 +285,24 @@ cannot tell a write to `kokua` from one to your personal vault, and the safe rea
 "ask". Loosen it in your own config if Kokua's folder is the only one you mark writable. A
 `config.toml` whose `[assistant.tools]` table predates these entries has neither, so startup raises a
 notice when an agent can reach a `writable = true` collection and its policy names neither writer, with
-the two lines to add (`ungated_document_writes` in `core/approval.py`). It is a notice and not an error,
+the two lines to add (`ungated_document_writes` in `core/approval.py`). `delete_document` is newer than the other
+two, so a policy that names them and not it gets a notice of its own (`ungated_document_deletes`). It is a notice and not an error,
 because leaving a tool ungated is a choice a policy may make; what the notice catches is the choice
 nobody made. A scheduled task
 that tries to write a document is refused, and told that nobody is there to approve it, so it reports what
 it would have written instead.
+
+## A delete can be undone
+
+`delete_document` moves the file to a `.trash` folder inside its collection, keeping its path, and numbers it if an
+earlier one has the name. The document leaves listings and search at once, because collections skip folders whose name
+starts with a dot. To get it back, move the file out of `.trash`. Nothing empties that folder, so do that yourself
+when you want the space or want a document gone; a GitHub backup copies the one in Kokua's own folder along with the
+rest.
+
+The tool exists because an assistant without it used the shell. An `rm` cannot be undone, and its approval prompt shows
+a command where this one shows a collection and a path. The tool does not stop `run_command` from deleting files: the
+approval gate on `run_command` is still what holds that back.
 
 ## Privacy
 

@@ -29,6 +29,7 @@ DEFAULT_CONFIRM: tuple[str, ...] = (
     "config.update_config",
     "documents.save_document",
     "documents.edit_document",
+    "documents.delete_document",
     "documents.add_document_collection",
 )
 #: The tools no reviewer may approve when ``config.toml`` declares no ``[security].never_auto_approve``

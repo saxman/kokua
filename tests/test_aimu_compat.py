@@ -181,24 +181,32 @@ def test_the_probe_catches_a_sibling_whose_base_class_alone_was_updated(monkeypa
     require_aimu()
 
 
-def test_the_probe_targets_the_keep_alive_setting():
-    """The surface today is ``aimu.aio.AsyncModelClient.model_keep_alive_seconds``, first released in 0.50.0.
+def test_the_probe_targets_the_document_trash():
+    """The surface today is ``aimu.memory.DocumentStore.trash``, which AIMU's ``delete_document`` tool calls,
+    first released in 0.51.0.
 
-    ``apply_keep_alive`` skips a client without it, as it does another provider's, so without the probe an older AIMU
-    would ignore ``[assistant].model_keep_alive_seconds`` in silence.
+    ``toolsets/documents.py`` takes whatever tools AIMU builds, so on an older AIMU the tool would be missing in
+    silence and an agent would delete documents through a shell.
     """
     import importlib
 
     module = importlib.import_module(aimu_compat._PROBE_MODULE)
     holder = getattr(module, aimu_compat._PROBE_CLASS)
-    assert isinstance(getattr(holder, aimu_compat._PROBE_SYMBOL), property)
-    assert aimu_compat._PROBE_MODULE == "aimu.aio"
-    assert aimu_compat._PROBE_CLASS == "AsyncModelClient"
-    assert aimu_compat._PROBE_SYMBOL == "model_keep_alive_seconds"
+    assert callable(getattr(holder, aimu_compat._PROBE_SYMBOL))
+    assert aimu_compat._PROBE_MODULE == "aimu.memory"
+    assert aimu_compat._PROBE_CLASS == "DocumentStore"
+    assert aimu_compat._PROBE_SYMBOL == "trash"
     assert aimu_compat._PROBE_PARAMETER is None
     assert aimu_compat._PROBE_MEMBER is None
-    # 0.50.0 is published, so no probe is running ahead of a release.
+    # 0.51.0 is published, so no probe is running ahead of a release.
     assert aimu_compat._PROBE_UNRELEASED is None
+
+
+def test_the_floor_has_the_keep_alive_setting():
+    """0.50.0's probe surface is the floor's job now. ``core/keep_alive.py`` skips a client without it in silence."""
+    from aimu.aio import AsyncModelClient
+
+    assert isinstance(AsyncModelClient.model_keep_alive_seconds, property)
 
 
 def test_the_floor_has_the_memory_store_close_the_import_calls():
@@ -687,10 +695,10 @@ def test_the_floor_covers_the_skill_agent_parameter_the_probe_no_longer_grips():
     assert "steering" not in inspect.signature(SkillAgent.run).parameters
 
 
-def test_the_floor_is_0_50_0():
+def test_the_floor_is_0_51_0():
     from kokua.aimu_compat import MINIMUM_AIMU
 
-    assert MINIMUM_AIMU == (0, 50, 0)
+    assert MINIMUM_AIMU == (0, 51, 0)
 
 
 @pytest.mark.parametrize("awaited", [False, True], ids=["plain", "coroutine"])

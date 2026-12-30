@@ -383,6 +383,7 @@ def format_check(report: "ConfigCheck") -> list[str]:
     # `preflight` checks, and this one must stay importable before that check runs.
     from kokua.core.approval import (
         COLLECTION_ADD_ENTRY,
+        DOCUMENT_DELETE_ENTRY,
         DOCUMENT_WRITE_ENTRIES,
         FILE_READ_ENTRY,
         MEMORY_EDIT_ENTRY,
@@ -410,6 +411,13 @@ def format_check(report: "ConfigCheck") -> list[str]:
             f"Document writes are not gated for {agents}, which can write the writable collection(s) "
             f"{collections} without asking: {ungated.source} names neither document writer. To be asked "
             f"first, add these lines to {ungated.source}.confirm:\n{entries}"
+        )
+    for ungated in report.document_deletes:
+        agents = ", ".join(repr(agent) for agent in ungated.agents)
+        gaps.append(
+            f"Deleting documents is not gated for {agents}, so each can move a document from a writable collection "
+            f"to its .trash folder without asking. "
+            + confirm_advice(ungated.source, DOCUMENT_DELETE_ENTRY, on_code_default=ungated.on_code_default)
         )
     for ungated in report.profile_writes:
         agents = ", ".join(repr(agent) for agent in ungated.agents)

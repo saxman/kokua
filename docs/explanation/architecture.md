@@ -914,9 +914,9 @@ unconfigured, which is what `email-report` did on the entry agent until the seco
 
 #### The shipped entry agent's inventory
 
-All 63 tools the shipped `[agents.assistant]` table resolves to, and where each comes from. This is what
+All 64 tools the shipped `[agents.assistant]` table resolves to, and where each comes from. This is what
 `config.example.toml` declares; a different `available` list produces a different set.
-Twenty-nine of the 63 come from AIMU, nearly half, and so are not greppable in this repository (more
+Thirty of the 64 come from AIMU, nearly half, and so are not greppable in this repository (more
 once skills are installed, since AIMU injects a tool per skill script on top of this set), which is why
 a naming convention alone is not enough and this table exists. The table declares a `resident` list too, so
 only part of the inventory is in the agent's tools from its first turn; the rest arrives when the model
@@ -935,7 +935,7 @@ loads it:
 | `list_directory`, `read_file` | AIMU `builtin.fs`, its read half | `fs` | deferred |
 | `write_file`, `edit_file` | AIMU `builtin.fs`, its `unscoped` half | `fs_write` | deferred |
 | `calculate`, `execute_python`, `run_command` | AIMU `builtin.compute` | `compute` | deferred |
-| `save_document`, `read_document`, `edit_document`, `list_documents`, `search_documents` | AIMU `make_collection_tools`, over every collection's store (`LiveState.document_stores`) | `documents` | deferred |
+| `save_document`, `read_document`, `edit_document`, `delete_document`, `list_documents`, `search_documents` | AIMU `make_collection_tools`, over every collection's store (`LiveState.document_stores`) | `documents` | deferred |
 | `add_document_collection` | `toolsets/documents.py`, on a whole `documents` grant only | `documents` | deferred |
 | `author_skill`, `update_skill`, `add_skill_script` | AIMU `make_skill_authoring_tool` / `make_skill_update_tool` / `make_skill_script_tool`, wrapped by `toolsets/skills.py` to refresh the registry after each write and refuse a taken name | `skills` (entry agent only) | deferred |
 | `add_mcp_server`, `remove_mcp_server` | `toolsets/mcp.py` | `mcp` | deferred |
@@ -946,8 +946,8 @@ loads it:
 `planning` is resident too and contributes no tools, only its `/plan` workflow and its guidance. Holding
 anything deferred adds AIMU's `available_tools` and `load_tools`, which no toolset provides (a gate names
 them `core.available_tools` and `core.load_tools`). So the agent starts each conversation with twenty-four
-of the 63 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
-21,091 bytes, against 57,016 bytes once every deferred toolset is loaded: 63.0% smaller, on every round of
+of the 64 plus those two loaders. Measured as the JSON of every tool spec it is sent, that block is
+21,043 bytes, against 59,447 bytes once every deferred toolset is loaded: 64.6% smaller, on every round of
 every turn that loads nothing. It declares no `delegates_to`, so it holds no `spawn_subagent`; an agent
 that does gets one, built by AIMU's `make_async_subagent_tool` and gated as `core.spawn_subagent`.
 
@@ -2631,7 +2631,7 @@ card would need the same treatment per answer block to match.
 
 ## Which AIMU Kokua needs
 
-The floor is now **`aimu>=0.50.0`**, for `AsyncModelClient.model_keep_alive_seconds`. The `memory` toolset is made of
+The floor is now **`aimu>=0.51.0`**, for `DocumentStore.trash`. The `memory` toolset is made of
 `make_topic_memory_tools` (0.49.0). Workers are built through `make_async_subagent_tool`'s `build_agent` (0.47.0): AIMU makes the client from the spec's `model` and `generate_kwargs` and hands it to
 `build_worker`, which assembles the agent, so a worker's gate, inbox, tool groups, round cap, and compaction are not
 spec keys (builder mode refuses them).
@@ -2640,8 +2640,8 @@ spec keys (builder mode refuses them).
 sibling `../aimu` as an editable path source, which uv does not check against the specifier, so `kokua.aimu_compat`
 checks at startup and prints the fix. It makes two checks: the version floor, for capabilities that are not
 importable symbols (a changed default, a bug fix), and one capability probe, for a checkout whose version string
-reads new enough while its code does not. The probe is `AsyncModelClient.model_keep_alive_seconds`,
-which `core/keep_alive.py` sets; on an older AIMU, `[assistant].model_keep_alive_seconds` would do nothing without
+reads new enough while its code does not. The probe is `DocumentStore.trash`,
+which AIMU's `delete_document` tool calls; on an older AIMU the `documents` toolset would lack that tool without
 saying so. The rules for choosing a probe are in `aimu_compat`'s docstring, what a probe cannot
 see is pinned by behavior in `tests/test_aimu_compat.py`, and each release's reason for moving the floor is in
 `CHANGELOG.md`.

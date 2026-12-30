@@ -90,6 +90,7 @@ confirm = [
     "config.update_config",
     "documents.save_document",
     "documents.edit_document",
+    "documents.delete_document",
     ...
 ]
 review = [

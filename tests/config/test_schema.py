@@ -44,6 +44,7 @@ def test_default_confirm_tools():
     document_writes = [
         "documents.save_document",
         "documents.edit_document",
+        "documents.delete_document",
         "documents.add_document_collection",
     ]
     assert AssistantConfig().default_confirm == six + document_writes
@@ -57,6 +58,7 @@ def test_default_confirm_tools():
         "memory.edit_topic",
         "documents.save_document",
         "documents.edit_document",
+        "documents.delete_document",
         "documents.add_document_collection",
         "fs",
         "lifecycle",

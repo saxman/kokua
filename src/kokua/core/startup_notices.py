@@ -31,6 +31,7 @@ def startup_notices(config: AssistantConfig, state: LiveState) -> Iterator[str]:
         _memory_edits,
         _file_reads,
         _unusable_read_folders,
+        _document_deletes,
         _collection_adds,
         _deferred_profiles,
     ):
@@ -148,6 +149,17 @@ def _unusable_read_folders(config: AssistantConfig, state: LiveState) -> Iterato
                 f"[fs].folders lists {str(folder)!r}, which is not an existing folder with a full path, so reads there "
                 "still ask. The folders are separated by commas."
             )
+
+
+def _document_deletes(config: AssistantConfig, state: LiveState) -> Iterator[str]:
+    for ungated in approval.ungated_document_deletes(config, state.registry):
+        advice = approval.confirm_advice(
+            ungated.source, approval.DOCUMENT_DELETE_ENTRY, on_code_default=ungated.on_code_default
+        )
+        yield (
+            f"Deleting documents is not gated for {_quoted(ungated.agents)}: each can move a document from a writable "
+            f"collection to its .trash folder without asking, since {ungated.source} does not name it. {advice}"
+        )
 
 
 def _collection_adds(config: AssistantConfig, state: LiveState) -> Iterator[str]:

@@ -543,6 +543,7 @@ confirm = [
     "memory.edit_topic",
     "documents.save_document",
     "documents.edit_document",
+    "documents.delete_document",
     "documents.add_document_collection",
     "fs",
     "lifecycle",
@@ -592,8 +593,9 @@ its conversation, where they are asked as usual.
 
 The shipped entries each reach past the model: `config.update_config` rewrites this file (except the
 locked keys it can never change, and this table is one of them by default), `skills.add_skill_script`
-and `mcp.add_mcp_server` each install something that will run later, and `documents.save_document` and
-`documents.edit_document` change a file in a folder that may be your own vault,
+and `mcp.add_mcp_server` each install something that will run later, and `documents.save_document`,
+`documents.edit_document`, and `documents.delete_document` change a file in a folder that may be your own vault
+(a delete moves it to that folder's `.trash`),
 `documents.add_document_collection` makes a folder readable, and
 `profile.update_profile` writes text into the system message of every later turn, so a poisoned page the
 assistant read could otherwise plant instructions that outlive the conversation. `memory.edit_topic`
@@ -1665,7 +1667,7 @@ toolset to search, read, and, where you allow it, write. An array of tables: one
 | --- | --- | --- |
 | `name` | yes | how the collection is named in `available` lists, tool calls, and search results |
 | `path` | yes | the folder, absolute or starting with `~` |
-| `writable` | no | `true` to allow `save_document` and `edit_document` here. Default `false` |
+| `writable` | no | `true` to allow `save_document`, `edit_document`, and `delete_document` here. Default `false` |
 | `description` | no | what the collection holds, shown to the model beside its name in `list_documents` |
 
 ```toml

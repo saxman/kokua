@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from kokua.config import ConfigError
-from kokua.config.schema import DEFAULT_CONFIRM, DEFAULT_POLICY_SOURCE
+from kokua.config.schema import BUILTIN_COLLECTION, DEFAULT_CONFIRM, DEFAULT_POLICY_SOURCE
 from kokua.config.store import declares_assistant_tools
 from kokua.core.agents import (
     available_for,
@@ -392,7 +392,7 @@ def ungated_profile_writes(config: AssistantConfig, registry: ToolsetRegistry) -
     startup, so a config with its own ``[assistant.tools]`` table or a hand-added ``profile`` is where the
     gate goes missing without anyone choosing that.
     """
-    by_source = _ungated_by_source(config, registry, "profile", _PROFILE_GATING_ENTRIES)
+    by_source = _ungated_by_source(config, registry, {"profile"}, _PROFILE_GATING_ENTRIES)
     return [
         UngatedProfileWrites(source, tuple(agents), on_code_default(config, source))
         for source, agents in by_source.items()
@@ -420,7 +420,7 @@ def ungated_memory_edits(config: AssistantConfig, registry: ToolsetRegistry) -> 
     one can erase what the user told Kokua and there is no undo, and a config written before it existed cannot
     name it. The code default leaves it out for the reason it leaves out ``update_profile``.
     """
-    by_source = _ungated_by_source(config, registry, "memory", _MEMORY_GATING_ENTRIES)
+    by_source = _ungated_by_source(config, registry, {"memory"}, _MEMORY_GATING_ENTRIES)
     return [
         UngatedMemoryEdits(source, tuple(agents), on_code_default(config, source))
         for source, agents in by_source.items()
@@ -447,9 +447,40 @@ def ungated_file_reads(config: AssistantConfig, registry: ToolsetRegistry) -> li
     A notice rather than an error, like ``ungated_profile_writes``: a config written before reads could be
     gated by folder does not name ``fs``, because naming it used to mean a prompt for every read.
     """
-    by_source = _ungated_by_source(config, registry, "fs", _FILE_READ_GATING_ENTRIES)
+    by_source = _ungated_by_source(config, registry, {"fs"}, _FILE_READ_GATING_ENTRIES)
     return [
         UngatedFileReads(source, tuple(agents), on_code_default(config, source)) for source, agents in by_source.items()
+    ]
+
+
+DOCUMENT_DELETE_ENTRY = "documents.delete_document"
+_DOCUMENT_DELETE_GATING_ENTRIES = _covering_entries(DOCUMENT_DELETE_ENTRY)
+
+
+@dataclass(frozen=True)
+class UngatedDocumentDeletes:
+    """Agents that can write a collection with no entry gating ``delete_document``. The fields mean what they
+    mean on ``UngatedProfileWrites``."""
+
+    source: str
+    agents: tuple[str, ...]
+    on_code_default: bool
+
+
+def ungated_document_deletes(config: AssistantConfig, registry: ToolsetRegistry) -> list[UngatedDocumentDeletes]:
+    """Every policy leaving ``delete_document`` callable without asking, by its table.
+
+    A notice rather than an error, like ``ungated_profile_writes``: a config written before the tool existed names
+    the other writers and not this one. Separate from ``ungated_document_writes`` for that reason, since there
+    either writer's entry counts as the user's choice. It covers Kokua's own collection too, which is always
+    writable.
+    """
+    writable = [BUILTIN_COLLECTION, *(c.name for c in config.document_collections if c.writable)]
+    grants = {_DOCUMENT_TOOLSET, *(f"{name}_write" for name in writable)}
+    by_source = _ungated_by_source(config, registry, grants, _DOCUMENT_DELETE_GATING_ENTRIES)
+    return [
+        UngatedDocumentDeletes(source, tuple(agents), on_code_default(config, source))
+        for source, agents in by_source.items()
     ]
 
 
@@ -478,7 +509,7 @@ def ungated_collection_adds(config: AssistantConfig, registry: ToolsetRegistry) 
     notice rather than an error, like ``ungated_profile_writes``: a config written before the tool existed
     names the two document writers and not this, so the gate goes missing without anyone choosing that.
     """
-    by_source = _ungated_by_source(config, registry, "documents", _COLLECTION_ADD_GATING_ENTRIES)
+    by_source = _ungated_by_source(config, registry, {_DOCUMENT_TOOLSET}, _COLLECTION_ADD_GATING_ENTRIES)
     return [
         UngatedCollectionAdds(source, tuple(agents), on_code_default(config, source))
         for source, agents in by_source.items()
@@ -516,12 +547,12 @@ def confirm_advice(source: str, entry: str, *, on_code_default: bool) -> str:
 
 
 def _ungated_by_source(
-    config: AssistantConfig, registry: ToolsetRegistry, toolset: str, gating: frozenset[str]
+    config: AssistantConfig, registry: ToolsetRegistry, grants: set[str], gating: frozenset[str]
 ) -> dict[str, list[str]]:
-    """Agents holding ``toolset`` whole whose policy names none of ``gating``, grouped by policy table."""
+    """Agents declaring any of ``grants`` whose policy names none of ``gating``, grouped by policy table."""
     by_source: dict[str, list[str]] = {}
     for name in config.agents:
-        if toolset not in available_for(config, registry, name):
+        if grants.isdisjoint(available_for(config, registry, name)):
             continue
         confirm, review, source = config.approval_entries_for(name)
         if gating & {*confirm, *review}:

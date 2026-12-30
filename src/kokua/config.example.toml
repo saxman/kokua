@@ -51,6 +51,7 @@ confirm = [
     "memory.edit_topic",
     "documents.save_document",
     "documents.edit_document",
+    "documents.delete_document",
     "documents.add_document_collection",
     "fs",
     "lifecycle",
@@ -256,5 +257,5 @@ level = "INFO"                 # DEBUG, INFO, WARNING, or ERROR, for <data_dir>/
 # [[documents.collection]]
 # name = "personal"
 # path = "~/Obsidian/Personal"
-# writable = false             # true allows save_document and edit_document here
+# writable = false             # true allows saving, editing, and deleting documents here
 # description = "Personal research notes and papers."

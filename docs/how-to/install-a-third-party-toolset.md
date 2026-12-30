@@ -152,6 +152,7 @@ confirm = [
     "config.update_config",
     "documents.save_document",
     "documents.edit_document",
+    "documents.delete_document",
     "jobme.tailor_application",
 ]
 review = ["compute.run_command", "compute.execute_python", "fs_write"]

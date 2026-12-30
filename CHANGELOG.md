@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **The assistant can delete a document without the shell.** The `documents` toolset could save and edit but not delete, so
+  asked to remove a document the assistant ran `rm`, which cannot be undone. The new `delete_document` tool moves the
+  file to a `.trash` folder inside its collection, where it is no longer listed or searched and you can move it back.
+  Nothing empties that folder. It works only in writable collections, and the shipped config asks you first. **If your
+  `config.toml` has its own `confirm` list, add `"documents.delete_document"` to it**, or deletes will not ask; startup
+  and `kokua config check` tell you when it is missing
+  ([Retrieval](https://saxman.info/kokua/explanation/retrieval/#a-delete-can-be-undone), #83).
+- **Requires [AIMU](https://github.com/saxman/aimu) 0.51.0 or newer.** Today the floor is **0.51.0**, for
+  `DocumentStore.trash`, which the startup check also looks for, since an older AIMU would leave out `delete_document`
+  without saying so.
 - **Deleting a task in the sidebar now asks what to do with its conversations.** They used to move to the main
   conversation list without a word, which for a frequent task could bury your own chats. The dialog offers to delete the
   task and its conversations, delete the task and keep them, or cancel. Conversations you keep no longer belong to the
@@ -132,7 +142,7 @@ which rebuilds each document collection's search index the first time it is open
 - **Startup and `kokua config check` say when your profile is not in context.** An agent that lists `profile` in
   `available` but not in its `resident` list sees the profile only after loading the toolset, though the
   toolset's description promises it is always there. This does not change the check's exit code.
-- **Requires [AIMU](https://github.com/saxman/aimu) 0.50.0 or newer.** Today the floor is **0.50.0**, for
+- **Requires [AIMU](https://github.com/saxman/aimu) 0.50.0.** The floor became **0.50.0**, for
   `AsyncModelClient.model_keep_alive_seconds`, which the startup check also looks for, since an older AIMU would ignore
   the keep-alive setting without saying so. Topic memory needs 0.49.0. AIMU 0.50.0 rebuilds each document collection's
   search index the first time it is opened, because searches now read headings too.

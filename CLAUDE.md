@@ -55,7 +55,7 @@ Line length is 120 (configured in `pyproject.toml`). Run lint + tests before com
 
 ## AIMU dependency (important)
 
-Kokua is built on the [AIMU](https://github.com/saxman/aimu) library and requires `aimu>=0.50.0`. That
+Kokua is built on the [AIMU](https://github.com/saxman/aimu) library and requires `aimu>=0.51.0`. That
 floor is the requirement that ships in the wheel. Separately, `[tool.uv.sources]` points AIMU at
 `{ path = "../aimu", editable = true }`, so `uv sync` here installs the sibling checkout live: the two
 projects are developed together and architectural changes move code across the boundary.
@@ -64,13 +64,13 @@ Consequences for working in this repo:
 
 - **The version floor does not constrain your sibling checkout.** uv installs a path source without
   checking it against the specifier (a declared `aimu>=0.99.0` installs a 0.13.1 sibling and locks it
-  without complaint), so `>=0.50.0` governs an installed Kokua and nothing about your working copy.
+  without complaint), so `>=0.51.0` governs an installed Kokua and nothing about your working copy.
 - **So a sibling on an older branch is the failure mode to expect, and the startup preflight is what
   catches it.** `kokua.aimu_compat` checks the version floor plus one capability probe, and prints the
   fix. The floor catches capabilities that are not importable symbols (a changed default, a bug fix); the
   probe catches an editable checkout whose version string reads new enough while its code does not.
-  AIMU 0.50.0 is the current floor, for `AsyncModelClient.model_keep_alive_seconds`, which is also
-  the probe. Why each, and the rules for choosing a probe, are in `aimu_compat`'s
+  AIMU 0.51.0 is the current floor, for `DocumentStore.trash`, which is also the probe.
+  Why each, and the rules for choosing a probe, are in `aimu_compat`'s
   docstring; what a probe cannot see is pinned by behavior in `tests/test_aimu_compat.py`.
 - **If you add a Kokua feature needing a newer AIMU,** raise `MINIMUM_AIMU` and the `pyproject.toml`
   floor in the same commit, and move the probe only if `aimu_compat`'s rules say to.
@@ -365,7 +365,7 @@ function that needs it, because `toolsets/config.py` imports `settings_sources` 
 its cold-key schema; hoisting the upward import to module scope would close that loop and break
 `import kokua.toolsets.core` on a partially-initialized module.
 
-Note the convention is only part of the answer: twenty-nine of the 63 tools the shipped entry agent can
+Note the convention is only part of the answer: thirty of the 64 tools the shipped entry agent can
 reach come from AIMU and are not in this repo at all, and so do the `available_tools` / `load_tools` pair
 it holds because its `resident` list defers eleven of its toolsets. That is why
 [docs/explanation/architecture.md](docs/explanation/architecture.md#how-an-agents-tools-resolve) carries

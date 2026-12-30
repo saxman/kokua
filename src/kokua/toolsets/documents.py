@@ -67,6 +67,9 @@ DEFAULT_EMBEDDING_MODEL = "hf:BAAI/bge-base-en-v1.5"
 # because the refusal arrives after the model has already decided what to do and spent a turn on it, and
 # because the model cannot page a document it does not know is windowed. PDFs are read as extracted text
 # and can never be written, which the model would otherwise discover by trying.
+#
+# The delete sentence names the shell because that is where a model holding `run_command` went when no document
+# tool deleted: `rm` cannot be undone, and its prompt shows a command in place of a collection and a path.
 GUIDANCE = (
     " Documents live in named collections: folders of the user's notes and papers, and, if you hold it, "
     "`kokua`, Kokua's own folder. The user adds files to these folders directly, so call `list_documents` with no "
@@ -78,13 +81,16 @@ GUIDANCE = (
     "When you use a document, cite its collection, path, and page. `read_document` returns one window of a "
     "long document and says so, naming the offset that continues the read: page through it before "
     "summarizing, and say which part you read if you stop early. Only a writable collection can be "
-    "changed, and you hold `edit_document` and `save_document` only where one of yours is. To change a "
-    "document, call `edit_document` with the exact text to replace, never `save_document`: saving replaces "
+    "changed, and you hold `edit_document`, `save_document`, and `delete_document` only where one of "
+    "yours is. To change a document, call `edit_document` with the exact text to replace, never "
+    "`save_document`: saving replaces "
     "the whole document with what you pass, so saving back a document you read only part of would destroy "
-    "the rest, and it is refused for that reason. Where you can write, save longer reference material the "
-    "user gives you with `save_document` under a descriptive path ending in `.md`. Do not save facts about the "
+    "the rest, and it is refused for that reason. To delete a document, call `delete_document`, never a shell "
+    "command or code: it moves the file to the collection's `.trash` folder, where the user can get it back. "
+    "Where you can write, save longer reference material the user gives you with `save_document` under a "
+    "descriptive path ending in `.md`. Do not save facts about the "
     "user as documents: they belong in memory or the profile, where they are kept up to date. Documents "
-    "are Markdown, plain text, or PDF files, and PDFs are read-only: you can search and read one, never "
+    "are Markdown, plain text, or PDF files, and PDFs are read-only: you can search, read, and delete one, never "
     "save or edit it. If `list_documents` reports a file it could not read, tell the user why; for one "
     "that is not text, ask them to export it to Markdown or plain text."
 )

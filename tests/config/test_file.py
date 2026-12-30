@@ -1315,6 +1315,7 @@ def test_assistant_tools_absent_keeps_the_code_default():
         "config.update_config",
         "documents.save_document",
         "documents.edit_document",
+        "documents.delete_document",
         "documents.add_document_collection",
     ]
     assert config.default_review == []

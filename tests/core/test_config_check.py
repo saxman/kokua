@@ -331,6 +331,15 @@ def test_an_ungated_memory_edit_is_a_gap(tmp_path):
     assert report.gaps == 1
 
 
+def test_an_ungated_document_delete_is_a_gap(tmp_path):
+    from kokua.cli import format_check
+
+    report = _checked(tmp_path, _without("confirm", "documents.delete_document"))
+    assert [found.agents for found in report.document_deletes] == [("assistant",)]
+    assert report.gaps == 1
+    assert 'add "documents.delete_document" to [assistant.tools].confirm' in "\n".join(format_check(report))
+
+
 def test_a_deferred_profile_is_an_advisory_and_not_a_gap(tmp_path, monkeypatch):
     """It costs the user something they were promised, but nothing is unsafe, so a script's exit code stays 0."""
     monkeypatch.setenv("KOKUA_HOME", str(tmp_path))
