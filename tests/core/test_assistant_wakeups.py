@@ -18,7 +18,6 @@ from kokua.core.wakeups import WAKE_UP_LIMIT, WakeUpLimitReached
 from tests.channels import FakeChannel, _config
 from tests.core.test_lifecycle import FakeHost, QueueChannel, lifecycle_assistant, stored_session
 from tests.core.test_turns import message
-from tests.fakes import _BlockingStreamClient
 from tests.helpers import MockAsyncModelClient, settle_background
 
 
@@ -34,7 +33,7 @@ async def assistant(tmp_path):
 async def _come_due(assistant, wake):
     """What the scheduler's job does once the clock has passed the wake-up's time."""
     assistant._wake_ups._now = lambda: wake.due
-    await assistant._wake_ups._look(wake.conversation_id, wake.handle)
+    await assistant._scheduler._jobs[f"wake-up:{wake.handle}"].callback()
 
 
 def _set(assistant, conversation_id=None, note="check the agent"):
@@ -67,23 +66,33 @@ async def test_a_due_wake_up_starts_a_turn_in_its_conversation(assistant):
     assert stored.messages[-1]["content"] == "ok"
 
 
-async def test_a_wake_up_due_mid_turn_joins_that_turn(tmp_path):
-    """Sent to the running turn's bus, where the model reads it at its next round; no second turn is submitted."""
-    client = _BlockingStreamClient()
-    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client=client)
+async def test_a_wake_up_due_mid_turn_waits_and_then_runs_against_its_own_request(assistant):
+    """Read by the running turn, its check and any next wake-up would be judged against whatever that turn was
+    asked, and it would be lost if that turn failed."""
     conversation_id = assistant._active_id
-    assistant._submit_turn(message("hello"), conversation_id)
-    await asyncio.wait_for(client.started.wait(), timeout=5)
-    running = assistant._tracker.get(conversation_id)
-    submitted = []
-    assistant._submit_turn = lambda *args, **kwargs: submitted.append(args)
+    started, release, seen = asyncio.Event(), asyncio.Event(), []
 
-    await _come_due(assistant, _set(assistant))
+    async def run(text, *args, **kwargs):
+        seen.append((text.split("\n")[-1], current_review_context.get().request))
+        started.set()
+        await release.wait()
+        return "done"
 
-    assert "check the agent" in running.bus._messages[-1].text
-    assert submitted == []
-    running.handle.cancel()
-    await asyncio.gather(running.handle.task, return_exceptions=True)
+    assistant._book.agent_for(conversation_id).run = run
+    assistant._submit_turn(message("what is the weather?"), conversation_id)
+    await asyncio.wait_for(started.wait(), timeout=5)
+    bus = assistant._tracker.get(conversation_id).bus
+    wake = _set(assistant)
+
+    await _come_due(assistant, wake)
+    assert bus._messages == []
+    assert len(assistant._wake_ups.pending(conversation_id)) == 1
+
+    release.set()
+    await settle_background(assistant)
+    await _come_due(assistant, wake)
+    await settle_background(assistant)
+    assert seen == [("what is the weather?", "what is the weather?"), ("check the agent", "run the agent")]
 
 
 async def test_a_woken_turn_judges_gated_calls_against_the_original_request(assistant):
@@ -230,7 +239,6 @@ async def test_deleting_a_conversation_drops_its_wake_ups(assistant):
     wake = _set(assistant)
     await assistant.delete_conversation(conversation_id)
     assert f"wake-up:{wake.handle}" not in assistant._scheduler._jobs
-    await _come_due(assistant, wake)
     assert assistant._tracker.live() == []
     assert not assistant._book.exists(conversation_id)
 

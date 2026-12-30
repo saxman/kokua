@@ -262,10 +262,7 @@ class Assistant:
             self._book,
             scheduler,
             deliver=self._deliver_background,
-            # A terminal's task run shares the conversation, and is no place to deliver one (`core/wakeups.py`).
-            held=lambda cid: (
-                self._closing or self._lifecycle.pending is not None or getattr(self._tracker.get(cid), "task_id", None)
-            ),
+            held=lambda cid: self._closing or self._lifecycle.pending is not None or bool(self._tracker.live_on(cid)),
         )
         # Conversations a delete is under way on, so a result owed there starts no turn (`_deliver_background`).
         self._deleting: set[str] = set()

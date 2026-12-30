@@ -669,11 +669,12 @@ the conversation's own metadata and arms a job for it on the `Scheduler` that sc
 the turn that set it, and is what auto-approval judges the woken turn's calls against. A task run still going has no
 `due` or `outcome`; one found that way at startup was cut off when Kokua stopped, and is reported as stopped.
 
-A due wake-up becomes a `BackgroundOutcome` and takes the delivery path above, so it joins a running turn or starts one,
-and the woken turn is a completion turn. It differs in when it waits. While a reload or restart is pending, a worker's
-result is owed and waits for its conversation to be selected; a wake-up stays pending instead and tries again every few
-seconds, or after the restart, because it is meant to run with nobody looking. On the terminal it also waits out a
-scheduled task's run in the same conversation, which could neither ask for approval nor set the next wake-up.
+A due wake-up becomes a `BackgroundOutcome` and takes the delivery path above, and the woken turn is a completion turn.
+It differs in when it waits, trying again every few seconds until it can start a turn of its own. While a reload or restart
+is pending, a worker's result is owed and waits for its conversation to be selected; a wake-up stays pending, because it is
+meant to run with nobody looking. While a turn is running in its conversation, a worker's result joins that turn; a
+wake-up waits for the turn to end. Joined, the check would be judged against whatever that turn was asked and lost if the
+turn failed, and on the terminal the turn may be a scheduled task's run, where nobody can approve anything.
 
 Nothing waits for a pending wake-up: it holds no turn, no gate reader, and no lock. `/stop` and deleting the conversation
 cancel it. So does deleting or retrying the turn that set it, or an earlier one, which `position` (how many messages were

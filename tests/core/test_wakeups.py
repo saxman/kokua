@@ -303,3 +303,21 @@ def test_a_long_note_is_labeled_by_its_first_line_cut_short(wakes):
     wake = wakes.service.set_timer(wakes.cid, 1, "x" * 100 + "\nsecond", "r")
     assert len(wake.label) == 80
     assert wake.body.endswith("second")
+
+
+async def test_a_look_that_cannot_deliver_yet_does_not_read_the_store(wakes, monkeypatch):
+    """A read parses every conversation's file, on the event loop, once a minute for as long as the wait lasts."""
+    wake = wakes.service.set_timer(wakes.cid, 10, "n", "r")
+    reads = []
+    original = wakes.book.wake_ups
+    monkeypatch.setattr(wakes.book, "wake_ups", lambda cid: (reads.append(cid), original(cid))[1])
+
+    await wakes.fire(wake.handle)  # not due
+    wakes.advance(minutes=10)
+    wakes.held = True
+    await wakes.fire(wake.handle)  # due, and held
+    assert reads == []
+
+    wakes.held = False
+    await wakes.fire(wake.handle)
+    assert reads and len(wakes.delivered) == 1

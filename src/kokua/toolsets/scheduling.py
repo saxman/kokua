@@ -212,10 +212,15 @@ def _run_report(result: FiringResult, final_answer: Optional[Callable[[str], str
     return f"{where} Its final answer:\n\n{answer}" if answer else f"{where} It ended with no text."
 
 
+def _clock_time(wake: WakeUp) -> str:
+    # Converted, since `due` keeps the offset of the moment it was set, which a clock change makes wrong.
+    return f"{wake.due.astimezone():%Y-%m-%d %H:%M}"
+
+
 def _wake_up_line(wake: WakeUp) -> str:
     if wake.source == "task":
         return f"- {wake.handle}: when the run of scheduled task {wake.label!r} ends"
-    return f"- {wake.handle}: at {wake.due:%Y-%m-%d %H:%M}, {wake.label!r}"
+    return f"- {wake.handle}: at {_clock_time(wake)}, {wake.label!r}"
 
 
 def make_scheduling_tools(
@@ -642,7 +647,7 @@ def make_scheduling_tools(
         except WakeUpLimitReached:
             return f"Not set. {_limit_text()}"
         return (
-            f"Set {wake.handle}: this conversation wakes at {wake.due:%Y-%m-%d %H:%M} with your note. Tell the user "
+            f"Set {wake.handle}: this conversation wakes at {_clock_time(wake)} with your note. Tell the user "
             f'when you will look again, and end your turn. To cancel it, call cancel_wake_up("{wake.handle}").'
         )
 

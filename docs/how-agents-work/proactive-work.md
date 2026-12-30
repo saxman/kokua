@@ -145,7 +145,8 @@ wake_me(minutes=10, note="Check the coding agent on issue 41. Log: /tmp/agent-41
 ```
 
 The turn ends. Ten minutes later Kokua starts a new one in the same conversation with that note, shown as a
-`Wake-up` marker. If the agent is still working, the model sets another. You can keep talking in the meantime.
+`Wake-up` marker. If the agent is still working, the model sets another. You can keep talking in the meantime; a
+wake-up that comes due during a turn waits for that turn to end.
 
 When the wait is for a scheduled task's run, there is nothing to guess. Asked to create a task, run it, and say how it went,
 the assistant calls `run_scheduled_task` with `wake_when_done`, and the conversation wakes with the run's result when it ends.

@@ -11,16 +11,17 @@ on work Kokua cannot see end (a coding agent, a deploy): the woken turn looks, a
 done. A *task* wake-up waits for a scheduled task's run, whose end Kokua does see, so nothing is guessed.
 
 Either becomes a ``BackgroundOutcome`` when it is ready and is delivered as a background sub-agent's result is
-(invariant 14 in ``core/turns.py``): into the turn running in that conversation, or as a turn of its own.
+(invariant 14 in ``core/turns.py``), but always as a turn of its own.
 
-- **The record is the truth and the job is a hint.** Every job re-reads its record, so a cancelled wake-up or a
+- **The record is the truth and the job is a hint.** Every job re-reads its record before delivering, so a cancelled wake-up or a
   deleted conversation needs no job found and stopped, and ``restore`` can arm everything again after a restart.
 - **The clock decides, not the sleep.** ``asyncio.sleep`` can pause while the computer is suspended, so a job
   sleeps at most ``MAX_SLEEP_SECONDS`` before checking the time again.
 - **One that is ready while no turn may start stays pending.** While a reload is pending, a worker's result is owed
   instead, but an owed result waits for its conversation to be opened, and a wake-up is meant to run without anyone
-  looking. On the terminal it also waits out a scheduled task's run in the same conversation, which would read it
-  with nobody there to approve the check it asks for.
+  looking. It waits out a turn running in its conversation too. Read by that turn, the check would be judged against
+  whatever that turn was asked, and lost if it failed; on the terminal it may even be a scheduled task's run, with
+  nobody there to approve the check.
 - **The limit is what ends a loop.** A woken turn may set the next wake-up, so nothing else stops a model that
   checks forever. It counts per conversation since the user last typed, so a turn setting two at once spends
   two and cannot multiply.
@@ -116,8 +117,7 @@ class WakeUps:
     """Every conversation's pending wake-ups.
 
     ``held`` says whether a wake-up may not reach the conversation it is given right now: a reload or restart is
-    pending, Kokua is closing, or a scheduled task is running in that conversation. ``now`` returns
-    a timezone-aware time.
+    pending, Kokua is closing, or a turn is running in that conversation. ``now`` returns a timezone-aware time.
     """
 
     def __init__(
@@ -240,15 +240,13 @@ class WakeUps:
         setting turn's review context and the rest into an unrelated later turn (as ``TaskService._schedule``)."""
         if delay is None:
             delay = min(max((wake.due - self._now()).total_seconds(), 0), MAX_SLEEP_SECONDS)
-        job = functools.partial(self._look, wake.conversation_id, wake.handle)
+        job = functools.partial(self._look, wake)
         contextvars.Context().run(self._scheduler.at, delay, job, name=_job_name(wake.handle))
 
-    async def _look(self, conversation_id: str, handle: str) -> None:
-        """Deliver the wake-up if it is time, or arm another look. Never cancels its own job name, which would
-        cancel the task this runs in."""
-        wake = next((wake for wake in self.pending(conversation_id) if wake.handle == handle), None)
-        if wake is None:
-            return
+    async def _look(self, wake: WakeUp) -> None:
+        """Deliver ``wake`` if it is time, or arm another look. Never cancels its own job name, which would cancel
+        the task this runs in. The store is read last, since a read parses the whole session file."""
+        conversation_id, handle = wake.conversation_id, wake.handle
         if wake.due > self._now():
             self._arm(wake)
             return
@@ -256,7 +254,8 @@ class WakeUps:
             self._arm(wake, HELD_RETRY_SECONDS)
             return
         # Removed before delivery, so a failure part way can lose a retry but never run the same one twice.
-        self._replace(conversation_id, handle, None)
+        if not self._replace(conversation_id, handle, None):
+            return
         outcome = BackgroundOutcome(
             conversation_id, handle, wake.label, wake.outcome, self._body(wake), wake.request, source=wake.source
         )

@@ -782,3 +782,22 @@ async def test_an_unknown_task_or_a_pending_reload_leaves_no_wake_up(tmp_path):
 
 def test_the_guidance_says_not_to_sleep():
     assert "`wake_me`" in SCHEDULING_GUIDANCE and "sleep" in SCHEDULING_GUIDANCE
+
+
+async def test_a_wake_up_across_a_clock_change_is_announced_in_the_time_it_will_be(tmp_path, monkeypatch):
+    """Set at 22:00 PST for ten hours on, it comes due at 09:00 PDT, not the 08:00 its stored offset reads."""
+    import time
+    from zoneinfo import ZoneInfo
+
+    monkeypatch.setenv("TZ", "America/Los_Angeles")
+    time.tzset()
+    try:
+        wakes = _Wakes(tmp_path)
+        evening = datetime(2027, 3, 13, 22, 0, tzinfo=ZoneInfo("America/Los_Angeles"))
+        wakes.wake_ups._now = lambda: evening.astimezone(timezone(evening.utcoffset()))
+        _in_turn(wakes.cid)
+        assert "2027-03-14 09:00" in await wakes.tools["wake_me"](600, "n")
+        assert "2027-03-14 09:00" in await wakes.tools["cancel_wake_up"]("")
+    finally:
+        monkeypatch.undo()
+        time.tzset()
