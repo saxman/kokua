@@ -3488,6 +3488,29 @@ def test_switching_into_a_running_call_shows_it_pending_and_its_result_fills_it(
     expect(tools.first.locator(_METRIC)).to_have_text("16 chars")
 
 
+def test_switching_into_running_reasoning_continues_its_block(page, live_server):
+    """A switch-in while the model is still reasoning re-opens that block, so the reasoning that arrives live
+    afterwards joins it, and the block after the next tool call is a new one."""
+    _open(page, live_server())
+    reasoning = {"type": "thinking", "text": "first half, ", "open": True}
+    _live_frame(page, {"type": "history", "items": [{"type": "user", "text": "ping"}, reasoning]})
+    _live_frame(page, {"type": "thinking", "text": "second half"})
+    blocks = page.locator("#log > .bubble.thinking")
+    expect(blocks).to_have_count(1)
+    expect(blocks.first).to_contain_text("first half, second half")
+    _live_frame(page, _announced("clock", "c1"))
+    _live_frame(page, {"type": "thinking", "text": "next round"})
+    expect(blocks).to_have_count(2)
+
+
+def test_reasoning_that_ended_before_a_switch_in_stays_closed(page, live_server):
+    """A stored transcript can end in reasoning (a turn stopped there); a later turn's must not join it."""
+    _open(page, live_server())
+    _live_frame(page, {"type": "history", "items": [{"type": "thinking", "text": "stopped here"}]})
+    _live_frame(page, {"type": "thinking", "text": "a new turn"})
+    expect(page.locator("#log > .bubble.thinking")).to_have_count(2)
+
+
 def _card_opened(card_id):
     return {"id": card_id, "role": "researcher", "task": "look it up", "status": "running"}
 

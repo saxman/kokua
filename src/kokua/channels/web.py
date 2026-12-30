@@ -150,7 +150,8 @@ class _CatchUpRecord:
     catches up, after which live frames stream into the same bubble.
 
     Items follow the page's own append rules, so the replay reads like the render it stands in for:
-    consecutive thinking text collects into one foldable; answer text collects into a still-open
+    consecutive thinking text collects into one foldable, caught up ``open`` while it is still being
+    written so the page continues it; answer text collects into a still-open
     ``partial`` bubble that any other block closes, so the prose keeps the place it arrived in and the
     tokens after that block open a new bubble below it (matching what the page renders); anything else
     closes the thinking block; and ``phase``, ``done``, and ``message`` close the answer too, as
@@ -282,7 +283,7 @@ class _CatchUpRecord:
 
     def items(self) -> list[dict]:
         """The recorded items, copied so a replay cannot be mutated by the turn still running."""
-        return [dict(item) for item in self._items]
+        return [{**item, "open": True} if item is self._thinking else dict(item) for item in self._items]
 
 
 class WebChannel(BaseWebChannel):

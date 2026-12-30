@@ -13,6 +13,9 @@
   were left out too. The next backup adds all three, so expect it to be larger if you have many images. The guide now
   also lists every file a backup leaves out, and what a restored conversation is missing without them
   ([Back up to GitHub](https://saxman.info/kokua/how-to/back-up-to-github/#what-is-copied-and-what-is-not)).
+- **Switching into a conversation while its model is reasoning no longer splits the reasoning in two.** The web page
+  drew the reasoning so far as a finished block, so the rest arrived in a second block below it. It now continues the
+  same block.
 
 ## 0.5.0 (2026-12-29)
 

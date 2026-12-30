@@ -2453,10 +2453,10 @@ or the transcript depends on the page's rule here.
 
 Muting a turn is not losing it. Every turn frame is also folded into a per-conversation
 `_CatchUpRecord`, which models the page's own append rules (consecutive thinking text collects into one
-foldable; answer text collects into an open `partial` bubble that any other block closes, so prose keeps
+foldable, marked `open` while the model is still writing it; answer text collects into an open `partial` bubble that any other block closes, so prose keeps
 the place it arrived in and the tokens after that block open a new bubble below it) and is
 appended to the items of the `history` frame a switch-in sends. That is why a conversation whose turn is
-still running replays the turn so far and then streams the rest into the same bubble: none of it is in
+still running replays the turn so far and then streams the rest into the same bubble or reasoning block: none of it is in
 the store until `_persist`, and a `history` frame replaces the transcript wholesale. Riding on the
 existing frame rather than replaying separate frames avoids a race: a live frame from the running turn
 can land between two awaits, which would both misorder the catch-up and duplicate that frame. The core

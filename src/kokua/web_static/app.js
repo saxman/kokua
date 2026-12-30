@@ -2786,7 +2786,8 @@ function handleFrame(event) {
     // Drop the references to the bubbles just removed. Without this they stay live but detached, and
     // the next token or thinking frame -- from any conversation -- re-attaches the old conversation's
     // partial bubble into this view and keeps writing into it. A `partial` item below re-opens the
-    // streaming bubble when the conversation being replayed is the one that owns the running turn.
+    // streaming bubble when the conversation being replayed is the one that owns the running turn, and
+    // an `open` thinking item re-opens the thinking block.
     cancelStreamRender();
     streamingBubble = null;
     streamingText = "";
@@ -2861,6 +2862,8 @@ function handleFrame(event) {
         const f = addFoldable("thinking", { kind: "thinking" }, undefined, item.ts);
         f.body.textContent = item.text || "";
         setFoldMetric(f, lineMetric(item.text));
+        // Still being written by an in-flight turn, so the reasoning that arrives next continues it.
+        if (item.open) thinkingBlock = f;
       }
       // A `pending` tool is a call still running in an in-flight turn's catch-up, which its live result fills.
       else if (item.type === "tool" && item.pending) renderToolRequested(item, item.ts);

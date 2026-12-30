@@ -806,6 +806,32 @@ async def test_switching_back_mid_turn_replays_the_turn_so_far():
     assert items[2]["text"] == "seen unseen"  # both halves: the one the user saw and the muted one
 
 
+async def test_only_reasoning_still_being_written_is_caught_up_open():
+    """`open` tells the page to continue the block with the reasoning that arrives next. It describes the
+    moment of the switch, so the same block is caught up closed once anything has followed it."""
+    from kokua.channels.web import streaming_conversation
+
+    ws = _FakeWS()
+    channel = WebChannel(ws)
+    channel.active_conversation_id = "viewed"
+    channel.begin_catch_up("viewed", "ping")
+
+    token = streaming_conversation.set("viewed")
+    try:
+        await channel.send_frame({"type": "thinking", "text": "hmm"})
+        await channel.send_history([], {})
+        during = ws.frames[-1]["items"][-1]
+        await channel.send_frame({"type": "token", "text": "answer"})
+        await channel.send_history([], {})
+        after = ws.frames[-1]["items"][1]
+    finally:
+        streaming_conversation.reset(token)
+
+    assert (during["type"], during["text"], during["open"]) == ("thinking", "hmm", True)
+    assert after["type"] == "thinking"
+    assert "open" not in after
+
+
 async def test_a_catch_up_user_item_carries_the_turns_token():
     """The page registers a replayed bubble by its token, so `turn_saved` can stamp the turn's controls
     on it: the only bubble a retried turn has is this one."""
