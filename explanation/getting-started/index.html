@@ -1991,7 +1991,11 @@ Kokua moves you there only if you are still on the conversation that asked and n
 conversation, since switching would background a reply you are still watching. Otherwise it leaves the conversation ready and raises an alert, and the opening runs when you
 first open it, or when Kokua next starts on it: the web page builds a fresh assistant on every reload, and
 a reload lands on the newest conversation without anyone selecting it.</p>
-<p>The opening message is written by Kokua and labeled "Sent by Kokua", because you did not type it. It still
+<p>The same tool can begin the new conversation with a message, which is how the assistant moves a draft you want to
+work on into a conversation of its own: the new conversation starts without the old one's history, so the draft goes
+in that message. The assistant answers it there, and a gated tool call in that first reply always asks you, even with
+<a href="../auto-approval/#a-message-the-model-wrote-is-not-a-request">auto-approval</a> on.</p>
+<p>The opening message is written by Kokua or the assistant and labeled "Sent by Kokua", because you did not type it. It still
 counts as a user turn to the model, so retry and branch work on it. The lesson is that a tool can act on the
 application's own state, here the set of conversations, only at a point where doing so is safe.</p>
 <h2 id="the-profile-is-always-in-context-memory-is-fetched">The profile is always in context; memory is fetched<a class="headerlink" href="#the-profile-is-always-in-context-memory-is-fetched" title="Permanent link">&para;</a></h2>

@@ -975,6 +975,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="In Kokua">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#waiting-without-holding-a-turn" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Waiting without holding a turn
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1882,6 +1899,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="In Kokua">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#waiting-without-holding-a-turn" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Waiting without holding a turn
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2002,9 +2036,10 @@ tasks from the file and arms them at every start. When one fires, this is the ce
 </span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>                <span class="n">record</span><span class="p">[</span><span class="s2">"prompt"</span><span class="p">],</span> <span class="n">task_name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">task_id</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">max_conversations</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_retention</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>
 </span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>            <span class="p">)</span>
 </span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">_record_run</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">started_at</span><span class="p">,</span> <span class="n">result</span><span class="p">,</span> <span class="n">manual</span><span class="o">=</span><span class="ow">not</span> <span class="n">rearm</span><span class="p">)</span>
-</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>        <span class="k">finally</span><span class="p">:</span>
-</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a>            <span class="k">if</span> <span class="n">rearm</span><span class="p">:</span>
-</span><span id="__span-6-9"><a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a>                <span class="bp">self</span><span class="o">.</span><span class="n">_rearm</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">armed_schedule</span><span class="p">)</span>
+</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>            <span class="k">return</span> <span class="n">result</span>
+</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a>        <span class="k">finally</span><span class="p">:</span>
+</span><span id="__span-6-9"><a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a>            <span class="k">if</span> <span class="n">rearm</span><span class="p">:</span>
+</span><span id="__span-6-10"><a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a>                <span class="bp">self</span><span class="o">.</span><span class="n">_rearm</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">armed_schedule</span><span class="p">)</span>
 </span></code></pre></div>
 <p><code>self.fire</code> starts an ordinary turn with the stored prompt, using the same agent and tools you talk to. The <code>finally</code>
 is what keeps a recurring task alive: a failed run still schedules the next one.</p>
@@ -2020,6 +2055,38 @@ lets a reviewer approve a call in your absence. Which tools ask is the same list
 the last three are kept (<code>max_task_conversations</code>). In the terminal, a run prints into the conversation you have open,
 as above. The history behind <code>get_task_runs</code> is a separate file holding each task's last 20 runs, so deleting old
 conversations does not erase when they happened.</p>
+<h3 id="waiting-without-holding-a-turn">Waiting without holding a turn<a class="headerlink" href="#waiting-without-holding-a-turn" title="Permanent link">&para;</a></h3>
+<p>Some work takes longer than a turn should. Say you ask Kokua to start a coding agent and tell you when it is done. Kokua
+cannot see that agent finish, so it has to look, wait, and look again. A model with only a shell will run <code>sleep</code>, and the
+turn stays open the whole time: saving settings and <code>/reload</code> wait behind it, and in the terminal a scheduled task it is
+waiting for cannot start, because both need the same conversation.</p>
+<p>An agent waits by ending its turn and being started again. <code>wake_me</code> takes a number of minutes, up to 24 hours, and a note
+the model writes to itself:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>wake_me(minutes=10, note="Check the coding agent on issue 41. Log: /tmp/agent-41.log. Report the PR when it is done.")
+</span></code></pre></div>
+<p>The turn ends. Ten minutes later Kokua starts a new one in the same conversation with that note, shown as a
+<code>Wake-up</code> marker. If the agent is still working, the model sets another. You can keep talking in the meantime.</p>
+<p>When the wait is for a scheduled task's run, there is nothing to guess. Asked to create a task, run it, and say how it went,
+the assistant calls <code>run_scheduled_task</code> with <code>wake_when_done</code>, and the conversation wakes with the run's result when it ends.</p>
+<ul>
+<li><strong>Start the work detached, with something to look at.</strong> A command that blocks until the coding agent finishes leaves nothing
+  to check on. Have it write a log, or keep its session id. If you want the blocking call, give it to a
+  <a href="../delegation/">background sub-agent</a>, which reports when it returns.</li>
+<li><strong>A check may ask you.</strong> <code>run_command</code> asks first in the shipped config, so a woken turn that reads a log with it waits
+  for your answer. Unlike a scheduled run, it is not refused: you asked for this work, and the call is judged against what you
+  asked. A read-only tool that is not gated, or <a href="../../explanation/auto-approval/">auto-approval</a>, avoids the wait.</li>
+<li><strong>It stops after 20.</strong> Each check is a full turn that sends the whole conversation again, and a model can check forever. After
+  20 wake-ups without a message from you, the next is refused and it reports what it knows. Typing anything starts the
+  count over.</li>
+<li><strong><code>/stop</code> cancels them.</strong> It ends the running turn and every wake-up that conversation has pending. Deleting or
+  retrying a turn cancels the ones set in that turn and after it.</li>
+<li><strong>Kokua has to be running, with a page open in the web UI.</strong> Wake-ups are saved, so one that came due while it was closed runs
+  when you open it again, and the model is told it is late
+  (<a href="https://github.com/saxman/kokua/issues/62">#62</a>).</li>
+</ul>
+<p>A scheduled run and a sub-agent cannot set one. The first has nobody to approve what it would do later, and the second has no
+conversation to come back to. The code is
+<a href="https://github.com/saxman/kokua/blob/main/src/kokua/core/wakeups.py"><code>core/wakeups.py</code></a>.</p>
 <h2 id="what-it-costs">What it costs<a class="headerlink" href="#what-it-costs" title="Permanent link">&para;</a></h2>
 <p><strong>Anything gated will not happen.</strong> Before relying on a task, ask what it can reach: <code>get_scheduled_task</code> lists the
 tools a run holds and the ones it will be denied. If a task needs a gated tool, you can take that tool out of <code>confirm</code>,

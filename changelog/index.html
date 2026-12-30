@@ -2591,6 +2591,19 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 <h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>The assistant can open a conversation with a draft already in it.</strong> Asked to move a draft into a conversation of its
+  own, it could only open an empty one, and nothing told it so until you were there. <code>start_conversation</code> now takes a
+  <code>message</code> that begins the new conversation, labeled "Sent by Kokua", and the assistant answers it there. Opened with
+  neither a message nor a skill, the tool says the conversation will be empty. A gated tool call in that first reply always
+  asks you, even with auto-approval on, because the request was not in your words
+  (<a href="https://saxman.info/kokua/explanation/auto-approval/#a-message-the-model-wrote-is-not-a-request">Auto-approval</a>).</li>
+<li><strong>A conversation can now wait and carry on by itself.</strong> To see how a task turned out, or to check on a coding agent it had
+  started, the assistant ran a shell <code>sleep</code>, which held its turn open and guessed how long to wait. The new <code>wake_me</code> tool
+  ends the turn and starts another in the same conversation after up to 24 hours, with a note the assistant wrote to itself.
+  <code>run_scheduled_task</code> can wake the conversation with the run's result when the run ends. You can keep chatting meanwhile,
+  <code>/stop</code> cancels what is pending, and wake-ups survive a restart. The assistant gets 20 in a row before it has to hear from
+  you. Both come with the <code>scheduling</code> toolset, so no config change is needed
+  (<a href="https://saxman.info/kokua/how-agents-work/proactive-work/#waiting-without-holding-a-turn">Proactive work</a>).</li>
 <li><strong>A scheduled task can now search paper listings.</strong> The new <code>paper_search</code> toolset adds <code>search_papers</code>, which reads
   arXiv, medRxiv, or bioRxiv for the categories and dates you give and lists the papers that mention any of your terms. An
   unattended run is refused <code>execute_python</code>, so a digest had to page through listings one search term at a time.
