@@ -1731,10 +1731,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#unreleased" class="md-nav__link">
+  <a href="#050-2026-12-29" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Unreleased
+        0.5.0 (2026-12-29)
       
     </span>
   </a>
@@ -2167,10 +2167,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#unreleased" class="md-nav__link">
+  <a href="#050-2026-12-29" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Unreleased
+        0.5.0 (2026-12-29)
       
     </span>
   </a>
@@ -2567,7 +2567,13 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 -->
 
 <h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
-<h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
+<h2 id="050-2026-12-29">0.5.0 (2026-12-29)<a class="headerlink" href="#050-2026-12-29" title="Permanent link">&para;</a></h2>
+<p>Memory you can open and edit: what the assistant remembers is now Markdown files, one per topic, and existing
+memories are copied over on the first start. MCP servers connect in the background, so a slow one no longer delays
+startup, and signing in to one works from another machine. New configs ask before a file outside your folders is
+read; startup tells an existing config how to turn that on. Also: sub-agents that run in the background, a timeout
+for stalled model requests, <code>kokua config check</code>, prompt caching on Anthropic models, and AIMU 0.50.0 as the floor,
+which rebuilds each document collection's search index the first time it is opened.</p>
 <ul>
 <li><strong>Ollama models stay loaded for as long as your server says, or as long as you do.</strong> Every request told Ollama to
   unload the model a minute later, overriding the server's <code>OLLAMA_KEEP_ALIVE</code>, so a local approval reviewer loaded
