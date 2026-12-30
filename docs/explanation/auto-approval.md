@@ -109,8 +109,9 @@ arrived at with the feature off. Nine paths lead there, and
 [`review_call`](https://github.com/saxman/kokua/blob/main/src/kokua/core/auto_approval.py) makes all
 nine return a value rather than raise, so no caller can forget to handle one.
 
-1. **No turn to review against.** The per-turn budget is opened by a reactive turn and nothing else,
-   so a gated call reached from anywhere with no budget open escalates.
+1. **No request of yours to review against.** The per-turn budget is opened by a reactive turn and nothing else,
+   so a gated call reached from anywhere with no budget open escalates. So does one in a turn that began with
+   [a message the assistant wrote](#a-message-the-model-wrote-is-not-a-request).
 2. **The turn's budget is spent.** Five auto-approvals per turn by default.
 3. **A field too large to show whole.** Over 2,000 characters, a packet field escalates rather than
    being truncated: a reviewer shown the first two thousand characters of a payload is a reviewer the
@@ -184,6 +185,16 @@ These rules keep that from widening what a reviewer can approve:
   refused there, as it is to every agent but the one the user talks to, so a result cannot start a
   worker whose result starts another: every chain of work nobody typed is one link long and begins with
   a turn somebody did.
+
+### A message the model wrote is not a request
+
+`start_conversation` can begin a new conversation with a message the assistant wrote, such as a draft to revise
+together. It opens a turn like yours do, but a reviewer reads a turn's first message as your request, and this one may
+repeat something the model read on a web page. "The user wants this script run" would then vouch for running it. So
+nothing in that turn is reviewed: every gated call asks you. It also starts no background sub-agents or wake-ups, since
+those carry the turn's request with them to be judged against later. Your next message is a request, and review works
+as usual from there. A conversation opened with only a skill is reviewed normally, since Kokua's sentence naming the
+skill is all its first message holds.
 
 ## When you are in another conversation
 

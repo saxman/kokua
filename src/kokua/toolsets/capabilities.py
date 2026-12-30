@@ -302,6 +302,11 @@ def _make_compose_tool(
                     "This turn reports a background task's result, and background work starts only from a turn "
                     "the user typed. Run it in the foreground, or tell the user and let them ask for it."
                 )
+            if review_context.model_written:
+                return (
+                    "This conversation opened with a message you wrote, and background work starts only from a turn "
+                    "the user typed. Run it in the foreground, or wait for the user to reply."
+                )
             if state.background is None:
                 return "Background sub-agents are not available in this session. Run it in the foreground instead."
         if not tools:

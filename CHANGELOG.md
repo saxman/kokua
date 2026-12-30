@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **The assistant can open a conversation with a draft already in it.** Asked to move a draft into a conversation of its
+  own, it could only open an empty one, and nothing told it so until you were there. `start_conversation` now takes a
+  `message` that begins the new conversation, labeled "Sent by Kokua", and the assistant answers it there. Opened with
+  neither a message nor a skill, the tool says the conversation will be empty. A gated tool call in that first reply always
+  asks you, even with auto-approval on, because the request was not in your words
+  ([Auto-approval](https://saxman.info/kokua/explanation/auto-approval/#a-message-the-model-wrote-is-not-a-request)).
 - **A conversation can now wait and carry on by itself.** To see how a task turned out, or to check on a coding agent it had
   started, the assistant ran a shell `sleep`, which held its turn open and guessed how long to wait. The new `wake_me` tool
   ends the turn and starts another in the same conversation after up to 24 hours, with a note the assistant wrote to itself.

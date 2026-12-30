@@ -172,11 +172,16 @@ class ReviewContext:
     ``completion`` marks a completion turn, the one turn Kokua starts that opens a context: a person asked for
     the work whose result it reports, so it is reviewed against that person's request. ``compose_subagent``
     reads the mark to refuse background work there, so work nobody typed cannot keep starting more.
+
+    ``model_written`` marks a turn that begins a conversation with a message the model wrote. A reviewer reads
+    ``request`` as the user's words, so nothing is reviewed against it and every gated call asks the user. Background
+    work and wake-ups are refused there too, since both carry ``request`` on to be judged against later.
     """
 
     request: str
     used: int = 0
     completion: bool = False
+    model_written: bool = False
 
 
 #: The running turn's review context, opened by ``TurnRunner`` for a *reactive* turn and by
@@ -548,6 +553,13 @@ async def _outcome_for(auto: AutoApproval, *, tool: str, arguments: dict) -> Out
         context = current_review_context.get()
         if context is None:
             return Outcome(False, "there is no turn to review against, so this call goes to you", auto.model_label)
+        if context.model_written:
+            return Outcome(
+                False,
+                "this turn began with a message the assistant wrote, not a request of yours to review against, so "
+                "its calls go to you",
+                auto.model_label,
+            )
         if context.used >= auto.max_per_turn:
             return Outcome(
                 False,

@@ -1018,6 +1018,22 @@ async def test_background_is_refused_inside_a_completion_turn(tmp_path, monkeypa
     assert state.background.running("c1") == []
 
 
+async def test_background_is_refused_in_a_turn_opened_by_the_models_own_message(tmp_path, monkeypatch):
+    """A background worker is reviewed against its spawning turn's request, which here the model wrote."""
+    from kokua.channels.web import streaming_conversation
+    from kokua.core.auto_approval import ReviewContext, current_review_context
+
+    _spawn_factory(monkeypatch, lambda: None)
+    state, _ = _background_state(tmp_path)
+    streaming_conversation.set("c1")
+    current_review_context.set(ReviewContext(request="research X", model_written=True))
+
+    reply = await _tools_by_name(state)["compose_subagent"]("r", "t", ["web"], "i", background=True)
+
+    assert "only from a turn the user typed" in reply
+    assert state.background.running("c1") == []
+
+
 async def test_composing_with_a_connecting_server_says_so_and_records_no_build(tmp_path, monkeypatch):
     """Building it would record a toolset with no tools, which reads as a server that has none to offer."""
     from kokua.config import MCPServerConfig

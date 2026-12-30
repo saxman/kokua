@@ -132,10 +132,11 @@ Every rule here was learned from a bug. Read them before changing anything in th
    and invariant 12 says what they are shown.) A background worker and a completion turn open one too, judging
    against the spawning turn's request, never the result's text, which is a model's words; a completion turn's is
    marked (``ReviewContext.completion``) so ``compose_subagent`` starts no background work from it. The one thing it
-   may start is its next wake-up, which carries the same request and is limited (``WAKE_UP_LIMIT``).
+   may start is its next wake-up, which carries the same request and is limited (``WAKE_UP_LIMIT``). A turn begun
+   by a message the model wrote is marked too (``ReviewContext.model_written``): it is not reviewed, and starts neither.
    (Regressions: ``test_the_worker_judges_against_the_spawning_request_with_its_own_budget``,
    ``test_a_completion_turn_judges_against_the_spawning_request``,
-   ``test_background_is_refused_inside_a_completion_turn``,
+   ``test_background_is_refused_inside_a_completion_turn``, ``test_a_retried_opening_message_is_still_the_models``,
    ``test_a_woken_turn_can_set_the_next_wake_up_and_keeps_the_request``.)
 
 9. **A message typed mid-turn reaches the running turn or becomes the next one, never both and never neither.**
@@ -366,6 +367,7 @@ from kokua.core.messages import (
     PROVENANCE_BACKGROUND,
     PROVENANCE_MIXED,
     PROVENANCE_OPENING,
+    PROVENANCE_OPENING_MESSAGE,
     answer_stranded_tool_calls,
     derive_title,
     last_assistant_index,
@@ -665,7 +667,8 @@ class TurnRunner:
         # attached document's text there would let the document speak for the user. A completion turn's text is a
         # model's, so it judges against the spawning turn's request instead, and starts no background work (14).
         request = background["request"] if background else attachments.describe(msg.text or "")
-        review_context = ReviewContext(request=request, completion=background is not None)
+        model_written = bool((msg.metadata or {}).get("model_written"))
+        review_context = ReviewContext(request=request, completion=background is not None, model_written=model_written)
         review_token = current_review_context.set(review_context)
         # Open for the turn's whole life so a message typed while it runs reaches it (invariant 9). The serve loop
         # routes by this conversation's tracker entry, which exists before this line runs, so a message drained in
@@ -771,9 +774,9 @@ class TurnRunner:
                             # Before `_persist`, which is what the tag has to reach.
                             self._tag_agent_messages(agent, bus, message_indices)
                             if (opening or background) and user_index >= 0:
-                                # Kokua wrote this message (an opening, or a worker's outcome); the tag says
-                                # so to every reader without making it any less a turn (see PROVENANCE_OPENING).
-                                tag = PROVENANCE_BACKGROUND if background else PROVENANCE_OPENING
+                                # Says who wrote it without making it any less a turn (see PROVENANCE_OPENING).
+                                tag = PROVENANCE_OPENING_MESSAGE if model_written else PROVENANCE_OPENING
+                                tag = PROVENANCE_BACKGROUND if background else tag
                                 agent.model_client.messages[user_index].setdefault(PROVENANCE_KEY, tag)
                 except asyncio.CancelledError:
                     # `/stop` (or shutdown). Record before the "(stopped)" send (invariant 5), keep the

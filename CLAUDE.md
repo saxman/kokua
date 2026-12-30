@@ -237,6 +237,7 @@ src/kokua/
                 settings_runtime, diagnostics, startup_notices (what the user is told once startup is done),
                 memory_import (an older Kokua's memories into topic files, once), build, agents (build_registry, validate_agents, prompt assembly, delegation), agent_registry, turn_gate, turn_registry, messages,
                 server_status (which MCP servers startup waits for, and what is said about one that is not ready),
+                openings (a conversation the model asked to open, and the message it begins with),
                 keep_alive (how long Ollama keeps a model loaded, set on every client),
                 titles (the model calls and `TitleWriter`, which runs them in the background), frames
                 (alerts and sidebar redraws from any thread), errors, transcripts, metrics (what a turn

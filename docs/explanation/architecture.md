@@ -72,6 +72,7 @@ src/kokua/
     turn_gate.py         writer-preferring readers-writer gate
     turn_registry.py     in-flight turn bookkeeping
     keep_alive.py        apply_keep_alive: how long Ollama keeps a model loaded, set on every client
+    openings.py          a conversation the model asked to open, and the first message it begins with
     messages.py          transcript helpers: text extraction, the placeholder title, image compaction
     titles.py            conversation titles: the context-free model calls, and TitleWriter, which runs
                           them and a rename in background tasks outside every turn
@@ -1291,8 +1292,8 @@ its controls on save too, where it used to stay bare until the next repaint.
 
 ### Opening a conversation for the user
 
-A turn can ask Kokua to open a new, titled conversation, optionally tied to a skill, through
-`Assistant.schedule_opening(calling_id, title, skill)`, which the entry agent reaches as the
+A turn can ask Kokua to open a new, titled conversation, optionally beginning with a skill or a message of
+the model's, through `Assistant.schedule_opening(calling_id, title, skill, message)`, which the entry agent reaches as the
 `start_conversation` tool (`toolsets/conversations.py`). The call returns whether it replaced a request
 already pending in the turn, and raises `OpeningRefused` (`core/messages.py`) when no reactive turn on the
 caller is running; the tool turns the first into a note that the earlier request was replaced and the
@@ -1317,9 +1318,10 @@ opening runs discards it (turn invariant 11).
 
 The opening itself runs on a task of its own, started as the calling turn's task ends, so the sidebar and
 the switch headline see the calling conversation as idle. It mints the conversation with
-`metadata["opening_skill"]` naming the skill. A user still on the calling conversation is switched to the
+`metadata["opening_skill"]` naming the skill and `metadata["opening_message"]` holding the model's message,
+whichever were given (`core/openings.py`). A user still on the calling conversation is switched to the
 new one and its opening turn is submitted, a reactive turn whose first message Kokua wrote: "Use the
-`<skill>` skill to begin." The catch-up record is opened before the repaint, as `retry_turn` does, so the
+`<skill>` skill to begin.", then the model's message if there is one. The catch-up record is opened before the repaint, as `retry_turn` does, so the
 page has a bubble to draw. A user who moved elsewhere is not switched (the reason invariant 4 gives for a
 scheduled firing), and nor is one watching another turn on the calling conversation, such as an image
 message sent during the calling turn and run as its own turn once the caller releases the gate: switching
@@ -1328,13 +1330,21 @@ is ready, and `select_conversation` runs the opening turn the first time they op
 alert (it shares the conversation's group) so a sidebar click leaves no stale card. A start that
 lands on such a conversation runs it too, as `_serve_channel` begins, and repaints so the page has the
 bubble: the web front end builds an assistant per connection, so a page reload lands on the newest
-conversation with no select at all. `opening_skill` is removed as the turn is submitted, so it runs once.
+conversation with no select at all. Both keys are removed as the turn is submitted, so it runs once. With
+neither, the conversation opens empty and runs no turn, and the tool's result says so, because a model that
+learns it only later may already have promised the user a draft there.
 
-The message is tagged `PROVENANCE_OPENING` and deliberately left out of `INJECTED_USER_PROVENANCE`, on the
+A message is how the model carries a draft or context across, since the new conversation starts without the
+old one's history. Its words are the model's, so it is tagged `PROVENANCE_OPENING_MESSAGE` where a skill opening is
+tagged `PROVENANCE_OPENING`, and its turn's review context is marked `model_written`: no reviewer answers for
+the user in it, and it starts no background work or wake-ups
+([auto-approval](auto-approval.md#a-message-the-model-wrote-is-not-a-request)). The rule lasts for that one turn.
+
+Both tags are deliberately left out of `INJECTED_USER_PROVENANCE`, on the
 `PROVENANCE_MIXED` precedent: `is_user_turn` stays true, so the opening turn keeps its turn-keyed records
 and its retry and branch controls, while a reader can still say who wrote it. Every reader does: the
 replay item carries `"from": "kokua"` and the web page labels the bubble "Sent by Kokua", the Markdown
-export heads it "Kokua (opening)", and `retry_turn` carries the `opening` flag forward so
+export heads it "Kokua (opening)", and `retry_turn` carries the `opening` and `model_written` flags forward so
 a retried opening turn is tagged again. While the turn is still
 running, the page's only bubble for it is the catch-up record, so `begin_catch_up` takes an `opening` flag
 (passed on only when set) that `record_user` turns into the same `"from": "kokua"`. The tool is held by the

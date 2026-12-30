@@ -76,6 +76,14 @@ PROVENANCE_MIXED = "agent_mixed_message"
 # Excluding it would leave the opening turn's records with no turn to attach to.
 PROVENANCE_OPENING = "kokua_opening"
 
+# The same message when the model wrote part of it: the text the ``start_conversation`` tool was given to begin
+# with. A tag of its own because a retry has to know: no reviewer may judge a call against words the model wrote
+# (``ReviewContext.model_written``), while a skill opening's fixed sentence carries none.
+PROVENANCE_OPENING_MESSAGE = "kokua_opening_message"
+
+# Either kind of opening, for the readers that only ask whether Kokua sent the message.
+OPENING_PROVENANCE = frozenset({PROVENANCE_OPENING, PROVENANCE_OPENING_MESSAGE})
+
 # Written onto the user-role message of a completion turn: a background worker's outcome, framed by
 # ``core/background.py`` and run as a turn of its own (invariant 14 in ``core/turns.py``). A tag for readers,
 # as ``PROVENANCE_OPENING`` is, and for the same reason **not** in :data:`INJECTED_USER_PROVENANCE`: the turn's

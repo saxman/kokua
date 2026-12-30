@@ -22,7 +22,6 @@ import functools
 import logging
 import threading
 import time
-from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Awaitable, Callable, Literal, Optional
@@ -57,13 +56,15 @@ from kokua.core.frames import FrameSender, collection_records
 from kokua.core.lifecycle import Action, Answer, LifecycleHost, LifecyclePending, Prepared, prepare
 from kokua.core.lifecycle_runner import LifecycleRunner
 from kokua.core.messages import (
+    OPENING_PROVENANCE,
     PROVENANCE_BACKGROUND,
-    PROVENANCE_OPENING,
+    PROVENANCE_OPENING_MESSAGE,
     OpeningRefused,
     message_text,
     normalized_title,
 )
 from kokua.core.messaging import BACKGROUND, EVERYONE, USER
+from kokua.core.openings import OpeningSlot, PendingOpening, clear_owed, opening_slot, owed_message
 from kokua.core.subagents import SubagentReporter
 from kokua.core import server_status, titles
 from kokua.mcp.auth import OAuthSettings
@@ -98,36 +99,6 @@ __all__ = [
     "StartupStep",
     "WorkflowUnavailable",
 ]
-
-
-# The metadata key on a conversation Kokua opened that still owes its opening turn, naming the skill to
-# begin with. Popped as that turn is submitted, so it never runs twice.
-OPENING_SKILL = "opening_skill"
-
-
-@dataclass(frozen=True)
-class PendingOpening:
-    """A conversation a turn asked Kokua to open once that turn has ended (see `Assistant.schedule_opening`)."""
-
-    title: str
-    skill: str
-
-
-@dataclass
-class _OpeningSlot:
-    """Where one reactive turn's request to open a conversation waits for that turn to end.
-
-    One per `Assistant._handle` call, not per conversation: two turns on one conversation can overlap,
-    and a per-conversation slot would let the one finishing first open the other's request early. It is
-    reached through the `_opening_slot` contextvar, which the turn's task, its child tasks, and its worker
-    threads all copy, so every tool in the turn shares this one mutable object.
-    """
-
-    conversation_id: str
-    opening: Optional[PendingOpening] = None
-
-
-_opening_slot: ContextVar[Optional[_OpeningSlot]] = ContextVar("kokua_opening_slot", default=None)
 
 
 @dataclass(frozen=True)
@@ -768,9 +739,10 @@ class Assistant:
         if not text.strip() and not image_paths:
             raise ImagesUnavailable()
         request: dict = {} if token is None else {"token": token}
-        if message.get(PROVENANCE_KEY) == PROVENANCE_OPENING:
-            # Kokua's words, resent as Kokua's: without the key the turn would tag them as the user's.
+        if message.get(PROVENANCE_KEY) in OPENING_PROVENANCE:
+            # Resent as what it was: without the keys the turn would tag the words, and review calls, as the user's.
             request["opening"] = True
+            request["model_written"] = message[PROVENANCE_KEY] == PROVENANCE_OPENING_MESSAGE
         elif message.get(PROVENANCE_KEY) == PROVENANCE_BACKGROUND:  # a worker's, judged against its request (8)
             request["background"] = retry_record(metadata.get("background", {}).get(key), text)
         recorded_effort = metadata.get("thinking", {}).get(key)
@@ -842,22 +814,23 @@ class Assistant:
         self._lifecycle.refuse_while_pending()
         self._titles.regenerate(conversation_id)
 
-    def schedule_opening(self, calling_id: str, title: str, skill: str) -> bool:
+    def schedule_opening(self, calling_id: str, title: str, skill: str, message: str = "") -> bool:
         """Ask for a conversation titled ``title`` to be opened once the calling turn has ended.
 
         What the ``start_conversation`` tool calls. Opening mid-turn would move the user off the reply they are reading
-        and overlap the asking turn, so the request waits in the turn's `_OpeningSlot` and `_handle` acts on it once
+        and overlap the asking turn, so the request waits in the turn's `OpeningSlot` and `_handle` acts on it once
         ``reactive`` returns. A second call in the same turn replaces the first; the return value says whether it did.
 
-        ``skill`` names the skill the opening turn begins with; an empty string opens with no turn. Raises
-        ``OpeningRefused`` outside a reactive turn on ``calling_id``: a scheduled firing never moves the view
-        (invariant 4), so it has no slot.
+        ``skill`` names the skill the opening turn begins with, and ``message`` is text of the model's for it to
+        begin with; with neither, the conversation opens empty and runs no turn. Raises ``OpeningRefused``
+        outside a reactive turn on ``calling_id``: a scheduled firing never moves the view (invariant 4), so it
+        has no slot.
         """
-        slot = _opening_slot.get()
+        slot = opening_slot.get()
         if slot is None or slot.conversation_id != calling_id:
             raise OpeningRefused(f"No reactive turn on {calling_id} is running to open a conversation after.")
         replaced = slot.opening is not None
-        slot.opening = PendingOpening(title=normalized_title(title), skill=skill)
+        slot.opening = PendingOpening(title=normalized_title(title), skill=skill, message=message)
         return replaced
 
     def _track_opening(self, coroutine) -> None:
@@ -885,8 +858,7 @@ class Assistant:
             logger.info("Discarded the opening of %r: a %s is pending.", opening.title, pending.action)
             return
         try:
-            extra = {OPENING_SKILL: opening.skill} if opening.skill else None
-            session = self._book.new_session(title=opening.title, extra=extra)
+            session = self._book.new_session(title=opening.title, extra=opening.owed() or None)
             new_id = session.key
             # Another turn on the calling conversation (an image message or workflow command sent during the
             # calling turn, say) is one the user is watching, and switching would background it with its gated
@@ -921,8 +893,8 @@ class Assistant:
     def _start_opening(self, conversation_id: str, session: Optional[Session] = None) -> bool:
         """Submit a conversation's opening turn if it still owes one, clear the debt, and say whether it did.
 
-        Owed while ``OPENING_SKILL`` is set and the conversation holds no message and runs no turn. Left
-        owed while a reload or restart is pending (invariant 11), so a later select or the next start
+        Owed while the metadata names one (``owed_message``) and the conversation holds no message and runs no
+        turn. Left owed while a reload or restart is pending (invariant 11), so a later select or the next start
         (`_serve_channel`) still runs it. Opens a catch-up record, as `retry_turn` does, because the page
         draws no bubble for a message it did not send.
 
@@ -931,18 +903,17 @@ class Assistant:
         """
         if session is None:
             session = self._book.get(conversation_id)
-        skill = session.metadata.get(OPENING_SKILL)
-        if not skill or session.messages or self.turn_running(conversation_id):
+        msg = owed_message(session.metadata)
+        if msg is None or session.messages or self.turn_running(conversation_id):
             return False
         pending = self._lifecycle.pending
         if pending is not None:
             logger.info("Left %s's opening for later: a %s is pending.", conversation_id, pending.action)
             return False
-        del session.metadata[OPENING_SKILL]
+        clear_owed(session.metadata)
         self._book.save(session)
-        text = f"Use the `{skill}` skill to begin."
-        self._ui.begin_catch_up(conversation_id, text, opening=True)
-        self._submit_turn(ChannelMessage(text=text, metadata={"opening": True}), conversation_id)
+        self._ui.begin_catch_up(conversation_id, msg.text, opening=True)
+        self._submit_turn(msg, conversation_id)
         return True
 
     def unattended_reach(self) -> UnattendedReach:
@@ -1482,12 +1453,12 @@ class Assistant:
             # The step that can fail before `reactive` owns the outcome; cached now, so `reactive`'s own cannot.
             self._book.agent_for(conversation_id)
             claim.started = True
-        slot = _OpeningSlot(conversation_id)
-        slot_token = _opening_slot.set(slot)
+        slot = OpeningSlot(conversation_id)
+        slot_token = opening_slot.set(slot)
         try:
             succeeded = await self._turns.reactive(msg, conversation_id=conversation_id, workflow=workflow, tid=tid)
         finally:
-            _opening_slot.reset(slot_token)
+            opening_slot.reset(slot_token)
         # `reactive` only owes a result its turn left unread; it starts here once a turn ends well (invariant 14).
         if succeeded:
             self._start_owed_background(conversation_id)

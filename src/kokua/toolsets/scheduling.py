@@ -570,10 +570,16 @@ def make_scheduling_tools(
                 "Only the agent the user talks to can be woken: a sub-agent has no conversation of its own. "
                 "Return what you have, and say what still needs checking."
             )
-        if current_review_context.get() is None:
+        context = current_review_context.get()
+        if context is None:
             return (
                 "This is an unattended run, which cannot be woken later: nobody could approve what it does then. "
                 "Finish here, and report what is still going on."
+            )
+        if context.model_written:
+            return (
+                "This conversation opened with a message you wrote, so there is no request of the user's to carry "
+                "into a later turn. Finish here, and wait for the user to reply."
             )
         if wake_ups is None:
             return "Wake-ups are not available in this session."

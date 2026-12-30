@@ -51,7 +51,12 @@ conversation, since switching would background a reply you are still watching. O
 first open it, or when Kokua next starts on it: the web page builds a fresh assistant on every reload, and
 a reload lands on the newest conversation without anyone selecting it.
 
-The opening message is written by Kokua and labeled "Sent by Kokua", because you did not type it. It still
+The same tool can begin the new conversation with a message, which is how the assistant moves a draft you want to
+work on into a conversation of its own: the new conversation starts without the old one's history, so the draft goes
+in that message. The assistant answers it there, and a gated tool call in that first reply always asks you, even with
+[auto-approval](auto-approval.md#a-message-the-model-wrote-is-not-a-request) on.
+
+The opening message is written by Kokua or the assistant and labeled "Sent by Kokua", because you did not type it. It still
 counts as a user turn to the model, so retry and branch work on it. The lesson is that a tool can act on the
 application's own state, here the set of conversations, only at a point where doing so is safe.
 

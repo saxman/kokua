@@ -8,7 +8,13 @@ from aimu.models import PROVENANCE_CONTINUATION, PROVENANCE_KEY, PROVENANCE_PROA
 
 from aimu.sessions import Session
 
-from kokua.core.messages import PROVENANCE_AGENT, PROVENANCE_BACKGROUND, PROVENANCE_MIXED, PROVENANCE_OPENING
+from kokua.core.messages import (
+    PROVENANCE_AGENT,
+    PROVENANCE_BACKGROUND,
+    PROVENANCE_MIXED,
+    PROVENANCE_OPENING,
+    PROVENANCE_OPENING_MESSAGE,
+)
 from kokua.core.transcripts import MAX_MESSAGE_CHARS, flatten_transcript, replay_items, search, truncate_lines
 
 
@@ -540,9 +546,10 @@ def test_replay_places_lifecycle_before_a_mid_turn_message_and_the_turns_trailin
     assert [item["type"] for item in items] == ["user", "message", "lifecycle", "inbox", "notice"]
 
 
-def test_replay_marks_opening_from_kokua():
+@pytest.mark.parametrize("tag", [PROVENANCE_OPENING, PROVENANCE_OPENING_MESSAGE])
+def test_replay_marks_opening_from_kokua(tag):
     messages = [
-        {"role": "user", "content": "Use the `about-you` skill to begin.", PROVENANCE_KEY: PROVENANCE_OPENING},
+        {"role": "user", "content": "Use the `about-you` skill to begin.", PROVENANCE_KEY: tag},
         {"role": "assistant", "content": "Hello! Tell me about yourself."},
     ]
 

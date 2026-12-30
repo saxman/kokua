@@ -28,12 +28,12 @@ from aimu.sessions import Session
 from kokua import attachments
 from kokua.core.conversations import turn_numbers
 from kokua.core.messages import (
+    OPENING_PROVENANCE,
     INJECTED_USER_PROVENANCE,
     LOOP_INJECTED_PROVENANCE,
     PROVENANCE_AGENT,
     PROVENANCE_BACKGROUND,
     PROVENANCE_MIXED,
-    PROVENANCE_OPENING,
     background_attribution,
     message_text,
 )
@@ -764,8 +764,8 @@ def replay_items(
                 # joins on this instead of deriving the index itself, which is how the off-by-one
                 # resolve_user_index's docstring warns about would come back in a second place.
                 item = {"type": "user", "text": text, "message_index": index, "turn": turns[index]}
-                if provenance == PROVENANCE_OPENING:
-                    # Kokua wrote these words, so a renderer must not present them as the user's. Still a
+                if provenance in OPENING_PROVENANCE:
+                    # Kokua or the model wrote these words, so a renderer must not present them as the user's. Still a
                     # turn-opening user item: the tag is for attribution, not for dropping the turn.
                     item["from"] = "kokua"
                 elif provenance == PROVENANCE_BACKGROUND:

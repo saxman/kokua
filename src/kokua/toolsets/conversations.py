@@ -83,6 +83,10 @@ OPENING_OUTSIDE_TURN = (
     "Could not open a conversation: only a reply to the user can open one, and this call is not part of one."
 )
 OPENING_REPLACED_NOTE = "This replaces the conversation you asked to open earlier in this turn, which will not open."
+EMPTY_OPENING_NOTE = (
+    "It will be empty: it starts without this conversation's history. To begin it with a draft or context, "
+    "call this again with `message`."
+)
 BLANK_TITLE = "Give a title to rename the conversation to. An empty title would leave it unnamed."
 
 # Said on every rename, because the model would otherwise have no way to know. The write is queued
@@ -135,7 +139,7 @@ def make_conversation_tools(
     book: "ConversationBook",
     turn_running: Callable[[str], bool],
     schedule_rename: Callable[[str, str], None],
-    schedule_opening: Optional[Callable[[str, str, str], bool]],
+    schedule_opening: Optional[Callable[[str, str, str, str], bool]],
     skill_names: Callable[[], set[str]],
     downloads_path: Path,
     payloads_path: Path,
@@ -408,21 +412,28 @@ def make_conversation_tools(
         return tools
 
     @tool
-    def start_conversation(title: str, skill: str = "") -> str:
-        """Open a new conversation for the user once this reply finishes, optionally beginning with a skill.
+    def start_conversation(title: str, skill: str = "", message: str = "") -> str:
+        """Open a new conversation for the user once this reply finishes, beginning with a skill or a message if given.
 
         Use this when the user asks to start something in a conversation of its own, such as being walked
         through a skill: pass the skill's name as ``skill`` and do not activate it here, since the new
-        conversation begins by using it. Nothing happens during this call: the conversation is created when you finish
-        answering, and the user is moved into it if they are still here. Say in your reply that it is
-        coming. Calling this again in the same turn replaces the earlier request.
+        conversation begins by using it. The new conversation starts without this one's history, and you cannot
+        add to it later, so put whatever it needs in ``message``: a draft to revise together goes there in full,
+        with what to do with it. It is sent as the first message there, labeled as Kokua's, and you answer it there.
+
+        Nothing happens during this call: the conversation is created when you finish answering, and the user is
+        moved into it if they are still here. Say in your reply that it is coming. Calling this
+        again in the same turn replaces the earlier request.
 
         Ungated, because it creates only Kokua's own state: a new conversation, and at most one opening
-        turn that runs a skill the user already has under the same tools and gates as any other turn.
+        turn under the same tools and gates as any other turn. A turn begun by ``message`` cannot start background
+        sub-agents or wake-ups.
 
         Args:
             title: What the conversation is called in the sidebar. Keep it short, about six words.
-            skill: The name of the skill the conversation begins with. Leave empty to open it with no turn.
+            skill: The name of the skill the conversation begins with. Leave empty for none.
+            message: What the conversation begins with, complete in itself. With neither this nor ``skill``, it
+                opens empty and waits for the user.
         """
         # Read inside the call: importing the web channel at module scope would run it during
         # entry-point discovery (see ``toolsets/lifecycle.py``).
@@ -431,6 +442,8 @@ def make_conversation_tools(
         # Normalized here as well as where the opening is stored, so the reply names the title the sidebar will show.
         title = normalized_title(title)
         skill = skill.strip()
+        # Only a blank one is changed: leading spaces can be part of a draft's Markdown.
+        message = message if message.strip() else ""
         if not title:
             return BLANK_OPENING_TITLE
         known = skill_names()
@@ -440,12 +453,16 @@ def make_conversation_tools(
         if proactive_turn.get():
             return UNATTENDED_OPENING
         try:
-            replaced = schedule_opening(streaming_conversation.get(), title, skill)
+            replaced = schedule_opening(streaming_conversation.get(), title, skill, message)
         except OpeningRefused:
             return OPENING_OUTSIDE_TURN
-        began = f", beginning with the {skill} skill" if skill else ""
+        beginnings = [f"the {skill} skill"] if skill else []
+        if message:
+            beginnings.append("your message")
+        began = f", beginning with {' and '.join(beginnings)}" if beginnings else ""
+        empty = "" if beginnings else f" {EMPTY_OPENING_NOTE}"
         note = f" {OPENING_REPLACED_NOTE}" if replaced else ""
-        return f"A conversation titled {title!r} will open when this reply finishes{began}.{note}"
+        return f"A conversation titled {title!r} will open when this reply finishes{began}.{empty}{note}"
 
     return [*tools, start_conversation]
 
@@ -457,8 +474,8 @@ CONVERSATIONS_GUIDANCE = (
     "said; when you are asked about how a conversation ran, which tools it called, what they returned, "
     "or why a turn failed, use `export_conversation`, which writes all of that to a file and gives you "
     "the path. `rename_conversation` is the only one that changes a conversation, and all it changes is "
-    "the title. `start_conversation` opens a new one for the user, optionally beginning with a skill, once "
-    "your reply has finished."
+    "the title. `start_conversation` opens a new one for the user, optionally beginning with a skill or a message, "
+    "once your reply has finished. It starts without this one's history, so a draft to work on there goes in `message`."
 )
 
 TOOLSET = Toolset(

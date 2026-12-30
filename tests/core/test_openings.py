@@ -10,8 +10,9 @@ from aimu import PROVENANCE_KEY
 from aimu.aio.channels.base import ChannelMessage
 
 from kokua.core.assistant import Assistant
+from kokua.core.auto_approval import current_review_context
 from kokua.core.background import BackgroundOutcome
-from kokua.core.messages import PROVENANCE_OPENING, OpeningRefused, is_user_turn
+from kokua.core.messages import PROVENANCE_OPENING, PROVENANCE_OPENING_MESSAGE, OpeningRefused, is_user_turn
 from kokua.core.messaging import EVERYONE, USER, current_bus
 from tests.channels import AlertCapturingChannel, FakeChannel, _config
 from tests.helpers import BlockingModelClient, MockAsyncModelClient, settle_background
@@ -694,3 +695,108 @@ async def test_a_completion_turn_off_screen_still_prints_its_line_on_the_termina
     await settle_background(assistant)
 
     assert channel.sent[0] == 'Background task "r" finished.'
+
+
+# --- an opening message the model wrote ---------------------------------------------------------------
+
+DRAFT = "Revise this draft with the user:\n\nDear all, the launch moves to May."
+
+
+class _RecordingClient(MockAsyncModelClient):
+    """Records whether each model call ran in a turn whose request the model wrote."""
+
+    def __init__(self, seen: list):
+        super().__init__(["Here is the draft.", "And again."])
+        self.seen = seen
+
+    async def _chat(self, user_message, generate_kwargs=None, use_tools=True, stream=False, images=None, audio=None):
+        if not stream:
+            self.seen.append(current_review_context.get().model_written)
+        return await super()._chat(user_message, generate_kwargs, use_tools, stream=stream, images=images, audio=audio)
+
+
+async def _open_with(tmp_path, *, skill: str = "", message: str = DRAFT):
+    """Run a turn that asks for an opening; returns the assistant and what the opened conversation's calls saw."""
+    client, seen, holder = _AskingClient(["Opening it now."]), [], {}
+
+    def factory(conversation_id: str):
+        return client if conversation_id == holder.get("calling") else _RecordingClient(seen)
+
+    assistant = await Assistant.create(_config(tmp_path), FakeChannel(), client_factory=factory)
+    calling = holder["calling"] = assistant._active_id
+    client.ask = lambda: assistant.schedule_opening(calling, "Launch note", skill, message)
+    assistant._submit_turn(ChannelMessage(text="open a conversation for the draft", channel="fake"), calling)
+    await _settle(assistant)
+    assert assistant._active_id != calling
+    return assistant, seen
+
+
+def _first_user(assistant: Assistant) -> dict:
+    messages = assistant._store.get(assistant._active_id).messages
+    return next(m for m in messages if m["role"] == "user")
+
+
+async def test_an_opening_message_is_the_new_conversations_first_and_is_answered(tmp_path):
+    assistant, _ = await _open_with(tmp_path)
+
+    session = assistant._store.get(assistant._active_id)
+    first = _first_user(assistant)
+    assert first["content"] == DRAFT
+    assert first[PROVENANCE_KEY] == PROVENANCE_OPENING_MESSAGE
+    assert is_user_turn(first)
+    assert session.messages[-1]["role"] == "assistant"
+    assert "opening_message" not in session.metadata
+
+
+async def test_an_opening_message_follows_the_request_for_its_skill(tmp_path):
+    assistant, seen = await _open_with(tmp_path, skill="about-you")
+
+    assert _first_user(assistant)["content"] == f"{OPENING_TEXT}\n\n{DRAFT}"
+    assert seen == [True]
+
+
+async def test_only_a_message_the_model_wrote_marks_the_turns_request_as_the_models(tmp_path):
+    assistant, seen = await _open_with(tmp_path)
+    assistant._submit_turn(ChannelMessage(text="shorter please", channel="fake"), assistant._active_id)
+    await _settle(assistant)
+
+    assert seen == [True, False]
+
+    _, skill_only = await _open_with(tmp_path / "skill", skill="about-you", message="")
+    assert skill_only == [False]
+
+
+async def test_a_retried_opening_message_is_still_the_models(tmp_path):
+    assistant, seen = await _open_with(tmp_path)
+    messages = assistant._store.get(assistant._active_id).messages
+    index = next(i for i, m in enumerate(messages) if m["role"] == "user")
+
+    await assistant.retry_turn(assistant._active_id, index)
+    await _settle(assistant)
+
+    assert seen == [True, True]
+    assert _first_user(assistant)[PROVENANCE_KEY] == PROVENANCE_OPENING_MESSAGE
+
+
+async def test_an_opening_message_waits_for_a_user_who_is_elsewhere(tmp_path):
+    client = _BlockingAskingClient()
+    assistant = await _build(tmp_path, client, AlertCapturingChannel())
+    calling = assistant._active_id
+    client.ask = lambda: assistant.schedule_opening(calling, "Launch note", "", DRAFT)
+    elsewhere = assistant._book.new_session().key
+    before = _ids(assistant)
+
+    assistant._submit_turn(ChannelMessage(text="open it", channel="fake"), calling)
+    await asyncio.wait_for(client.started.wait(), timeout=5)
+    try:
+        await assistant.select_conversation(elsewhere)
+    finally:
+        client.release.set()
+    await _settle(assistant)
+    (opened,) = _ids(assistant) - before
+    assert assistant._store.get(opened).messages == []
+
+    await assistant.select_conversation(opened)
+    await _settle(assistant)
+
+    assert _first_user(assistant)["content"] == DRAFT

@@ -7,7 +7,13 @@ from aimu.sessions import Session
 
 import pytest
 
-from kokua.core.messages import PROVENANCE_AGENT, PROVENANCE_BACKGROUND, PROVENANCE_MIXED, PROVENANCE_OPENING
+from kokua.core.messages import (
+    PROVENANCE_AGENT,
+    PROVENANCE_BACKGROUND,
+    PROVENANCE_MIXED,
+    PROVENANCE_OPENING,
+    PROVENANCE_OPENING_MESSAGE,
+)
 from kokua.transcript_export import (
     _approval_line,
     _format_tokens,
@@ -1350,10 +1356,11 @@ def test_turn_markdown_fences_a_response_containing_backticks_and_tolerates_odd_
     assert "\n7\n" in out
 
 
-def test_export_heads_opening_as_kokua():
+@pytest.mark.parametrize("tag", [PROVENANCE_OPENING, PROVENANCE_OPENING_MESSAGE])
+def test_export_heads_opening_as_kokua(tag):
     session = _session(
         [
-            {"role": "user", "content": "Use the `about-you` skill to begin.", PROVENANCE_KEY: PROVENANCE_OPENING},
+            {"role": "user", "content": "Use the `about-you` skill to begin.", PROVENANCE_KEY: tag},
             {"role": "assistant", "content": "Hello!"},
         ]
     )
@@ -1364,10 +1371,11 @@ def test_export_heads_opening_as_kokua():
     assert "**User:**" not in out
 
 
-def test_a_single_turn_export_heads_an_opening_as_kokua(tmp_path):
+@pytest.mark.parametrize("tag", [PROVENANCE_OPENING, PROVENANCE_OPENING_MESSAGE])
+def test_a_single_turn_export_heads_an_opening_as_kokua(tag, tmp_path):
     session = _session(
         [
-            {"role": "user", "content": "Use the `about-you` skill to begin.", PROVENANCE_KEY: PROVENANCE_OPENING},
+            {"role": "user", "content": "Use the `about-you` skill to begin.", PROVENANCE_KEY: tag},
             {"role": "assistant", "content": "Hello!"},
         ]
     )

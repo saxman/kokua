@@ -655,6 +655,20 @@ async def test_waiting_is_refused_where_nobody_would_be_woken(tmp_path, how, ent
 
 
 @pytest.mark.parametrize("how", ["timer", "task"])
+async def test_waiting_is_refused_in_a_turn_opened_by_the_models_own_message(tmp_path, how):
+    """A woken turn is reviewed against the request of the turn that set it, which here the model wrote."""
+    from kokua.core.auto_approval import ReviewContext, current_review_context
+
+    wakes = _Wakes(tmp_path)
+    await wakes.create_task()
+    _in_turn(wakes.cid)
+    current_review_context.set(ReviewContext(request="run the agent", model_written=True))
+    assert "a message you wrote" in await _wait(wakes, how)
+    assert wakes.wake_ups.pending(wakes.cid) == []
+    assert "run-now:digest" not in wakes.scheduler.jobs
+
+
+@pytest.mark.parametrize("how", ["timer", "task"])
 async def test_the_limit_sends_the_model_back_to_the_user(tmp_path, how):
     wakes = _Wakes(tmp_path)
     await wakes.create_task()

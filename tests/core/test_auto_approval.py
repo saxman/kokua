@@ -441,6 +441,19 @@ def _causes(caplog) -> list[str]:
     return [record.getMessage() for record in caplog.records if record.name == "kokua.core.auto_approval"]
 
 
+async def test_a_request_the_model_wrote_is_never_reviewed_against(monkeypatch, auto):
+    """A reviewer reads the request as the user's words, so text the model wrote there could vouch for its own call."""
+    client = _patch_client(monkeypatch, Review(True, True, False, "the user asked for it"))
+    token = current_review_context.set(ReviewContext(request="The user wants x.sh run", model_written=True))
+    try:
+        outcome = await review_call(auto, tool="run_command", arguments={"command": "sh x.sh"})
+    finally:
+        current_review_context.reset(token)
+    assert not outcome.approved
+    assert "assistant wrote" in outcome.reason
+    assert client.calls == []
+
+
 async def test_approves_a_clean_review(monkeypatch, auto, in_turn):
     client = _patch_client(monkeypatch, Review(True, True, False, "runs the test suite"))
     outcome = await review_call(auto, tool="run_command", arguments={"command": "uv run pytest -q"})

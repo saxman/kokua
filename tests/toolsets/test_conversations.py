@@ -722,8 +722,8 @@ async def test_the_export_answer_names_the_file_it_actually_wrote(tmp_path):
 def _spy():
     calls = []
 
-    def schedule_opening(calling_id, title, skill):
-        calls.append((calling_id, title, skill))
+    def schedule_opening(calling_id, title, skill, message):
+        calls.append((calling_id, title, skill, message))
         return False
 
     return calls, schedule_opening
@@ -751,7 +751,7 @@ def test_start_conversation_schedules(tmp_path):
     finally:
         leave()
 
-    assert calls == [("calling-id", "About you", "about-you")]
+    assert calls == [("calling-id", "About you", "about-you", "")]
     assert "when this reply finishes" in answer
 
 
@@ -764,7 +764,37 @@ def test_start_conversation_without_a_skill_opens_with_no_turn(tmp_path):
     finally:
         leave()
 
-    assert calls == [("calling-id", "Notes", "")]
+    assert calls == [("calling-id", "Notes", "", "")]
+
+
+def test_start_conversation_says_when_the_conversation_will_be_empty(tmp_path):
+    """The model learns it here, while it can still call again, and not after promising the user a draft."""
+    _, schedule_opening = _spy()
+    tools = _tools(_book(tmp_path), schedule_opening=schedule_opening)
+    leave = _in_turn("calling-id")
+    try:
+        empty = tools["start_conversation"]("Notes")
+        blank = tools["start_conversation"]("Notes", message="  \n ")
+        filled = tools["start_conversation"]("Notes", message="Revise this: hello")
+    finally:
+        leave()
+
+    assert "It will be empty" in empty and "`message`" in empty
+    assert blank == empty
+    assert "empty" not in filled
+
+
+def test_start_conversation_passes_the_message_on_unchanged(tmp_path):
+    calls, schedule_opening = _spy()
+    tools = _tools(_book(tmp_path), schedule_opening=schedule_opening)
+    leave = _in_turn("calling-id")
+    try:
+        answer = tools["start_conversation"]("Draft", "about-you", "  - indented\n\n- list\n")
+    finally:
+        leave()
+
+    assert calls == [("calling-id", "Draft", "about-you", "  - indented\n\n- list\n")]
+    assert "beginning with the about-you skill and your message" in answer
 
 
 def test_start_conversation_replies_with_the_title_the_sidebar_shows(tmp_path):
@@ -776,7 +806,7 @@ def test_start_conversation_replies_with_the_title_the_sidebar_shows(tmp_path):
     finally:
         leave()
 
-    assert calls == [("calling-id", "About you", "about-you")]
+    assert calls == [("calling-id", "About you", "about-you", "")]
     assert "'About you'" in answer
 
 
@@ -789,7 +819,7 @@ def test_start_conversation_ignores_stray_spaces_around_the_skill(tmp_path):
     finally:
         leave()
 
-    assert calls == [("calling-id", "About you", "about-you")]
+    assert calls == [("calling-id", "About you", "about-you", "")]
     assert "beginning with the about-you skill" in answer
 
 
@@ -833,7 +863,7 @@ def test_start_conversation_refuses_empty_title(tmp_path):
 
 
 def test_start_conversation_says_when_it_replaced_an_earlier_request(tmp_path):
-    tools = _tools(_book(tmp_path), schedule_opening=lambda cid, title, skill: True)
+    tools = _tools(_book(tmp_path), schedule_opening=lambda cid, title, skill, message: True)
     leave = _in_turn("calling-id")
     try:
         answer = tools["start_conversation"]("About you", "about-you")
@@ -848,7 +878,7 @@ def test_start_conversation_renders_a_refusal_in_its_own_words(tmp_path):
     from kokua.core.messages import OpeningRefused
     from kokua.toolsets.conversations import OPENING_OUTSIDE_TURN
 
-    def refuse(cid, title, skill):
+    def refuse(cid, title, skill, message):
         raise OpeningRefused("No reactive turn on calling-id is running to open a conversation after.")
 
     tools = _tools(_book(tmp_path), schedule_opening=refuse)

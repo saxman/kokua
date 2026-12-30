@@ -55,8 +55,8 @@ from aimu.sessions import Session
 from kokua import attachments, payloads
 from kokua.core.conversations import turn_numbers
 from kokua.core.messages import (
+    OPENING_PROVENANCE,
     PROVENANCE_BACKGROUND,
-    PROVENANCE_OPENING,
     background_attribution,
     derive_title,
     message_text,
@@ -953,7 +953,7 @@ def render_turn_markdown(session: Session, turn: int, *, payloads_path: Path) ->
             background_attribution((session.metadata.get("background") or {}).get(str(user_index)) or {})
         )
     else:
-        speaker = _speaker({"from": "kokua" if provenance == PROVENANCE_OPENING else None})
+        speaker = _speaker({"from": "kokua" if provenance in OPENING_PROVENANCE else None})
     lines = [
         f"# {title}: turn {turn}",
         "",
