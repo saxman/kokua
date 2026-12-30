@@ -5084,6 +5084,7 @@ async def test_a_completion_turn_on_the_viewed_conversation_appends_its_marker_w
         "handle": "bg-1",
         "label": "r",
         "outcome": "answer",
+        "source": "worker",
     }
     # Before the reply, which streams below it; the turn's save names the marker, so its controls land on it.
     assert types.index("background_result") < types.index("done")

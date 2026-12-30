@@ -1438,12 +1438,13 @@ function addOriginLabel(bubble, text) {
   label.textContent = text;
   bubbleBody(bubble).prepend(label);
 }
-// A background task's result names the task and how it ended, from the item's `label` and `outcome`. An item
+// Names a background task or a scheduled run and how it ended, or a wake-up by its note. An item
 // missing either (a record lost to a hand edit) still says whose words these are.
 function backgroundOrigin(item) {
-  const verb = { answer: "finished", failed: "failed", stopped: "stopped" }[item.outcome];
+  if (item.source === "timer" && typeof item.label === "string") return `Wake-up: ${item.label}`;
+  const verb = { answer: "finished", failed: "failed", stopped: "stopped", skipped: "did not run" }[item.outcome];
   if (typeof item.label !== "string" || !verb) return "Background task";
-  return `Background task "${item.label}" ${verb}`;
+  return `${item.source === "task" ? "Scheduled" : "Background"} task "${item.label}" ${verb}`;
 }
 // A background task's result opening a turn: a compact marker naming the task and how it ended, with the result
 // (the text the model read) folded behind a disclosure. Not a user row: no `>` marker and none of the user's

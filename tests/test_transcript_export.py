@@ -5,6 +5,8 @@ import re
 from aimu.models import PROVENANCE_KEY
 from aimu.sessions import Session
 
+import pytest
+
 from kokua.core.messages import PROVENANCE_AGENT, PROVENANCE_BACKGROUND, PROVENANCE_MIXED, PROVENANCE_OPENING
 from kokua.transcript_export import (
     _approval_line,
@@ -1552,3 +1554,17 @@ def test_each_kind_of_decision_has_its_own_line():
     assert _approval_line({**base, "by": "user", "outcome": "denied"}, beneath=False) == (
         "_Approval: you denied assistant's `compute.run_command` call._"
     )
+
+
+@pytest.mark.parametrize(
+    ("record", "speaker"),
+    [
+        ({"source": "timer", "handle": "wake-1", "label": "check the agent"}, "Wake-up wake-1 (check the agent)"),
+        ({"source": "task", "handle": "wake-1", "label": "digest"}, "Scheduled task (digest)"),
+    ],
+)
+def test_an_export_names_a_wake_up_by_what_it_is(record, speaker):
+    from kokua.core.messages import background_attribution
+    from kokua.transcript_export import _speaker
+
+    assert _speaker(background_attribution(record)) == speaker

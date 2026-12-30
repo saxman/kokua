@@ -772,3 +772,17 @@ async def test_an_alert_with_a_url_prints_the_channels_own_way_to_answer_it():
     await ChannelUI(channel).alert("A task finished.")
 
     assert channel.sent == ["Authorize access.\ntype: /authorize <address>", "A task finished."]
+
+
+@pytest.mark.parametrize(
+    ("record", "line"),
+    [
+        ({"source": "timer", "outcome": "due", "label": "check the agent"}, "Wake-up: check the agent"),
+        ({"source": "task", "outcome": "answer", "label": "digest"}, 'Scheduled task "digest" finished.'),
+        ({"source": "task", "outcome": "skipped", "label": "digest"}, 'Scheduled task "digest" did not run.'),
+    ],
+)
+async def test_a_wake_up_is_announced_as_one_where_there_is_no_marker(record, line):
+    channel = BareChannel()
+    await ChannelUI(channel).background_result("c1", "[...]", record, token="t")
+    assert channel.sent == [line]

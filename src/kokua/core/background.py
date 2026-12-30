@@ -65,14 +65,19 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-Outcome = Literal["answer", "failed", "stopped"]
+# How the awaited thing ended. "skipped" is a task run that never started, "due" a timer reaching its time.
+Outcome = Literal["answer", "failed", "stopped", "skipped", "due"]
+# What was awaited: a sub-agent, or one of a conversation's wake-ups (``core/wakeups.py``).
+Source = Literal["worker", "timer", "task"]
+
+_TASK_RUN_ENDINGS = {"answer": "finished", "failed": "failed", "stopped": "was stopped", "skipped": "did not run"}
 
 
 @dataclass(frozen=True)
 class BackgroundOutcome:
-    """How one worker ended, and the text the model reads about it.
+    """How one worker or wake-up ended, and the text the model reads about it.
 
-    ``body`` is the answer, or the failure's description, or ``""`` when stopped. ``request`` is the
+    ``body`` is the answer, or the failure's description, or ``""`` when a worker was stopped, or a timer's note. ``request`` is the
     spawning turn's request, which the turn that reads this outcome judges gated calls against.
     """
 
@@ -82,9 +87,14 @@ class BackgroundOutcome:
     outcome: Outcome
     body: str
     request: str
+    source: Source = "worker"
 
     def text(self) -> str:
         """The outcome framed so it cannot be mistaken for the user's words."""
+        if self.source == "timer":
+            return f"[Wake-up {self.handle}, which you set yourself]\n{self.body}"
+        if self.source == "task":
+            return f'[The run of scheduled task "{self.label}" {_TASK_RUN_ENDINGS[self.outcome]}]\n{self.body}'
         if self.outcome == "answer":
             return f'[Background task {self.handle} "{self.label}" finished]\n{self.body}'
         if self.outcome == "failed":
@@ -100,7 +110,13 @@ class BackgroundOutcome:
 
     def to_record(self) -> dict:
         """What a message carrying this outcome stores beside its text; the body is the text, so it is left out."""
-        return {"handle": self.handle, "label": self.label, "outcome": self.outcome, "request": self.request}
+        return {
+            "handle": self.handle,
+            "label": self.label,
+            "outcome": self.outcome,
+            "request": self.request,
+            "source": self.source,
+        }
 
     def to_bus_record(self) -> dict:
         """The record a ``BACKGROUND`` bus message carries: ``to_record`` plus the body, so a result no run read
@@ -116,6 +132,7 @@ class BackgroundOutcome:
             outcome=record["outcome"],
             body=body,
             request=record["request"],
+            source=record.get("source", "worker"),  # absent from a record stored before wake-ups existed
         )
 
 

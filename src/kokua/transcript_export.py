@@ -801,11 +801,14 @@ def _render_body(
 
 def _speaker(item: dict) -> str:
     """Who wrote a turn's opening message, from its replay item: the user, Kokua opening a conversation, or a
-    background task's result, named by its handle and label so two tasks' results read apart."""
+    background task's result or a wake-up, named by its handle and label so two of them read apart."""
     if item.get("from") == "kokua":
         return "Kokua (opening)"
     if item.get("from") == "background":
-        parts = ["Background task", item.get("handle"), f"({item['label']})" if item.get("label") else None]
+        kind = {"timer": "Wake-up", "task": "Scheduled task"}.get(item.get("source"), "Background task")
+        # A task run is named by its task; the handle is only the wake-up that waited for it.
+        handle = None if item.get("source") == "task" else item.get("handle")
+        parts = [kind, handle, f"({item['label']})" if item.get("label") else None]
         return " ".join(part for part in parts if part)
     return "User"
 

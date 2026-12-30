@@ -496,7 +496,13 @@ def test_outcome_record_round_trips():
 
     record = outcome.to_record()
 
-    assert record == {"handle": "bg-3", "label": "research", "outcome": "answer", "request": "find papers on X"}
+    assert record == {
+        "handle": "bg-3",
+        "label": "research",
+        "outcome": "answer",
+        "request": "find papers on X",
+        "source": "worker",
+    }
     assert BackgroundOutcome.from_record("c1", record, outcome.body) == outcome
 
 
@@ -595,3 +601,31 @@ async def test_a_completion_turns_input_shows_through_the_channel_and_a_failure_
 
     assert shown == [("c1", outcome.text(), outcome.to_record(), "background:c1:bg-1")]
     assert "Could not show background task bg-1" in caplog.text
+
+
+def _wake(source, outcome, body="Look at /tmp/a.log", label="check the agent"):
+    return BackgroundOutcome("c1", "wake-1", label, outcome, body, "run the agent", source=source)
+
+
+def test_a_due_timer_reads_as_the_models_own_note():
+    assert _wake("timer", "due").text() == "[Wake-up wake-1, which you set yourself]\nLook at /tmp/a.log"
+
+
+@pytest.mark.parametrize(
+    ("outcome", "verb"),
+    [("answer", "finished"), ("failed", "failed"), ("stopped", "was stopped"), ("skipped", "did not run")],
+)
+def test_a_task_runs_outcome_names_the_task(outcome, verb):
+    text = _wake("task", outcome, body="3 papers", label="digest").text()
+    assert text == f'[The run of scheduled task "digest" {verb}]\n3 papers'
+
+
+@pytest.mark.parametrize("source,outcome", [("timer", "due"), ("task", "answer"), ("task", "stopped")])
+def test_a_retried_wake_up_recovers_its_body(source, outcome):
+    wake = _wake(source, outcome)
+    assert retry_record(wake.to_record(), wake.text())["body"] == wake.body
+
+
+def test_a_record_stored_before_wake_ups_reads_as_a_worker():
+    record = {"handle": "bg-1", "label": "r", "outcome": "answer", "request": "q"}
+    assert BackgroundOutcome.from_record("c1", record, "x").source == "worker"

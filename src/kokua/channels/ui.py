@@ -210,8 +210,14 @@ class ChannelUI:
         if self._background_result is not None:
             await self._background_result(conversation_id, text, record, token=token)
             return
-        verb = {"answer": "finished", "failed": "failed"}.get(record.get("outcome"), "stopped")
-        await self.send(f'Background task "{record.get("label")}" {verb}.')
+        source, label = record.get("source"), record.get("label")
+        if source == "timer":
+            await self.send(f"Wake-up: {label}")
+            return
+        verb = {"answer": "finished", "failed": "failed", "skipped": "did not run"}.get(
+            record.get("outcome"), "stopped"
+        )
+        await self.send(f'{"Scheduled" if source == "task" else "Background"} task "{label}" {verb}.')
 
     async def offer_welcome(self, note: dict) -> None:
         """Say the first-run welcome in words, then list its suggestions as lines to type.
