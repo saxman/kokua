@@ -2569,6 +2569,11 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 <h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>Ollama models stay loaded for as long as your server says, or as long as you do.</strong> Every request told Ollama to
+  unload the model a minute later, overriding the server's <code>OLLAMA_KEEP_ALIVE</code>, so a local approval reviewer loaded
+  again for almost every review. Kokua now leaves it to the server, and the new
+  <a href="https://saxman.info/kokua/reference/configuration/#model_keep_alive_seconds"><code>[assistant].model_keep_alive_seconds</code></a>
+  sets it from here: <code>-1</code> keeps models loaded (#77).</li>
 <li><strong>Kokua no longer waits for its MCP servers to start.</strong> One slow server, or one waiting for you to sign in, used to
   hold up the page and the terminal prompt until it finished. Servers now connect in the background, and an agent loads
   one when it needs it. Startup gives up to five seconds to a server an agent lists as <code>resident</code>, or one the
@@ -2642,8 +2647,10 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 <li><strong>Startup and <code>kokua config check</code> say when your profile is not in context.</strong> An agent that lists <code>profile</code> in
   <code>available</code> but not in its <code>resident</code> list sees the profile only after loading the toolset, though the
   toolset's description promises it is always there. This does not change the check's exit code.</li>
-<li><strong>Requires <a href="https://github.com/saxman/aimu">AIMU</a> 0.49.0 or newer.</strong> Today the floor is <strong>0.49.0</strong>, for
-  <code>make_topic_memory_tools</code>. An older AIMU fails at import, so the preflight's probe stays on <code>SemanticMemoryStore.close</code>.</li>
+<li><strong>Requires <a href="https://github.com/saxman/aimu">AIMU</a> 0.50.0 or newer.</strong> Today the floor is <strong>0.50.0</strong>, for
+  <code>AsyncModelClient.model_keep_alive_seconds</code>, which the startup check also looks for, since an older AIMU would ignore
+  the keep-alive setting without saying so. Topic memory needs 0.49.0. AIMU 0.50.0 rebuilds each document collection's
+  search index the first time it is opened, because searches now read headings too.</li>
 <li><strong>A turn's cost record and the export show prompt-cache use.</strong> When a provider reports them, the tokens read
   from and written to its cache are stored with the turn and printed inside the input figure:
   <code>3,205 in (3,000 read from cache, 200 written to cache) / 10 out tokens</code>. Turns recorded earlier are unchanged.</li>
