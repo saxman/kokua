@@ -5033,7 +5033,15 @@ itself is renamed, which is what lets the sidebar keep a task's history nested u
 conversation under a task when its <code>task_id</code> matches a task <em>currently in
 the list</em>. Requiring the task to be present is what makes
 deleting a task return its conversations to the chat list: keying on <code>task_id</code>
-alone would leave an orphan unreachable from the sidebar. Because the nesting is client-side, a firing's
+alone would leave an orphan unreachable from the sidebar.</p>
+<p>What deleting a task does to its conversations is the user's choice. For a task that has any, the page's delete asks
+whether to delete them too (<code>Assistant.delete_task_with_conversations</code>, which also stops a run in progress) or keep them.
+Keeping them goes through <code>TaskService.cancel</code>, which calls <code>ConversationBook.release_task</code> to remove the
+<code>task_id</code> stamp, so a later task with the same name does not adopt them and prune them under its own
+<code>max_conversations</code>. Creating a task, or renaming one, releases whatever is still stamped with the name it
+takes, which covers a table deleted from <code>config.toml</code> by hand. The assistant's <code>cancel_scheduled_task</code> always
+keeps the conversations and reports how many there are.</p>
+<p>Because the nesting is client-side, a firing's
 new conversation appears under its task with no task re-fetch: <code>TurnRunner</code> pushes the conversation list
 when a run starts and again when it ends. The reverse needs a push of its own: a task the model
 schedules, edits, or cancels mid-chat reaches the section as a <code>tasks</code> frame from the core (see above),

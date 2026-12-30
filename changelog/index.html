@@ -2591,6 +2591,11 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 <h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>Deleting a task in the sidebar now asks what to do with its conversations.</strong> They used to move to the main
+  conversation list without a word, which for a frequent task could bury your own chats. The dialog offers to delete the
+  task and its conversations, delete the task and keep them, or cancel. Conversations you keep no longer belong to the
+  deleted task's name; before, a new task with that name took them over and could delete them as its own old runs. When
+  the assistant cancels a task it always keeps the conversations, and now says how many there are.</li>
 <li><strong>Scheduled task prompts can now plan for the step limit.</strong> A run is not told that <code>max_iterations</code> caps its steps, so a
   long one could reach the cap before saving anything, and the assistant writing its prompt was not told either.
   <code>get_scheduled_task</code> now shows the limit for each agent a run uses, and <code>schedule_task</code> tells the assistant to put it in
