@@ -2591,6 +2591,15 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 <h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>The web page keeps notices about itself out of your conversations.</strong> Losing the connection, retrying it, being
+  refused because another tab is open, and every <code>/reload</code> and <code>/restart</code> report now appear as notification cards.
+  The connection card stays on top until the page is back online. The page no longer shows a reload's outcome in the
+  conversation that asked for it; the Markdown export still does.</li>
+<li><strong>The web conversation is centered, and notifications can use the full height of the page.</strong> The transcript and the
+  message box share one centered column, which moves left only as far as it must to stay clear of open cards. The card
+  stack used to stop at 640 pixels.</li>
+<li><strong>A startup warning no longer piles up in the web page.</strong> Each reconnect raised the same warnings again as new cards.
+  A repeated warning now replaces its earlier card.</li>
 <li><strong>The assistant can delete a document without the shell.</strong> The <code>documents</code> toolset could save and edit but not delete, so
   asked to remove a document the assistant ran <code>rm</code>, which cannot be undone. The new <code>delete_document</code> tool moves the
   file to a <code>.trash</code> folder inside its collection, where it is no longer listed or searched and you can move it back.
