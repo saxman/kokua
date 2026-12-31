@@ -799,10 +799,28 @@ def test_the_sidebar_is_marked_starting_until_the_ready_frame(page, slow_boot_se
     expect(page.locator("#booting-notice")).to_have_text("Starting up: connecting to MCP servers: slow...")
     expect(page.locator("#conv-list")).to_have_css("pointer-events", "none")
 
+    # Centered in the window, with a turning spinner, and letting clicks through to the page under it.
+    box = page.locator("#booting-notice").bounding_box()
+    window = page.viewport_size
+    assert abs(box["x"] + box["width"] / 2 - window["width"] / 2) < 2
+    assert abs(box["y"] + box["height"] / 2 - window["height"] / 2) < 2
+    spinner = "getComputedStyle(document.getElementById('booting-notice'), '::before').animationName"
+    assert page.evaluate(spinner) == "spin"
+    expect(page.locator("#booting-notice")).to_have_css("pointer-events", "none")
+
     # The `ready` frame lands once the slow connection above finishes: starting state clears.
     expect(page.locator("body")).not_to_have_class(re.compile(r"\bbooting\b"), timeout=10_000)
     expect(page.locator("#booting-notice")).to_be_hidden()
     expect(page.locator("#conv-list")).to_have_css("pointer-events", "auto")
+
+
+def test_the_startup_notice_does_not_spin_under_reduced_motion(page, slow_boot_server):
+    """A rotating ring is the kind of motion that setting asks a page to drop; a fade still shows progress."""
+    page.emulate_media(reduced_motion="reduce")
+    page.goto(slow_boot_server())
+    expect(page.locator("#booting-notice")).to_be_visible()
+    spinner = "getComputedStyle(document.getElementById('booting-notice'), '::before').animationName"
+    assert page.evaluate(spinner) == "pulse"
 
 
 def test_sidebar_row_shows_the_conversation_age(page, live_server):

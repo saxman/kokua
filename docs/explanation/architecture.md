@@ -2057,10 +2057,11 @@ frame (see below). A `progress` that raises is logged and startup carries on.
 
 The page shows that state: until the `ready` frame lands it marks
 itself as starting, dimming the conversation and task rows and disabling clicks on them, so a row that
-cannot act yet is visibly inert. Its notice names the step a `starting`
+cannot act yet is visibly inert. A card in the center of the window, with a spinner, names the step a `starting`
 frame last reported (`Starting up: connecting to MCP servers: github...`), so a slow start reads as
 waiting on something in particular, and every connect resets it, so a reconnect never opens on the
-previous connection's step. The composer is left alone, since
+previous connection's step. The card waits a moment before it appears, so a quick start does not flash one,
+and it lets clicks through to the page. The composer is left alone, since
 neither typing nor sending a message ever depended on the assistant having finished starting.
 
 What a reconnect does *not* restore is a turn that was in flight when the socket dropped. `build_app`

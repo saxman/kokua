@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **The web page shows startup in the center of the window, with a spinner.** The "Starting up..." notice was a line of
+  text at the top of the sidebar, easy to miss and hidden when the sidebar was collapsed. It is now a card that still
+  names the current step, appears only if startup takes more than a moment, and does not block the message box.
 - **The web page keeps notices about itself out of your conversations.** Losing the connection, retrying it, being
   refused because another tab is open, and every `/reload` and `/restart` report now appear as notification cards.
   The connection card stays on top until the page is back online. The page no longer shows a reload's outcome in the

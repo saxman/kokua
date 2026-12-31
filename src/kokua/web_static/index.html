@@ -46,11 +46,6 @@
         </button>
         <button id="sidebar-toggle" type="button" aria-expanded="true" title="Collapse sidebar">«</button>
       </div>
-      <!-- Shown only while <body> carries `booting`: the conversation list below renders before the
-           assistant has finished connecting its remote servers, and its rows do not act until then. Its own
-           line rather than a slot in the bar above, because a `starting` frame names the step, which can be
-           longer than the bar has room for. role="status" so a screen reader announces each step. -->
-      <p id="booting-notice" role="status">Starting up...</p>
       <!-- The conversations you started. Unlike the tasks section below it this one is never hidden:
            there is always a conversation open, so an empty list would mean the page had not loaded
            rather than that you have nothing here. -->
@@ -147,6 +142,11 @@
          the conversation rather than over it (over it only on a narrow window); closed on every load. -->
     <aside id="round-panel" role="complementary" aria-label="Round details" hidden></aside>
   </div>
+
+  <!-- Shown only while <body> carries `booting`: the sidebar renders before the assistant has finished
+       starting, and its rows do not act until then. The spinner is CSS, so this element's text is only the
+       step a `starting` frame names. role="status" so a screen reader announces each one. -->
+  <p id="booting-notice" role="status">Starting up...</p>
 
   <!-- The alert layer, over the whole page rather than inside the transcript: everything raised here
        happened outside the conversation on screen (a scheduled task, an authorization a connect is
