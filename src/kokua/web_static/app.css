@@ -50,7 +50,17 @@ body {
    list cannot push the conversation list out of view (and vice versa). */
 #sidebar { width: var(--sidebar-width); flex: none; background: var(--bg); border-right: 1px solid var(--border);
   display: flex; flex-direction: column; padding: 8px; gap: 10px; overflow: hidden; }
-#main { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; }
+#main { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative;
+  container: main / inline-size; }
+/* The transcript and the composer center one column in the pane, and both work out its left edge here so they
+   cannot drift apart. While alert cards are up, the column moves left just far enough to clear them. In a pane
+   too narrow to give up that width, and beside an open round panel (which the cards cover instead), it stays put
+   and the cards overlay it. --alert-space is the card's width plus a 12px gap on each side. */
+#log, #composer { --alert-space: 0px;
+  --column-left: max(30px, min((100% - var(--row-measure)) / 2, 100% - var(--row-measure) - var(--alert-space))); }
+@container main (min-width: 1000px) {
+  body:has(.alert-card):has(#round-panel[hidden]) :is(#log, #composer) { --alert-space: 404px; }
+}
 /* Draggable divider between the sidebar and main pane; also arrow-key/Enter operable (see JS). */
 #sidebar-resize { flex: none; width: 5px; cursor: col-resize; background: transparent; align-self: stretch; }
 #sidebar-resize:hover, body.resizing #sidebar-resize { background: var(--accent); }
@@ -260,14 +270,14 @@ header { display: flex; align-items: center; justify-content: space-between; gap
    The page's only fixed layer, and deliberately so. It sits over everything because none of these
    belongs in a transcript, and it takes no pointer events of its own (the cards do), so the page
    underneath stays usable while a card waits: an unattended scheduled task must never be able to
-   block the compose box. The stack scrolls rather than growing without bound, since nothing here
-   disappears on its own.
+   block the compose box. The stack may run to the bottom of the window and scrolls past that, since
+   nothing here disappears on its own.
 
    It starts below the 40px header rather than at the top of the viewport: the theme button sits in the
    header's right corner, directly under where the first card would otherwise land, and a card that
    nothing dismisses on its own would take that control out of reach for as long as it stood. */
 #alerts { position: fixed; top: 52px; right: 12px; z-index: 50; display: flex; flex-direction: column;
-  gap: 8px; width: min(380px, calc(100vw - 24px)); max-height: min(70vh, 640px); overflow-y: auto;
+  gap: 8px; width: min(380px, calc(100vw - 24px)); max-height: calc(100vh - 64px); overflow-y: auto;
   pointer-events: none; }
 .alert-card { pointer-events: auto; display: flex; flex-direction: column; gap: 8px;
   background: var(--attention); border: 1px solid var(--attention-border); border-radius: 10px;
@@ -285,11 +295,15 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .alert-paste input { flex: 1; min-width: 0; padding: 4px 8px; font: inherit; color: var(--fg);
   background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
 .alert-paste-status:not(:empty) { margin-top: 6px; }
+/* The connection card's countdown changes every second, so its digits must not move the button beside it. */
+.alert-countdown { font-variant-numeric: tabular-nums; }
 #alerts-clear { pointer-events: auto; align-self: flex-end; padding: 3px 10px; font-size: 0.84em; }
-/* A flat transcript: one left-aligned column, no fills, no alignment flip. The rhythm comes from
+/* A flat transcript: one column of left-aligned text, no fills, no alignment flip. The rhythm comes from
    per-row margins rather than a flex gap, so the space between two turns can be wider than the space
    between one turn's own blocks. */
-#log { flex: 1; overflow-y: auto; padding: 20px 16px 8px; display: flex; flex-direction: column; }
+/* The left padding stops 14px short of the column, which is each row's own margin. */
+#log { flex: 1; overflow-y: auto; padding: 20px max(16px, var(--alert-space)) 8px calc(var(--column-left) - 14px);
+  display: flex; flex-direction: column; }
 /* The log scrolls; its blocks never shrink to fit it. A flex item that clips its overflow (an image
    block does) may otherwise shrink to nothing once the transcript outgrows the window. */
 #log > * { flex: none; }
@@ -371,13 +385,8 @@ header { display: flex; align-items: center; justify-content: space-between; gap
    labelling it from above. */
 .proactive > .bubble-body::before { content: "proactive"; display: block; font-size: 0.72em;
   text-transform: uppercase; letter-spacing: 0.06em; color: var(--fg-faint); margin-bottom: 2px; }
-.notice { align-self: center; font-size: 0.85em; color: var(--fg-dim); margin: 12px 0; }
-/* The reconnect notice's "Retry now", sized to the notice's own small dim text rather than to the
-   composer's buttons: a full-size accent button in a centered dim line reads as the page's primary
-   action, which a retry of something already retrying itself is not. */
-.notice button { margin-left: 8px; padding: 2px 8px; font-size: inherit; background: none;
-  border-color: var(--border); color: var(--fg-dim); }
-.notice button:hover:not(:disabled) { color: var(--fg); border-color: var(--fg-dim); }
+.notice { max-width: var(--row-measure); text-align: center; font-size: 0.85em; color: var(--fg-dim);
+  margin: 12px 0 12px 14px; }
 
 /* The turn is under way and has produced nothing yet: a dim row at the foot of the transcript,
    indented to sit in the machine-event column with the thinking and tool rows it is standing in for.
@@ -522,7 +531,7 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .subagent .sa-error {
   color: var(--danger); margin: 10px 0; padding: 2px 0 2px 10px; border-left: 2px solid var(--danger);
 }
-.phase { align-self: stretch; max-width: 100%; background: transparent; border: none; border-top: 1px solid var(--border);
+.phase { max-width: var(--row-measure); margin-left: 14px; background: transparent; border: none; border-top: 1px solid var(--border);
   border-radius: 0; padding: 10px 2px 2px; margin-top: 6px; font-size: 0.72em; font-weight: 700; text-transform: uppercase;
   letter-spacing: 0.06em; color: var(--fg-dim); }
 .phase .fold-body { font-weight: 400; text-transform: none; letter-spacing: 0; opacity: 0.8; }
@@ -600,7 +609,7 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 
 /* The only warm block left, and now the only warm thing on the page. */
 .approval { max-width: 76ch; background: var(--attention); border: 1px solid var(--attention-border);
-  border-radius: 10px; padding: 12px 14px; margin: 16px 0; }
+  border-radius: 10px; padding: 12px 14px; margin: 16px 0 16px 14px; }
 .approval .prompt { font-size: 0.9em; margin-bottom: 10px; }
 .approval code { font-family: ui-monospace, monospace; font-size: 0.85em; }
 .approval .actions { display: flex; gap: 8px; }
@@ -622,11 +631,11 @@ form { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px;
   background: var(--surface); border: 1px solid color-mix(in srgb, var(--accent) 65%, var(--border));
   border-radius: 12px;
   box-shadow: 0 2px 12px rgb(0 0 0 / 0.08); }
-/* Floats over the bottom of the log, inset 2rem inside the transcript column on each side (the column
-   starts at #log's 16px padding plus a row's 14px margin), so a reader scrolled up sees text running
+/* Floats over the bottom of the log, inset 2rem inside the transcript column on each side, so a reader scrolled up sees text running
    under the box and knows there is more below. Only the box itself takes the pointer, so the strips of
    transcript showing around it stay selectable. app.js pads #log by this element's height. */
-#composer { position: absolute; bottom: 0; left: calc(30px + 2rem); right: calc(16px + 2rem);
+#composer { position: absolute; bottom: 0; left: calc(var(--column-left) + 2rem);
+  right: calc(max(16px, var(--alert-space)) + 2rem);
   max-width: calc(var(--row-measure) - 4rem); padding-bottom: 16px; pointer-events: none; }
 #composer > * { pointer-events: auto; }
 @media (max-width: 600px) { #composer { left: 12px; right: 12px; } }
@@ -771,7 +780,7 @@ button.danger { background: none; border-color: var(--danger); color: var(--dang
 .bubble:hover > .bubble-meta > .turn-badge { opacity: 1; }
 /* A notice is not a flex row, so its meta lands below the text as ordinary flow content and wants the
    gap back. */
-.notice > .bubble-meta { margin-top: 2px; }
+.notice > .bubble-meta { margin-top: 2px; justify-content: center; }
 .bubble:hover .bubble-ts { opacity: 1; }
 /* A turn's three controls are the sidebar row control the page already has, chip and all, declared with
    the chat rows' controls up in the conversation-list section: one kind of row control, one rule. Two

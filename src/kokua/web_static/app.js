@@ -45,6 +45,9 @@ const modelLabel = document.getElementById("model-label");
 // down once the user has approved it.
 let alerts = [];
 
+// The state of this page's own connection, while it is down (see showConnectionCard).
+let connectionCard = null;
+
 function raiseAlert(frame) {
   if (frame.group != null) alerts = alerts.filter((a) => a.group !== frame.group);
   alerts.unshift({
@@ -134,6 +137,9 @@ function buildPasteBack() {
 
 function renderAlerts() {
   alertLayer.replaceChildren();
+  // Above the rest, and outside `alerts`: neither Escape nor "Clear all" may take down the card saying the
+  // page is not connected.
+  if (connectionCard) alertLayer.appendChild(connectionCard);
   // Above the cards rather than below them: the stack scrolls once it is tall enough, and the one
   // control that empties it should not be the thing you have to scroll to reach.
   if (alerts.length > 1) {
@@ -2922,9 +2928,6 @@ function handleFrame(event) {
       // Why a turn stopped early. A scheduled run's error never reached this conversation live, so on
       // reload this is the only account of it the conversation has.
       else if (item.type === "notice") addBubble("notice", item.text, item.ts);
-      // A reload or restart's outcome (`ConversationBook.record_lifecycle`): display-only, so a reload of
-      // the page keeps what the live notice said.
-      else if (item.type === "lifecycle") addBubble("notice", item.text, item.ts);
       // The first-run note (`core/welcome.py`): Kokua-authored Markdown, shown as an assistant bubble
       // with one chip per suggestion. An item type this branch does not know falls through every
       // test above and draws nothing, so an older page replaying a newer server's items is not broken.
@@ -3190,8 +3193,7 @@ const RECONNECT_DELAY_MAX_MS = 10000;
 // interval the label drifts against the deadline it is computed from and skips numbers.
 const RECONNECT_TICK_MS = 250;
 let reconnectDelay = RECONNECT_DELAY_MS;
-let reconnectNotice = null;
-let reconnectLabel = null;
+let reconnectCountdownLabel = null;
 let reconnectButton = null;
 let reconnectTimeout = null;
 let reconnectCountdown = null;
@@ -3199,7 +3201,7 @@ let reconnectAt = 0;
 
 // The two flags below separate the ways a socket can close, because only one of them is worth
 // retrying. A server that is not up yet closes having sent nothing, which is the ordinary restart
-// case. A server that answered and refused us sends one message frame and closes without syncing:
+// case. A server that answered and refused us sends one alert card and closes without syncing:
 // the one-connection guard's "busy in another tab" (or "still closing", when the connection a reload
 // replaced outlasted the server's wait for its teardown), or a config error reported in place of a
 // session. Retrying a refusal would thrash and bury its own message under repetitions of itself, so
@@ -3207,29 +3209,53 @@ let reconnectAt = 0;
 let synced = false;
 let frameReceived = false;
 
-// One notice for the whole outage, however many attempts it takes, so a long restart does not fill
-// the transcript with its own retries. Its label is rewritten in place rather than reprinted: a
-// countdown while an attempt is pending, the bare wording while one is open. At a ceiling of ten
-// seconds a static "Reconnecting..." reads as a page that has given up, and the reader has no way to
-// tell a wait from a hang.
-function showReconnectNotice() {
-  if (!reconnectNotice) {
-    reconnectNotice = notice("");
-    reconnectLabel = document.createElement("span");
+// One card for the whole outage, however many attempts it takes. Its countdown is rewritten in place while
+// an attempt is pending and reads as bare wording while one is open. At a ceiling of ten seconds a static
+// "Reconnecting..." reads as a page that has given up, and the reader has no way to tell a wait from a hang.
+//
+// The layer is a live region, so the countdown opts out: a screen reader hears "Disconnected." once, not a
+// number every second.
+function showReconnectCard() {
+  if (!reconnectButton) {
+    reconnectCountdownLabel = document.createElement("span");
+    reconnectCountdownLabel.className = "alert-countdown";
+    reconnectCountdownLabel.setAttribute("aria-live", "off");
     reconnectButton = document.createElement("button");
+    reconnectButton.type = "button";
+    reconnectButton.className = "secondary";
     reconnectButton.textContent = "Retry now";
     reconnectButton.addEventListener("click", attemptReconnect);
-    // Into the body, not the bubble: appended straight to the bubble they would follow the body
-    // block and break the one-line notice onto two.
-    bubbleBody(reconnectNotice).append(reconnectLabel, reconnectButton);
+    showConnectionCard("Disconnected. ", reconnectCountdownLabel, reconnectButton);
   }
   reconnectButton.disabled = false;
 }
 
-function dropReconnectNotice() {
+// Replaces whatever the last card said. It has no dismiss control, because it reports a state that is still
+// true: it goes when the connection comes back, or with the page.
+function showConnectionCard(message, detail, button) {
+  connectionCard = document.createElement("div");
+  connectionCard.className = "alert-card connection-card";
+  const text = document.createElement("div");
+  text.className = "alert-text";
+  text.append(message);
+  if (detail) text.append(detail);
+  connectionCard.append(text);
+  if (button) {
+    const foot = document.createElement("div");
+    foot.className = "alert-foot";
+    foot.append(button);
+    connectionCard.append(foot);
+  }
+  renderAlerts();
+}
+
+function dropConnectionCard() {
   clearReconnectTimers();
-  if (reconnectNotice) reconnectNotice.remove();
-  reconnectNotice = reconnectLabel = reconnectButton = null;
+  if (connectionCard) {
+    connectionCard = null;
+    renderAlerts();
+  }
+  reconnectCountdownLabel = reconnectButton = null;
 }
 
 function clearReconnectTimers() {
@@ -3239,7 +3265,7 @@ function clearReconnectTimers() {
 }
 
 function scheduleReconnect() {
-  showReconnectNotice();
+  showReconnectCard();
   reconnectAt = Date.now() + reconnectDelay;
   reconnectDelay = Math.min(reconnectDelay * 2, RECONNECT_DELAY_MAX_MS);
   reconnectTimeout = setTimeout(attemptReconnect, reconnectAt - Date.now());
@@ -3251,7 +3277,7 @@ function scheduleReconnect() {
 // "in 0s", which says the attempt has already been made.
 function paintReconnectLabel() {
   const seconds = Math.max(0, Math.ceil((reconnectAt - Date.now()) / 1000));
-  reconnectLabel.textContent = `Disconnected. Reconnecting in ${seconds}s...`;
+  reconnectCountdownLabel.textContent = `Reconnecting in ${seconds}s...`;
 }
 
 // Both the timer's expiry and the button's click land here, so an impatient reader takes exactly the
@@ -3261,7 +3287,7 @@ function paintReconnectLabel() {
 // mouse hammer a server that is genuinely down.
 function attemptReconnect() {
   clearReconnectTimers();
-  reconnectLabel.textContent = "Disconnected. Reconnecting...";
+  reconnectCountdownLabel.textContent = "Reconnecting...";
   reconnectButton.disabled = true;
   connect();
 }
@@ -3278,11 +3304,7 @@ function connect() {
   ws.onmessage = handleFrame;
   ws.onopen = () => {
     reconnectDelay = RECONNECT_DELAY_MS;
-    clearReconnectTimers();
-    if (reconnectNotice) {
-      reconnectNotice.remove();
-      reconnectNotice = reconnectLabel = reconnectButton = null;
-    }
+    dropConnectionCard();
     input.disabled = false;
     sendBtn.disabled = false;
     input.focus();
@@ -3299,10 +3321,9 @@ function connect() {
     setProcessing(false);
     setWorking(null);
     if (frameReceived && !synced) {
-      // A refusal ends the outage the retries were for, so its notice goes with them: left in place
-      // it would sit above the explanation still counting down to an attempt nothing will make.
-      dropReconnectNotice();
-      notice("Disconnected. Reload the page to reconnect.");
+      // The server's own card says why; this one says what to do about it.
+      dropConnectionCard();
+      showConnectionCard("Disconnected. Reload the page to reconnect.");
       return;
     }
     scheduleReconnect();

@@ -2009,9 +2009,9 @@ untokened frame marks nothing on the composer's side and is what a sub-agent car
 The page opens its socket through a `connect()` function that reassigns the `ws` binding on every
 attempt, so restarting Kokua under an open browser does not leave a page whose only recovery is a reload.
 `ws.onclose` retries with backoff, 500ms doubling to a 10s ceiling and then retrying indefinitely, and
-shows a single notice for the whole outage.
+shows a single card for the whole outage, at the top of [the alert layer](#the-alert-layer).
 
-That one notice is live, because at a 10s ceiling an unchanging "Reconnecting..." is
+That one card is live, because at a 10s ceiling an unchanging "Reconnecting..." is
 indistinguishable from a page that has given up. Its label is rewritten in place on a 250ms tick (faster
 than the second it counts in, so a tick lands near each rounded boundary; a one-second tick would drift
 against the deadline and skip numbers): a countdown while an attempt is pending, and the bare wording
@@ -2021,14 +2021,16 @@ button, and both it and the expiring timer call the same `attemptReconnect`, so 
 the same path the backoff would have. What the click does not do is reset the backoff: `ws.onopen` is
 what resets it, on a connection that actually succeeded, so a manual attempt that fails falls back onto the
 schedule it was already on rather than restarting at 500ms and letting a held mouse hammer a server that is
-down.
+down. The card has no dismiss control, and neither Escape nor "Clear all" removes it, since it reports a state
+that is still true. The countdown is kept out of the layer's live region, so a screen reader hears
+"Disconnected." once and not a number every second.
 
 Almost none of the work is on the client, because the server was already written for this: it resyncs its
 entire view on every connection (`_sync_view` sends the conversation list and the active conversation's
 history, followed by the settings, then the models, the tasks, and a closing `ready` once the assistant
 has started, with only the document collections after it), and the page's `history` handler clears the transcript before replaying it. So a reconnected
-page repaints rather than appending a second copy of what it already showed, and the retry notice goes
-out with the rest of the old log.
+page repaints rather than appending a second copy of what it already showed, and the connection card comes
+down as soon as the socket opens.
 
 Where that resync sits in the connection's own startup is the reason the sidebar is not empty while you
 wait. Boot has two halves. `Assistant.create` reads local state only: it validates the agent registry,
@@ -2093,10 +2095,9 @@ evidently cannot fix it, and the page stays put, so it cannot reload in a loop.
 Two of the ways a socket can close are not worth retrying, and the page tells them apart from a restart by
 whether anything arrived before the close. A server that is not up yet closes having sent nothing, which
 is the ordinary restart case and is what the backoff is for. A server that answered and *refused*
-sends one message frame and closes without ever reaching `ready`: the one-connection guard's "busy in
+sends one alert card (a `notification` frame) and closes without ever reaching `ready`: the one-connection guard's "busy in
 another tab", or a config error reported in place of a session. Retrying a refusal would thrash a server
-that is up and working, and every attempt would append the refusal again, burying the sentence that
-explains it under repetitions of itself. So a refused page says to reload, and stops.
+that is up and working. So a refused page says to reload, in a second card, and stops.
 
 `ready`, not the `history` frame, is what marks a connection synced, because a config error can
 now arrive *after* the history: the model is resolved in the half of boot that runs once the transcript
@@ -2192,6 +2193,9 @@ They now share one route, `ChannelUI.alert`, and one frame, `notification`, whic
 card in a fixed layer over the whole UI. `notification` is not in `_TURN_FRAMES`, so it is never muted:
 it exists to report work the user is *not* watching.
 
+Reports about a reload or restart, a refused connection, and the page's own lost connection use the same layer,
+because they are about the assistant and not the conversation.
+
 Two methods sit on that one frame. `ChannelUI.notify` keeps its old
 no-op fallback, because a background turn's completion is worth nothing on a channel that never
 backgrounds one: the terminal has already printed the reply where the user is. `ChannelUI.alert` falls
@@ -2209,9 +2213,13 @@ Each property of the layer below answers a failure this shape can have:
 
 - **Non-blocking.** The layer takes no pointer events; the cards do. A scheduled task fires whether or
   not anyone is at the keyboard, so a modal here would let an unattended process seize the composer.
+- **Kept off the transcript where there is room.** The transcript and composer are one column centered in the
+  pane. While cards are up the column moves left just far enough to clear them; a pane too narrow for that keeps
+  its column, and the cards overlay it. The stack can run to the bottom of the window, then scrolls.
 - **Grouped.** A card supersedes an earlier card with the same `group`: the task for a firing's report,
   the conversation for a completion, and the conversation and the call for a waiting call or an
-  off-screen auto-approval, so each call has a card of its own that supersedes nothing else. Ungrouped,
+  off-screen auto-approval, so each call has a card of its own that supersedes nothing else. A startup notice is grouped by its own text,
+  because every connection starts an assistant that raises it again. Ungrouped,
   a task firing every ten minutes overnight greets the user with a card per firing.
 - **Retired when nothing waits on it.** `ChannelUI.retire_alert(group)` sends an `alert_retired` frame,
   never muted, and the page drops that group's card. Nothing else expires, so a card pointing at

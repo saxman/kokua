@@ -503,7 +503,7 @@ class Assistant:
                 logger.warning("Could not raise the memory import notice.", exc_info=True)
         for notice in startup_notices(config, state):
             try:
-                await self._ui.alert(notice)
+                await self._ui.alert(notice, group=f"startup:{notice}")  # each web connection repeats it
             except Exception:
                 logger.warning("Could not raise a startup notice: %s", notice, exc_info=True)
 

@@ -687,7 +687,6 @@ class WebChannel(BaseWebChannel):
             requests=meta.get("requests"),
             toolsets=meta.get("toolsets"),
             artifacts=meta.get("artifacts"),
-            lifecycle=meta.get("lifecycle"),
             welcome=meta.get("welcome"),
             approvals=meta.get("approvals"),
             background=meta.get("background"),

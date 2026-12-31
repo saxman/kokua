@@ -281,10 +281,11 @@ cuts both ways:
 
 The outcome of each request (reloaded; reload failed and the previous config still running; restarted; or
 the second check failed after the request had been scheduled) is recorded in the conversation that asked,
-as a display-only record (`ConversationBook.record_lifecycle`, under `metadata["lifecycle"]`). It replays
-when that conversation is reloaded or switched to, the Markdown export renders it, and it never enters the
-model's context. A live notice alone was not enough: on the web it would arrive before the reconnect's
-history replay, which wipes the transcript.
+as a display-only record (`ConversationBook.record_lifecycle`, under `metadata["lifecycle"]`). The Markdown
+export renders it, and it never enters the model's context. On the web the page does not draw it: every report
+about a reload or restart is an alert card, because it is about the assistant and not the conversation. The
+reports share one card, so the outcome replaces the "scheduled" card. Once you dismiss that card or refresh the
+page, the export is where to read what a reload changed. In the terminal the reports are printed as they happen.
 
 The outcome has to cross the rebuild, and for a restart the process boundary too, so it travels as a note
 file, `lifecycle-note.json` under `data/` (`AssistantConfig.lifecycle_note_path`), written atomically and
@@ -294,10 +295,8 @@ describes or failing the connection that would deliver it. No note survives a pa
 running assistant on the config it describes: a failed build deletes it, and the web front end holds a
 reload's note in memory until the next connection builds, so a process that exits first leaves nothing
 behind. A restart that changes `data_dir` writes its note to the new location, where the asking
-conversation may not exist; the note is then sent live and recorded nowhere. The live copy goes into the
-conversation on screen only when that is the one that asked. The new assistant opens on whichever
-conversation it adopts, so when that is another one the outcome arrives as an alert instead, which the web
-page links to the conversation that asked.
+conversation may not exist; the note is then sent live and recorded nowhere. The new assistant opens on
+whichever conversation it adopts, so when that is not the one that asked, the card links to the one that did.
 
 ## Approval is blind
 

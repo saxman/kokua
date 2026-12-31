@@ -2649,12 +2649,12 @@ def test_the_page_reconnects_after_the_server_restarts(page, restartable_server)
     expect(page.locator(".bubble.assistant", has_text=REPLY)).to_be_visible(timeout=10_000)
 
     stop()
-    expect(page.locator(".bubble.notice", has_text="Reconnecting")).to_be_visible(timeout=10_000)
+    expect(page.locator("#alerts .connection-card", has_text="Reconnecting")).to_be_visible(timeout=10_000)
     expect(page.locator("#msg")).to_be_disabled()
 
     start()
     expect(page.locator("#msg")).to_be_enabled(timeout=30_000)
-    expect(page.locator(".bubble.notice", has_text="Reconnecting")).to_have_count(0)
+    expect(page.locator("#alerts .connection-card", has_text="Reconnecting")).to_have_count(0)
     # Resynced from the store the first server wrote, not a blank page.
     expect(page.locator(".bubble.user", has_text="before the restart")).to_have_count(1)
     # And live again, not merely repainted.
@@ -2698,7 +2698,7 @@ def test_a_restart_that_changed_the_page_reloads_the_tab_keeping_its_draft(page,
     page.fill("#msg", "half-typed thought")
 
     stop()
-    expect(page.locator(".bubble.notice", has_text="Reconnecting")).to_be_visible(timeout=10_000)
+    expect(page.locator("#alerts .connection-card", has_text="Reconnecting")).to_be_visible(timeout=10_000)
     monkeypatch.setattr(web_frontend, "_page_version", lambda: "after-restart")
     start()
 
@@ -2714,11 +2714,11 @@ def test_a_restart_that_left_the_page_alone_does_not_reload_the_tab(page, restar
     _mark_this_page_load(page)
 
     stop()
-    expect(page.locator(".bubble.notice", has_text="Reconnecting")).to_be_visible(timeout=10_000)
+    expect(page.locator("#alerts .connection-card", has_text="Reconnecting")).to_be_visible(timeout=10_000)
     start()
 
     expect(page.locator("#msg")).to_be_enabled(timeout=30_000)
-    expect(page.locator(".bubble.notice", has_text="Reconnecting")).to_have_count(0)
+    expect(page.locator("#alerts .connection-card", has_text="Reconnecting")).to_have_count(0)
     assert _same_page_load(page)
 
 
@@ -2744,17 +2744,17 @@ def test_a_version_the_reload_cannot_bring_in_reloads_once_rather_than_forever(p
 def test_the_reconnect_notice_counts_down_to_its_next_attempt(page, restartable_server):
     """A retry the reader can see coming, rather than an indefinite "Reconnecting...".
 
-    The backoff runs to a 10s ceiling, which is long enough that a static label reads as a stall. The
-    notice is still one notice for the whole outage: the countdown rewrites its label in place, so a
-    long restart does not fill the transcript with a line per attempt."""
+    The backoff runs to a 10s ceiling, which is long enough that a static label reads as a stall. It
+    is still one card for the whole outage: the countdown rewrites its label in place, so a
+    long restart does not raise a card per attempt."""
     start, stop = restartable_server
     _open(page, start())
 
     stop()
-    notice = page.locator(".bubble.notice", has_text="Disconnected")
+    notice = page.locator("#alerts .connection-card", has_text="Disconnected")
     expect(notice).to_contain_text(COUNTDOWN, timeout=15_000)
     expect(notice.locator("button")).to_have_text("Retry now")
-    expect(page.locator(".bubble.notice")).to_have_count(1)
+    expect(page.locator("#alerts .connection-card")).to_have_count(1)
 
 
 def test_a_manual_retry_beats_the_pending_backoff(page, restartable_server):
@@ -2771,15 +2771,82 @@ def test_a_manual_retry_beats_the_pending_backoff(page, restartable_server):
     _open(page, start())
 
     stop()
-    notice = page.locator(".bubble.notice", has_text="Disconnected")
+    notice = page.locator("#alerts .connection-card", has_text="Disconnected")
     expect(notice).to_contain_text(re.compile(r"Reconnecting in (?:[6-9]|1\d)s"), timeout=30_000)
 
     start()
     notice.locator("button").click()
     expect(page.locator("#msg")).to_be_enabled(timeout=4_000)
-    expect(page.locator(".bubble.notice")).to_have_count(0)
+    expect(page.locator("#alerts .connection-card")).to_have_count(0)
     page.wait_for_timeout(1_500)  # long enough for a leaked countdown tick to fire
     assert errors == []
+
+
+def test_the_connection_card_stays_until_the_connection_is_back(page, restartable_server):
+    """The outage is reported in the alert layer, above the other cards, and nothing is written into the
+    transcript. Escape and "Clear all" dismiss the others and leave it, since the page is still offline."""
+    start, stop = restartable_server
+    _open(page, start())
+    page.evaluate("() => { alerts = []; for (const text of ['one', 'two', 'three']) raiseAlert({ text }); }")
+
+    stop()
+    card = page.locator("#alerts .connection-card")
+    expect(card).to_contain_text("Reconnecting", timeout=10_000)
+    expect(page.locator("#log > .notice")).to_have_count(0)
+    expect(page.locator("#alerts > :first-child")).to_have_class(re.compile("connection-card"))
+
+    others = page.locator("#alerts .alert-card:not(.connection-card)")
+    page.keyboard.press("Escape")
+    expect(others).to_have_count(2)
+    page.locator("#alerts-clear").click()
+    expect(others).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(card).to_have_count(1)
+
+    start()
+    expect(page.locator("#msg")).to_be_enabled(timeout=30_000)
+    expect(card).to_have_count(0)
+
+
+def _column_offset(page, selector: str) -> float:
+    """How far the element's middle sits from the middle of the conversation pane."""
+    pane, box = page.locator("#main").bounding_box(), page.locator(selector).first.bounding_box()
+    return (box["x"] + box["width"] / 2) - (pane["x"] + pane["width"] / 2)
+
+
+def test_the_column_is_centered_and_moves_only_to_clear_the_cards(page, live_server):
+    _open(page, live_server(delay=0.0))
+    page.evaluate("() => { alerts = []; renderAlerts(); }")
+    page.fill("#msg", "ping")
+    page.click("#send")
+    expect(page.locator(".bubble.assistant", has_text=REPLY)).to_be_visible(timeout=10_000)
+
+    page.set_viewport_size({"width": 1785, "height": 900})
+    assert abs(_column_offset(page, ".bubble.assistant")) < 2
+    assert abs(_column_offset(page, "#composer")) < 2
+
+    page.evaluate("() => raiseAlert({ text: 'a card' })")
+    card = page.locator("#alerts .alert-card").bounding_box()
+    for selector in (".bubble.assistant", "#composer"):
+        box = page.locator(selector).first.bounding_box()
+        assert box["x"] + box["width"] <= card["x"], f"{selector} runs under the cards"
+
+    # Wide enough for both, so there is nothing to clear.
+    page.set_viewport_size({"width": 2400, "height": 900})
+    assert abs(_column_offset(page, ".bubble.assistant")) < 2
+
+    # Too narrow to give up a card's width: the column keeps its place and the cards overlay it.
+    page.set_viewport_size({"width": 900, "height": 900})
+    pane, box = page.locator("#main").bounding_box(), page.locator(".bubble.assistant").first.bounding_box()
+    assert box["width"] > pane["width"] - 80
+
+
+def test_the_card_stack_can_run_to_the_bottom_of_the_window(page, live_server):
+    _open(page, live_server(delay=0.0))
+    page.set_viewport_size({"width": 1400, "height": 1200})
+    page.evaluate("() => { for (let i = 0; i < 40; i++) raiseAlert({ text: `card ${i}` }); }")
+    stack = page.locator("#alerts").bounding_box()
+    assert 1200 - 16 <= stack["y"] + stack["height"] <= 1200
 
 
 def test_a_refused_second_tab_does_not_retry(page, live_server):
@@ -2795,10 +2862,10 @@ def test_a_refused_second_tab_does_not_retry(page, live_server):
     second = page.context.new_page()
     try:
         second.goto(url)
-        expect(second.locator(".bubble", has_text="busy in another tab")).to_be_visible(timeout=10_000)
-        expect(second.locator(".bubble.notice", has_text="Reload the page")).to_be_visible()
+        expect(second.locator("#alerts .alert-card", has_text="busy in another tab")).to_be_visible(timeout=10_000)
+        expect(second.locator("#alerts .connection-card", has_text="Reload the page")).to_be_visible()
         second.wait_for_timeout(2_000)  # long enough for several backoff attempts, had it retried
-        expect(second.locator(".bubble", has_text="busy in another tab")).to_have_count(1)
+        expect(second.locator("#alerts .alert-card", has_text="busy in another tab")).to_have_count(1)
         expect(second.locator("#msg")).to_be_disabled()
         # The close that follows a refusal never sends `ready`, so the class has to come off on the
         # close itself; left on, it would sit a "Starting up..." notice above "Reload the page" and

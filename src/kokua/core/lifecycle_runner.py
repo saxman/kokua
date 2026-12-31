@@ -41,6 +41,9 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+# One card for every report, so an outcome replaces the "scheduled" card it answers.
+ALERT_GROUP = "lifecycle"
+
 
 class LifecycleRunner:
     """Holds the pending reload or restart and the task waiting for the turns in flight to drain.
@@ -169,15 +172,23 @@ class LifecycleRunner:
         if mode == "cancel":
             pending = self._pending
             if self.withdraw():
-                await self._ui.send(lifecycle_commands.called_off(pending.action))
+                await self._report(lifecycle_commands.called_off(pending.action))
             else:
-                await self._ui.send(lifecycle_commands.nothing_to_cancel(action))
+                await self._report(lifecycle_commands.nothing_to_cancel(action))
             return
         answer = await self.request(action, source="command", conversation_id=conversation_id, force=mode == "force")
         if isinstance(answer, Scheduled):
-            await self._ui.send(lifecycle_commands.scheduled(action, answer, force=mode == "force"))
+            await self._report(lifecycle_commands.scheduled(action, answer, force=mode == "force"))
         else:
-            await self._ui.send(lifecycle_commands.describe(answer))
+            await self._report(lifecycle_commands.describe(answer))
+
+    async def _report(self, text: str, *, conversation_id: str | None = None) -> None:
+        """Raise what became of a request as an alert, one card that each later report replaces.
+
+        An alert and not a line in the transcript, because it is about the assistant and not the conversation,
+        and because a reload repaints the transcript it would have been written in.
+        """
+        await self._ui.alert(text, conversation_id=conversation_id, group=ALERT_GROUP)
 
     async def _carry_out(self, request: Request) -> None:
         """Wait for every turn to finish, check config.toml again, then end the serve loop or stand down.
@@ -223,7 +234,7 @@ class LifecycleRunner:
                     logger.warning("Could not record a failed %s.", request.action, exc_info=True)
         logger.warning("A %s was called off, config.toml no longer loads: %s", request.action, text)
         try:
-            await self._ui.alert(text, conversation_id=request.conversation_id)
+            await self._report(text, conversation_id=request.conversation_id)
         except Exception:
             logger.warning("Could not raise the failed-%s notice.", request.action, exc_info=True)
 
@@ -244,13 +255,11 @@ class LifecycleRunner:
 
         Called last in ``Assistant.start``, once nothing left can fail, so an assistant whose start fails does
         not consume a note saying the new config loaded (a front end falling back to the old config reports
-        that itself). On the web it also lands after the history is painted, which would wipe a message sent
-        before it.
+        that itself).
 
-        The note is recorded in the asking conversation for later visits, and sent live even when that
-        conversation is gone. It goes into the conversation on screen (``active_id``) only if that is the
-        asker, which need not be the conversation the new assistant opens on; otherwise it is an alert linked
-        to the asker.
+        The note is recorded in the asking conversation, for its export, and raised as an alert even when that
+        conversation is gone. The alert links to the asker unless that is the conversation the new assistant
+        opened on (``active_id``), where the link would lead nowhere.
         """
         note = consume_note(self._note_path)
         if note is None:
@@ -265,9 +274,7 @@ class LifecycleRunner:
         elif note.conversation_id is not None:
             logger.info("The conversation %s a lifecycle note was for is gone; sending it only.", note.conversation_id)
         try:
-            if note.conversation_id is None or note.conversation_id == active_id:
-                await self._ui.send(note.text)
-            else:
-                await self._ui.alert(note.text, conversation_id=note.conversation_id if exists else None)
+            linked = exists and note.conversation_id != active_id
+            await self._report(note.text, conversation_id=note.conversation_id if linked else None)
         except Exception:
             logger.warning("Could not send the lifecycle note.", exc_info=True)

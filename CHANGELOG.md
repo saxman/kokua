@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **The web page keeps notices about itself out of your conversations.** Losing the connection, retrying it, being
+  refused because another tab is open, and every `/reload` and `/restart` report now appear as notification cards.
+  The connection card stays on top until the page is back online. The page no longer shows a reload's outcome in the
+  conversation that asked for it; the Markdown export still does.
+- **The web conversation is centered, and notifications can use the full height of the page.** The transcript and the
+  message box share one centered column, which moves left only as far as it must to stay clear of open cards. The card
+  stack used to stop at 640 pixels.
+- **A startup warning no longer piles up in the web page.** Each reconnect raised the same warnings again as new cards.
+  A repeated warning now replaces its earlier card.
 - **The assistant can delete a document without the shell.** The `documents` toolset could save and edit but not delete, so
   asked to remove a document the assistant ran `rm`, which cannot be undone. The new `delete_document` tool moves the
   file to a `.trash` folder inside its collection, where it is no longer listed or searched and you can move it back.

@@ -1660,7 +1660,7 @@ def test_ws_reports_a_start_failure_to_the_browser_and_closes(tmp_path):
         except WebSocketDisconnect:
             pass
 
-    texts = [f.get("text", "") for f in frames if f["type"] == "message"]
+    texts = [f.get("text", "") for f in frames if f["type"] == "notification"]
     assert any("execute_pythn" in text for text in texts)
     assert not any(f["type"] == "ready" for f in frames)
 
@@ -2569,7 +2569,7 @@ def test_ws_reports_model_client_error_and_releases_busy(tmp_path, monkeypatch, 
     def first_message(ws):
         while True:
             frame = ws.receive_json()
-            if frame["type"] == "message":
+            if frame["type"] == "notification":
                 return frame["text"]
 
     with TestClient(app).websocket_connect("/ws") as ws:
@@ -2609,7 +2609,7 @@ def test_ws_reports_config_error_and_releases_busy(tmp_path, monkeypatch, capsys
     def first_message(ws):
         while True:
             frame = ws.receive_json()
-            if frame["type"] == "message":
+            if frame["type"] == "notification":
                 return frame["text"]
 
     with TestClient(app).websocket_connect("/ws") as ws:
@@ -3472,7 +3472,7 @@ def _ready(sock: _AsgiSocket) -> bool:
 
 
 def _refusals(sock: _AsgiSocket) -> list[dict]:
-    return [f for f in sock.frames() if f["type"] == "message" and not f.get("proactive")]
+    return [f for f in sock.frames() if f["type"] == "notification" and f["group"] == "connection"]
 
 
 def _slow_teardown(monkeypatch) -> asyncio.Event:
@@ -4409,13 +4409,17 @@ class _WatchedSocket(_AsgiSocket):
     def texts(self) -> list[str]:
         return [frame["text"] for frame in self.frames() if frame["type"] == "message"]
 
+    def reports(self) -> list[str]:
+        """The cards about a reload or restart."""
+        return [f["text"] for f in self.frames() if f["type"] == "notification" and f["group"] == "lifecycle"]
+
     @property
     def closed_by_server(self) -> bool:
         return any(message.get("type") == "websocket.close" for message in self.sent)
 
 
-def _says(fragment: str):
-    return lambda sock: any(fragment in text for text in sock.texts())
+def _reports(fragment: str):
+    return lambda sock: any(fragment in text for text in sock.reports())
 
 
 def _edit_shipped_config(old: str, new: str) -> None:
@@ -4524,11 +4528,11 @@ async def test_web_reload_next_connection_uses_new_config(monkeypatch):
     # The server ends the connection itself, and that close is what makes the page reconnect.
     await _ended(serving)
     assert first.closed_by_server
-    assert any(text.startswith("A reload is scheduled") for text in first.texts())
+    assert any(text.startswith("A reload is scheduled") for text in first.reports())
 
-    second = await _connect_once(app, until=_says("Reloaded:"))
+    second = await _connect_once(app, until=_reports("Reloaded:"))
     assert [build.agent_cache_cap for build in builds] == [8, 3]
-    (note,) = [text for text in second.texts() if text.startswith("Reloaded:")]
+    (note,) = [text for text in second.reports() if text.startswith("Reloaded:")]
     assert "assistant.agent_cache_cap" in note
 
 
@@ -4543,21 +4547,19 @@ async def test_web_reload_falls_back_when_new_config_fails_to_build(monkeypatch)
     await _ended(serving)
 
     failed = lifecycle_commands.reload_failed("the new model does not resolve")
-    second = await _connect_once(app, until=lambda sock: _ready(sock) and failed in sock.texts())
+    second = await _connect_once(app, until=lambda sock: _ready(sock) and failed in sock.reports())
     # Built on the new config, which failed to start, then on the previous one, which is what serves.
     assert [build.agent_cache_cap for build in builds] == [8, 3, 8]
-    assert not any(text.startswith("Reloaded:") for text in second.texts())
+    assert not any(text.startswith("Reloaded:") for text in second.reports())
     # Released before the fallback opened its own handle on the same sessions file.
     assert assistants[1]._store._db._opened is False
 
-    # The failed config is dropped: the next connection builds on the previous one directly, and the
-    # outcome is part of the conversation's history rather than a message the replay wiped.
+    # The failed config is dropped: the next connection builds on the previous one directly. The outcome was
+    # an alert, so the conversation that asked replays without it.
     third = await _connect_once(app)
     assert [build.agent_cache_cap for build in builds] == [8, 3, 8, 8]
     history = next(frame for frame in third.frames() if frame["type"] == "history")
-    assert {"type": "lifecycle", "text": failed} in [
-        {"type": item["type"], "text": item.get("text")} for item in history["items"]
-    ]
+    assert failed not in [item.get("text") for item in history["items"]]
 
 
 async def test_web_pending_request_survives_disconnect(monkeypatch):
@@ -4582,7 +4584,7 @@ async def test_web_pending_request_survives_disconnect(monkeypatch):
         asker = assistants[0].active_id
         _edit_shipped_config("agent_cache_cap = 8", "agent_cache_cap = 3")
         first.type("/reload")
-        await first.until(_says("Waiting for turns or background tasks still running in"))
+        await first.until(_reports("Waiting for turns or background tasks still running in"))
 
         first.disconnect()
         await _ended(serving)
@@ -4634,9 +4636,9 @@ async def test_web_withdraw_clears_app_level_request(monkeypatch):
         await asyncio.wait_for(blocking.started.wait(), timeout=_RECEIVE_DEADLINE)
         _edit_shipped_config("agent_cache_cap = 8", "agent_cache_cap = 3")
         first.type("/reload")
-        await first.until(_says("A reload is scheduled"))
+        await first.until(_reports("A reload is scheduled"))
         first.type("/reload cancel")
-        await first.until(_says("The pending reload was called off."))
+        await first.until(_reports("The pending reload was called off."))
 
         first.disconnect()
         await _ended(serving)
@@ -4648,7 +4650,7 @@ async def test_web_withdraw_clears_app_level_request(monkeypatch):
     second = await _connect_once(app)
     # Nothing was carried out: the edit is still unapplied, and no outcome is reported.
     assert [build.agent_cache_cap for build in builds] == [8, 8]
-    assert not any(text.startswith("Reloaded:") for text in second.texts())
+    assert not any(text.startswith("Reloaded:") for text in second.reports())
     assert not config.lifecycle_note_path.exists()
 
 
@@ -4733,7 +4735,7 @@ async def test_web_a_control_in_flight_as_the_assistant_ends_ends_the_connection
 
     await _ended(serving)
     assert len(carried) == 1
-    await _connect_once(app, until=_says("Reloaded:"))
+    await _connect_once(app, until=_reports("Reloaded:"))
     assert [build.agent_cache_cap for build in builds] == [8, 3]
 
 
@@ -4806,7 +4808,7 @@ async def test_web_a_restart_pending_as_the_server_stops_is_not_carried_out(monk
         first.type("a long job")
         await asyncio.wait_for(blocking.started.wait(), timeout=_RECEIVE_DEADLINE)
         first.type("/restart")
-        await first.until(_says("A restart is scheduled"))
+        await first.until(_reports("A restart is scheduled"))
 
         # What uvicorn does on a signal: it marks itself exiting, then closes every connection.
         stopping.append(True)
@@ -4854,7 +4856,7 @@ async def test_web_a_connection_waiting_out_a_restart_builds_nothing_and_leaves_
         first.type("a long job")
         await asyncio.wait_for(blocking.started.wait(), timeout=_RECEIVE_DEADLINE)
         first.type("/restart")
-        await first.until(_says("A restart is scheduled"))
+        await first.until(_reports("A restart is scheduled"))
         first.disconnect()  # the page refreshing during the drain
         await asyncio.wait_for(torn_down.wait(), timeout=_RECEIVE_DEADLINE)
 
@@ -4908,7 +4910,7 @@ async def test_web_a_note_survives_a_build_that_fails_for_another_reason(
     with pytest.raises(RuntimeError, match="mid-connect"):
         await asyncio.wait_for(app(_ws_scope(), failing.receive, failing.send), timeout=_RECEIVE_DEADLINE)
 
-    await _connect_once(app, until=_says(note))
+    await _connect_once(app, until=_reports(note))
     assert [build.agent_cache_cap for build in builds] == caps
 
 
@@ -4934,7 +4936,7 @@ async def test_web_a_note_that_cannot_be_written_is_dropped_not_retried(monkeypa
     third = await _connect_once(app)
 
     assert [build.agent_cache_cap for build in builds] == [8, 3, 3]
-    assert not any(text.startswith("Reloaded:") for text in second.texts() + third.texts())
+    assert not any(text.startswith("Reloaded:") for text in second.reports() + third.reports())
     assert any("Dropped the lifecycle note" in record.getMessage() for record in caplog.records)
 
 
@@ -4968,9 +4970,9 @@ async def test_web_a_carry_out_that_raises_keeps_serving_the_running_config(monk
     first.type("/reload")
 
     await _ended(serving)
-    second = await _connect_once(app, until=_says("No space left on device"))
+    second = await _connect_once(app, until=_reports("No space left on device"))
     assert [build.agent_cache_cap for build in builds] == [8, 8]
-    assert any(text.startswith("The config check failed") for text in second.texts())
+    assert any(text.startswith("The config check failed") for text in second.reports())
 
 
 async def test_web_a_start_cancelled_part_way_releases_what_the_assistant_opened(tmp_path, monkeypatch):
@@ -5005,7 +5007,7 @@ def test_web_app_built_without_a_resolver_cannot_reload(tmp_path):
     with TestClient(app).websocket_connect("/ws") as ws:
         _drain_until_limit(ws, "ready")
         ws.send_text("/reload")
-        reply = _drain_until_limit(ws, "message")
+        reply = _drain_until_limit(ws, "notification")
 
     assert reply["text"] == "This front end cannot reload, so nothing was scheduled."
 

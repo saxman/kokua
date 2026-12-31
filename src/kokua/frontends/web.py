@@ -390,6 +390,9 @@ async def _export_conversation(
 # itself as starting forever, with nothing to say why.
 TEARDOWN_WAIT_SECONDS = 10.0
 
+# The alert card saying why a connection was refused.
+CONNECTION_ALERT_GROUP = "connection"
+
 
 @dataclass
 class _Served:
@@ -578,7 +581,7 @@ def build_app(
         await websocket.accept()
         refusal = await claim_guard()
         if refusal is not None:
-            await websocket.send_json({"type": "message", "text": refusal, "proactive": False})
+            await WebChannel(websocket).send_notification(refusal, group=CONNECTION_ALERT_GROUP)
             await websocket.close()
             return
         if stopping():
@@ -586,7 +589,7 @@ def build_app(
             # carried out: a refreshed page always connects into that teardown. An assistant built here would
             # run on the old config, and its `start()` would consume the note the new process is meant to
             # deliver. So the guard is let go and the socket closed before any frame: the page reconnects on
-            # a close it heard nothing on, and treats one message frame then a close as a refusal it does not
+            # a close it heard nothing on, and treats any frame then a close as a refusal it does not
             # retry, which would strand it on a process that is going away. 1012 is "service restart".
             guard.update(held=False, closing=False)
             released.set()
@@ -615,7 +618,7 @@ def build_app(
         learns nothing until a page is open, and then only in that page.
         """
         console.error(str(error))
-        await channel.send(str(error))
+        await channel.send_notification(str(error), group=CONNECTION_ALERT_GROUP)
         await websocket.close()
 
     async def build(channel: WebChannel, config: AssistantConfig, text: str, note: Optional[Note]) -> Assistant:

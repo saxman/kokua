@@ -761,18 +761,50 @@ async def test_start_consumes_note_into_conversation(tmp_path):
     assert channel.sent == ["Restarted."]
 
 
-async def test_a_note_for_a_conversation_not_on_screen_is_an_alert_linked_to_it(tmp_path):
-    """The new assistant opens on the conversation it adopts, which need not be the one that asked. A plain
-    send would put the outcome into the transcript on screen, a conversation it is not about."""
+class AlertingChannel(FakeChannel):
+    def __init__(self):
+        super().__init__()
+        self.alerts = []
 
-    class AlertingChannel(FakeChannel):
-        def __init__(self):
-            super().__init__()
-            self.alerts = []
+    async def send_notification(self, text, *, conversation_id=None, url=None, group=None):
+        self.alerts.append((text, conversation_id))
 
+
+async def test_a_note_for_the_conversation_on_screen_is_an_alert_with_no_link(tmp_path):
+    channel = AlertingChannel()
+    assistant, _ = await lifecycle_assistant(tmp_path, channel, client=MockAsyncModelClient([]))
+    note = lifecycle.Note(conversation_id=assistant.active_id, text="Reloaded.")
+    lifecycle.write_note(assistant._config.lifecycle_note_path, note)
+
+    await assistant.start()
+
+    assert channel.alerts == [("Reloaded.", None)]
+    assert channel.sent == []
+
+
+async def test_a_startup_notice_is_grouped_so_a_reconnect_replaces_its_card(tmp_path, monkeypatch):
+    """The web page keeps its cards across a reconnect, and each connection starts an assistant that raises
+    the same notices again."""
+    from kokua.core import startup_notices as notices_module
+
+    monkeypatch.setattr(notices_module, "startup_notices", lambda config, state: ["First.", "Second."])
+    groups = []
+
+    class GroupingChannel(FakeChannel):
         async def send_notification(self, text, *, conversation_id=None, url=None, group=None):
-            self.alerts.append((text, conversation_id))
+            groups.append(group)
 
+    for _ in range(2):
+        assistant, _ = await lifecycle_assistant(tmp_path, GroupingChannel(), client=MockAsyncModelClient([]))
+        await assistant.start()
+        await assistant.aclose()
+
+    assert groups[:2] == groups[2:]
+    assert None not in groups and groups[0] != groups[1]
+
+
+async def test_a_note_for_a_conversation_not_on_screen_is_an_alert_linked_to_it(tmp_path):
+    """The new assistant opens on the conversation it adopts, which need not be the one that asked."""
     channel = AlertingChannel()
     assistant, _ = await lifecycle_assistant(tmp_path, channel, client=MockAsyncModelClient([]))
     asker = assistant.active_id
