@@ -124,6 +124,26 @@ def _locked_config_keys(section: str, key: str, value: list) -> list[str]:
     return patterns
 
 
+def _origins(section: str, key: str, value: list) -> list[str]:
+    """Validate web origins, rejecting any a browser would never send.
+
+    The comparison is against the ``Origin`` header as a browser writes it, so a path, a trailing slash, or a
+    default port spelled out would sit in the file looking like a permission and match nothing.
+    """
+    origins = [origin.lower() for origin in _str_list(section, key, value)]
+    for origin in origins:
+        if not _ORIGIN.fullmatch(origin) or origin.endswith(_DEFAULT_PORTS[origin.partition(":")[0]]):
+            raise ConfigError(
+                f"[{section}].{key}: {origin!r} is not an origin as a browser sends it. Write the scheme and host, "
+                "plus the port if it is not the default, with nothing after: 'https://kokua.example.com'."
+            )
+    return origins
+
+
+_ORIGIN = re.compile(r"https?://(\[[0-9a-f:.]+\]|[a-z0-9._-]+)(:[0-9]+)?")
+_DEFAULT_PORTS = {"http": ":80", "https": ":443"}
+
+
 # The reasoning-effort levels AIMU accepts as strings; `true` / `false` are the other two forms.
 _THINKING_LEVELS = ("low", "medium", "high")
 
@@ -804,6 +824,7 @@ _STARTUP_SCHEMA: dict[tuple[str, str], tuple[str, tuple[type, ...], str, Optiona
     ("mcp", "oauth_callback_port"): ("mcp_oauth_callback_port", (int,), "an integer", None),
     ("web", "host"): ("host", (str,), "a string", None),
     ("web", "port"): ("port", (int,), "an integer", None),
+    ("web", "allowed_origins"): ("allowed_origins", (list,), "a list of strings", _origins),
     ("logging", "level"): ("log_level", (str,), "a string", None),
 }
 

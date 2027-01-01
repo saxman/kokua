@@ -1,7 +1,7 @@
 # Kokua configuration, written by `kokua config init` to $KOKUA_HOME/config.toml (default ~/.kokua).
 # Every key is optional, but the [agents.*] tables are required. A commented line shows a default or an
 # example. A command-line flag beats a value here; an unknown key or a wrong-typed value fails startup.
-# Changes apply on /reload unless noted; [web], [frontend], [logging], and [paths] need /restart.
+# Changes apply on /reload unless noted; [web] host and port, [frontend], [logging], and [paths] need /restart.
 # The assistant's update_config tool writes this file too, except the
 # keys [security].locked_config_keys names. A sub-table such as [assistant.generation] must come after its
 # parent's plain keys, since a key below a table header belongs to that table. A section named after a
@@ -84,6 +84,7 @@ locked_config_keys = [
     "compute.command_env_passthrough",
     "documents.embedding_model",
     "fs.folders",
+    "web.allowed_origins",
 ]
 
 # Lets the [reviewers.*] named here approve a `review` call in your place. A convenience, not a boundary:
@@ -198,6 +199,7 @@ name = "cli"                   # "cli", "web", or an installed plugin
 [web]
 host = "127.0.0.1"             # Kokua has no authentication, so keep this off routable addresses
 port = 8000
+# allowed_origins = ["https://kokua.example.com"]   # only for a proxy that rewrites the Host header
 
 [logging]
 level = "INFO"                 # DEBUG, INFO, WARNING, or ERROR, for <data_dir>/logs/kokua.log

@@ -62,6 +62,10 @@ never declared is in scope.
 `$KOKUA_HOME/data/downloads` and `$KOKUA_HOME/data/images`. Anything that makes either route serve a
 file from outside its folder is in scope.
 
+**The web origin check.** The chat WebSocket accepts a browser connection only from Kokua's own page or an
+origin in `[web].allowed_origins`. A page on another website that gets a working connection is in scope, except
+through DNS rebinding, which the check does not cover.
+
 **The email recipient lock.** `[email].to` is the only address Kokua can send to, and that lock is what
 makes ungated sending safe. Anything that mails a different address is in scope.
 

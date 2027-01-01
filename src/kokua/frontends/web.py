@@ -394,6 +394,23 @@ TEARDOWN_WAIT_SECONDS = 10.0
 CONNECTION_ALERT_GROUP = "connection"
 
 
+def _foreign_origin(websocket: WebSocket, allowed: list[str]) -> Optional[str]:
+    """The website a socket was opened from, if it is neither Kokua's own page nor one in ``allowed``.
+
+    Browsers let any page open a WebSocket to any host, localhost included, and leave it to the server to check
+    where it came from. Kokua has no login, so without this every site the user visits could talk to the
+    assistant. The page's own origin is the one naming the host the request was sent to, which holds whatever
+    address or tunnel the page was reached by. A client that sends no ``Origin`` is not a browser, and so is
+    not a website acting behind the user's back.
+    """
+    origin = websocket.headers.get("origin")
+    if origin is None:
+        return None
+    host = websocket.headers.get("host", "")
+    own = host and origin.lower().partition("://")[2] == host.lower()
+    return None if own or origin.lower() in allowed else origin
+
+
 @dataclass
 class _Served:
     """The config the next connection builds on, held by the app because a reload outlives the connection.
@@ -579,6 +596,18 @@ def build_app(
 
     async def ws_endpoint(websocket: WebSocket) -> None:
         await websocket.accept()
+        foreign = _foreign_origin(websocket, served.config.allowed_origins)
+        if foreign is not None:
+            # Accepted first so that Kokua's own page, reached through a proxy, can say what to change. A socket
+            # refused at the handshake tells its page nothing, and the page would retry it forever.
+            refusal = (
+                f"Kokua refused a connection from {foreign!r}, because that is not the address it was reached at. "
+                "If this is your own proxy, add that origin to [web].allowed_origins in config.toml and restart Kokua."
+            )
+            console.warning(refusal)
+            await WebChannel(websocket).send_notification(refusal, group=CONNECTION_ALERT_GROUP)
+            await websocket.close(code=1008)
+            return
         refusal = await claim_guard()
         if refusal is not None:
             await WebChannel(websocket).send_notification(refusal, group=CONNECTION_ALERT_GROUP)

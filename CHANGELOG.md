@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Security: the web UI refuses connections opened by other websites.** Browsers let any page open a WebSocket to
+  your machine and Kokua did not check where one came from, so a site you visited while no Kokua tab was open could
+  have talked to your assistant. Only Kokua's own page is accepted now. **If you reach Kokua through a proxy that
+  rewrites the `Host` header, add your address to the new `[web].allowed_origins`**; the page tells you when it is
+  needed. The assistant cannot change that key under the shipped `locked_config_keys`; if your `config.toml` has its
+  own list, add `"web.allowed_origins"` to it
+  ([Configuration](https://saxman.info/kokua/reference/configuration/#web)).
 - **The web page shows startup in the center of the window, with a spinner.** The "Starting up..." notice was a line of
   text at the top of the sidebar, easy to miss and hidden when the sidebar was collapsed. It is now a card that still
   names the current step, appears only if startup takes more than a moment, and does not block the message box. It says

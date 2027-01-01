@@ -3367,7 +3367,7 @@ async def _collections_sent(sock: _AsgiSocket) -> None:
     raise AssertionError("no collections frame after connecting")
 
 
-def _ws_scope() -> dict:
+def _ws_scope(query: bytes = b"", headers: dict[str, str] | None = None) -> dict:
     return {
         "type": "websocket",
         "asgi": {"version": "3.0", "spec_version": "2.3"},
@@ -3375,8 +3375,8 @@ def _ws_scope() -> dict:
         "path": "/ws",
         "raw_path": b"/ws",
         "root_path": "",
-        "query_string": b"",
-        "headers": [],
+        "query_string": query,
+        "headers": [(name.encode(), value.encode()) for name, value in (headers or {}).items()],
         "client": ("test", 1),
         "server": ("test", 8000),
         "subprotocols": [],
@@ -3529,6 +3529,41 @@ async def test_a_reload_waits_out_the_previous_connections_teardown(tmp_path, mo
         second.feed({"type": "websocket.disconnect", "code": 1000})
         tasks = [task for task in (serving, reloading) if task is not None]
         await asyncio.wait_for(asyncio.gather(*tasks, return_exceptions=True), timeout=5)
+
+
+@pytest.mark.parametrize(
+    "headers, allowed",
+    [
+        ({"host": "localhost:8000", "origin": "http://localhost:8000"}, []),
+        ({"host": "kokua.example.com", "origin": "https://Kokua.example.com"}, []),  # TLS ended at a proxy
+        ({"host": "127.0.0.1:8000", "origin": "https://kokua.example.com"}, ["https://kokua.example.com"]),
+        ({"host": "localhost:8000"}, []),  # not a browser
+    ],
+)
+async def test_a_connection_from_the_pages_own_origin_is_served(tmp_path, headers, allowed):
+    config = _config(tmp_path)
+    config.allowed_origins = allowed
+    app = build_app(config, client=MockAsyncModelClient([]))
+    sock = _AsgiSocket([{"type": "websocket.connect"}])
+    serving = asyncio.create_task(app(_ws_scope(headers=headers), sock.receive, sock.send))
+    try:
+        await _until(lambda: _ready(sock))
+    finally:
+        sock.feed({"type": "websocket.disconnect", "code": 1000})
+        await asyncio.wait_for(asyncio.gather(serving, return_exceptions=True), timeout=5)
+
+
+@pytest.mark.parametrize("origin", ["https://evil.example", "http://localhost:9999", "null", ""])
+async def test_a_connection_from_another_website_is_refused(tmp_path, origin):
+    """Any page can open a socket to localhost, and nothing else stands between it and the assistant. It is told
+    why and nothing more: no conversation list, no history."""
+    app = build_app(_config(tmp_path), client=MockAsyncModelClient([]))
+    sock = _AsgiSocket([{"type": "websocket.connect"}])
+    headers = {"host": "localhost:8000", "origin": origin}
+    await asyncio.wait_for(app(_ws_scope(headers=headers), sock.receive, sock.send), timeout=1)
+    (frame,) = sock.frames()
+    assert frame["type"] == "notification" and "[web].allowed_origins" in frame["text"]
+    assert sock.sent[-1]["type"] == "websocket.close" and sock.sent[-1]["code"] == 1008
 
 
 async def test_a_second_tab_is_still_refused_while_the_first_is_open(tmp_path):

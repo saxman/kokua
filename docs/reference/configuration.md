@@ -146,6 +146,7 @@ locked_config_keys = [
     "compute.command_env_passthrough",
     "documents.embedding_model",
     "fs.folders",
+    "web.allowed_origins",
 ]
 ```
 
@@ -186,6 +187,7 @@ Everything else is yours to remove, and here is what removing each shipped patte
 | `compute.command_env_passthrough` | lets the assistant name its own credentials for a `run_command` child to see; because the key is cold, that exposure is persistent, surviving into every later session |
 | `documents.embedding_model` | lets the assistant point the model that embeds your document collections at a remote endpoint, which would receive every passage of every collection, and every remembered fact, at the next restart's indexing |
 | `fs.folders` | lets the assistant add folders it may then read without asking, in scheduled tasks too |
+| `web.allowed_origins` | lets the assistant name another website whose pages may connect to it from your browser |
 
 A flat agent key (`model`, `thinking`, `system_message`, `description`, `delegates_to`) is
 checked before it is saved by the same `validate_agents` that runs at startup, so an unknown toolset
@@ -766,7 +768,8 @@ ask first in the shipped config. A `/reload` or `/restart` report flags every ch
 since `update_config` did not write it, except a `[scheduling.task.*]` key, which the scheduling tools
 write routinely. Default:
 `["security.*", "email.to", "paths.data_dir", "agents.*", "assistant.tools.*", "reviewers.*",
-"scheduling.task.*", "compute.command_env_passthrough", "documents.embedding_model", "fs.folders"]`. Startup-only, and
+"scheduling.task.*", "compute.command_env_passthrough", "documents.embedding_model", "fs.folders",
+"web.allowed_origins"]`. Startup-only, and
 always locked against `update_config` regardless of its own value. See
 [Who may change which key](#who-may-change-which-key) for the pattern forms and what each shipped
 pattern is holding back. Later releases have added patterns to this default, which an existing file
@@ -1335,8 +1338,20 @@ Bind address for the web front end. Ignored by other front ends.
 | --- | --- | --- |
 | `host` | string | `"127.0.0.1"` |
 | `port` | integer | `8000` |
+| `allowed_origins` | list of strings | `[]` |
 
-Both are process-level: the socket is opened once, so only `/restart` applies a change.
+`host` and `port` are process-level: the socket is opened once, so only `/restart` applies a change.
+`/reload` applies `allowed_origins`.
+
+Any website you visit can ask your browser to open a connection to a server on your machine, so Kokua checks
+where each one came from. It accepts its own page at whatever address you reached it, and refuses every other
+website. `allowed_origins` is for a proxy that replaces the `Host` header, which makes your own page look like
+another site: the page then shows a card naming the origin to add, such as `"https://kokua.example.com"`. Write
+it as the browser does, with no path or trailing slash; anything else fails startup. The key is
+[locked](#who-may-change-which-key) against `update_config`.
+
+The check does not replace a login. It does not stop a program that is not a browser, or a site that points its
+own domain name at your machine's address (DNS rebinding).
 
 The default binds to loopback only. Kokua is a single-user assistant with no authentication layer of its
 own, so putting it on a routable address exposes an unauthenticated assistant holding your machine's

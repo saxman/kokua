@@ -69,6 +69,8 @@ DEFAULT_LOCKED_CONFIG_KEYS: tuple[str, ...] = (
     "documents.embedding_model",
     # widens what a gated `fs` reads without asking, unattended turns included.
     "fs.folders",
+    # names the other websites whose pages may open the chat socket, which carries the whole assistant.
+    "web.allowed_origins",
 )
 
 
@@ -403,6 +405,8 @@ class AssistantConfig:
     frontend: str = "cli"
     host: str = "127.0.0.1"
     port: int = 8000
+    # Origins whose pages may connect besides the page's own, for a proxy that rewrites the Host header.
+    allowed_origins: list[str] = field(default_factory=list)
     # Logging level for the rotating file log under logs_path (configure_logging in logging_setup.py).
     log_level: str = "INFO"
     # Max per-conversation agents kept live in memory (AgentRegistry LRU cap). Evicted agents rebuild

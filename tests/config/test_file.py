@@ -859,7 +859,7 @@ def test_unknown_key_names_the_section_that_does_have_it():
 
 def test_unknown_key_lists_what_the_section_does_accept():
     _write_config('[web]\nhostname = "0.0.0.0"\n')
-    with pytest.raises(settings.ConfigError, match=r"Accepted in \[web\]: host, port"):
+    with pytest.raises(settings.ConfigError, match=r"Accepted in \[web\]: allowed_origins, host, port"):
         settings.load(table=core_table())
 
 
@@ -1460,3 +1460,22 @@ def test_hyphenated_collection_names_parse():
 def test_relative_collection_path_is_refused():
     with pytest.raises(settings.ConfigError, match="absolute"):
         _load_text('[[documents.collection]]\nname = "work"\npath = "notes"\n')
+
+
+def test_allowed_origins_are_compared_in_lower_case(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text('[web]\nallowed_origins = ["https://Kokua.example.com", "http://[::1]:8000"]\n', encoding="utf-8")
+    loaded = settings.load(str(path), table=core_table())
+    assert loaded["allowed_origins"] == ["https://kokua.example.com", "http://[::1]:8000"]
+
+
+@pytest.mark.parametrize(
+    "origin",
+    ["kokua.example.com", "https://kokua.example.com/", "https://kokua.example.com:443", "*", "null", "ftp://host"],
+)
+def test_an_origin_no_browser_would_send_fails_startup(tmp_path, origin):
+    """It would match nothing, while the file reads as though the address were allowed."""
+    path = tmp_path / "config.toml"
+    path.write_text(f'[web]\nallowed_origins = ["{origin}"]\n', encoding="utf-8")
+    with pytest.raises(settings.ConfigError, match=r"\[web\].allowed_origins: .* is not an origin"):
+        settings.load(str(path), table=core_table())
