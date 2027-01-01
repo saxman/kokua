@@ -2684,7 +2684,7 @@ def test_the_page_reconnects_after_the_server_restarts(page, restartable_server)
 
 def test_a_reconnect_resets_the_startup_notice(page, restartable_server):
     """The notice keeps the last step it was told after `ready` hides it, so a reconnect has to put it back
-    to plain "Starting up...", or the next connection's notice opens on the previous one's step."""
+    to "Connecting to Kokua...", or the next connection's notice opens on the previous one's step."""
     start, stop = restartable_server
     _open(page, start())
     notice_text = "() => document.getElementById('booting-notice').textContent"
@@ -2692,7 +2692,34 @@ def test_a_reconnect_resets_the_startup_notice(page, restartable_server):
 
     stop()
     # The retry calls connect() whether or not a server answers, and connect() is where the reset happens.
-    page.wait_for_function(f"({notice_text})() === 'Starting up...'", timeout=10_000)
+    page.wait_for_function(f"({notice_text})() === 'Connecting to Kokua...'", timeout=10_000)
+
+
+def test_the_notice_says_connecting_until_the_socket_opens(page, live_server):
+    """Before the socket opens nothing is starting yet, so the notice says it is connecting. During an outage it
+    stays hidden, since the connection card already says the page is retrying, and it returns once a retry opens.
+
+    The socket is a stand-in the test opens and closes, because a local server answers too fast to observe."""
+    page.add_init_script("window.WebSocket = class { constructor() { window.__socket = this; } send() {} close() {} };")
+    page.goto(live_server(delay=0.0))
+    notice = page.locator("#booting-notice")
+    expect(notice).to_be_visible()
+    expect(notice).to_have_text("Connecting to Kokua...")
+
+    page.evaluate("window.__socket.onopen()")
+    expect(notice).to_have_text("Starting up...")
+
+    page.evaluate("window.__socket.onclose()")
+    card = page.locator("#alerts .connection-card")
+    # The retry timer has fired and its socket is still opening.
+    expect(card).to_contain_text("Reconnecting...", timeout=10_000)
+    expect(page.locator("body")).to_have_class(re.compile(r"\bbooting\b"))
+    expect(notice).to_be_hidden()
+
+    page.evaluate("window.__socket.onopen()")
+    expect(card).to_have_count(0)
+    expect(notice).to_be_visible()
+    expect(notice).to_have_text("Starting up...")
 
 
 def _mark_this_page_load(page) -> None:

@@ -275,6 +275,8 @@ body.booting #booting-notice { position: fixed; inset: 0; z-index: 40; margin: a
   animation: booting-appear 0.2s ease-out 0.3s backwards; }
 #booting-notice::before { content: ""; width: 36px; height: 36px; border-radius: 50%;
   border: 3px solid var(--border); border-top-color: var(--accent); animation: spin 0.9s linear infinite; }
+/* A retry marks the page as booting too, but the connection card already says it is reconnecting. */
+body:has(.connection-card) #booting-notice { display: none; }
 @keyframes booting-appear { from { opacity: 0; } }
 @keyframes spin { to { transform: rotate(360deg); } }
 /* Rotation is what the reduced-motion setting is about, so the ring fades in place instead. */

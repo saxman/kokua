@@ -12,8 +12,8 @@ const attachPreviews = document.getElementById("attach-previews");
 const composer = document.getElementById("composer");
 const convList = document.getElementById("conv-list");
 const bootingNotice = document.getElementById("booting-notice");
-// What the notice says before the connection's first `starting` frame names a step.
-const BOOTING_TEXT = bootingNotice.textContent;
+// What the notice says until the socket opens.
+const CONNECTING_TEXT = bootingNotice.textContent;
 const conversationsToggle = document.getElementById("conversations-toggle");
 const conversationsCount = document.getElementById("conversations-count");
 const newConvBtn = document.getElementById("new-conv");
@@ -3298,13 +3298,14 @@ function connect() {
   // Every connection starts here, including a reconnect: the new server has its own assistant to
   // start, so the page is un-ready again until that connection's `ready` frame lands. The notice starts
   // over too, since the last connection's step says nothing about this one.
-  bootingNotice.textContent = BOOTING_TEXT;
+  bootingNotice.textContent = CONNECTING_TEXT;
   document.body.classList.add("booting");
   ws = new WebSocket(`${proto}://${location.host}/ws`);
   ws.onmessage = handleFrame;
   ws.onopen = () => {
     reconnectDelay = RECONNECT_DELAY_MS;
     dropConnectionCard();
+    bootingNotice.textContent = "Starting up...";  // until the first `starting` frame names a step
     input.disabled = false;
     sendBtn.disabled = false;
     input.focus();
@@ -3313,7 +3314,7 @@ function connect() {
     if (reloadingForNewPage) return;  // the reload closes this socket; it is not an outage
     // A closed socket is not a booting one, on any path that reaches here: the one-connection
     // refusal below, a create()/start() failure the server closed on, or an ordinary outage.
-    // Leaving the class set would stack "Starting up..." above "Disconnected...", and freeze the
+    // Leaving the class set would show the startup notice beside "Disconnected...", and freeze the
     // sidebar's pointer-events: none with nothing left to lift it once no ready frame is coming.
     document.body.classList.remove("booting");
     input.disabled = true;

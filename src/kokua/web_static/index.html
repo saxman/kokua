@@ -145,8 +145,9 @@
 
   <!-- Shown only while <body> carries `booting`: the sidebar renders before the assistant has finished
        starting, and its rows do not act until then. The spinner is CSS, so this element's text is only the
-       step a `starting` frame names. role="status" so a screen reader announces each one. -->
-  <p id="booting-notice" role="status">Starting up...</p>
+       stage: the socket opening, then startup and the step a `starting` frame names. role="status" so a
+       screen reader announces each one. -->
+  <p id="booting-notice" role="status">Connecting to Kokua...</p>
 
   <!-- The alert layer, over the whole page rather than inside the transcript: everything raised here
        happened outside the conversation on screen (a scheduled task, an authorization a connect is
