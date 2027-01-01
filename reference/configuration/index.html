@@ -3524,7 +3524,8 @@ by a tool outlives the conversation that wrote it.</p>
 </span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="w">    </span><span class="s2">"compute.command_env_passthrough"</span><span class="p">,</span>
 </span><span id="__span-2-11"><a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="w">    </span><span class="s2">"documents.embedding_model"</span><span class="p">,</span>
 </span><span id="__span-2-12"><a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="w">    </span><span class="s2">"fs.folders"</span><span class="p">,</span>
-</span><span id="__span-2-13"><a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="p">]</span>
+</span><span id="__span-2-13"><a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="w">    </span><span class="s2">"web.allowed_origins"</span><span class="p">,</span>
+</span><span id="__span-2-14"><a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="p">]</span>
 </span></code></pre></div>
 <p>A pattern takes one of three forms:</p>
 <table>
@@ -3610,6 +3611,10 @@ assistant, because the shipped <code>security.*</code> pattern was the only thin
 <tr>
 <td><code>fs.folders</code></td>
 <td>lets the assistant add folders it may then read without asking, in scheduled tasks too</td>
+</tr>
+<tr>
+<td><code>web.allowed_origins</code></td>
+<td>lets the assistant name another website whose pages may connect to it from your browser</td>
 </tr>
 </tbody>
 </table>
@@ -4223,7 +4228,7 @@ or <code>compute.run_command</code>) can rewrite <code>config.toml</code> whole,
 ask first in the shipped config. A <code>/reload</code> or <code>/restart</code> report flags every changed key this list covers,
 since <code>update_config</code> did not write it, except a <code>[scheduling.task.*]</code> key, which the scheduling tools
 write routinely. Default:
-<code>["security.*", "email.to", "paths.data_dir", "agents.*", "assistant.tools.*", "reviewers.*", "scheduling.task.*", "compute.command_env_passthrough", "documents.embedding_model", "fs.folders"]</code>. Startup-only, and
+<code>["security.*", "email.to", "paths.data_dir", "agents.*", "assistant.tools.*", "reviewers.*", "scheduling.task.*", "compute.command_env_passthrough", "documents.embedding_model", "fs.folders", "web.allowed_origins"]</code>. Startup-only, and
 always locked against <code>update_config</code> regardless of its own value. See
 <a href="#who-may-change-which-key">Who may change which key</a> for the pattern forms and what each shipped
 pattern is holding back. Later releases have added patterns to this default, which an existing file
@@ -4943,9 +4948,23 @@ only <code>/restart</code> applies a change.</p>
 <td>integer</td>
 <td><code>8000</code></td>
 </tr>
+<tr>
+<td><code>allowed_origins</code></td>
+<td>list of strings</td>
+<td><code>[]</code></td>
+</tr>
 </tbody>
 </table>
-<p>Both are process-level: the socket is opened once, so only <code>/restart</code> applies a change.</p>
+<p><code>host</code> and <code>port</code> are process-level: the socket is opened once, so only <code>/restart</code> applies a change.
+<code>/reload</code> applies <code>allowed_origins</code>.</p>
+<p>Any website you visit can ask your browser to open a connection to a server on your machine, so Kokua checks
+where each one came from. It accepts its own page at whatever address you reached it, and refuses every other
+website. <code>allowed_origins</code> is for a proxy that replaces the <code>Host</code> header, which makes your own page look like
+another site: the page then shows a card naming the origin to add, such as <code>"https://kokua.example.com"</code>. Write
+it as the browser does, with no path or trailing slash; anything else fails startup. The key is
+<a href="#who-may-change-which-key">locked</a> against <code>update_config</code>.</p>
+<p>The check does not replace a login. It does not stop a program that is not a browser, or a site that points its
+own domain name at your machine's address (DNS rebinding).</p>
 <p>The default binds to loopback only. Kokua is a single-user assistant with no authentication layer of its
 own, so putting it on a routable address exposes an unauthenticated assistant holding your machine's
 tools. Front it with something that authenticates if you need remote access.</p>

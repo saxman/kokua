@@ -2330,7 +2330,7 @@ keeps its gated calls waiting until they open its conversation, and only that co
 answer them. Every human decision has a
 waiter of its own (<a href="https://github.com/saxman/kokua/blob/main/src/kokua/core/interaction.py"><code>core/interaction.py</code></a>): a workflow decision is a
 lock-guarded single slot, and each gated tool call waits under its own prompt id, so concurrent calls
-cannot clobber each other's prompt and none waits behind another's. The web front end refuses a second connection.
+cannot clobber each other's prompt and none waits behind another's. The web front end serves one connection at a time; a second is refused unless you have it take over.
 <code>config/store.py</code> states last-writer-wins rather than adding file locking.</p>
 <h2 id="6-security-is-explicit-and-user-controlled">6. Security is explicit and user controlled<a class="headerlink" href="#6-security-is-explicit-and-user-controlled" title="Permanent link">&para;</a></h2>
 <p>Kokua keeps its full capability. It runs code as ordinary subprocesses with your privileges,

@@ -2591,6 +2591,17 @@ pymdownx.snippets so there is one file to maintain. Edit /CHANGELOG.md, not this
 <h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
 <h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>You can take over a session from another tab or browser.</strong> A second page used to be told the assistant was "busy in
+  another tab" and to reload, which left you walking back to the other machine. It now offers <strong>Take over</strong>, and the
+  page that lost the session offers <strong>Take back</strong>. It works when the other browser is asleep or offline. Like a page
+  reload, it stops a reply in progress and drops an approval that is waiting.</li>
+<li><strong>Security: the web UI refuses connections opened by other websites.</strong> Browsers let any page open a WebSocket to
+  your machine and Kokua did not check where one came from, so a site you visited while no Kokua tab was open could
+  have talked to your assistant. Only Kokua's own page is accepted now. <strong>If you reach Kokua through a proxy that
+  rewrites the <code>Host</code> header, add your address to the new <code>[web].allowed_origins</code></strong>; the page tells you when it is
+  needed. The assistant cannot change that key under the shipped <code>locked_config_keys</code>; if your <code>config.toml</code> has its
+  own list, add <code>"web.allowed_origins"</code> to it
+  (<a href="https://saxman.info/kokua/reference/configuration/#web">Configuration</a>).</li>
 <li><strong>The web page shows startup in the center of the window, with a spinner.</strong> The "Starting up..." notice was a line of
   text at the top of the sidebar, easy to miss and hidden when the sidebar was collapsed. It is now a card that still
   names the current step, appears only if startup takes more than a moment, and does not block the message box. It says

@@ -4700,7 +4700,16 @@ guard closing as it begins to unwind, and <code>claim_guard</code> makes a conne
 release. Starting alongside is ruled out because two assistants would
 share one session store. The wait is bounded (<code>TEARDOWN_WAIT_SECONDS</code>), and a teardown that outlasts it
 is refused in its own words, "still closing", with no tab blamed. A guard whose holder is still
-reading its socket is another tab, and is refused at once as before.</p>
+reading its socket is another tab or browser, and the new connection is refused at once.</p>
+<p>That refusal can be overridden. The refused page offers <strong>Take over</strong>, which connects again with
+<code>?takeover=1</code>, and <code>claim_guard</code> then ends the holder and waits for its teardown like any other. Each
+connection serves in a task of its own (<code>serving</code> in <code>ws_endpoint</code>) so that a takeover can cancel it at any
+stage: closing the old socket would not be enough, since nothing reads it until the assistant has started,
+and a browser that is asleep never answers the close. What the old connection loses is what a reload loses: a
+running reply is stopped, and an approval it was waiting on goes with it.</p>
+<p>Before any of this, <code>_foreign_origin</code> refuses a socket opened by a page on another website. Browsers allow
+any page to open one to <code>localhost</code>, and Kokua has no login, so that check is what keeps the sites you visit
+from reaching the assistant. See <a href="../../reference/configuration/#web"><code>[web]</code></a> for the proxy case.</p>
 <p><code>new</code>, <code>select</code>, <code>delete</code>, and <code>branch</code> (which carries <code>id</code> and <code>message_index</code>) all end the same way:
 each resyncs the view rather than describing what changed, so the applying task never has to reason
 about a diff. <code>delete</code> takes that same path even when the conversation it removes is not the one on
@@ -4825,11 +4834,14 @@ composer's draft to <code>sessionStorage</code> and reloads, and restores the dr
 is a content hash (a per-process id would change on every restart), so a restart that left the page
 alone does not reload the tab and cost the reader their place. If the same version shows up mismatched a second time, the reload
 evidently cannot fix it, and the page stays put, so it cannot reload in a loop.</p>
-<p>Two of the ways a socket can close are not worth retrying, and the page tells them apart from a restart by
-whether anything arrived before the close. A server that is not up yet closes having sent nothing, which
+<p>When the close is about who holds the session, the server says so in the close code (<code>CLOSE_*</code> in
+<code>frontends/web.py</code>): taken over, in use elsewhere, or still closing. The page shows a card with a button for
+each and never reconnects by itself, because two open pages that both did would take the session from each
+other forever.</p>
+<p>Otherwise the page tells a close worth retrying from one that is not by whether anything arrived before it. A server that is not up yet closes having sent nothing, which
 is the ordinary restart case and is what the backoff is for. A server that answered and <em>refused</em>
-sends one alert card (a <code>notification</code> frame) and closes without ever reaching <code>ready</code>: the one-connection guard's "busy in
-another tab", or a config error reported in place of a session. Retrying a refusal would thrash a server
+sends one alert card (a <code>notification</code> frame) and closes without ever reaching <code>ready</code>: a
+config error reported in place of a session, or a connection from another website. Retrying a refusal would thrash a server
 that is up and working. So a refused page says to reload, in a second card, and stops.</p>
 <p><code>ready</code>, not the <code>history</code> frame, is what marks a connection synced, because a config error can
 now arrive <em>after</em> the history: the model is resolved in the half of boot that runs once the transcript
