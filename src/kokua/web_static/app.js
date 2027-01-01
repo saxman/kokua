@@ -3201,13 +3201,42 @@ let reconnectAt = 0;
 
 // The two flags below separate the ways a socket can close, because only one of them is worth
 // retrying. A server that is not up yet closes having sent nothing, which is the ordinary restart
-// case. A server that answered and refused us sends one alert card and closes without syncing:
-// the one-connection guard's "busy in another tab" (or "still closing", when the connection a reload
-// replaced outlasted the server's wait for its teardown), or a config error reported in place of a
-// session. Retrying a refusal would thrash and bury its own message under repetitions of itself, so
-// only a connection that synced, or one that never heard from a server at all, reconnects.
+// case. A server that answered and refused us sends one alert card and closes without syncing: a config
+// error reported in place of a session, say. Retrying a refusal would thrash and bury its own message under
+// repetitions of itself, so only a connection that synced, or one that never heard from a server at all,
+// reconnects.
 let synced = false;
 let frameReceived = false;
+
+// Closes that are about who holds Kokua's one session, by the close code the server sends (`CLOSE_*` in
+// frontends/web.py). None reconnects by itself: two open pages that each did would take the session from each
+// other forever. The button is what moves it, and it says what that costs.
+const SESSION_CLOSES = {
+  4001: {
+    message: "This session was taken over in another tab or browser. Taking it back stops any reply in progress there.",
+    button: "Take back",
+    takeOver: true,
+  },
+  4002: {
+    message: "Kokua is open in another tab or browser. Taking over disconnects it and stops any reply in progress there.",
+    button: "Take over",
+    takeOver: true,
+  },
+  4003: { message: "The previous connection is still closing.", button: "Try again", takeOver: false },
+};
+
+function showSessionCard({ message, button: label, takeOver }) {
+  dropConnectionCard();
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "secondary";
+  button.textContent = label;
+  button.addEventListener("click", () => {
+    button.disabled = true;
+    connect({ takeOver });
+  });
+  showConnectionCard(message, null, button);
+}
 
 // One card for the whole outage, however many attempts it takes. Its countdown is rewritten in place while
 // an attempt is pending and reads as bare wording while one is open. At a ceiling of ten seconds a static
@@ -3292,7 +3321,7 @@ function attemptReconnect() {
   connect();
 }
 
-function connect() {
+function connect({ takeOver = false } = {}) {
   synced = false;
   frameReceived = false;
   // Every connection starts here, including a reconnect: the new server has its own assistant to
@@ -3300,7 +3329,7 @@ function connect() {
   // over too, since the last connection's step says nothing about this one.
   bootingNotice.textContent = CONNECTING_TEXT;
   document.body.classList.add("booting");
-  ws = new WebSocket(`${proto}://${location.host}/ws`);
+  ws = new WebSocket(`${proto}://${location.host}/ws${takeOver ? "?takeover=1" : ""}`);
   ws.onmessage = handleFrame;
   ws.onopen = () => {
     reconnectDelay = RECONNECT_DELAY_MS;
@@ -3310,10 +3339,10 @@ function connect() {
     sendBtn.disabled = false;
     input.focus();
   };
-  ws.onclose = () => {
+  ws.onclose = (event) => {
     if (reloadingForNewPage) return;  // the reload closes this socket; it is not an outage
-    // A closed socket is not a booting one, on any path that reaches here: the one-connection
-    // refusal below, a create()/start() failure the server closed on, or an ordinary outage.
+    // A closed socket is not a booting one, on any path that reaches here: a refusal or takeover
+    // below, a create()/start() failure the server closed on, or an ordinary outage.
     // Leaving the class set would show the startup notice beside "Disconnected...", and freeze the
     // sidebar's pointer-events: none with nothing left to lift it once no ready frame is coming.
     document.body.classList.remove("booting");
@@ -3321,6 +3350,10 @@ function connect() {
     sendBtn.disabled = true;
     setProcessing(false);
     setWorking(null);
+    if (SESSION_CLOSES[event.code]) {
+      showSessionCard(SESSION_CLOSES[event.code]);
+      return;
+    }
     if (frameReceived && !synced) {
       // The server's own card says why; this one says what to do about it.
       dropConnectionCard();

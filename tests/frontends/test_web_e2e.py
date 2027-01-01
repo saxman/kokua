@@ -2709,7 +2709,7 @@ def test_the_notice_says_connecting_until_the_socket_opens(page, live_server):
     page.evaluate("window.__socket.onopen()")
     expect(notice).to_have_text("Starting up...")
 
-    page.evaluate("window.__socket.onclose()")
+    page.evaluate("window.__socket.onclose({ code: 1006 })")
     card = page.locator("#alerts .connection-card")
     # The retry timer has fired and its socket is still opening.
     expect(card).to_contain_text("Reconnecting...", timeout=10_000)
@@ -2907,13 +2907,14 @@ def test_a_refused_second_tab_does_not_retry(page, live_server):
     second = page.context.new_page()
     try:
         second.goto(url)
-        expect(second.locator("#alerts .alert-card", has_text="busy in another tab")).to_be_visible(timeout=10_000)
-        expect(second.locator("#alerts .connection-card", has_text="Reload the page")).to_be_visible()
+        card = second.locator("#alerts .connection-card", has_text="Kokua is open in another tab or browser")
+        expect(card).to_be_visible(timeout=10_000)
         second.wait_for_timeout(2_000)  # long enough for several backoff attempts, had it retried
-        expect(second.locator("#alerts .alert-card", has_text="busy in another tab")).to_have_count(1)
+        expect(second.locator("#alerts .alert-card")).to_have_count(1)
+        expect(card.get_by_role("button", name="Take over")).to_be_enabled()
         expect(second.locator("#msg")).to_be_disabled()
         # The close that follows a refusal never sends `ready`, so the class has to come off on the
-        # close itself; left on, it would sit a "Starting up..." notice above "Reload the page" and
+        # close itself; left on, it would sit a "Starting up..." notice beside the card and
         # keep the sidebar's rows inert with nothing left to lift `pointer-events: none`.
         expect(second.locator("body")).not_to_have_class(re.compile(r"\bbooting\b"))
     finally:
@@ -2921,6 +2922,39 @@ def test_a_refused_second_tab_does_not_retry(page, live_server):
 
     # The refused tab left the first one's session alone.
     expect(page.locator("#conv-list li")).to_have_count(1)
+
+
+def test_a_session_moves_between_browsers_when_asked(page, browser, live_server):
+    """Taking over brings the conversation along, and the page it was taken from stays put. If that page
+    reconnected by itself, as it does after an outage, the two would take the session from each other forever."""
+    url = live_server(delay=0.0)
+    _open(page, url)
+    page.fill("#msg", "started over here")
+    page.click("#send")
+    expect(page.locator(".bubble.assistant", has_text=REPLY)).to_be_visible(timeout=10_000)
+
+    elsewhere = browser.new_context()
+    try:
+        other = elsewhere.new_page()
+        other.goto(url)
+        other.get_by_role("button", name="Take over").click(timeout=10_000)
+        expect(other.locator(".bubble.user", has_text="started over here")).to_be_visible(timeout=10_000)
+        other.wait_for_selector("body:not(.booting)")
+        expect(other.locator("#alerts .connection-card")).to_have_count(0)
+
+        taken = page.locator("#alerts .connection-card", has_text="taken over in another tab or browser")
+        expect(taken).to_be_visible(timeout=10_000)
+        expect(page.locator("#msg")).to_be_disabled()
+        page.wait_for_timeout(2_000)  # long enough for several backoff attempts, had it retried
+        expect(taken).to_be_visible()
+        expect(other.locator("#msg")).to_be_enabled()
+
+        page.get_by_role("button", name="Take back").click()
+        expect(page.locator("#msg")).to_be_enabled(timeout=10_000)
+        expect(taken).to_have_count(0)
+        expect(other.locator("#alerts .connection-card", has_text="taken over")).to_be_visible(timeout=10_000)
+    finally:
+        elsewhere.close()
 
 
 def test_branching_a_turn_forks_the_conversation(page, live_server):

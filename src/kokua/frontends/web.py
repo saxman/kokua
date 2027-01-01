@@ -3,7 +3,8 @@
 Serves a static chat page and bridges one browser onto a per-connection Assistant session via
 `WebChannel`. Async-native, so scheduler-pushed proactive messages reach the browser unprompted.
 Requires the ``web`` extra (``pip install 'kokua[web]'``). Single user by design: one session per
-connection, sharing one history / skills / memory; a second simultaneous connection is rejected.
+connection, sharing one history / skills / memory; a second simultaneous connection is refused unless it
+asks to take the session over, which ends the first.
 """
 
 from __future__ import annotations
@@ -393,6 +394,12 @@ TEARDOWN_WAIT_SECONDS = 10.0
 # The alert card saying why a connection was refused.
 CONNECTION_ALERT_GROUP = "connection"
 
+# Close codes the page acts on, from the range left to applications. Codes rather than frames, because each
+# says why the socket is closing and what the page may do next: none is an outage to retry.
+CLOSE_TAKEN_OVER = 4001
+CLOSE_IN_USE = 4002
+CLOSE_STILL_CLOSING = 4003
+
 
 def _foreign_origin(websocket: WebSocket, allowed: list[str]) -> Optional[str]:
     """The website a socket was opened from, if it is neither Kokua's own page nor one in ``allowed``.
@@ -478,14 +485,15 @@ def build_app(
         host = RequestHolder(frozenset(Action) if on_restart is not None else frozenset({Action.RELOAD}))
 
     # The one-active-connection guard (single user, single process). `closing` is set once the holder's
-    # socket is gone and only its teardown remains; `released` fires when the guard is let go.
-    guard = {"held": False, "closing": False}
+    # socket is gone and only its teardown remains; `released` fires when the guard is let go. `hand_over` ends
+    # the holder's connection for one taking over.
+    guard: dict = {"held": False, "closing": False, "hand_over": None}
     released = asyncio.Event()
 
-    async def claim_guard() -> Optional[str]:
-        """Take the one-connection guard, or return the refusal to send instead.
+    async def claim_guard(take_over: bool) -> Optional[int]:
+        """Take the one-connection guard, or return the code to close the new connection with instead.
 
-        A live holder is another tab, refused at once. A closing one is what a reload always connects
+        A live holder is another tab, and ``take_over`` decides which of the two ends. A closing one is what a reload always connects
         into: the page navigating away closes its socket at once, but the server still has to close
         every remote MCP session, which is a network round trip, and the reloaded page connects inside
         that window. Refusing it then told the user about a tab that did not exist, and a second reload
@@ -495,11 +503,14 @@ def build_app(
         """
         while guard["held"]:
             if not guard["closing"]:
-                return "Assistant is busy in another tab."
+                if not take_over:
+                    return CLOSE_IN_USE
+                guard["hand_over"]()
+                take_over = False  # spent: another connection that gets in first is not ended by this one
             try:
                 await asyncio.wait_for(released.wait(), TEARDOWN_WAIT_SECONDS)
             except TimeoutError:
-                return "The previous connection is still closing. Reload to try again."
+                return CLOSE_STILL_CLOSING
         guard.update(held=True, closing=False)
         released.clear()
         return None
@@ -608,10 +619,9 @@ def build_app(
             await WebChannel(websocket).send_notification(refusal, group=CONNECTION_ALERT_GROUP)
             await websocket.close(code=1008)
             return
-        refusal = await claim_guard()
+        refusal = await claim_guard(websocket.query_params.get("takeover") == "1")
         if refusal is not None:
-            await WebChannel(websocket).send_notification(refusal, group=CONNECTION_ALERT_GROUP)
-            await websocket.close()
+            await websocket.close(code=refusal)
             return
         if stopping():
             # The server is exiting, most often for a restart the connection this one waited behind just
@@ -625,18 +635,41 @@ def build_app(
             await websocket.close(code=1012)
             return
         channel = WebChannel(websocket)
-        try:
+
+        async def serve() -> None:
             # First, before anything slow, so a tab running an older page reloads at once rather than
             # after the whole connect sequence it is about to throw away.
             await channel.send_page_version(_page_version())
             await serve_connection(websocket, channel)
+
+        # A task of its own so a takeover can end it at any stage, a slow start included, without waiting on the
+        # browser at the other end: it may be asleep or offline.
+        serving = asyncio.create_task(serve())
+        farewell: Optional[asyncio.Task] = None
+
+        def hand_over() -> None:
+            nonlocal farewell
+            guard["closing"] = True
+            # Sent now rather than after the teardown, so the page being replaced stops looking live at once.
+            farewell = asyncio.create_task(websocket.close(code=CLOSE_TAKEN_OVER))
+            serving.cancel()
+
+        guard["hand_over"] = hand_over
+        try:
+            await serving
+        except asyncio.CancelledError:
+            if farewell is None:
+                raise
         finally:
             # Released on every exit, not only the serve loop's. The guard is taken before the assistant
             # exists, so a failure in between leaks it and refuses every later connection as "busy in
             # another tab" -- a confident wrong diagnosis of a fault no other tab had anything to do with.
-            guard.update(held=False, closing=False)
+            guard.update(held=False, closing=False, hand_over=None)
             released.set()
             await channel.aclose()
+            if farewell is not None:
+                # After the release, since a browser that is gone can take the whole close timeout to answer.
+                await asyncio.gather(farewell, return_exceptions=True)
 
     async def refuse_connection(websocket: WebSocket, channel: WebChannel, error: Exception) -> None:
         """Report a user mistake that stops the assistant being built, and close the socket.

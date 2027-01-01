@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **You can take over a session from another tab or browser.** A second page used to be told the assistant was "busy in
+  another tab" and to reload, which left you walking back to the other machine. It now offers **Take over**, and the
+  page that lost the session offers **Take back**. It works when the other browser is asleep or offline. Like a page
+  reload, it stops a reply in progress and drops an approval that is waiting.
 - **Security: the web UI refuses connections opened by other websites.** Browsers let any page open a WebSocket to
   your machine and Kokua did not check where one came from, so a site you visited while no Kokua tab was open could
   have talked to your assistant. Only Kokua's own page is accepted now. **If you reach Kokua through a proxy that

@@ -19,7 +19,7 @@ from kokua.core.transcripts import replay_items
 from kokua.config import AssistantConfig
 from kokua.config.schema import AgentConfig
 from tests.channels import example_agents, planning_settings
-from kokua.frontends.web import build_app
+from kokua.frontends.web import CLOSE_IN_USE, CLOSE_STILL_CLOSING, CLOSE_TAKEN_OVER, build_app
 
 from aimu.aio.channels.base import ChannelMessage
 from aimu.models import (
@@ -2583,7 +2583,6 @@ def test_ws_reports_model_client_error_and_releases_busy(tmp_path, monkeypatch, 
     # reaches the build path again rather than being told the assistant is busy in another tab.
     with TestClient(app).websocket_connect("/ws") as ws:
         text = first_message(ws)
-    assert "busy in another tab" not in text
     assert "no default could be resolved" in text
 
 
@@ -2619,7 +2618,6 @@ def test_ws_reports_config_error_and_releases_busy(tmp_path, monkeypatch, capsys
 
     with TestClient(app).websocket_connect("/ws") as ws:
         text = first_message(ws)
-    assert "busy in another tab" not in text
     assert "unknown toolset 'pdf'" in text
 
 
@@ -3409,8 +3407,7 @@ async def test_a_blocked_control_still_releases_the_connection_on_disconnect(tmp
 
         second = _AsgiSocket([{"type": "websocket.connect"}, {"type": "websocket.disconnect", "code": 1000}])
         await asyncio.wait_for(app(_ws_scope(), second.receive, second.send), timeout=5)
-        refusals = [f for f in second.frames() if "busy in another tab" in str(f.get("text", ""))]
-        assert not refusals, "a reload after the disconnect was refused as busy"
+        assert _close_code(second) != CLOSE_IN_USE, "a reload after the disconnect was refused as busy"
     finally:
         blocking.release.set()
         serving.cancel()
@@ -3471,8 +3468,9 @@ def _ready(sock: _AsgiSocket) -> bool:
     return any(frame["type"] == "ready" for frame in sock.frames())
 
 
-def _refusals(sock: _AsgiSocket) -> list[dict]:
-    return [f for f in sock.frames() if f["type"] == "notification" and f["group"] == "connection"]
+def _close_code(sock: _AsgiSocket) -> int | None:
+    """The code the server closed ``sock`` with, or None if it has not closed it."""
+    return next((message["code"] for message in sock.sent if message["type"] == "websocket.close"), None)
 
 
 def _slow_teardown(monkeypatch) -> asyncio.Event:
@@ -3518,12 +3516,12 @@ async def test_a_reload_waits_out_the_previous_connections_teardown(tmp_path, mo
 
         reloading = asyncio.create_task(app(_ws_scope(), second.receive, second.send))
         await asyncio.sleep(0.05)
-        assert not _refusals(second), "the reload was refused while the previous connection closed"
+        assert _close_code(second) is None, "the reload was refused while the previous connection closed"
         assert not _ready(second), "the reload started before the previous connection finished closing"
 
         finished.set()
         await _until(lambda: _ready(second))
-        assert not _refusals(second)
+        assert _close_code(second) is None
     finally:
         finished.set()
         second.feed({"type": "websocket.disconnect", "code": 1000})
@@ -3575,10 +3573,135 @@ async def test_a_second_tab_is_still_refused_while_the_first_is_open(tmp_path):
         await _until(lambda: _ready(first))
         second = _AsgiSocket([{"type": "websocket.connect"}])
         await asyncio.wait_for(app(_ws_scope(), second.receive, second.send), timeout=1)
-        assert [f["text"] for f in _refusals(second)] == ["Assistant is busy in another tab."]
+        assert _close_code(second) == CLOSE_IN_USE and not second.frames()
+        assert _close_code(first) is None
     finally:
         first.feed({"type": "websocket.disconnect", "code": 1000})
         await asyncio.wait_for(asyncio.gather(serving, return_exceptions=True), timeout=5)
+
+
+TAKEOVER = b"takeover=1"
+
+
+class _Connections:
+    """Opens sockets on one app, and ends them all when the test does."""
+
+    def __init__(self, app):
+        self._app = app
+        self._serving: list[tuple[_AsgiSocket, asyncio.Task]] = []
+
+    def open(self, query: bytes = b"", sock: _AsgiSocket | None = None) -> tuple[_AsgiSocket, asyncio.Task]:
+        sock = sock or _AsgiSocket([{"type": "websocket.connect"}])
+        serving = asyncio.create_task(self._app(_ws_scope(query), sock.receive, sock.send))
+        self._serving.append((sock, serving))
+        return sock, serving
+
+    async def __aenter__(self) -> _Connections:
+        return self
+
+    async def __aexit__(self, *exc_info) -> None:
+        for sock, _ in self._serving:
+            sock.feed({"type": "websocket.disconnect", "code": 1000})
+        tasks = [serving for _, serving in self._serving]
+        await asyncio.wait_for(asyncio.gather(*tasks, return_exceptions=True), timeout=5)
+
+
+async def test_a_takeover_ends_the_first_connection_and_serves_the_second(tmp_path):
+    """A reply running in the first one is stopped and what it had said is kept, as when its page is reloaded."""
+    midway = asyncio.Event()
+
+    class StopsMidReply(MockAsyncModelClient):
+        async def _chat_streamed(self, *args, **kwargs):
+            async for chunk in super()._chat_streamed(*args, **kwargs):
+                yield chunk
+                midway.set()
+                await asyncio.Event().wait()
+
+    app = build_app(_config(tmp_path), client=StopsMidReply(["partial answer"]))
+    async with _Connections(app) as connections:
+        first, first_serving = connections.open()
+        first.feed({"type": "websocket.receive", "text": "a long job"})
+        await asyncio.wait_for(midway.wait(), timeout=5)
+
+        second, _ = connections.open(TAKEOVER)
+        await _until(lambda: _ready(second))
+        assert _close_code(first) == CLOSE_TAKEN_OVER
+        await asyncio.wait({first_serving}, timeout=5)
+        assert first_serving.done() and first_serving.exception() is None
+        history = next(frame["items"] for frame in second.frames() if frame["type"] == "history")
+        assert [item["text"] for item in history if "text" in item] == ["a long job", "partial answer"]
+
+        # The guard is the second one's now, so a third without the request is refused.
+        third, _ = connections.open()
+        await _until(lambda: _close_code(third) == CLOSE_IN_USE)
+        assert _close_code(second) is None
+
+
+async def test_a_takeover_waits_for_the_first_connections_teardown(tmp_path, monkeypatch):
+    """Two assistants would share one session store. The first page is told at once all the same, and a second
+    takeover arriving meanwhile waits too, since ending a teardown would cut short what it is saving."""
+    finished = _slow_teardown(monkeypatch)
+    app = build_app(_config(tmp_path), client=MockAsyncModelClient([]))
+    async with _Connections(app) as connections:
+        first, first_serving = connections.open()
+        await _until(lambda: _ready(first))
+        others = [connections.open(TAKEOVER)[0] for _ in range(2)]
+        await _until(lambda: _close_code(first) == CLOSE_TAKEN_OVER)
+        await asyncio.sleep(0.05)
+        assert not first_serving.done() and not any(sock.frames() for sock in others)
+
+        finished.set()
+        await _until(lambda: any(_ready(sock) for sock in others))
+
+
+async def test_a_takeover_ends_a_connection_still_starting(tmp_path, monkeypatch):
+    """Nothing reads the first socket until its assistant has started, so closing it would not be noticed."""
+    import kokua.frontends.web as web_mod
+
+    starting = asyncio.Event()
+    closed = []
+
+    class StuckOnce(web_mod.Assistant):
+        async def start(self, **kwargs) -> None:
+            if not starting.is_set():
+                starting.set()
+                await asyncio.Event().wait()
+            await super().start(**kwargs)
+
+        async def aclose(self) -> None:
+            closed.append(self)
+            await super().aclose()
+
+    monkeypatch.setattr(web_mod, "Assistant", StuckOnce)
+    app = build_app(_config(tmp_path), client=MockAsyncModelClient([]))
+    async with _Connections(app) as connections:
+        first, _ = connections.open()
+        await asyncio.wait_for(starting.wait(), timeout=5)
+        second, _ = connections.open(TAKEOVER)
+        await _until(lambda: _ready(second))
+        assert _close_code(first) == CLOSE_TAKEN_OVER
+        assert len(closed) == 1, "the first assistant was left holding the session store"
+
+
+async def test_a_takeover_does_not_wait_for_a_browser_that_never_answers(tmp_path):
+    """A laptop asleep with the page open cannot complete the closing handshake, and is a likely reason to take over."""
+    answered = asyncio.Event()
+
+    class Asleep(_AsgiSocket):
+        async def send(self, message: dict) -> None:
+            if message["type"] == "websocket.close":
+                await answered.wait()
+            await super().send(message)
+
+    app = build_app(_config(tmp_path), client=MockAsyncModelClient([]))
+    async with _Connections(app) as connections:
+        first, _ = connections.open(sock=Asleep([{"type": "websocket.connect"}]))
+        try:
+            await _until(lambda: _ready(first))
+            second, _ = connections.open(TAKEOVER)
+            await _until(lambda: _ready(second))
+        finally:
+            answered.set()
 
 
 async def test_a_reload_behind_a_teardown_that_never_ends_is_told_so(tmp_path, monkeypatch):
@@ -3598,9 +3721,7 @@ async def test_a_reload_behind_a_teardown_that_never_ends_is_told_so(tmp_path, m
 
         second = _AsgiSocket([{"type": "websocket.connect"}])
         await asyncio.wait_for(app(_ws_scope(), second.receive, second.send), timeout=1)
-        (refusal,) = _refusals(second)
-        assert "busy in another tab" not in refusal["text"]
-        assert "still closing" in refusal["text"]
+        assert _close_code(second) == CLOSE_STILL_CLOSING
     finally:
         finished.set()
         await asyncio.wait_for(asyncio.gather(serving, return_exceptions=True), timeout=5)
