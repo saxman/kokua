@@ -7,6 +7,7 @@
        a different version (see frontends/web.py's _page_version). -->
   <meta name="kokua-page-version" content="__KOKUA_PAGE_VERSION__" />
   <title>Kokua</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <!-- Resolve the theme before first paint to avoid a flash. Stored choice is "auto" (follow the OS,
        the default), "light", or "dark"; a missing value is treated as "auto". -->
   <script>
@@ -40,6 +41,12 @@
   <div id="app">
     <aside id="sidebar">
       <div id="sidebar-top">
+        <!-- docs/assets/kokua-mark.svg, inline so the theme can set its two colors. -->
+        <svg id="logo" viewBox="0 0 90 104" aria-hidden="true">
+          <rect class="logo-stem" x="0" y="2" width="22" height="100" rx="8"/>
+          <path class="logo-chevron" d="M 80 10 L 40 52 L 80 94" fill="none" stroke-width="20"
+                stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
         <span id="wordmark">Kokua</span>
         <button id="new-conv" type="button" title="New conversation">
           <span class="icon">+</span><span class="label">New conversation</span>

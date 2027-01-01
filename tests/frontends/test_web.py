@@ -7,6 +7,7 @@ import queue
 import threading
 import time
 from datetime import datetime
+from pathlib import Path
 from unittest.mock import ANY
 
 import pytest
@@ -3093,6 +3094,20 @@ def test_page_css_and_js_served(tmp_path):
     index = client.get("/").text
     assert 'href="app.css"' in index
     assert 'src="app.js"' in index
+
+
+def test_the_tab_icon_is_served_and_matches_the_brand_asset(tmp_path):
+    from starlette.testclient import TestClient
+
+    client = TestClient(build_app(_config(tmp_path), client=MockAsyncModelClient([])))
+
+    icon = client.get("/favicon.svg")
+    assert icon.status_code == 200
+    assert icon.headers["content-type"].startswith("image/svg+xml")
+    assert 'href="favicon.svg"' in client.get("/").text
+
+    brand_asset = Path(__file__).parents[2] / "docs/assets/kokua-favicon.svg"
+    assert icon.text == brand_asset.read_text(encoding="utf-8"), "the packaged copy has drifted from docs/assets"
 
 
 async def test_a_second_answer_after_a_phase_replays_as_its_own_bubble():

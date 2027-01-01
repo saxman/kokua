@@ -1,4 +1,4 @@
-/* Twelve semantic tokens, and one rule that governs them: warm means "waiting on you", and nothing
+/* Twelve semantic tokens (plus the logo's two colors), and one rule that governs them: warm means "waiting on you", and nothing
    else is warm. Before this, tool calls, sub-agent cards, proactive messages, and approvals were all
    warm boxes, so a routine tool call shouted as loudly as a decision waiting on the user.
    Dark is a variable override only; no rule below this block is theme-aware. */
@@ -16,6 +16,8 @@
   --attention-border: #f0c98a;
   --danger: #b42318;
   --code-bg: #f2f2f0;
+  --logo-stem: #4f46e5;
+  --logo-chevron: #14b8a6;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -31,6 +33,8 @@
   --attention-border: #7a5a22;
   --danger: #f87171;
   --code-bg: #0e1013;
+  --logo-stem: #818cf8;
+  --logo-chevron: #2dd4bf;
 }
 /* The faint token is darker (light) and lighter (dark) than it looks like it needs to be: it carries
    0.7em text, and the obvious choices land near 2.5:1 contrast. These clear 4.5:1. */
@@ -58,6 +62,9 @@ body {
 #sidebar-resize { flex: none; width: 5px; cursor: col-resize; background: transparent; align-self: stretch; }
 #sidebar-resize:hover, body.resizing #sidebar-resize { background: var(--accent); }
 #sidebar-top { display: flex; align-items: center; gap: 4px; height: 30px; }
+#logo { flex: none; height: 16px; margin-right: 2px; }
+.logo-stem { fill: var(--logo-stem); }
+.logo-chevron { stroke: var(--logo-chevron); }
 #wordmark { flex: 1; font-size: 0.8em; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
   color: var(--fg-faint); }
 #new-conv, #sidebar-toggle { flex: none; background: none; border: none; color: var(--fg-dim);
@@ -67,6 +74,7 @@ body {
 /* Collapsed "icon rail": sidebar shrinks to a narrow strip; only the two icon buttons show. */
 :root[data-sidebar-collapsed="true"] #sidebar { width: var(--sidebar-rail); padding: 8px 4px; overflow: hidden; }
 :root[data-sidebar-collapsed="true"] #sidebar-top { flex-direction: column; height: auto; gap: 8px; }
+:root[data-sidebar-collapsed="true"] #logo,
 :root[data-sidebar-collapsed="true"] #wordmark,
 :root[data-sidebar-collapsed="true"] #tasks,
 :root[data-sidebar-collapsed="true"] #collections,

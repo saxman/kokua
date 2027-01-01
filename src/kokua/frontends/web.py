@@ -113,6 +113,7 @@ def _index_html() -> str:
 _STATIC_ASSETS = {
     "app.css": "text/css",
     "app.js": "text/javascript",
+    "favicon.svg": "image/svg+xml",
     "marked.min.js": "text/javascript",
     "purify.min.js": "text/javascript",
     "katex.min.js": "text/javascript",
@@ -1261,7 +1262,7 @@ def build_app(
             Route("/payloads/{name:str}", payload),  # oversized sub-agent tool responses
             Route("/fonts/{name:str}", static_font),  # vendored KaTeX woff2 fonts
             Route("/oauth-callback", oauth_callback, methods=["POST"]),  # an MCP sign-in pasted back by hand
-            Route("/{name:str}", static_asset),  # vendored marked / purify / katex js + css
+            Route("/{name:str}", static_asset),  # the page's own css, js, and icon, plus vendored libraries
             WebSocketRoute("/ws", ws_endpoint),
         ]
     )

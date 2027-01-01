@@ -34,7 +34,7 @@ red-green colour blindness, where an equal-luminance pairing would collapse.
 | `kokua-mark-mono.svg` | 90×104 | single ink via `currentColor` |
 | `kokua-horizontal-light.svg` / `-dark.svg` | 213.241×62 | README headers, docs nav |
 | `kokua-stacked-light.svg` | 141.591×156.906 | vertical lockup |
-| `kokua-favicon.svg` | 128×128 | browser tab, GitHub avatar |
+| `kokua-favicon.svg` | 128×128 | browser tab, GitHub avatar; the web UI serves a copy, `src/kokua/web_static/favicon.svg` |
 
 Only these five ship. Raster exports are generated on demand rather than
 committed, so nothing here can go stale against the SVGs.
