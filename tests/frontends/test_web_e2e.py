@@ -2859,31 +2859,31 @@ def _column_offset(page, selector: str) -> float:
     return (box["x"] + box["width"] / 2) - (pane["x"] + pane["width"] / 2)
 
 
-def test_the_column_is_centered_and_moves_only_to_clear_the_cards(page, live_server):
+def test_the_column_stays_centered_when_cards_open_and_close(page, live_server):
     _open(page, live_server(delay=0.0))
     page.evaluate("() => { alerts = []; renderAlerts(); }")
     page.fill("#msg", "ping")
     page.click("#send")
     expect(page.locator(".bubble.assistant", has_text=REPLY)).to_be_visible(timeout=10_000)
 
-    page.set_viewport_size({"width": 1785, "height": 900})
-    assert abs(_column_offset(page, ".bubble.assistant")) < 2
-    assert abs(_column_offset(page, "#composer")) < 2
+    def boxes():
+        return [page.locator(selector).first.bounding_box() for selector in (".bubble.assistant", "#composer")]
 
-    page.evaluate("() => raiseAlert({ text: 'a card' })")
-    card = page.locator("#alerts .alert-card").bounding_box()
-    for selector in (".bubble.assistant", "#composer"):
-        box = page.locator(selector).first.bounding_box()
-        assert box["x"] + box["width"] <= card["x"], f"{selector} runs under the cards"
+    # The middle width is one where a card overlaps the column.
+    for width in (900, 1400, 2400):
+        page.set_viewport_size({"width": width, "height": 900})
+        before = boxes()
+        if width > 900:
+            assert abs(_column_offset(page, ".bubble.assistant")) < 2
+            assert abs(_column_offset(page, "#composer")) < 2
 
-    # Wide enough for both, so there is nothing to clear.
-    page.set_viewport_size({"width": 2400, "height": 900})
-    assert abs(_column_offset(page, ".bubble.assistant")) < 2
+        page.evaluate("() => raiseAlert({ text: 'a card' })")
+        expect(page.locator("#alerts .alert-card")).to_have_count(1)
+        assert boxes() == before, f"a card moved the column at {width}px"
 
-    # Too narrow to give up a card's width: the column keeps its place and the cards overlay it.
-    page.set_viewport_size({"width": 900, "height": 900})
-    pane, box = page.locator("#main").bounding_box(), page.locator(".bubble.assistant").first.bounding_box()
-    assert box["width"] > pane["width"] - 80
+        page.evaluate("() => dismissAlert(0)")
+        expect(page.locator("#alerts .alert-card")).to_have_count(0)
+        assert boxes() == before
 
 
 def test_the_card_stack_can_run_to_the_bottom_of_the_window(page, live_server):

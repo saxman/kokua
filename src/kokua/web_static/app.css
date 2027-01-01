@@ -50,17 +50,10 @@ body {
    list cannot push the conversation list out of view (and vice versa). */
 #sidebar { width: var(--sidebar-width); flex: none; background: var(--bg); border-right: 1px solid var(--border);
   display: flex; flex-direction: column; padding: 8px; gap: 10px; overflow: hidden; }
-#main { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative;
-  container: main / inline-size; }
+#main { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; }
 /* The transcript and the composer center one column in the pane, and both work out its left edge here so they
-   cannot drift apart. While alert cards are up, the column moves left just far enough to clear them. In a pane
-   too narrow to give up that width, and beside an open round panel (which the cards cover instead), it stays put
-   and the cards overlay it. --alert-space is the card's width plus a 12px gap on each side. */
-#log, #composer { --alert-space: 0px;
-  --column-left: max(30px, min((100% - var(--row-measure)) / 2, 100% - var(--row-measure) - var(--alert-space))); }
-@container main (min-width: 1000px) {
-  body:has(.alert-card):has(#round-panel[hidden]) :is(#log, #composer) { --alert-space: 404px; }
-}
+   cannot drift apart. Alert cards float over the column and never move it. */
+#log, #composer { --column-left: max(30px, (100% - var(--row-measure)) / 2); }
 /* Draggable divider between the sidebar and main pane; also arrow-key/Enter operable (see JS). */
 #sidebar-resize { flex: none; width: 5px; cursor: col-resize; background: transparent; align-self: stretch; }
 #sidebar-resize:hover, body.resizing #sidebar-resize { background: var(--accent); }
@@ -319,7 +312,7 @@ body:has(.connection-card) #booting-notice { display: none; }
    per-row margins rather than a flex gap, so the space between two turns can be wider than the space
    between one turn's own blocks. */
 /* The left padding stops 14px short of the column, which is each row's own margin. */
-#log { flex: 1; overflow-y: auto; padding: 20px max(16px, var(--alert-space)) 8px calc(var(--column-left) - 14px);
+#log { flex: 1; overflow-y: auto; padding: 20px 16px 8px calc(var(--column-left) - 14px);
   display: flex; flex-direction: column; }
 /* The log scrolls; its blocks never shrink to fit it. A flex item that clips its overflow (an image
    block does) may otherwise shrink to nothing once the transcript outgrows the window. */
@@ -652,7 +645,7 @@ form { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px;
    under the box and knows there is more below. Only the box itself takes the pointer, so the strips of
    transcript showing around it stay selectable. app.js pads #log by this element's height. */
 #composer { position: absolute; bottom: 0; left: calc(var(--column-left) + 2rem);
-  right: calc(max(16px, var(--alert-space)) + 2rem);
+  right: calc(16px + 2rem);
   max-width: calc(var(--row-measure) - 4rem); padding-bottom: 16px; pointer-events: none; }
 #composer > * { pointer-events: auto; }
 @media (max-width: 600px) { #composer { left: 12px; right: 12px; } }

@@ -2230,9 +2230,10 @@ Each property of the layer below answers a failure this shape can have:
 
 - **Non-blocking.** The layer takes no pointer events; the cards do. A scheduled task fires whether or
   not anyone is at the keyboard, so a modal here would let an unattended process seize the composer.
-- **Kept off the transcript where there is room.** The transcript and composer are one column centered in the
-  pane. While cards are up the column moves left just far enough to clear them; a pane too narrow for that keeps
-  its column, and the cards overlay it. The stack can run to the bottom of the window, then scrolls.
+- **Floating over the transcript.** The transcript and composer are one column centered in the pane, and a card
+  opening or closing never moves it, so the text you are reading stays where it was. In a pane without room beside
+  the column, the cards cover part of it until you dismiss them. The stack can run to the bottom of the window,
+  then scrolls.
 - **Grouped.** A card supersedes an earlier card with the same `group`: the task for a firing's report,
   the conversation for a completion, and the conversation and the call for a waiting call or an
   off-screen auto-approval, so each call has a card of its own that supersedes nothing else. A startup notice is grouped by its own text,
